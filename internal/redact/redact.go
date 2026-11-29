@@ -29,6 +29,7 @@ type Options struct {
 	HeadBytes   int64   // default DefaultHeadBytes (32 KiB)
 	Scanner     Scanner // default Builtin()
 	MaxFindings int     // default 100; extra hits are counted, not stored
+	PII         *PII    // replaces emails, phones and IPs before the scan; nil is off
 }
 
 // Redactor is immutable after New and safe for concurrent use.
@@ -110,6 +111,16 @@ func (r *Redactor) Log(ctx context.Context, src, dst string) (LogResult, error) 
 	if err := bw.Flush(); err != nil {
 		return LogResult{}, fmt.Errorf("redact %s: flush: %w", src, err)
 	}
+	if r.opts.PII != nil {
+		pc, err := r.piiPass(ctx, tmp, &tmp, filepath.Dir(dst))
+		if err != nil {
+			return LogResult{}, fmt.Errorf("redact %s: pii: %w", src, err)
+		}
+		tmpName = tmp.Name()
+		for k, v := range pc {
+			counts[k] += v
+		}
+	}
 	st, err := tmp.Stat()
 	if err != nil {
 		return LogResult{}, fmt.Errorf("redact %s: stat: %w", src, err)
@@ -185,6 +196,12 @@ type TextResult struct {
 // summary comments.
 func (r *Redactor) Text(ctx context.Context, b []byte) (TextResult, error) {
 	out, _ := r.secrets.Bytes(b)
+	if r.opts.PII != nil {
+		var err error
+		if out, _, err = r.opts.PII.Bytes(out); err != nil {
+			return TextResult{}, fmt.Errorf("redact text: pii: %w", err)
+		}
+	}
 	found, err := r.scan(ctx, bytes.NewReader(out))
 	if err != nil {
 		return TextResult{}, fmt.Errorf("redact text: scan: %w", err)
@@ -220,4 +237,32 @@ func (r *Redactor) scan(ctx context.Context, rd io.Reader) ([]Finding, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// piiPass runs the PII pass over cur (already flushed) into a second temp
+// file in dir and swaps it in through *dst. On success the old temp file is
+// closed and removed; on error the new one is, and *dst is unchanged.
+func (r *Redactor) piiPass(ctx context.Context, cur *os.File, dst **os.File, dir string) (map[string]int, error) {
+	if _, err := cur.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	next, err := os.CreateTemp(dir, ".redact-*.tmp")
+	if err != nil {
+		return nil, err
+	}
+	bw := bufio.NewWriterSize(next, 64<<10)
+	counts, err := r.opts.PII.stream(ctx, cur, bw)
+	if err == nil {
+		err = bw.Flush()
+	}
+	if err != nil {
+		next.Close()
+		os.Remove(next.Name())
+		return nil, err
+	}
+	old := cur.Name()
+	cur.Close()
+	os.Remove(old)
+	*dst = next
+	return counts, nil
 }
