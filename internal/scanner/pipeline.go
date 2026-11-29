@@ -53,6 +53,9 @@ type Pipeline struct {
 	// Secrets returns the controller's known values. nil (production) =
 	// redact.FromEnviron(os.Environ()), read every run.
 	Secrets func() *redact.Secrets
+	// PII replaces emails, phones and IPs in every finding field after the
+	// guard. nil = redact.DefaultPII().
+	PII *redact.PII
 }
 
 // RunResult summarises one run.
@@ -364,6 +367,18 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			return res, errors.Join(errs...)
 		}
 		closeOnly = true
+	}
+
+	// PII goes after the guard too. A failure, or a hit in the fingerprint
+	// (it keys dedup), files nothing.
+	if err := p.redactPII(sr.Findings); err != nil {
+		passFailure(log, "pii", err)
+		res.GuardRule, res.GuardField = "pii", "fingerprint"
+		if !errors.Is(err, errPIIFingerprint) {
+			res.GuardRule, res.GuardField = "scan-error", ""
+		}
+		record(OutcomeScanFailed)
+		return res, errors.Join(errs...)
 	}
 
 	if role.LLMScanner() {
@@ -1020,4 +1035,52 @@ func fitItems(prevBody string, existing []Line, scanner, group string, items []I
 		n++
 	}
 	return n
+}
+
+var errPIIFingerprint = errors.New("scanner: pii in fingerprint")
+
+// redactPII replaces PII in the text fields of fs in place. It returns an
+// error, with fs possibly part-changed (the caller files nothing), when the
+// pass fails or the fingerprint holds PII.
+func (p *Pipeline) redactPII(fs []Finding) error {
+	pii := p.PII
+	if pii == nil {
+		pii = redact.DefaultPII()
+	}
+	fix := func(s string) (string, error) {
+		if s == "" {
+			return s, nil
+		}
+		b, _, err := pii.Bytes([]byte(s))
+		return string(b), err
+	}
+	for i := range fs {
+		f := &fs[i]
+		fp, err := fix(f.Fingerprint)
+		if err != nil {
+			return err
+		}
+		if fp != f.Fingerprint {
+			return errPIIFingerprint
+		}
+		if f.Title, err = fix(f.Title); err != nil {
+			return err
+		}
+		if f.Body, err = fix(f.Body); err != nil {
+			return err
+		}
+		if f.Group, err = fix(f.Group); err != nil {
+			return err
+		}
+		files := make([]string, len(f.Files))
+		for j, name := range f.Files {
+			if files[j], err = fix(name); err != nil {
+				return err
+			}
+		}
+		if f.Files != nil {
+			f.Files = files
+		}
+	}
+	return nil
 }

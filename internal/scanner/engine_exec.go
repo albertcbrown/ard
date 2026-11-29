@@ -43,6 +43,11 @@ type ExecDeps struct {
 	Poll     time.Duration // Status poll interval; default 2s
 	Now      func() time.Time
 	Log      *slog.Logger
+
+	// NewLogRedactor builds the redactor that cleans a finished job's local
+	// logs (the close-out redactor in production). Nil leaves logs raw
+	// (tests only).
+	NewLogRedactor func(executor.Handle) (LogRedactor, error)
 }
 
 // withDefaults fills the zero fields of d.

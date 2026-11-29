@@ -6,7 +6,9 @@ import (
 
 	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/agent/claude"
+	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/redact"
 	"github.com/albertcbrown/ard/internal/repopath"
@@ -31,6 +33,14 @@ func scannerLoop(w *wiring) controller.Loop {
 		Jobs:     w.Store,
 		Repo:     w.Repo.String(), RepoDir: w.Root,
 		Log: w.Log,
+		// Scanner logs are redacted on disk with the close-out redactor.
+		NewLogRedactor: func(h executor.Handle) (scanner.LogRedactor, error) {
+			r, err := closeout.JobRedactor(w.environ, w.hostPaths(), w.gitleaksOptions)(closeout.Job{Worktree: h.Worktree, Home: h.Home})
+			if err != nil {
+				return nil, err
+			}
+			return r, nil
+		},
 	}
 	return scanner.NewLoop(scannerPipeline(w, w.mainCommitter(), scannerEngines(w, deps, mode)))
 }

@@ -566,7 +566,13 @@ func (jb *job) setSummary(ctx context.Context, h executor.Handle, raw string) {
 		jb.summary, jb.withheld = "", true
 		return
 	}
-	s := sec.String(raw)
+	pb, _, perr := d.PII.Bytes([]byte(sec.String(raw)))
+	if perr != nil {
+		jb.log.Error("worker.summary_withheld", "cause", "pii")
+		jb.summary, jb.withheld = "", true
+		return
+	}
+	s := string(pb)
 	found, err := d.Scanner.Scan(ctx, strings.NewReader(s))
 	if err != nil || len(found) > 0 {
 		jb.summary, jb.withheld = "", true
@@ -594,7 +600,7 @@ func (jb *job) setFetched(ctx context.Context, h executor.Handle, fs []closeout.
 		return
 	}
 	raw := text.String()
-	if sec.String(raw) != raw {
+	if pb, _, perr := d.PII.Bytes([]byte(raw)); sec.String(raw) != raw || perr != nil || string(pb) != raw {
 		jb.log.Error("worker.fetched_withheld", "cause", "redacted")
 		return
 	}

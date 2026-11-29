@@ -125,6 +125,7 @@ type Deps struct {
 	// diff guard refuses a change that contains one.
 	Secrets func() *redact.Secrets
 	Scanner redact.Scanner // nil = redact.Builtin()
+	PII     *redact.PII    // nil = redact.DefaultPII()
 	// HostPaths are the controller host's paths replaced in the summary that
 	// reaches the PR body and the code commit message. Zero = only the job's
 	// own paths are replaced.
@@ -163,6 +164,9 @@ func New(d Deps) *Loop {
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
+	}
+	if d.PII == nil {
+		d.PII = redact.DefaultPII()
 	}
 	if d.Scanner == nil {
 		d.Scanner = redact.Builtin()

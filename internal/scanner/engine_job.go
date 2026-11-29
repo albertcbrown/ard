@@ -90,6 +90,9 @@ func runJob(ctx context.Context, d ExecDeps, log *slog.Logger, s scanJob) (res S
 	if err != nil {
 		return ScanResult{SHA: s.sha}, fmt.Errorf("prepare scan: %w", err)
 	}
+	// Registered before Cleanup's defer, so it runs after Cleanup, once the
+	// process has stopped and finish has read the output.
+	defer func() { redactRunLogs(context.WithoutCancel(ctx), log, d.NewLogRedactor, h) }()
 	defer func() {
 		if cerr := d.Executor.Cleanup(context.WithoutCancel(ctx), h, executor.CleanupOptions{}); cerr != nil {
 			log.Warn("scanner.cleanup_failed", "job", job.ID, "error", cerr)

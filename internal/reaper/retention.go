@@ -62,8 +62,8 @@ func (r *Reaper) retainOne(ctx context.Context, sj state.Job) error {
 			return fmt.Errorf("reap job %s: cleanup: %w", sj.ID, err)
 		}
 		if sj.Status == state.StatusFailed {
-			for _, p := range []string{h.LogPath, h.StdoutPath} {
-				if p == "" {
+			for _, p := range []string{h.LogPath, h.StdoutPath, h.LogPath + ".unredacted", h.StdoutPath + ".unredacted"} {
+				if p == "" || p == ".unredacted" {
 					continue
 				}
 				if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {

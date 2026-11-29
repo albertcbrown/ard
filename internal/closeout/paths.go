@@ -81,14 +81,14 @@ func resolveForms(p string) []string {
 // environ() (redact.FromEnviron) plus PathRules(j.Worktree, j.Home, host).
 // A bad path rule fails the build, so close-out commits nothing. When
 // gitleaks is non-nil and returns true, the optional gitleaks pass runs after
-// the builtin scan; it is read per job so a config change applies at once.
+// the builtin scan; the PII pass (emails, phones, IPs) is always on. It is read per job so a config change applies at once.
 func JobRedactor(environ func() []string, host HostPaths, gitleaks func() (redact.GitleaksOptions, bool)) func(Job) (Redactor, error) {
 	return func(j Job) (Redactor, error) {
 		s, err := redact.FromEnviron(environ()).WithPaths(PathRules(j.Worktree, j.Home, host)...)
 		if err != nil {
 			return nil, fmt.Errorf("closeout: path rules: %w", err)
 		}
-		var o redact.Options
+		o := redact.Options{PII: redact.DefaultPII()}
 		if gitleaks != nil {
 			if gl, on := gitleaks(); on {
 				o.Scanner = redact.Multi(redact.Builtin(), redact.Gitleaks(gl))
