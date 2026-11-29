@@ -42,6 +42,10 @@ merge:
 
 overrides:
   scanners/cve: { every: 6h, max_open: 10, group_size: 1, autoclose: true }
+  # LLM scanner (#52): checks code against docs/proposal.md and the other design
+  # docs CLAUDE.md names. Spend per run is capped by max_budget_usd; its issues
+  # carry no ard:pending, so a maintainer sends them to triage.
+  scanners/architecture: { model: claude-sonnet-5-5, every: 3d, max_open: 3, group_size: 1, timeout: 20m, max_budget_usd: 2 }
   # Phase 1 agent roles (the ard init starter set, #39 Gate 2).
   triage/lead:  { model: claude-opus-5-5, timeout: 15m }
   triage/engineer: { model: claude-sonnet-5-5 }
