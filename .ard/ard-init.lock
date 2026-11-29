@@ -1,6 +1,7 @@
 # Written by ard init: sha256 of each starter file it wrote. Do not edit.
 version: v0.1.147-2-gf712e5d
 files:
+    .ard/scanners/architecture/prompt.txt: 2e2eb81977682c3b49fee3e27603cd76c8df351c5751038cfaaaa66136394565
     .ard/reviewers/eng-review/prompt.txt: b33c03ed2b3867196d12ded64707c1430093fcad7e38318d2b4d7f8fc8eef056
     .ard/scanners/cve/merge.jq: 1f9ad613f3601fd44380057e4bddeed30ae8092f5626f96ae578d1e1177ad328
     .ard/scanners/cve/scan: 4571e04609cc848adf61810a189ad5b38ee33aa4772bae5f755f99b15cabdf8d
