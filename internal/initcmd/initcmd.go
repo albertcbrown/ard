@@ -217,8 +217,11 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	}
 	ops := pl.Ops
 	toWrite := changed(ops)
-	if len(toWrite) > 0 {
-		data, err := withLock(lock, ops, o.Version).Marshal()
+	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !nl.sameFiles(lock) {
+		if len(toWrite) == 0 {
+			fmt.Fprintf(e.Stdout, "recording %d unchanged starter files in %s\n", len(nl.Files)-len(lock.Files), LockPath)
+		}
+		data, err := nl.Marshal()
 		if err != nil {
 			return fmt.Errorf("ard init: %w", err)
 		}

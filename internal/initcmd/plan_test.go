@@ -185,10 +185,11 @@ func TestWithLock(t *testing.T) {
 		{File: committer.InitFile{Path: ".ard/u", Data: []byte("new-u")}, Act: actUpdate},
 		{File: committer.InitFile{Path: ".ard/e", Data: []byte("new-e")}, Act: actEdited},
 		{File: committer.InitFile{Path: ".ard/n", Data: []byte("n")}, Act: actUnchanged},
+		{File: committer.InitFile{Path: ContextPaths()[0], Data: []byte("ctx")}, Act: actUnchanged},
 	}
 	n := withLock(old, ops, "v9")
-	want := map[string]string{".ard/c": hashOf([]byte("c")), ".ard/u": hashOf([]byte("new-u")), ".ard/e": hashOf([]byte("old-e"))}
-	if n.Version != "v9" || len(n.Files) != 3 {
+	want := map[string]string{".ard/c": hashOf([]byte("c")), ".ard/u": hashOf([]byte("new-u")), ".ard/e": hashOf([]byte("old-e")), ".ard/n": hashOf([]byte("n"))}
+	if n.Version != "v9" || len(n.Files) != 4 {
 		t.Fatalf("lock = %+v", n)
 	}
 	for k, v := range want {
@@ -198,5 +199,15 @@ func TestWithLock(t *testing.T) {
 	}
 	if old.Files[".ard/u"] != hashOf([]byte("old-u")) {
 		t.Error("old lock mutated")
+	}
+}
+
+func TestWithLockSameFiles(t *testing.T) {
+	a := Lock{Version: "v1", Files: map[string]string{"a": "1"}}
+	if !a.sameFiles(Lock{Version: "v2", Files: map[string]string{"a": "1"}}) {
+		t.Error("version difference must not count")
+	}
+	if a.sameFiles(Lock{Files: map[string]string{"a": "1", "b": "2"}}) || a.sameFiles(Lock{Files: map[string]string{"a": "2"}}) {
+		t.Error("different files reported as same")
 	}
 }
