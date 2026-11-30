@@ -36,7 +36,7 @@ Give `ard serve` the App through its environment: `ARD_GITHUB_APP_ID`, `ARD_GITH
 ard init
 ```
 
-`ard init` writes the starter `.ard/` tree into your local clone: `config.yaml` and the starter role directories. It also writes `.ard/ard-init.lock`, the hash of each starter file it wrote. Review the files, commit them on a branch and merge them by pull request. Merge with **Squash** or a **merge commit**, never fast-forward or rebase. To have ard open the pull request for you, run `ard init --pr` instead; it opens the `ard-init` PR.
+`ard init` writes the starter `.ard/` tree into your local clone: `config.yaml` and the starter role directories. It also writes `.ard/ard-init.lock`, the hash of each starter file it wrote or found already identical to the starter. Review the files, commit them on a branch and merge them by pull request. Merge with **Squash** or a **merge commit**, never fast-forward or rebase. To have ard open the pull request for you, run `ard init --pr` instead; it opens the `ard-init` PR.
 
 Nothing takes effect until the tree is merged, because `ard serve` reads its configuration from `origin/main`. Rerunning `ard init` after an upgrade updates only files you have not edited, never touches an edited file (it prints a diff against the starter instead) and never deletes.
 

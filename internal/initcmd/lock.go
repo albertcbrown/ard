@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 
 	"gopkg.in/yaml.v3"
@@ -12,7 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/committer"
 )
 
-// LockPath is where ard init records the starter hash of every file it wrote.
+// LockPath is where ard init records the starter hash of every starter file it wrote or found unchanged.
 const LockPath = ".ard/ard-init.lock"
 
 var sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -86,16 +87,38 @@ func (l Lock) Marshal() ([]byte, error) {
 	return append([]byte("# Written by ard init: sha256 of each starter file it wrote. Do not edit.\n"), out...), nil
 }
 
-// withLock returns old updated with the starter hash of each created or
-// updated file. Entries for other files are kept as they were.
+// sameFiles reports whether both locks record the same files, ignoring the
+// version, so a version bump alone never causes a write.
+func (l Lock) sameFiles(o Lock) bool {
+	if len(l.Files) != len(o.Files) {
+		return false
+	}
+	for k, v := range l.Files {
+		if w, ok := o.Files[k]; !ok || w != v {
+			return false
+		}
+	}
+	return true
+}
+
+// withLock returns old updated with the starter hash of each created,
+// updated or unchanged (identical to the starter) file. Context docs are
+// create-if-absent and get an entry only when created. Entries for other
+// files, including edited ones, are kept as they were.
 func withLock(old Lock, ops []op, version string) Lock {
 	n := Lock{Version: old.Version, Files: map[string]string{}}
 	for k, v := range old.Files {
 		n.Files[k] = v
 	}
+	ctx := ContextPaths()
 	for _, o := range ops {
-		if o.Act == actCreate || o.Act == actUpdate {
+		switch o.Act {
+		case actCreate, actUpdate:
 			n.Files[o.File.Path] = hashOf(o.File.Data)
+		case actUnchanged:
+			if !slices.Contains(ctx, o.File.Path) {
+				n.Files[o.File.Path] = hashOf(o.File.Data)
+			}
 		}
 	}
 	n.Version = version
