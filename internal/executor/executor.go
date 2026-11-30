@@ -99,7 +99,7 @@ type File struct {
 // History is the bare clone with all fetched refs, read-only (enforced only by
 // the Docker mount; host mode gives the writable live clone); empty when the
 // job has no History. Out is the job's writable output dir (host: <home>/out;
-// Docker: /out); empty when the job has no Output. A Kubernetes executor must supply a read-only copy
+// Docker and Kubernetes: /out); empty when the job has no Output. A Kubernetes executor must supply a read-only copy
 // (for example an init container running git clone --mirror, or a bundle
 // volume) at the same place.
 type Paths struct{ Work, Role, Sidecar, ConfigDir, History, Out string }

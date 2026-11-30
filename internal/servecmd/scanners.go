@@ -24,9 +24,6 @@ func scannerLoop(w *wiring) controller.Loop {
 		w.Log.Error("scanner.executor_unavailable", "error", err)
 		return nil
 	}
-	w.initMu.Lock()
-	mode := w.mode
-	w.initMu.Unlock()
 	deps := scanner.ExecDeps{
 		Pool:     func() scanner.Offerer { return w.Pool() },
 		Executor: ex,
@@ -42,21 +39,18 @@ func scannerLoop(w *wiring) controller.Loop {
 			return r, nil
 		},
 	}
-	return scanner.NewLoop(scannerPipeline(w, w.mainCommitter(), scannerEngines(w, deps, mode)))
+	return scanner.NewLoop(scannerPipeline(w, w.mainCommitter(), scannerEngines(w, deps)))
 }
 
 // scannerEngines routes scan executables to the exec engine and prompt.txt
 // scanners to the agent engine (#204). With no model credential Agent stays
 // nil (never a typed nil), so LLM scanners are skipped with
 // reason=no_model_credential and never recorded; the spark pod runs this way.
-// Under executor: k8s, which has no output dir for a read-only job yet (#454),
-// they are skipped with reason=executor_unsupported.
-func scannerEngines(w *wiring, deps scanner.ExecDeps, mode string) scanner.Engines {
+// Under executor: k8s the pod's out volume carries the findings file (#454).
+func scannerEngines(w *wiring, deps scanner.ExecDeps) scanner.Engines {
 	e := scanner.Engines{Exec: scanner.NewExecEngine(deps)}
 	switch {
 	case w.Model.IsZero():
-	case mode == "k8s":
-		e.Agent = scanner.Unavailable{Err: scanner.ErrExecutorUnsupported}
 	default:
 		reg, err := agent.NewRegistry(claude.New(claude.Options{}))
 		if err != nil {

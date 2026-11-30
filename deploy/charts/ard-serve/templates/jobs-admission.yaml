@@ -3,7 +3,7 @@ stolen controller token cannot widen a job pod. It encodes the pod contract (int
 internal/executor/kube/pod.go): the ard-job ServiceAccount and no token; no shared process namespace, host
 namespaces or image pull secrets; only emptyDir volumes and the pod's own Secret (named after the pod, so the App
 Secret and any other Secret are unreachable); containers exactly pre (init), agent and post, pinned by digest; the
-agent mounts no Secret and reads only its model credential; agent and sidecars run as different UIDs. Fails closed.
+agent mounts no Secret and reads only its model credential (a scanner job's writable /out is the pod's out emptyDir, so it needs no extra rule); agent and sidecars run as different UIDs. Fails closed.
 The cluster-scoped names carry the release name, so several instances can coexist. The CEL runs in #321. */ -}}
 {{- if include "ard-serve.k8s" . }}
 {{- $name := printf "%s-jobs" (include "ard-serve.name" .) }}

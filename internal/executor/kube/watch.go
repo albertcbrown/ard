@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -211,6 +212,11 @@ func (e *Executor) pull(ctx context.Context, h executor.Handle, lj *liveJob, pod
 	if err := copyStdout(filepath.Join(res, jobpod.RootOut, jobpod.StdoutName), h.StdoutPath); err != nil {
 		e.o.Log.Warn("kube.stdout_copy_failed", "job", h.JobID, "err", err)
 	}
+	if h.OutDir != "" {
+		if err := copyRegular(filepath.Join(res, jobpod.RootOut, jobpod.FindingsName), filepath.Join(h.OutDir, jobpod.FindingsName)); err != nil {
+			e.o.Log.Warn("kube.findings_copy_failed", "job", h.JobID, "err", err)
+		}
+	}
 	if err := swap(h); err != nil {
 		e.o.Log.Error("kube.swap_failed", "job", h.JobID, "err", err)
 		return false
@@ -225,14 +231,22 @@ func (e *Executor) pull(ctx context.Context, h executor.Handle, lj *liveJob, pod
 	return e.finish(h, d)
 }
 
-// copyStdout copies the packed stdout file, if any. It opens src without
-// following links; the unpacked tree holds no symlink that escapes it.
+// copyStdout copies the packed stdout file, if any.
 func copyStdout(src, dst string) error {
 	if dst == "" {
 		return nil
 	}
+	return copyRegular(src, dst)
+}
+
+// copyRegular copies src to dst (0600) when src is a regular file; a missing
+// or non-regular src copies nothing. src is not followed if it is a link.
+func copyRegular(src, dst string) error {
 	fi, err := os.Lstat(src)
-	if err != nil || !fi.Mode().IsRegular() {
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	in, err := os.Open(src)

@@ -124,6 +124,6 @@ func (h *handler) result(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/gzip")
 	_, _ = tarball.Pack(w, []tarball.Root{
 		{Name: jobpod.RootWork, Dir: workDir},
-		{Name: jobpod.RootOut, Dir: outDir, Files: []string{jobpod.StdoutName}},
+		{Name: jobpod.RootOut, Dir: outDir, Files: []string{jobpod.StdoutName, jobpod.FindingsName}},
 	})
 }

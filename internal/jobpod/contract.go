@@ -52,7 +52,8 @@ const (
 	VolTmp  = "tmp"
 )
 
-// AgentPaths is the agent's view of the job, as executor.Paths.
+// AgentPaths is the agent's view of the job, as executor.Paths. Out is left
+// empty: an Output job's caller sets it to MountOut.
 func AgentPaths() executor.Paths {
 	return executor.Paths{
 		Work:      MountWork,
@@ -90,7 +91,8 @@ const (
 	RootWork       = "work"
 	RootOut        = "out"
 	StdoutName     = "stdout"
-	DoneName       = "done" // marker in /out, never packed
+	FindingsName   = "findings.jsonl" // an Output job's findings file in out/
+	DoneName       = "done"           // marker in /out, never packed
 )
 
 // Pre exit codes: 3 means a retry cannot help, 1 is transient. A short reason

@@ -67,6 +67,7 @@ func (r *rig) finish(t *testing.T) {
 	t.Helper()
 	os.WriteFile(filepath.Join(r.work, "a.txt"), []byte("A"), 0o644)
 	os.WriteFile(filepath.Join(r.out, jobpod.StdoutName), []byte("log"), 0o644)
+	os.WriteFile(filepath.Join(r.out, jobpod.FindingsName), []byte("{}\n"), 0o644)
 	os.WriteFile(filepath.Join(r.out, "other"), []byte("no"), 0o644)
 	os.WriteFile(filepath.Join(r.out, jobpod.DoneName), []byte("0\n"), 0o644)
 }
@@ -118,7 +119,7 @@ func TestPost(t *testing.T) {
 			t.Fatalf("after marker: %d", resp.StatusCode)
 		}
 		got := names(t, b1)
-		if strings.Join(got, ",") != "out/stdout,work/a.txt" {
+		if strings.Join(got, ",") != "out/findings.jsonl,out/stdout,work/a.txt" {
 			t.Errorf("entries = %v", got)
 		}
 		if _, b2 := r.get(t, jobpod.ResultPath, auth); !bytes.Equal(b1, b2) {

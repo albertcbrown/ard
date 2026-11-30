@@ -25,12 +25,12 @@ func TestScannerEnginesWiring(t *testing.T) {
 		{"no credential", modelauth.Credential{}, "local", scanner.ErrNoCredential, false},
 		{"no credential on k8s", modelauth.Credential{}, "k8s", scanner.ErrNoCredential, false},
 		{"credential, local", cred, "local", nil, true},
-		{"credential, k8s", cred, "k8s", scanner.ErrExecutorUnsupported, false},
+		{"credential, k8s", cred, "k8s", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newTestWiring(t)
 			w.Model = tc.cred
-			e := scannerEngines(w, scanner.ExecDeps{}, tc.mode)
+			e := scannerEngines(w, scanner.ExecDeps{})
 			if e.Exec == nil {
 				t.Fatal("no exec engine")
 			}
