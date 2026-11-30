@@ -187,3 +187,36 @@ func TestLocalInvalidConfigWritesNothing(t *testing.T) {
 		t.Error("tree changed")
 	}
 }
+
+func TestLocalRecordsUnchangedFilesWithoutLock(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.local(t, false, okPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(h.clone, filepath.FromSlash(LockPath))); err != nil {
+		t.Fatal(err)
+	}
+	h.commitAll(t)
+
+	out, err := h.local(t, true, okPerm)
+	if err != nil || !strings.Contains(out, "dry-run") {
+		t.Fatalf("dry run: %q %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(h.clone, filepath.FromSlash(LockPath))); err == nil {
+		t.Fatal("dry run wrote the lock")
+	}
+
+	out, err = h.local(t, false, okPerm)
+	if err != nil || !strings.Contains(out, "wrote 1 files") {
+		t.Fatalf("lock-only run: %q %v", out, err)
+	}
+	got, _ := os.ReadFile(filepath.Join(h.clone, filepath.FromSlash(LockPath)))
+	lock, _ := ParseLock(got)
+	if files, _ := starter(); len(lock.Files) != len(files)-len(ContextPaths()) {
+		t.Errorf("lock has %d entries, want one per non-context starter file", len(lock.Files))
+	}
+	h.commitAll(t)
+	if out, err := h.local(t, false, okPerm); err != nil || !strings.Contains(out, "nothing to change") {
+		t.Errorf("rerun: %q %v", out, err)
+	}
+}

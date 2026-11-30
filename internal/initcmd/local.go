@@ -68,8 +68,8 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		return fmt.Errorf("ard init: %w", err)
 	}
 	toWrite := changed(pl.Ops)
-	if len(toWrite) > 0 {
-		data, err := withLock(lock, pl.Ops, o.Version).Marshal()
+	if nl := withLock(lock, pl.Ops, o.Version); len(toWrite) > 0 || !nl.sameFiles(lock) {
+		data, err := nl.Marshal()
 		if err != nil {
 			return fmt.Errorf("ard init: %w", err)
 		}

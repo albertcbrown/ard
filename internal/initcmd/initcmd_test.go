@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/cli"
+	"github.com/albertcbrown/ard/internal/committer"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/configcmd"
 	"github.com/albertcbrown/ard/internal/effects"
@@ -322,6 +323,18 @@ func TestInitNothingToPropose(t *testing.T) {
 	for _, f := range files {
 		seed[f.Path] = string(f.Data)
 	}
+	pl, err := plan(fstest.MapFS{}, files, Lock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range pl.Ops {
+		pl.Ops[i].Act = actUnchanged
+	}
+	full, err := withLock(Lock{}, pl.Ops, "v-test").Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed[LockPath] = string(full)
 	h.commitMain(t, seed)
 	out, err := h.run(t, false)
 	if err != nil {
@@ -679,4 +692,75 @@ func TestResolveAuth(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInitLockUnchangedNoLock(t *testing.T) {
+	files, _ := starter()
+	k := firstNonContext(files)
+	seed := map[string]string{}
+	for _, f := range files {
+		seed[f.Path] = string(f.Data)
+	}
+	h := newHarness(t)
+	h.commitMain(t, seed)
+	out, err := h.run(t, false)
+	if err != nil || strings.Contains(out, "nothing to propose") {
+		t.Fatalf("run: %q %v", out, err)
+	}
+	lock, warns := ParseLock([]byte(gittest.Run(t, h.bare, "show", "ard-init:"+LockPath)))
+	if len(warns) != 0 || len(lock.Files) != len(files)-len(ContextPaths()) {
+		t.Fatalf("lock has %d entries (want %d), warns %v", len(lock.Files), len(files)-len(ContextPaths()), warns)
+	}
+	for p := range lock.Files {
+		if slices.Contains(ContextPaths(), p) {
+			t.Errorf("context doc %s locked", p)
+		}
+	}
+
+	// A later starter change is an update, not an edit.
+	changedFiles := append([]committer.InitFile(nil), files...)
+	changedFiles[k].Data = append(append([]byte(nil), files[k].Data...), "# new\n"...)
+	existing := fstest.MapFS{}
+	for _, f := range files {
+		existing[f.Path] = &fstest.MapFile{Data: f.Data, Mode: 0o644}
+	}
+	pl, err := plan(existing, changedFiles, lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range pl.Ops {
+		if o.File.Path == changedFiles[k].Path && o.Act != actUpdate {
+			t.Errorf("act = %v, want update", o.Act)
+		}
+	}
+}
+
+func TestInitLockUnchangedSkipsEdited(t *testing.T) {
+	files, _ := starter()
+	k := firstNonContext(files)
+	seed := map[string]string{}
+	for _, f := range files {
+		seed[f.Path] = string(f.Data)
+	}
+	seed[files[k].Path] += "# local edit\n"
+	h := newHarness(t)
+	h.commitMain(t, seed)
+	if _, err := h.run(t, false); err != nil {
+		t.Fatal(err)
+	}
+	lock, _ := ParseLock([]byte(gittest.Run(t, h.bare, "show", "ard-init:"+LockPath)))
+	if _, ok := lock.Files[files[k].Path]; ok || len(lock.Files) != len(files)-len(ContextPaths())-1 {
+		t.Errorf("edited file locked or wrong count: %d entries", len(lock.Files))
+	}
+}
+
+// firstNonContext is the index of the first starter file that is not a
+// create-if-absent context doc.
+func firstNonContext(files []committer.InitFile) int {
+	for i, f := range files {
+		if !slices.Contains(ContextPaths(), f.Path) {
+			return i
+		}
+	}
+	return 0
 }
