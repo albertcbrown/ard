@@ -12,6 +12,7 @@ type Error struct {
 	Msg  string
 }
 
+// Error implements the error interface. It returns "File: Msg", or "File: Key: Msg" when Key is set.
 func (e *Error) Error() string {
 	switch {
 	case e.Key == "":
@@ -25,6 +26,7 @@ func (e *Error) Error() string {
 // reports all of them, not just the first.
 type Errors []*Error
 
+// Error implements the error interface. It joins the message of every contained Error with newlines.
 func (es Errors) Error() string {
 	parts := make([]string, len(es))
 	for i, e := range es {
@@ -33,6 +35,7 @@ func (es Errors) Error() string {
 	return strings.Join(parts, "\n")
 }
 
+// Unwrap returns the contained errors so errors.Is and errors.As match any of them.
 func (es Errors) Unwrap() []error {
 	errs := make([]error, len(es))
 	for i, e := range es {
