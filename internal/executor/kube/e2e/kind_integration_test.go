@@ -141,6 +141,7 @@ func TestKind(t *testing.T) {
 	t.Run("Admission", e.admission)
 	t.Run("HappyPath", func(t *testing.T) { e.inner(t, "TestInnerHappyPath", nil) })
 	t.Run("CloseOutCommit", func(t *testing.T) { e.inner(t, "TestInnerCloseOut", nil) })
+	t.Run("ReadOnlyJob", func(t *testing.T) { e.inner(t, "TestInnerReadOnly", nil) })
 	t.Run("ReadWriteOncePod", e.rwop)
 	t.Run("WrongKey", func(t *testing.T) { e.inner(t, "TestInnerWrongKey", nil) })
 	t.Run("ControllerRestart", e.restart)
