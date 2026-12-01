@@ -41,17 +41,33 @@ push packages.
    only `write:packages` (it implies `read:packages`). Give it an expiry and
    note it in your calendar.
 2. Store it in the secret store the cluster reads, as one item with two
-   fields: `username` (the GitHub login) and `token`.
+   fields: the GitHub login and the token. The chart reads the fields
+   `username` and `token` by default; set
+   `pushSecret.externalSecret.usernameProperty` and `tokenProperty` to use
+   other names (for a 1Password Login item, `username` and `password`).
 
 Never paste the token into values files, the deployment repository or an
 issue.
 
 ## 2. Allow the namespace in Argo CD
 
-The deployment repository's AppProject must allow the build namespace as a
-destination, next to the jobs namespace. The cluster-scoped kinds
-(`Namespace`, `ValidatingAdmissionPolicy`, `ValidatingAdmissionPolicyBinding`)
-are already allowed for the jobs namespace.
+Nothing here is rendered until the instance runs `executor.kind: k8s`; the
+deployment repository's AppProject for ard must then allow what the chart
+creates. Check it against this list; do not assume the jobs namespace already
+brought these in.
+
+- The build namespace (`ard-build-<instance>`) as a destination.
+- The cluster-scoped kinds `Namespace`, `ValidatingAdmissionPolicy` and
+  `ValidatingAdmissionPolicyBinding`.
+- The namespaced kinds `ServiceAccount`, `NetworkPolicy`, `ResourceQuota`,
+  `LimitRange`, `Role`, `RoleBinding` and, with `externalSecret.enabled`,
+  `ExternalSecret`.
+
+If your secret store can read more than the push item, pin the build
+namespace's ExternalSecrets to that item and its two fields with an admission
+policy of your own. The store usually reads a whole vault, so without a pin an
+ExternalSecret there could read any item in it. The External Secrets
+controller must be running, or the Secret never appears.
 
 ## 3. Set the values
 
@@ -69,6 +85,8 @@ site:
         storeName: <store>
         itemId: <item id>
         itemTitle: ghcr role image push
+        usernameProperty: username   # the chart's defaults; change them
+        tokenProperty: token         # to match your item's field names
 ```
 
 To create the Secret yourself instead, leave `externalSecret.enabled` false
