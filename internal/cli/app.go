@@ -131,7 +131,10 @@ type ExitError struct {
 	Err  error
 }
 
+// Error returns the message of the wrapped error, so ExitError prints as its cause.
 func (e *ExitError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the wrapped error so errors.Is and errors.As see through ExitError.
 func (e *ExitError) Unwrap() error { return e.Err }
 
 // App carries everything NewRoot needs: the flag-bound globals, the
