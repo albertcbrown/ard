@@ -143,12 +143,12 @@ func (e *env) createCluster() {
 	if os.Getenv("ARD_KIND_KEEP") != "1" {
 		t.Cleanup(func() {
 			run(t, 5*time.Minute, nil, "kind", "delete", "cluster", "--name", e.cluster)
-			run(t, time.Minute, nil, "docker", "rm", "-f", registry)
+			run(t, time.Minute, nil, "docker", "rm", "-f", "-v", registry)
 		})
 	}
 	// A leftover registry from a kept run is reused.
 	if out, _ := run(t, 30*time.Second, nil, "docker", "inspect", "-f", "{{.State.Running}}", registry); strings.TrimSpace(out) != "true" {
-		run(t, time.Minute, nil, "docker", "rm", "-f", registry)
+		run(t, time.Minute, nil, "docker", "rm", "-f", "-v", registry)
 		must(t, 5*time.Minute, nil, "docker", "run", "-d", "--restart=always", "-p", "127.0.0.1:5001:5000", "--name", registry, registryImage)
 	}
 	img := os.Getenv("ARD_KIND_NODE_IMAGE")
@@ -426,6 +426,9 @@ func (e *env) finishInner(t *testing.T, name string) {
 
 // networkPolicyEnforced fails loudly on a CNI that ignores NetworkPolicy: a
 // default-deny egress policy must block a probe that an unrestricted pod passes.
+// The probe waits 10s first: kindnet (kind v0.33.0) let a connection made the
+// instant a new pod started through a default-deny policy, before it had
+// learned the pod, so a probe at once tests that race, not the steady state.
 func (e *env) networkPolicyEnforced(t *testing.T) {
 	ns := "ard-e2e-probe"
 	e.kubectl("create", "namespace", ns)
@@ -433,7 +436,7 @@ func (e *env) networkPolicyEnforced(t *testing.T) {
 	target := "https://" + net.JoinHostPort(e.apiSrv[0], e.apiSrv[1]) + "/version"
 	probe := func(name string) bool {
 		pod := fmt.Sprintf(`{"apiVersion":"v1","kind":"Pod","metadata":{"name":%q,"namespace":%q},"spec":{"restartPolicy":"Never",
-"containers":[{"name":"p","image":%q,"command":["curl","-sk","-m","8","-o","/dev/null",%q]}]}}`, name, ns, e.ardRef, target)
+"containers":[{"name":"p","image":%q,"command":["sh","-c","sleep 10; exec curl -sk -m 8 -o /dev/null \"$0\"",%q]}]}}`, name, ns, e.ardRef, target)
 		if _, err := e.kubectlIn(pod, "apply", "-f", "-"); err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +497,10 @@ func (e *env) admission(t *testing.T) {
 		{"DefaultServiceAccount", vap, func(p map[string]any) { spec(p)["serviceAccountName"] = "default" }},
 		{"TagImage", vap, func(p map[string]any) { ctrs(p)[0].(map[string]any)["image"] = "registry.invalid/ard:latest" }},
 		{"FourthContainer", vap, func(p map[string]any) {
-			spec(p)["containers"] = append(ctrs(p), map[string]any{"name": "extra", "image": e.ardRef})
+			// Hardened like the others, so PodSecurity admits it and only the
+			// policy's container count can refuse it.
+			sc := ctrs(p)[0].(map[string]any)["securityContext"]
+			spec(p)["containers"] = append(ctrs(p), map[string]any{"name": "extra", "image": e.ardRef, "securityContext": sc})
 		}},
 		{"EnvFrom", vap, func(p map[string]any) {
 			ctrs(p)[0].(map[string]any)["envFrom"] = []any{map[string]any{"secretRef": map[string]any{"name": "x"}}}
