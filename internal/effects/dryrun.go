@@ -139,6 +139,7 @@ func (d *DryRun) UpdateIssueBody(ctx context.Context, n int, body string) error 
 	return d.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
 
+// PinIssue records a PinIssue effect for issue n; nothing is pinned.
 func (d *DryRun) PinIssue(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "PinIssue", num(n), nil, false, nil)
 	return err
@@ -150,6 +151,7 @@ func (d *DryRun) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return err
 }
 
+// RemoveLabel records a RemoveLabel effect for the label on issue n; nothing is removed.
 func (d *DryRun) RemoveLabel(ctx context.Context, n int, label string) error {
 	_, err := d.emit(ctx, "RemoveLabel", num(n), map[string]any{"label": label}, false, nil)
 	return err
@@ -224,6 +226,7 @@ func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput)
 	return int64(id), err
 }
 
+// UpdateBranch records an UpdateBranch effect for pull request n with the expected head SHA; the branch is not updated.
 func (d *DryRun) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	_, err := d.emit(ctx, "UpdateBranch", num(n), map[string]any{"expected_head": expectedHeadSHA}, false, nil)
 	return err
