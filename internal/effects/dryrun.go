@@ -185,6 +185,7 @@ func (d *DryRun) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequ
 	return github.PullRequest{Number: n, Title: in.Title, Body: in.Body, HeadRef: in.Head, BaseRef: in.Base, Draft: in.Draft, State: github.StateOpen, URL: url}, nil
 }
 
+// UpdatePR records an update to pull request n's title and/or body (only the non-nil fields of u, redacted) and changes nothing on GitHub.
 func (d *DryRun) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	p := map[string]any{}
 	if u.Title != nil {
