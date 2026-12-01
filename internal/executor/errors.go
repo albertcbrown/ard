@@ -2,6 +2,8 @@ package executor
 
 import "errors"
 
+// ErrInvalidJob and the errors below are the sentinel errors the executor
+// returns; match them with errors.Is.
 var (
 	ErrInvalidJob = errors.New("invalid job")
 	// ErrImageRef marks an agent image reference that is neither digest-pinned nor a local image ID.
