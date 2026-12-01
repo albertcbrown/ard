@@ -554,3 +554,64 @@ func TestReviewContextAidRoundTrip(t *testing.T) {
 		t.Errorf("old record: %+v, %v", old, err)
 	}
 }
+
+func reviewJob(t *testing.T, id, role string, pr int, phase Phase, out Outcome, rp *ReviewPlan) state.Job {
+	t.Helper()
+	b, err := json.Marshal(Record{Version: recordVersion, Phase: phase,
+		Job:  Job{ID: id, Role: role, Stage: StageReview, PR: pr},
+		Plan: Plan{Outcome: out, Review: rp}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state.Job{ID: id, CloseoutPlan: b}
+}
+
+type errCloseouts struct{}
+
+func (errCloseouts) CloseoutsOf(context.Context, int, string) ([]state.Job, error) {
+	return nil, errors.New("store down")
+}
+
+func TestReviewChanged(t *testing.T) {
+	rp := &ReviewPlan{CommitSHA: "sha"}
+	old := &ReviewPlan{CommitSHA: "old"}
+	tests := []struct {
+		name    string
+		jobs    []state.Job
+		wantSHA string
+		wantOK  bool
+		wantErr bool
+	}{
+		{name: "none"},
+		{name: "changes", jobs: []state.Job{reviewJob(t, "A", "r", 5, PhaseClosed, OutcomeChanges, rp)}, wantSHA: "sha", wantOK: true},
+		{name: "other role and pr skipped", jobs: []state.Job{
+			reviewJob(t, "A", "r", 5, PhaseClosed, OutcomeChanges, rp),
+			reviewJob(t, "B", "x", 5, PhaseClosed, OutcomeDone, nil),
+			reviewJob(t, "C", "r", 6, PhaseClosed, OutcomeDone, nil)}, wantSHA: "sha", wantOK: true},
+		{name: "not closed", jobs: []state.Job{reviewJob(t, "A", "r", 5, PhaseCommented, OutcomeChanges, rp)}},
+		{name: "outcome done", jobs: []state.Job{reviewJob(t, "A", "r", 5, PhaseClosed, OutcomeDone, rp)}},
+		{name: "no review plan", jobs: []state.Job{reviewJob(t, "A", "r", 5, PhaseClosed, OutcomeChanges, nil)}},
+		{name: "newest decides", jobs: []state.Job{
+			reviewJob(t, "A", "r", 5, PhaseClosed, OutcomeChanges, old),
+			reviewJob(t, "B", "r", 5, PhaseClosed, OutcomeDone, nil)}},
+		{name: "bad json", jobs: []state.Job{{ID: "A", CloseoutPlan: []byte("{")}}, wantErr: true},
+		{name: "wrong version", jobs: []state.Job{{ID: "A", CloseoutPlan: []byte(`{"Version":999}`)}}, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sha, ok, err := ReviewChanged(context.Background(), fakeCloseouts{tc.jobs}, 7, 5, "r")
+			if (err != nil) != tc.wantErr || (err != nil && !strings.Contains(err.Error(), "review of issue")) {
+				t.Fatalf("err = %v", err)
+			}
+			if sha != tc.wantSHA || ok != tc.wantOK {
+				t.Errorf("got %q %v, want %q %v", sha, ok, tc.wantSHA, tc.wantOK)
+			}
+		})
+	}
+	t.Run("store error", func(t *testing.T) {
+		_, _, err := ReviewChanged(context.Background(), errCloseouts{}, 7, 5, "r")
+		if err == nil || !strings.Contains(err.Error(), "review of issue 7") || !strings.Contains(err.Error(), "store down") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
