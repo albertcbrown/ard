@@ -121,6 +121,9 @@ func parseSelector(sel string) (map[string]string, error) {
 	return out, nil
 }
 
+// ListPods returns copies of the pods in ns whose labels match labelSelector.
+// The selector is "k=v,k2=v2" (equality only); an empty selector matches every
+// pod in ns, and an unsupported selector returns an error.
 func (f *Fake) ListPods(_ context.Context, ns, labelSelector string) ([]api.Pod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
