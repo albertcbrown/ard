@@ -7,8 +7,8 @@ verdict: approve
 The change adds doc comments to DryRun.DryRun, MarkReady and DeleteBranch, each starting with the method name as the issue asks. It changes no code, and the comments are accurate. Approved.
 
 ## Checks
-- Lint: no repository lint target was run. I ran `gofmt -l internal/effects`, which reported nothing, and `go build ./internal/effects`, which succeeded.
-- Diff coverage: skipped; the change adds only comments.
+- Lint: not run; the change adds only comments. No lint, build or test command was run this round.
+- Diff coverage: skipped; the change adds no code lines.
 
 ## Previous findings
 The previous review had no findings.
