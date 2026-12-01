@@ -8,6 +8,9 @@
 #   sleep <secs>     write the role file and sleep (ControllerRestart).
 #   probe <n=url>... print "probe <n> <http code>" for each target; 000 means
 #                    no connection (the Network control pod runs this alone).
+#   readonly         try to write under /work (a new file at the root and in a
+#                    subdirectory, an overwrite and a mkdir) and print
+#                    "write <what> ok|denied: <error>" for each (ReadOnlyJob).
 #   net <n=url>...   in a job pod: write the role file, start the e2e binary as a
 #                    listener on :9090 (the controller must not reach it), check
 #                    it from inside the pod, probe the targets, then stay up for
@@ -49,6 +52,17 @@ sleep)
 	role
 	echo "== sleeping $1"
 	sleep "$1"
+	echo "== done"
+	;;
+readonly)
+	try() {
+		what=$1; shift
+		if err=$("$@" 2>&1); then echo "write $what ok"; else echo "write $what denied: $err"; fi
+	}
+	try root sh -c 'echo x > /work/ro-probe.txt'
+	try subdir sh -c 'echo x > /work/.ard/ro-probe.txt'
+	try overwrite sh -c 'echo x > /work/.ard/reviewers/eng-review/prompt.txt'
+	try mkdir mkdir /work/ro-dir
 	echo "== done"
 	;;
 net)

@@ -114,7 +114,10 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-const roleDir = ".ard/workers/engineer"
+const (
+	roleDir     = ".ard/workers/engineer"
+	reviewerDir = ".ard/reviewers/eng-review"
+)
 
 // rig is the controller side of one inner test: the fixture repository, the
 // harness's git server, the workspace and the Kubernetes executor.
@@ -145,6 +148,13 @@ func fixture(t *testing.T, root string) (clone, sha string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(seed, roleDir, "prompt.txt"), []byte("prompt\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A reviewer role too, for the read-only job.
+	if err := os.MkdirAll(filepath.Join(seed, reviewerDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(seed, reviewerDir, "prompt.txt"), []byte("review\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gittest.Run(t, seed, "add", "-A")
@@ -988,5 +998,59 @@ func TestInnerCloseOut(t *testing.T) {
 	}
 	if m := git("rev-parse", "refs/heads/main"); m != mainBefore {
 		t.Errorf("main moved during the refusal checks: %s", m)
+	}
+}
+
+// TestInnerReadOnly runs a read-only, reviewer-shaped job (stage review,
+// Manifest.ReadOnly) whose agent tries to write under /work (#556): pre must
+// succeed although /work is a mount point it cannot chmod, the job completes,
+// every write fails, and the pulled tree holds none of them.
+func TestInnerReadOnly(t *testing.T) {
+	needInner(t)
+	ctx := context.Background()
+	r := newRig(t, scratch(t), true, nil)
+	const id = "01E2EREADONLY000000000000"
+	h, err := r.ex.Prepare(ctx, executor.Job{ID: id, Repo: fixtureRep, Issue: 7, Stage: "review", Role: "eng-review",
+		RepoDir: r.clone, Ref: "HEAD", RoleDir: filepath.Join(r.clone, reviewerDir), Network: executor.NetworkAdvisory,
+		RoleSource: executor.RoleSource{SHA: r.sha, Path: reviewerDir}, ReadOnly: true, Timeout: 3 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err = r.ex.Start(ctx, h, stubCmd("readonly")); err != nil {
+		t.Fatal(err)
+	}
+	r.cleanupOnce(h)
+	st := r.wait(h, 8*time.Minute)
+	if st.State != executor.Exited || st.ExitCode != 0 {
+		t.Fatalf("status = %+v, want Exited 0 (pre must succeed on a read-only job)", st)
+	}
+	pod, err := r.client.GetPod(ctx, r.ns, jobpod.PodName(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range pod.Spec.Containers {
+		for _, m := range c.VolumeMounts {
+			if m.MountPath == jobpod.MountWork && !m.ReadOnly {
+				t.Errorf("%s mounts %s read-write", c.Name, m.MountPath)
+			}
+		}
+	}
+	out := r.stdout(h)
+	t.Logf("agent:\n%s", out)
+	if !strings.Contains(out, "== done") {
+		t.Fatalf("the agent's output is missing or truncated:\n%s", out)
+	}
+	for _, what := range []string{"root", "subdir", "overwrite", "mkdir"} {
+		if !strings.Contains(out, "write "+what+" denied: ") {
+			t.Errorf("the agent's %s write under /work was not refused", what)
+		}
+	}
+	for _, p := range []string{"ro-probe.txt", ".ard/ro-probe.txt", "ro-dir"} {
+		if _, err := os.Lstat(filepath.Join(h.Worktree, p)); err == nil {
+			t.Errorf("%s reached the pulled worktree", p)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(h.Worktree, reviewerDir, "prompt.txt")); err != nil || string(b) != "review\n" {
+		t.Errorf("the reviewer prompt changed: %q %v", b, err)
 	}
 }
