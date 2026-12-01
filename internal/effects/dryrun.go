@@ -152,6 +152,8 @@ func (d *DryRun) RemoveLabel(ctx context.Context, n int, label string) error {
 	return err
 }
 
+// CreateLabel records the label creation in the ledger; the label is not
+// created on GitHub.
 func (d *DryRun) CreateLabel(ctx context.Context, l github.Label) error {
 	_, err := d.emit(ctx, "CreateLabel", l.Name, map[string]any{"name": l.Name, "color": l.Color, "description": d.r(l.Description)}, false, nil)
 	return err
@@ -172,6 +174,8 @@ func (d *DryRun) CreateComment(ctx context.Context, n int, body string) (github.
 	return github.Comment{ID: int64(id), Body: body}, nil
 }
 
+// CreatePR records the effect and returns an open PullRequest with the next
+// synthetic number and a dry-run://pull/N URL; no pull request is opened.
 func (d *DryRun) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	p := map[string]any{"title": d.r(in.Title), "body": d.r(in.Body), "head": in.Head, "base": in.Base, "draft": in.Draft}
 	var url string
@@ -202,6 +206,8 @@ func (d *DryRun) MarkReady(ctx context.Context, n int) error {
 	return err
 }
 
+// CreateReview records the review and its inline comments, and returns a
+// synthetic review id; nothing is posted to GitHub.
 func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	inline := make([]map[string]any, 0, len(in.Comments))
 	for _, c := range in.Comments {
