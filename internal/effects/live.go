@@ -105,6 +105,7 @@ func (l *Live) CreateLabel(ctx context.Context, lb github.Label) error {
 	return l.done(ctx, "CreateLabel", 0, l.w.CreateLabel(ctx, lb), "label", lb.Name)
 }
 
+// UpdateLabel updates the repository label called name to match lb, and logs the outcome.
 func (l *Live) UpdateLabel(ctx context.Context, name string, lb github.Label) error {
 	return l.done(ctx, "UpdateLabel", 0, l.w.UpdateLabel(ctx, name, lb), "label", name)
 }
@@ -122,6 +123,8 @@ func (l *Live) CreatePR(ctx context.Context, in github.NewPR) (github.PullReques
 	return pr, l.done(ctx, "CreatePR", pr.Number, err, "head", in.Head, "base", in.Base, "draft", in.Draft, "body_len", len(in.Body))
 }
 
+// UpdatePR applies the non-nil title and body in u to pull request n, and logs the outcome.
+// It rejects a non-positive n.
 func (l *Live) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	if err := bad("UpdatePR", n); err != nil {
 		return err
