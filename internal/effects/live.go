@@ -83,6 +83,8 @@ func (l *Live) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return l.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
 
+// PinIssue pins issue n through the GitHub writer and logs the effect.
+// It rejects an invalid issue number before any call.
 func (l *Live) PinIssue(ctx context.Context, n int) error {
 	if err := bad("PinIssue", n); err != nil {
 		return err
@@ -97,6 +99,8 @@ func (l *Live) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return l.done(ctx, "AddLabels", n, l.w.AddLabels(ctx, n, labels...), "labels", labels)
 }
 
+// RemoveLabel removes label from issue n through the GitHub writer and logs
+// the effect. It rejects an invalid issue number before any call.
 func (l *Live) RemoveLabel(ctx context.Context, n int, label string) error {
 	if err := bad("RemoveLabel", n); err != nil {
 		return err
@@ -186,6 +190,8 @@ func (l *Live) Commit(ctx context.Context, op CommitOp) (CommitResult, error) {
 	return CommitResult{SHA: sha}, l.done(ctx, "Commit", 0, nil, "dir", op.Dir, "sha", sha, "message_len", len(op.Message))
 }
 
+// Push pushes op.Ref to op.Remote through the git client and logs the effect,
+// including whether force-with-lease was used.
 func (l *Live) Push(ctx context.Context, op PushOp) error {
 	return l.done(ctx, "Push", 0, l.g.Push(ctx, op), "remote", op.Remote, "ref", op.Ref, "force_with_lease", op.ForceWithLease)
 }
