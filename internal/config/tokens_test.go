@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestTokenCount(t *testing.T) {
@@ -43,5 +45,31 @@ func TestTokensPerDayConfig(t *testing.T) {
 		if !strings.Contains(errs.Error(), "tokens_per_day") {
 			t.Errorf("%s: errs = %v", bad, errs)
 		}
+	}
+}
+
+func TestTokenCountString(t *testing.T) {
+	for n, want := range map[int64]string{0: "0", 1234: "1234", 40_000_000: "40000000"} {
+		if got := TokenCount(n).String(); got != want {
+			t.Errorf("TokenCount(%d).String() = %q; want %q", n, got, want)
+		}
+	}
+}
+
+func TestTokenCountMarshalYAML(t *testing.T) {
+	v, err := TokenCount(1_500_000).MarshalYAML()
+	if err != nil || v != int64(1500000) {
+		t.Fatalf("MarshalYAML = %v (%T), %v", v, v, err)
+	}
+	type doc struct {
+		T TokenCount `yaml:"t"`
+	}
+	out, err := yaml.Marshal(doc{T: 1_500_000})
+	if err != nil || string(out) != "t: 1500000\n" {
+		t.Fatalf("Marshal = %q, %v", out, err)
+	}
+	var back doc
+	if err := yaml.Unmarshal(out, &back); err != nil || back.T != 1_500_000 {
+		t.Fatalf("Unmarshal = %v, %v", back.T, err)
 	}
 }
