@@ -52,3 +52,23 @@ func TestArdEnv(t *testing.T) {
 		t.Errorf("%v lacks %s", got, want)
 	}
 }
+
+func TestIsGitHubEnvName(t *testing.T) {
+	tests := []struct {
+		name string
+		want bool
+	}{
+		{"GITHUB_TOKEN", true},
+		{"GH_TOKEN", true},
+		{"gh_host", true},
+		{"MY_GITHUB_PAT", true},
+		{"GHOST", false},
+		{"PATH", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := IsGitHubEnvName(tt.name); got != tt.want {
+			t.Errorf("IsGitHubEnvName(%q) = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
