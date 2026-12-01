@@ -1,10 +1,24 @@
 # Written by ard init: sha256 of each starter file it wrote. Do not edit.
 version: v0.1.147-2-gf712e5d
 files:
-    .ard/scanners/architecture/prompt.txt: 2e2eb81977682c3b49fee3e27603cd76c8df351c5751038cfaaaa66136394565
     .ard/reviewers/eng-review/prompt.txt: b33c03ed2b3867196d12ded64707c1430093fcad7e38318d2b4d7f8fc8eef056
+    .ard/scanners/architecture/prompt.txt: 2e2eb81977682c3b49fee3e27603cd76c8df351c5751038cfaaaa66136394565
     .ard/scanners/cve/merge.jq: 1f9ad613f3601fd44380057e4bddeed30ae8092f5626f96ae578d1e1177ad328
     .ard/scanners/cve/scan: 4571e04609cc848adf61810a189ad5b38ee33aa4772bae5f755f99b15cabdf8d
+    .ard/scanners/docs/Dockerfile: 3ad37f5b611ab99746016ff61f1cdf389ac89c24e261fa60e3730dd4c3a6d535
+    .ard/scanners/docs/docscan.go: fa26d26326757b49ddc58fffef2bfb7ca094e06a41f6cb7490f53fc08ff0e419
+    .ard/scanners/docs/scan: f6e4761a96b0a1bee67665799de3e5cd2dc71a8069f64af06adefef11bd81d6f
+    .ard/scanners/lint/Dockerfile: e764ec4fec0381683b2c3399b71131fc4e0e285f7dd5bdbb1c725d95f51c26c0
+    .ard/scanners/lint/normalize.jq: f41017ac6ebf81894d21eea565a1b5e8e4f3c1da94d54dc52f54768de269a09a
+    .ard/scanners/lint/scan: 74a555898182a3d881c9b74d6f9ad91aaee63a1054cb1a1944bbe21f5416d557
+    .ard/scanners/lts/Dockerfile: 809b75c1f6cfb21fbada56255ff5e43cfa1893c38461b366dc109d2ff472a845
+    .ard/scanners/lts/eol.jq: 36511d145b77df69913bed8fbf0747f42d6016273dc65a6467b7994690210251
+    .ard/scanners/lts/products.json: 464764177387875ab8ecfb1659bb6ec5d34337cbbdc57ec04c4098f703303733
+    .ard/scanners/lts/refs.jq: fe1efa7b78d49c821eb443b6d3ac53a5ca872cb957d03cc0d78d5effe6d1be72
+    .ard/scanners/lts/scan: e0124db7f3b3d5e6dd80c3e372863aba71562890967a73d42c5cf17576ec6239
+    .ard/scanners/missing-tests/Dockerfile: d9f36a7c787a73c984e81bbac512ba8b1ac682e4eeb28d6cda223d7f1c59bfe2
+    .ard/scanners/missing-tests/missingtests.go: 62a06282a8048518f9cf4d244c52177df8465cec0ee3b699c5fbd8cfcd6e7119
+    .ard/scanners/missing-tests/scan: 63c084c072721e40ea8ba2725d80fcca24ea3eb1a6c6af6dcf40c42eaf0b3f0c
     .ard/triage/engineer/prompt.txt: 26dfaca0072bfde3556c3c06a9fb39f850412dcda9c13c69581b51cfe789134a
     .ard/triage/lead/prompt.txt: 90740e0e0f194f55e2216be6e3beb02aea527fcad75b9386ee31e3a45a515bed
     .ard/workers/engineer/prompt.txt: a35ebe5d750bd094cbfa31846e93c595d7cf064d41dd798be0b01ddfedba4d5a

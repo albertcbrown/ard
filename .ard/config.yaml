@@ -46,6 +46,13 @@ merge:
 
 overrides:
   scanners/cve: { every: 6h, max_open: 10, group_size: 1, autoclose: true }
+  # Gate 3 (#53): starter scanners that feed the cohort. Starter values, except
+  # group_size 3 for missing-tests and docs during the gate (owner, 2026-12-01).
+  # lint's baseline is empty: existing lint findings count as work.
+  scanners/missing-tests: { every: 24h, max_open: 5, group_size: 3, autoclose: true }
+  scanners/docs: { every: 3d, max_open: 3, group_size: 3, autoclose: true }
+  scanners/lint: { every: 24h, max_open: 3, group_size: 20, autoclose: true }
+  scanners/lts: { every: 7d, max_open: 5, group_size: 1, autoclose: true }
   # LLM scanner (#52): checks code against docs/proposal.md and the other design
   # docs CLAUDE.md names. Spend per run is capped by max_budget_usd; its issues
   # carry no ard:pending, so a maintainer sends them to triage.
