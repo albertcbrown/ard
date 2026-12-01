@@ -204,7 +204,7 @@ func run(ctx context.Context, o cli.JobPreOpts) error {
 		if _, err := os.Lstat(d); err != nil {
 			continue
 		}
-		if err := workspace.ChmodReadOnly(d); err != nil {
+		if err := lockReadOnly(d); err != nil {
 			return err
 		}
 	}
@@ -228,7 +228,41 @@ func chmodAdd(p string, mode fs.FileMode, bits fs.FileMode) error {
 	if have&bits == bits {
 		return nil
 	}
-	return os.Chmod(p, have|bits)
+	return chmod(p, have|bits)
+}
+
+// Redirectable for tests. chmod is every chmod pre makes; owned reports
+// whether this process owns a path.
+var (
+	chmod = os.Chmod
+	owned = ownedByMe
+)
+
+// lockReadOnly removes write permission from root and everything under it,
+// as workspace.ChmodReadOnly does for host jobs, with two differences for the
+// pod. A chmod that would change nothing is skipped. And root itself is left
+// alone when this process does not own it: /work is the root-owned mount
+// point of an emptyDir, which pre (a non-root uid) cannot chmod (EPERM), and
+// which the agent and post containers mount readOnly for a read-only job, so
+// the kernel refuses writes there anyway. Symlinks are never followed.
+func lockReadOnly(root string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink != 0 {
+			return err
+		}
+		st, err := d.Info()
+		if err != nil {
+			return err
+		}
+		const drop = 0o222 | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
+		if st.Mode()&drop == 0 {
+			return nil
+		}
+		if p == root && !owned(st) {
+			return nil
+		}
+		return chmod(p, st.Mode().Perm()&^0o222)
+	})
 }
 
 // groupWritable gives every directory under root g+rwxs and every file g+rw,

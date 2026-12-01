@@ -63,6 +63,8 @@ func bad(op string, n int) error {
 	return nil
 }
 
+// CreateIssue creates an issue through the wrapped writer and logs the effect
+// with the new issue number.
 func (l *Live) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issue, error) {
 	is, err := l.w.CreateIssue(ctx, in)
 	return is, l.done(ctx, "CreateIssue", is.Number, err, "title_len", len(in.Title), "body_len", len(in.Body), "labels", in.Labels)
@@ -103,6 +105,8 @@ func (l *Live) RemoveLabel(ctx context.Context, n int, label string) error {
 	return l.done(ctx, "RemoveLabel", n, l.w.RemoveLabel(ctx, n, label), "label", label)
 }
 
+// CreateLabel creates a repository label and logs it. A label has no issue
+// target (number 0), so it skips the synthetic-target check.
 func (l *Live) CreateLabel(ctx context.Context, lb github.Label) error {
 	return l.done(ctx, "CreateLabel", 0, l.w.CreateLabel(ctx, lb), "label", lb.Name)
 }
@@ -111,6 +115,8 @@ func (l *Live) UpdateLabel(ctx context.Context, name string, lb github.Label) er
 	return l.done(ctx, "UpdateLabel", 0, l.w.UpdateLabel(ctx, name, lb), "label", name)
 }
 
+// CreateComment posts a comment on issue n. It rejects a non-positive n with
+// ErrSyntheticTarget before anything is sent, and logs the body length.
 func (l *Live) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	if err := bad("CreateComment", n); err != nil {
 		return github.Comment{}, err
