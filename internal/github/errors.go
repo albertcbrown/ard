@@ -62,6 +62,7 @@ type RepoMovedError struct {
 	Location string // redirect target path, query stripped
 }
 
+// Error implements the error interface. It names the old and new repository when the move was resolved, and the redirect location otherwise.
 func (e *RepoMovedError) Error() string {
 	if e.To != (Repo{}) {
 		return fmt.Sprintf("github: repository %s has moved to %s; point ard at the new name", e.Repo, e.To)
@@ -69,6 +70,7 @@ func (e *RepoMovedError) Error() string {
 	return fmt.Sprintf("github: repository %s has moved (redirects to %s); point ard at its new name", e.Repo, e.Location)
 }
 
+// Unwrap returns ErrRepoMoved so errors.Is(err, ErrRepoMoved) matches.
 func (e *RepoMovedError) Unwrap() error { return ErrRepoMoved }
 
 // IsTransient reports whether retrying later may succeed: rate limits, 5xx
