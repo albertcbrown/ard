@@ -10,6 +10,7 @@ import (
 // Outcome is what close-out decided about a job.
 type Outcome string
 
+// OutcomeDone and the constants after it are the Outcome values close-out can decide.
 const (
 	OutcomeDone       Outcome = "done"
 	OutcomeChanges    Outcome = "changes"
