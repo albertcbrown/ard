@@ -149,6 +149,7 @@ var ErrBusy = errors.New("closeout: another close-out of this job is in flight")
 // Phase is how far close-out got.
 type Phase string
 
+// PhasePrepared and the constants after it are the Phase values, in the order close-out moves through them.
 const (
 	PhasePrepared  Phase = "prepared"
 	PhaseCommitted Phase = "committed"
