@@ -41,6 +41,7 @@ type GuardError struct {
 	Reasons []string
 }
 
+// Error implements the error interface. It lists each offending path with its reason, prefixed "committer: path guard: " and separated by "; ".
 func (e *GuardError) Error() string {
 	parts := make([]string, len(e.Paths))
 	for i := range e.Paths {
@@ -49,6 +50,7 @@ func (e *GuardError) Error() string {
 	return "committer: path guard: " + strings.Join(parts, "; ")
 }
 
+// Unwrap returns ErrGuard, so errors.Is(err, ErrGuard) matches a *GuardError.
 func (e *GuardError) Unwrap() error { return ErrGuard }
 
 func (e *GuardError) add(p, reason string) {
