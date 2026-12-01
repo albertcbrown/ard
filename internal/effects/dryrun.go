@@ -115,6 +115,8 @@ func (d *DryRun) CreateIssue(ctx context.Context, in github.NewIssue) (github.Is
 	return github.Issue{Number: n, Title: in.Title, Body: in.Body, Labels: in.Labels, State: github.StateOpen, URL: url}, nil
 }
 
+// UpdateIssue records an UpdateIssue effect with only the title, body, state and
+// state reason that are set, redacting title and body. It sends nothing to GitHub.
 func (d *DryRun) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) error {
 	p := map[string]any{}
 	if u.Title != nil {
@@ -133,6 +135,7 @@ func (d *DryRun) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) e
 	return err
 }
 
+// UpdateIssueBody records a body-only UpdateIssue effect by calling UpdateIssue.
 func (d *DryRun) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return d.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
@@ -157,6 +160,8 @@ func (d *DryRun) CreateLabel(ctx context.Context, l github.Label) error {
 	return err
 }
 
+// UpdateLabel records an UpdateLabel effect for the label name, with the new
+// name, color and redacted description. It changes no label on GitHub.
 func (d *DryRun) UpdateLabel(ctx context.Context, name string, l github.Label) error {
 	_, err := d.emit(ctx, "UpdateLabel", name, map[string]any{"name": l.Name, "color": l.Color, "description": d.r(l.Description)}, false, nil)
 	return err
