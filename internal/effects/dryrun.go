@@ -64,6 +64,7 @@ func (d *DryRun) Close() error {
 	return d.ledger.Close()
 }
 
+// DryRun reports true: this Effects implementation never touches GitHub.
 func (d *DryRun) DryRun() bool { return true }
 
 // emit logs and records one effect. If alloc, it assigns the next synthetic
@@ -138,6 +139,7 @@ func (d *DryRun) UpdateIssueBody(ctx context.Context, n int, body string) error 
 	return d.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
 
+// PinIssue records a PinIssue effect for issue n; nothing is pinned.
 func (d *DryRun) PinIssue(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "PinIssue", num(n), nil, false, nil)
 	return err
@@ -149,6 +151,7 @@ func (d *DryRun) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return err
 }
 
+// RemoveLabel records a RemoveLabel effect for the label on issue n; nothing is removed.
 func (d *DryRun) RemoveLabel(ctx context.Context, n int, label string) error {
 	_, err := d.emit(ctx, "RemoveLabel", num(n), map[string]any{"label": label}, false, nil)
 	return err
@@ -204,6 +207,7 @@ func (d *DryRun) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return err
 }
 
+// MarkReady records a MarkReady effect for pull request n; nothing is changed on GitHub.
 func (d *DryRun) MarkReady(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "MarkReady", num(n), nil, false, nil)
 	return err
@@ -222,6 +226,7 @@ func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput)
 	return int64(id), err
 }
 
+// UpdateBranch records an UpdateBranch effect for pull request n with the expected head SHA; the branch is not updated.
 func (d *DryRun) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	_, err := d.emit(ctx, "UpdateBranch", num(n), map[string]any{"expected_head": expectedHeadSHA}, false, nil)
 	return err
@@ -233,6 +238,7 @@ func (d *DryRun) MergePR(ctx context.Context, n int, in github.MergeInput) (gith
 	return github.MergeResult{}, err
 }
 
+// DeleteBranch records a DeleteBranch effect for branch; nothing is deleted.
 func (d *DryRun) DeleteBranch(ctx context.Context, branch string) error {
 	_, err := d.emit(ctx, "DeleteBranch", branch, nil, false, nil)
 	return err
