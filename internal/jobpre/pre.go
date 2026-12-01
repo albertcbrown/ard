@@ -159,7 +159,9 @@ func run(ctx context.Context, o cli.JobPreOpts) error {
 		return err
 	}
 
-	roleX := filepath.Join(paths.ctl, "role-x")
+	// Export on the job volume, beside the role's final place: ctl and job are
+	// separate emptyDirs, and a rename between them fails with EXDEV.
+	roleX := filepath.Join(paths.job, ".role-x")
 	if err := g.ExportPaths(ctx, repoDir, m.Role.SHA, roleX, m.Role.Path); err != nil {
 		return err
 	}
@@ -167,6 +169,9 @@ func run(ctx context.Context, o cli.JobPreOpts) error {
 		return perm("role path %q not found at %s", m.Role.Path, m.Role.SHA)
 	}
 	if err := os.Rename(filepath.Join(roleX, filepath.FromSlash(m.Role.Path)), paths.role); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(roleX); err != nil {
 		return err
 	}
 	if m.Sidecar != nil {
@@ -212,7 +217,18 @@ func groupWritableDir(dir string) error {
 	if err != nil {
 		return nil
 	}
-	return os.Chmod(dir, st.Mode().Perm()|0o070|fs.ModeSetgid)
+	return chmodAdd(dir, st.Mode(), 0o070|fs.ModeSetgid)
+}
+
+// chmodAdd adds bits to p's mode, unless it has them already: the emptyDir
+// mount points (/work, /job) are root-owned and already g+rwxs (fsGroup), so
+// a chmod by pre's non-root user would fail with EPERM for nothing.
+func chmodAdd(p string, mode fs.FileMode, bits fs.FileMode) error {
+	have := mode.Perm() | mode&fs.ModeSetgid
+	if have&bits == bits {
+		return nil
+	}
+	return os.Chmod(p, have|bits)
 }
 
 // groupWritable gives every directory under root g+rwxs and every file g+rw,
@@ -230,10 +246,10 @@ func groupWritable(root string) error {
 			return err
 		}
 		if d.IsDir() {
-			return os.Chmod(p, st.Mode().Perm()|0o070|fs.ModeSetgid)
+			return chmodAdd(p, st.Mode(), 0o070|fs.ModeSetgid)
 		}
 		if st.Mode().IsRegular() {
-			return os.Chmod(p, st.Mode().Perm()|0o060)
+			return chmodAdd(p, st.Mode(), 0o060)
 		}
 		return nil
 	})
