@@ -369,6 +369,7 @@ func (h *HTTP) r() string { return h.repo.Name }
 
 // ---- Reader ----
 
+// Identity returns the authenticated actor, resolving it on first use and caching it afterwards. For App auth it returns the app's bot user (slug + "[bot]"); for token auth it returns the token's user.
 func (h *HTTP) Identity(ctx context.Context) (Identity, error) {
 	h.idMu.Lock()
 	defer h.idMu.Unlock()
@@ -538,6 +539,7 @@ func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	return items, h.fail(ctx, "list labels", 0, err)
 }
 
+// GetPermission returns login's permission level on the repository. A 404 from GitHub is reported as Level "none" with a nil error.
 func (h *HTTP) GetPermission(ctx context.Context, login string) (Permission, error) {
 	p, _, err := h.gh.Repositories.GetPermissionLevel(ctx, h.o(), h.r(), login)
 	if err != nil {
@@ -835,6 +837,7 @@ func (h *HTTP) GetMergeSettings(ctx context.Context) (MergeSettings, error) {
 	return MergeSettings{AllowRebaseMerge: repo.GetAllowRebaseMerge(), AllowSquashMerge: repo.GetAllowSquashMerge(), AllowMergeCommit: repo.GetAllowMergeCommit()}, nil
 }
 
+// GetVariable reads an Actions repository variable. found is false, with a nil error, when the variable does not exist.
 func (h *HTTP) GetVariable(ctx context.Context, name string) (string, bool, error) {
 	v, _, err := h.gh.Actions.GetRepoVariable(ctx, h.o(), h.r(), name)
 	if err != nil {
