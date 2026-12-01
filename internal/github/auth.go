@@ -231,8 +231,12 @@ func (a *TokenAuth) sourceName() string {
 // NewTokenAuth wraps a token.
 func NewTokenAuth(token string) *TokenAuth { return &TokenAuth{Value: token} }
 
+// Kind reports AuthToken.
 func (*TokenAuth) Kind() AuthKind { return AuthToken }
 
+// Transport returns a RoundTripper that sets the Authorization header to the
+// bearer token on a clone of each request. base defaults to
+// http.DefaultTransport. It returns ErrNoCredentials when the token is empty.
 func (a *TokenAuth) Transport(base http.RoundTripper) (http.RoundTripper, error) {
 	if a.Value == "" {
 		return nil, ErrNoCredentials
@@ -248,6 +252,7 @@ func (a *TokenAuth) Transport(base http.RoundTripper) (http.RoundTripper, error)
 	}), nil
 }
 
+// Token returns the token value. The context is unused.
 func (a *TokenAuth) Token(context.Context) (string, error) { return a.Value, nil }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
