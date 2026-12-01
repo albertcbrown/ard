@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds doc comments to Live.DryRun, Live.MarkReady and Live.MergePR in internal/effects/live.go, and each comment starts with the method name. The code is otherwise untouched, so this matches the issue. Approved.
+The change adds three doc comments to Live.DryRun, Live.MarkReady and Live.MergePR in internal/effects/live.go. Each starts with the method name and matches plan.md. No code changes. Approved.
 
 ## Checks
 - `gofmt -l internal/effects` reports nothing, and `go build ./internal/effects/` succeeds.
