@@ -103,3 +103,29 @@ func TestCheckImageRef(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckInputPath(t *testing.T) {
+	tests := []struct {
+		path string
+		bad  bool
+	}{
+		{".ard-input/1/issue.md", false},
+		{"a/b.txt", false},
+		{"a/./b", false},
+		{".github/x", false},
+		{"", true},
+		{"/etc/passwd", true},
+		{"..", true},
+		{"../x", true},
+		{"a/../../x", true},
+		{"a..b", true},
+		{".git", true},
+		{".git/config", true},
+		{"./.git/hooks", true},
+	}
+	for _, tt := range tests {
+		if err := CheckInputPath(tt.path); (err != nil) != tt.bad {
+			t.Errorf("CheckInputPath(%q) error = %v, want error: %v", tt.path, err, tt.bad)
+		}
+	}
+}
