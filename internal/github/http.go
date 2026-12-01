@@ -483,6 +483,7 @@ func (h *HTTP) SearchIssues(ctx context.Context, q string, o SearchOpts) ([]Issu
 	return items, nil
 }
 
+// ListComments returns every comment on issue or pull request n, all pages, oldest first. A non-zero since limits it to comments updated at or after that time.
 func (h *HTTP) ListComments(ctx context.Context, n int, since time.Time) ([]Comment, error) {
 	opts := &gogh.IssueListCommentsOptions{}
 	opts.PerPage = 100
@@ -700,6 +701,7 @@ func (h *HTTP) RequiredChecks(ctx context.Context, branch string) (RequiredCheck
 	return res, nil
 }
 
+// ListCheckRuns returns the latest check run per check on sha (filter=latest), across all pages.
 func (h *HTTP) ListCheckRuns(ctx context.Context, sha string) ([]CheckRun, error) {
 	opts := &gogh.ListCheckRunsOptions{Filter: gogh.Ptr("latest"), ListOptions: gogh.ListOptions{PerPage: 100}}
 	items, err := paginate(0, func(page int) ([]CheckRun, int, error) {
@@ -717,6 +719,7 @@ func (h *HTTP) ListCheckRuns(ctx context.Context, sha string) ([]CheckRun, error
 	return items, h.fail(ctx, fmt.Sprintf("list check runs of %s", sha), 0, err)
 }
 
+// ListCommitStatuses returns the latest status per context on sha, across all pages. It reads the list endpoint rather than the combined status because only it carries each status's creator. A missing permission is an error (ErrForbidden), never "none".
 func (h *HTTP) ListCommitStatuses(ctx context.Context, sha string) ([]CommitStatus, error) {
 	// The list endpoint, not the combined status: only it carries each
 	// status's creator, which a rule pinned to an App needs. It returns every
