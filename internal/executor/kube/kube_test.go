@@ -295,10 +295,64 @@ func TestPrepareRefusals(t *testing.T) {
 	if _, err := e.ex.Prepare(ctx, j); !errors.Is(err, executor.ErrInvalidJob) {
 		t.Errorf("long id: %v", err)
 	}
-	j = testJob("01HFFFFFFFFFFFFFFFFFFFFFFE")
+}
+
+func outputJob(id string) executor.Job {
+	j := testJob(id)
 	j.Stage, j.ReadOnly, j.Output = "scanner", true, true
-	if _, err := e.ex.Prepare(ctx, j); !errors.Is(err, executor.ErrInvalidJob) {
-		t.Errorf("output: %v", err)
+	return j
+}
+
+func TestPrepareOutput(t *testing.T) {
+	e := newEnv(t, nil)
+	h, err := e.ex.Prepare(context.Background(), outputJob("01HFFFFFFFFFFFFFFFFFFFFFFE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.OutDir != filepath.Join(h.Home, "out") || h.View.Out != jobpod.MountOut {
+		t.Errorf("OutDir %q View.Out %q", h.OutDir, h.View.Out)
+	}
+	if fi, err := os.Stat(h.OutDir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("out dir: %v %v", fi, err)
+	}
+	if h2, err := e.ex.Prepare(context.Background(), testJob("01HFFFFFFFFFFFFFFFFFFFFFFF")); err != nil || h2.OutDir != "" || h2.View.Out != "" {
+		t.Errorf("non-output job: %+v %v", h2, err)
+	}
+}
+
+func TestPullCopiesFindings(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string // "" = no findings file
+	}{
+		{"findings", map[string]string{"work/a": "x", "out/stdout": "s", "out/findings.jsonl": "{}\n"}, "{}\n"},
+		{"none", map[string]string{"work/a": "x", "out/stdout": "s"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			ctx := context.Background()
+			h, err := e.ex.Prepare(ctx, outputJob("01HHHHHHHHHHHHHHHHHHHHHHHH"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h, err = e.ex.Start(ctx, h, testCmd()); err != nil {
+				t.Fatal(err)
+			}
+			e.serve(func(w http.ResponseWriter, r *http.Request) { w.Write(tarGz(t, tc.files)) })
+			e.agentDone(h, 0, 0)
+			if st := e.waitTerminal(h); st.State != executor.Exited {
+				t.Fatalf("status %+v", st)
+			}
+			got, err := os.ReadFile(filepath.Join(h.OutDir, "findings.jsonl"))
+			if tc.want == "" {
+				if err == nil {
+					t.Errorf("unexpected findings file %q", got)
+				}
+			} else if err != nil || string(got) != tc.want {
+				t.Errorf("findings %q, %v", got, err)
+			}
+		})
 	}
 }
 

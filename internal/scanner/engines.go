@@ -27,8 +27,8 @@ var (
 	_ Readier = Unavailable{}
 )
 
-// ErrExecutorUnsupported means the executor cannot run an LLM scanner (the
-// Kubernetes executor has no output dir yet, #454). Like ErrNoCredential, the
+// ErrExecutorUnsupported means the executor cannot run an LLM scanner (none
+// does today; the Kubernetes executor now has an output dir, #454). Like ErrNoCredential, the
 // run is not recorded: the scanner stays due.
 var ErrExecutorUnsupported = errors.New("scanner: the executor cannot run LLM scanners")
 

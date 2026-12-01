@@ -167,10 +167,6 @@ func (e *Executor) Prepare(ctx context.Context, j executor.Job) (executor.Handle
 	if len(j.ID) > jobpod.MaxJobID {
 		return executor.Handle{}, fmt.Errorf("%w: id %q is too long for a pod name", executor.ErrInvalidJob, j.ID)
 	}
-	if j.Output {
-		// The pod has no writable output mount for a read-only job yet.
-		return executor.Handle{}, fmt.Errorf("%w: an output dir (LLM scanner) is not supported on Kubernetes yet", executor.ErrInvalidJob)
-	}
 	if j.RoleSource.SHA == "" || j.RoleSource.Path == "" {
 		return executor.Handle{}, fmt.Errorf("%w: no role source (a config without a commit cannot run on Kubernetes)", executor.ErrInvalidJob)
 	}
@@ -199,6 +195,16 @@ func (e *Executor) Prepare(ctx context.Context, j executor.Job) (executor.Handle
 	}
 	if h.HistoryDir == "" {
 		h.View.History = ""
+	}
+	if j.Output {
+		// The pod's out emptyDir is the agent's writable output dir; post serves
+		// findings.jsonl from it and pull copies it into OutDir.
+		od, err := workspace.MakeOutDir(h.Home)
+		if err != nil {
+			e.o.WS.Discard(context.WithoutCancel(ctx), h)
+			return executor.Handle{}, err
+		}
+		h.OutDir, h.View.Out = od, jobpod.MountOut
 	}
 	m := jobpod.Manifest{V: jobpod.ManifestVersion, Repo: j.Repo, BaseSHA: h.BaseSHA,
 		History: j.History, ReadOnly: j.ReadOnly,
