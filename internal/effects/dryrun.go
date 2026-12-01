@@ -64,6 +64,7 @@ func (d *DryRun) Close() error {
 	return d.ledger.Close()
 }
 
+// DryRun reports true: this Effects implementation never touches GitHub.
 func (d *DryRun) DryRun() bool { return true }
 
 // emit logs and records one effect. If alloc, it assigns the next synthetic
@@ -206,6 +207,7 @@ func (d *DryRun) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return err
 }
 
+// MarkReady records a MarkReady effect for pull request n; nothing is changed on GitHub.
 func (d *DryRun) MarkReady(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "MarkReady", num(n), nil, false, nil)
 	return err
@@ -236,6 +238,7 @@ func (d *DryRun) MergePR(ctx context.Context, n int, in github.MergeInput) (gith
 	return github.MergeResult{}, err
 }
 
+// DeleteBranch records a DeleteBranch effect for branch; nothing is deleted.
 func (d *DryRun) DeleteBranch(ctx context.Context, branch string) error {
 	_, err := d.emit(ctx, "DeleteBranch", branch, nil, false, nil)
 	return err
