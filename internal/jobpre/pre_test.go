@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -317,4 +320,134 @@ func TestChmodAdd(t *testing.T) {
 	if err := chmodAdd("/nonexistent/x", 0o777|fs.ModeSetgid, 0o070|fs.ModeSetgid); err != nil {
 		t.Errorf("chmodAdd with the bits present called chmod: %v", err)
 	}
+}
+
+// mountRoots makes dirs look like a pod's emptyDir mount points to pre: mode
+// 02777, not owned by this process, and every chmod on them fails with EPERM,
+// as it does for pre's non-root uid in a pod. It returns the chmods tried on them.
+func mountRoots(t *testing.T, dirs ...string) *[]string {
+	t.Helper()
+	isRoot := map[string]bool{}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(d, 0o777|fs.ModeSetgid); err != nil {
+			t.Fatal(err)
+		}
+		isRoot[filepath.Clean(d)] = true
+	}
+	var tried []string
+	oldChmod, oldOwned := chmod, owned
+	chmod = func(p string, m fs.FileMode) error {
+		if isRoot[filepath.Clean(p)] {
+			tried = append(tried, p)
+			return &fs.PathError{Op: "chmod", Path: p, Err: syscall.EPERM}
+		}
+		return os.Chmod(p, m)
+	}
+	owned = func(fi fs.FileInfo) bool {
+		for d := range isRoot {
+			if st, err := os.Stat(d); err == nil && os.SameFile(st, fi) {
+				return false
+			}
+		}
+		return true
+	}
+	t.Cleanup(func() { chmod, owned = oldChmod, oldOwned })
+	return &tried
+}
+
+// TestPreOnMountPoints runs pre with /work and /job as mount points it cannot
+// chmod, as in a pod, for a writable and a read-only manifest (#556).
+func TestPreOnMountPoints(t *testing.T) {
+	for _, ro := range []bool{false, true} {
+		t.Run(map[bool]string{false: "writable", true: "read only"}[ro], func(t *testing.T) {
+			f := newFixture(t)
+			tried := mountRoots(t, paths.work, paths.job)
+			f.manifest(t, func(m *jobpod.Manifest, f *fixture) { m.ReadOnly = ro })
+			if err := f.run("file://" + f.base); err != nil {
+				t.Fatalf("pre failed on mount points: %v", err)
+			}
+			if len(*tried) > 0 {
+				t.Errorf("pre tried to chmod the mount points %v", *tried)
+			}
+			// A chmod that bypasses the hook would succeed here (the test owns the
+			// dirs) but fail in a pod: the mount points must keep their mode.
+			for _, d := range []string{paths.work, paths.job} {
+				if st, _ := os.Stat(d); st.Mode()&(fs.ModePerm|fs.ModeSetgid) != 0o777|fs.ModeSetgid {
+					t.Errorf("mount point %s changed to %v", d, st.Mode())
+				}
+			}
+			st, err := os.Stat(filepath.Join(paths.work, "a.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if writable := st.Mode().Perm()&0o222 != 0; writable == ro {
+				t.Errorf("a.txt mode %v with read only = %v", st.Mode(), ro)
+			}
+			if st, _ := os.Stat(filepath.Join(paths.role, "prompt.md")); st.Mode().Perm()&0o222 != 0 {
+				t.Errorf("role writable: %v", st.Mode())
+			}
+		})
+	}
+}
+
+// TestLockReadOnly: everything under the root loses write permission; the
+// root too when this process owns it, and never a chmod that changes nothing.
+func TestLockReadOnly(t *testing.T) {
+	for _, mount := range []bool{false, true} {
+		t.Run(map[bool]string{false: "owned root", true: "mount point root"}[mount], func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "w")
+			write(t, filepath.Join(root, "sub", "f.txt"), "x", 0o644)
+			write(t, filepath.Join(root, "ro.txt"), "x", 0o444)
+			t.Cleanup(func() { workspace.ChmodWritable(root) })
+			var tried *[]string
+			if mount {
+				tried = mountRoots(t, root)
+			}
+			if err := lockReadOnly(root); err != nil {
+				t.Fatalf("lockReadOnly: %v", err)
+			}
+			for _, p := range []string{"sub", "sub/f.txt", "ro.txt"} {
+				if st, _ := os.Stat(filepath.Join(root, p)); st.Mode().Perm()&0o222 != 0 {
+					t.Errorf("%s still writable: %v", p, st.Mode())
+				}
+			}
+			st, _ := os.Stat(root)
+			if mount {
+				if len(*tried) > 0 || st.Mode().Perm() != 0o777 {
+					t.Errorf("mount point root chmodded (%v), mode %v", *tried, st.Mode())
+				}
+			} else if st.Mode().Perm()&0o222 != 0 {
+				t.Errorf("owned root still writable: %v", st.Mode())
+			}
+		})
+	}
+}
+
+// TestPreChmodsThroughHook keeps every chmod in pre.go behind the chmod
+// variable, so TestPreOnMountPoints sees it: a direct os.Chmod or
+// workspace.ChmodReadOnly call would chmod a pod's mount point unseen.
+func TestPreChmodsThroughHook(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "pre.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if x, ok := sel.X.(*ast.Ident); ok {
+				switch name := x.Name + "." + sel.Sel.Name; name {
+				case "os.Chmod", "os.Lchmod", "syscall.Chmod", "workspace.ChmodReadOnly":
+					t.Errorf("%s: pre calls %s directly; use chmod or lockReadOnly", fset.Position(call.Pos()), name)
+				}
+			}
+		}
+		return true
+	})
 }
