@@ -875,6 +875,8 @@ func (h *HTTP) UpdateIssue(ctx context.Context, n int, u IssueUpdate) error {
 	return h.fail(ctx, fmt.Sprintf("update issue %d", n), n, err)
 }
 
+// PinIssue pins issue n to the repository through the GraphQL pinIssue mutation.
+// It looks the issue up first to get its node id.
 func (h *HTTP) PinIssue(ctx context.Context, n int) error {
 	is, err := h.GetIssue(ctx, n)
 	if err != nil {
@@ -891,6 +893,8 @@ func (h *HTTP) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return h.fail(ctx, fmt.Sprintf("add labels %d", n), n, err)
 }
 
+// RemoveLabel removes label from issue n. A missing label (404) is not an
+// error, so the call is idempotent.
 func (h *HTTP) RemoveLabel(ctx context.Context, n int, label string) error {
 	_, err := h.gh.Issues.RemoveLabelForIssue(ctx, h.o(), h.r(), n, label)
 	if err != nil && is404(err) {
@@ -986,6 +990,10 @@ func (h *HTTP) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) 
 	return h.fail(ctx, fmt.Sprintf("update branch %d", n), n, err)
 }
 
+// MergePR squash-merges pull request n, guarded by in.SHA so only the reviewed
+// head is merged. An empty SHA is rejected. A 405 maps to ErrNotMergeable and a
+// 409 to ErrConflict; a response that reports the PR as not merged is also
+// ErrNotMergeable.
 func (h *HTTP) MergePR(ctx context.Context, n int, in MergeInput) (MergeResult, error) {
 	if in.SHA == "" {
 		return MergeResult{}, fmt.Errorf("github: merge PR %d: head SHA is required", n)
