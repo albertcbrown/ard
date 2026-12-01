@@ -102,6 +102,7 @@ func (d *DryRun) emit(ctx context.Context, op, target string, payload map[string
 
 func (d *DryRun) r(s string) string { return d.redact(s) }
 
+// CreateIssue records the issue it would create and returns it with a synthetic number and a dry-run:// URL; nothing is sent to GitHub.
 func (d *DryRun) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issue, error) {
 	p := map[string]any{"title": d.r(in.Title), "body": d.r(in.Body), "labels": in.Labels}
 	var url string
@@ -142,6 +143,7 @@ func (d *DryRun) PinIssue(ctx context.Context, n int) error {
 	return err
 }
 
+// AddLabels records the labels it would add to issue n; no label is changed.
 func (d *DryRun) AddLabels(ctx context.Context, n int, labels ...string) error {
 	_, err := d.emit(ctx, "AddLabels", num(n), map[string]any{"labels": labels}, false, nil)
 	return err
@@ -152,6 +154,8 @@ func (d *DryRun) RemoveLabel(ctx context.Context, n int, label string) error {
 	return err
 }
 
+// CreateLabel records the label creation in the ledger; the label is not
+// created on GitHub.
 func (d *DryRun) CreateLabel(ctx context.Context, l github.Label) error {
 	_, err := d.emit(ctx, "CreateLabel", l.Name, map[string]any{"name": l.Name, "color": l.Color, "description": d.r(l.Description)}, false, nil)
 	return err
@@ -162,6 +166,7 @@ func (d *DryRun) UpdateLabel(ctx context.Context, name string, l github.Label) e
 	return err
 }
 
+// CreateComment records the comment it would post on issue n, with the body redacted in the log, and returns a Comment with a synthetic ID.
 func (d *DryRun) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	id, err := d.emit(ctx, "CreateComment", num(n), map[string]any{"body": d.r(body)}, true, func(id int) map[string]any {
 		return map[string]any{"id": id}
@@ -172,6 +177,8 @@ func (d *DryRun) CreateComment(ctx context.Context, n int, body string) (github.
 	return github.Comment{ID: int64(id), Body: body}, nil
 }
 
+// CreatePR records the effect and returns an open PullRequest with the next
+// synthetic number and a dry-run://pull/N URL; no pull request is opened.
 func (d *DryRun) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	p := map[string]any{"title": d.r(in.Title), "body": d.r(in.Body), "head": in.Head, "base": in.Base, "draft": in.Draft}
 	var url string
@@ -202,6 +209,8 @@ func (d *DryRun) MarkReady(ctx context.Context, n int) error {
 	return err
 }
 
+// CreateReview records the review and its inline comments, and returns a
+// synthetic review id; nothing is posted to GitHub.
 func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	inline := make([]map[string]any, 0, len(in.Comments))
 	for _, c := range in.Comments {
