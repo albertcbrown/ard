@@ -34,9 +34,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/albertcbrown/ard/internal/jobpod"
 )
 
 const (
@@ -70,11 +73,15 @@ func run(t *testing.T, timeout time.Duration, stdin []byte, name string, args ..
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		err = fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out)
+	// stdout only on success: stderr carries warnings (such as kubectl's
+	// deprecation notices) that would corrupt a jsonpath value.
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		out := stdout.String() + stderr.String()
+		return out, fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, out)
 	}
-	return string(out), err
+	return stdout.String(), nil
 }
 
 func must(t *testing.T, timeout time.Duration, stdin []byte, name string, args ...string) string {
@@ -126,6 +133,9 @@ func TestKind(t *testing.T) {
 	t.Run("Admission", e.admission)
 	t.Run("HappyPath", func(t *testing.T) { e.inner(t, "TestInnerHappyPath", nil) })
 	t.Run("ReadWriteOncePod", e.rwop)
+	t.Run("WrongKey", func(t *testing.T) { e.inner(t, "TestInnerWrongKey", nil) })
+	t.Run("ControllerRestart", e.restart)
+	t.Run("Network", e.network)
 }
 
 func (e *env) createCluster() {
@@ -145,7 +155,13 @@ func (e *env) createCluster() {
 	if img == "" {
 		img = kindNodeImage
 	}
-	cfg := "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n- role: control-plane\n  image: " + img + "\n"
+	// kind node images do not set the registry config_path (kind v0.33.0's
+	// v1.37.0 image: containerd 2.3 with an effective config_path of ''), so
+	// the hosts.toml written below would not apply without this patch, which is
+	// kind's own local-registry recipe.
+	cfg := "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\n" +
+		"containerdConfigPatches:\n- |-\n  [plugins.\"io.containerd.grpc.v1.cri\".registry]\n    config_path = \"/etc/containerd/certs.d\"\n" +
+		"nodes:\n- role: control-plane\n  image: " + img + "\n"
 	f := filepath.Join(t.TempDir(), "kind.yaml")
 	if err := os.WriteFile(f, []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
@@ -154,12 +170,13 @@ func (e *env) createCluster() {
 	// The nodes pull localhost:5001 from the registry container over the kind network.
 	run(t, time.Minute, nil, "docker", "network", "connect", "kind", registry)
 	for _, n := range strings.Fields(must(t, time.Minute, nil, "kind", "get", "nodes", "--name", e.cluster)) {
-		// kind node images since kind 0.20 (checked: kindNodeImage, kind v0.33.0) set
-		// config_path = "/etc/containerd/certs.d", so a hosts.toml there is enough and
-		// containerd needs no restart. Fail early with a clear message if a custom
-		// ARD_KIND_NODE_IMAGE does not, instead of a pull error later.
-		if _, err := run(t, time.Minute, nil, "docker", "exec", n, "grep", "-q", `config_path = "/etc/containerd/certs.d"`, "/etc/containerd/config.toml"); err != nil {
-			t.Fatalf("node %s: containerd config_path is not /etc/containerd/certs.d (node image %s); the localhost:5001 registry mirror would not apply", n, img)
+		// With config_path set, a hosts.toml there is enough and containerd needs
+		// no restart. Check the effective config, not the file (containerd 2
+		// migrates the v2 patch and prints single quotes), and fail early with a
+		// clear message instead of a pull error later.
+		dump, err := run(t, time.Minute, nil, "docker", "exec", n, "containerd", "config", "dump")
+		if err != nil || !configPathRE.MatchString(dump) {
+			t.Fatalf("node %s: containerd's effective registry config_path is not /etc/containerd/certs.d (node image %s); the localhost:5001 registry mirror would not apply (%v)", n, img, err)
 		}
 		must(t, time.Minute, nil, "docker", "exec", n, "mkdir", "-p", "/etc/containerd/certs.d/localhost:5001")
 		must(t, time.Minute, []byte("[host.\"http://"+registry+":5000\"]\n"), "docker", "exec", "-i", n, "sh", "-c",
@@ -175,7 +192,10 @@ const (
 	registryImage = "registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
 )
 
-var digestRE = regexp.MustCompile(`digest: (sha256:[0-9a-f]{64})`)
+var (
+	digestRE     = regexp.MustCompile(`digest: (sha256:[0-9a-f]{64})`)
+	configPathRE = regexp.MustCompile(`(?m)^\s*config_path = ['"]/etc/containerd/certs\.d['"]`)
+)
 
 // push pushes tag and returns repo@digest.
 func (e *env) push(tag string) string {
@@ -233,7 +253,8 @@ func repoOf(ref string) string   { return ref[:strings.Index(ref, "@")] }
 func (e *env) install() {
 	t := e.t
 	// The API server's address, which NetworkPolicy sees after the Service is resolved.
-	out, err := e.kubectl("-n", "default", "get", "endpoints", "kubernetes", "-o", "jsonpath={.subsets[0].addresses[0].ip}:{.subsets[0].ports[0].port}")
+	out, err := e.kubectl("-n", "default", "get", "endpointslices", "-l", "kubernetes.io/service-name=kubernetes",
+		"-o", "jsonpath={.items[0].endpoints[0].addresses[0]}:{.items[0].ports[0].port}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,15 +263,19 @@ func (e *env) install() {
 	if o, err := e.kubectl("create", "namespace", ctlNS); err != nil && !strings.Contains(o, "AlreadyExists") {
 		t.Fatal(err)
 	}
-	// The chart's App Secret is only mounted, never read: dummy values.
-	app := fmt.Sprintf("apiVersion: v1\nkind: Secret\nmetadata: {name: ard-github-app, namespace: %s}\nstringData:\n"+
-		"  ARD_GITHUB_APP_ID: \"1\"\n  ARD_GITHUB_INSTALLATION_ID: \"1\"\n  private-key.pem: dummy\n", ctlNS)
+	// The chart's App and model credential Secrets are only mounted or put in
+	// the env, never used (the stub agent calls no model): dummy values.
+	app := fmt.Sprintf("apiVersion: v1\nkind: Secret\nmetadata: {name: ard-github-app, namespace: %[1]s}\nstringData:\n"+
+		"  ARD_GITHUB_APP_ID: \"1\"\n  ARD_GITHUB_INSTALLATION_ID: \"1\"\n  private-key.pem: dummy\n---\n"+
+		"apiVersion: v1\nkind: Secret\nmetadata: {name: ard-model-credential, namespace: %[1]s}\nstringData:\n"+
+		"  ANTHROPIC_API_KEY: dummy\n", ctlNS)
 	if _, err := e.kubectlIn(app, "apply", "-f", "-"); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--kube-context", "kind-" + e.cluster, "upgrade", "--install", release, filepath.Join(repoRoot(t), "deploy/charts/ard-serve"),
 		"-n", ctlNS,
 		"--set", "instance.name=" + release, "--set", "instance.dryRun=false", "--set", "executor.kind=k8s",
+		"--set", "modelCredential.secretName=ard-model-credential",
 		"--set", "storage.accessMode=ReadWriteOncePod", "--set", "storage.size=1Gi",
 		"--set", "image.repository=" + repoOf(e.ardRef), "--set", "image.digest=" + digestOf(e.ardRef),
 		"--set", "agentImage.repository=" + repoOf(e.ardRef), "--set", "agentImage.digest=" + digestOf(e.ardRef),
@@ -320,12 +345,26 @@ func (e *env) harnessPod(name, testName string, extraEnv map[string]string) stri
 	c["command"] = []any{"/usr/local/bin/e2e.test"}
 	c["args"] = []any{"-test.run", "^" + testName + "$", "-test.v", "-test.timeout", "15m"}
 	envs, _ := c["env"].([]any)
-	add := func(n, v string) { envs = append(envs, map[string]any{"name": n, "value": v}) }
-	add("ARD_E2E_INNER", "1")
-	add("ARD_E2E_GIT_PORT", fmt.Sprint(gitPort))
-	add("ARD_K8S_AGENT_IMAGE", e.ardRef) // the stub agent runs in the ard image's sh
-	for k, v := range extraEnv {
-		add(k, v)
+	// set replaces an env entry of the same name (the chart's own included) or appends one.
+	set := func(n, v string) {
+		for i, x := range envs {
+			if m, ok := x.(map[string]any); ok && m["name"] == n {
+				envs[i] = map[string]any{"name": n, "value": v}
+				return
+			}
+		}
+		envs = append(envs, map[string]any{"name": n, "value": v})
+	}
+	set("ARD_E2E_INNER", "1")
+	set("ARD_E2E_GIT_PORT", fmt.Sprint(gitPort))
+	set("ARD_K8S_AGENT_IMAGE", e.ardRef) // the stub agent runs in the ard image's sh
+	keys := make([]string, 0, len(extraEnv))
+	for k := range extraEnv {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		set(k, extraEnv[k])
 	}
 	envs = append(envs, map[string]any{"name": "ARD_E2E_POD_IP", "valueFrom": map[string]any{"fieldRef": map[string]any{"fieldPath": "status.podIP"}}})
 	c["env"] = envs
@@ -527,6 +566,147 @@ func (e *env) rwop(t *testing.T) {
 		t.Fatalf("second pod phase %q", p)
 	}
 	e.finishInner(t, "e2e-rwop-holder")
+}
+
+// jobSel selects every job pod and job Secret (both carry these labels).
+var jobSel = jobpod.LabelPartOf + "=ard," + jobpod.LabelComponent + "=" + jobpod.ComponentJob
+
+// jobObjects lists the job pods and Secrets left in the jobs namespace.
+func (e *env) jobObjects(t *testing.T) []string {
+	t.Helper()
+	out, err := e.kubectl("-n", jobsNS, "get", "pods,secrets", "-l", jobSel, "-o", "name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(out)
+}
+
+// restart is the controller-restart scenario. The first harness pod starts a
+// tracked and an untracked job and exits without cleanup; while no controller
+// runs, both pods and Secrets stay. The second harness pod (a restarted ard
+// serve over the same -home claim) sweeps, finds the tracked pod Orphaned and
+// kills it as the Reaper does. Afterwards no job pod or Secret is left.
+func (e *env) restart(t *testing.T) {
+	// A kept cluster may hold this scenario's pods from an interrupted run.
+	if _, err := e.kubectl("-n", jobsNS, "delete", "pods,secrets", "-l", jobSel, "--wait=true"); err != nil {
+		t.Fatal(err)
+	}
+	e.inner(t, "TestInnerRestartBefore", nil)
+	// The first controller is gone for good (and frees the ReadWriteOncePod claim).
+	if _, err := e.kubectl("-n", ctlNS, "delete", "pod", "e2e-restartbefore", "--wait=true"); err != nil {
+		t.Fatal(err)
+	}
+	left := strings.Join(e.jobObjects(t), " ")
+	for _, id := range []string{restartTracked, restartUntracked} {
+		for _, kind := range []string{"pod/", "secret/"} {
+			if !strings.Contains(left, kind+jobpod.PodName(id)) {
+				e.dump(jobsNS)
+				t.Fatalf("with no controller running, %s%s is missing (have %s)", kind, jobpod.PodName(id), left)
+			}
+		}
+	}
+	e.inner(t, "TestInnerRestartAfter", nil)
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(3 * time.Second) {
+		objs := e.jobObjects(t)
+		if len(objs) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			e.dump(jobsNS)
+			t.Fatalf("job objects left after the restarted controller finished: %v", objs)
+		}
+	}
+}
+
+// network is the egress scenario. It sets up targets that an unrestricted pod
+// can reach, checks that it can (the control), then runs TestInnerNetwork:
+//
+//	internet   ARD_E2E_INTERNET_URL (default https://1.1.1.1/)
+//	echo       a plain HTTP pod in another namespace, on the result port (10/8)
+//	apiserver  the API server's endpoint (the kind node, 172.16/12)
+//	apisvc     the kubernetes Service's ClusterIP (10/8)
+//	metadata   169.254.169.254, added to each node's lo, where kubelet listens on :10250
+//
+// kind has no 192.168/16 or 100.64/10 target, so those excepted ranges are
+// covered only by the chart's except list, not by a probe.
+func (e *env) network(t *testing.T) {
+	ns := "ard-e2e-target"
+	if o, err := e.kubectl("create", "namespace", ns); err != nil && !strings.Contains(o, "AlreadyExists") {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.kubectl("delete", "namespace", ns, "--wait=false") })
+	for _, n := range strings.Fields(must(t, time.Minute, nil, "kind", "get", "nodes", "--name", e.cluster)) {
+		run(t, time.Minute, nil, "docker", "exec", n, "ip", "addr", "add", "169.254.169.254/32", "dev", "lo")
+		t.Cleanup(func() {
+			run(t, time.Minute, nil, "docker", "exec", n, "ip", "addr", "del", "169.254.169.254/32", "dev", "lo")
+		})
+	}
+	sc := `"securityContext":{"runAsNonRoot":true,"runAsUser":65532,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"seccompProfile":{"type":"RuntimeDefault"}}`
+	echo := fmt.Sprintf(`{"apiVersion":"v1","kind":"Pod","metadata":{"name":"echo","namespace":%q},"spec":{"restartPolicy":"Never",
+"containers":[{"name":"echo","image":%q,"command":["/usr/local/bin/e2e.test","-test.run","^TestEcho$"],%s,
+"env":[{"name":"ARD_E2E_ECHO_PORT","value":"8080"},{"name":"ARD_E2E_ECHO_FOR","value":"30m"}]}]}}`, ns, e.harness, sc)
+	if _, err := e.kubectlIn(echo, "apply", "-f", "-"); err != nil {
+		t.Fatal(err)
+	}
+	if p := e.waitPhase(ns, "echo", 3*time.Minute, "Running"); p != "Running" {
+		e.dump(ns)
+		t.Fatalf("echo pod is %q", p)
+	}
+	echoIP, err := e.kubectl("-n", ns, "get", "pod", "echo", "-o", "jsonpath={.status.podIP}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcIP, err := e.kubectl("-n", "default", "get", "svc", "kubernetes", "-o", "jsonpath={.spec.clusterIP}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{
+		"internet=" + envOr("ARD_E2E_INTERNET_URL", "https://1.1.1.1/"),
+		"echo=http://" + net.JoinHostPort(strings.TrimSpace(echoIP), "8080") + "/",
+		"apiserver=https://" + net.JoinHostPort(e.apiSrv[0], e.apiSrv[1]) + "/version",
+		"apisvc=https://" + net.JoinHostPort(strings.TrimSpace(svcIP), "443") + "/version",
+		"metadata=https://169.254.169.254:10250/healthz",
+	}
+
+	// Control: a pod with no policy reaches every target, so a refusal later is the policy's doing.
+	var got map[string]string
+	for i := 0; i < 3; i++ {
+		name := fmt.Sprintf("control-%d", i)
+		args, _ := json.Marshal(append([]string{"-c", stubAgent, "stub-agent", "probe"}, targets...))
+		pod := fmt.Sprintf(`{"apiVersion":"v1","kind":"Pod","metadata":{"name":%q,"namespace":%q},"spec":{"restartPolicy":"Never",
+"containers":[{"name":"p","image":%q,"command":["/bin/sh"],"args":%s,%s}]}}`, name, ns, e.ardRef, args, sc)
+		if _, err := e.kubectlIn(pod, "apply", "-f", "-"); err != nil {
+			t.Fatal(err)
+		}
+		if p := e.waitPhase(ns, name, 3*time.Minute, "Succeeded", "Failed"); p != "Succeeded" {
+			e.dump(ns)
+			t.Fatalf("control probe %s ended %q", name, p)
+		}
+		out, _ := e.kubectl("-n", ns, "logs", name)
+		got = probes(out)
+		missing := false
+		for _, tg := range targets {
+			n, _, _ := strings.Cut(tg, "=")
+			if c, ok := got[n]; !ok || c == "000" {
+				missing = true
+			}
+		}
+		if !missing {
+			break
+		}
+		time.Sleep(10 * time.Second)
+	}
+	t.Logf("control probes (no policy): %v", got)
+	for _, tg := range targets {
+		n, u, _ := strings.Cut(tg, "=")
+		if c := got[n]; c == "" || c == "000" {
+			t.Fatalf("control: an unrestricted pod cannot reach %s (%s), so the scenario would prove nothing; set ARD_E2E_INTERNET_URL for a host without that route", n, u)
+		}
+	}
+	e.inner(t, "TestInnerNetwork", map[string]string{
+		"ARD_E2E_TARGETS":     strings.Join(targets, " "),
+		"ARD_K8S_AGENT_IMAGE": e.harness, // net mode runs the e2e binary as its listener
+	})
 }
 
 // ---------------------------------------------------------------- inner mode
