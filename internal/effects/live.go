@@ -117,6 +117,7 @@ func (l *Live) CreateComment(ctx context.Context, n int, body string) (github.Co
 	return c, l.done(ctx, "CreateComment", n, err, "body_len", len(body))
 }
 
+// CreatePR opens a pull request through the GitHub writer and logs the effect with the new PR number.
 func (l *Live) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	pr, err := l.w.CreatePR(ctx, in)
 	return pr, l.done(ctx, "CreatePR", pr.Number, err, "head", in.Head, "base", in.Base, "draft", in.Draft, "body_len", len(in.Body))
@@ -136,6 +137,7 @@ func (l *Live) MarkReady(ctx context.Context, n int) error {
 	return l.done(ctx, "MarkReady", n, l.w.MarkReady(ctx, n))
 }
 
+// CreateReview posts a review on pull request n and returns its id; it rejects an invalid number before calling GitHub.
 func (l *Live) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	if err := bad("CreateReview", n); err != nil {
 		return 0, err
@@ -160,6 +162,7 @@ func (l *Live) MergePR(ctx context.Context, n int, in github.MergeInput) (github
 	return r, l.done(ctx, "MergePR", n, err, "sha", in.SHA, "merge_sha", r.SHA)
 }
 
+// DeleteBranch deletes the named branch from the repository and logs the effect.
 func (l *Live) DeleteBranch(ctx context.Context, branch string) error {
 	return l.done(ctx, "DeleteBranch", 0, l.w.DeleteBranch(ctx, branch), "branch", branch)
 }
