@@ -4,10 +4,10 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds accurate doc comments to DryRun.PinIssue, RemoveLabel and UpdateBranch, each starting with the method name. It touches only comments. Approved.
+The change adds three accurate doc comments to DryRun.PinIssue, RemoveLabel and UpdateBranch, matching plan.md exactly. It touches only comments. Approved.
 
 ## Checks
-- Lint: no repository lint entry point was run; I used `gofmt -l internal/effects` (clean) and `go build ./internal/effects/` (succeeds).
+- Lint: I did not run `make lint`; I used `gofmt -l internal/effects` (clean) and `go build ./internal/effects/` (succeeds).
 - Diff coverage: skipped; the change adds comments only.
 
 ## Previous findings
