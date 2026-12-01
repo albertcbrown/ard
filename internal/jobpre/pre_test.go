@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,13 @@ func TestPre(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(paths.job, "home")); err == nil {
 				t.Error("pre made a home")
 			}
+			// The role is staged on the job volume (a rename from ctl would be
+			// cross-device in a pod) and the staging dir is removed.
+			for _, d := range []string{filepath.Join(paths.job, ".role-x"), filepath.Join(paths.ctl, "role-x")} {
+				if _, err := os.Lstat(d); err == nil {
+					t.Errorf("role staging dir %s left behind", d)
+				}
+			}
 			if st, err := os.Stat(paths.agentBin); err != nil || st.Mode().Perm() != 0o755 {
 				t.Errorf("binary: %v %v", st, err)
 			}
@@ -271,5 +279,42 @@ func TestPreTokenNotInArgv(t *testing.T) {
 	}
 	if !strings.Contains(string(env), cred) {
 		t.Error("token not passed through the environment")
+	}
+}
+
+// TestChmodAdd: a mode that already has the bits is left alone (the pod's
+// root-owned emptyDir mount points), otherwise the bits are added.
+func TestChmodAdd(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mode, bits fs.FileMode
+		want       fs.FileMode
+	}{
+		{"dir gains g+rwxs", 0o755, 0o070 | fs.ModeSetgid, 0o775 | fs.ModeSetgid},
+		{"dir already g+rwxs", 0o777 | fs.ModeSetgid, 0o070 | fs.ModeSetgid, 0o777 | fs.ModeSetgid},
+		{"file gains g+rw", 0o644, 0o060, 0o664},
+		{"file already g+rw", 0o664, 0o060, 0o664},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "x")
+			if err := os.Mkdir(p, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(p, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			st, _ := os.Stat(p)
+			if err := chmodAdd(p, st.Mode(), tc.bits); err != nil {
+				t.Fatal(err)
+			}
+			st, _ = os.Stat(p)
+			if got := st.Mode().Perm() | st.Mode()&fs.ModeSetgid; got != tc.want {
+				t.Errorf("mode = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	// Already satisfied: no chmod at all, so a path that cannot be changed is fine.
+	if err := chmodAdd("/nonexistent/x", 0o777|fs.ModeSetgid, 0o070|fs.ModeSetgid); err != nil {
+		t.Errorf("chmodAdd with the bits present called chmod: %v", err)
 	}
 }
