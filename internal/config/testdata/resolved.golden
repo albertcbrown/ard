@@ -31,6 +31,7 @@ intake:
   mode: label
 protected_paths:
   - infra/
+max_updates_per_tick: 15
 stale:
   inactive_for: 30d
   suppress_for: 90d
