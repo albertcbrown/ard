@@ -21,6 +21,7 @@ type StatusError struct {
 	Message string
 }
 
+// Error formats the status code, reason and message as "kube: status <code> <reason>: <message>".
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("kube: status %d %s: %s", e.Code, e.Reason, e.Message)
 }

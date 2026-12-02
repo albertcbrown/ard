@@ -346,15 +346,19 @@ func (t *tick) conflict(ctx context.Context, pr github.PullRequest, issue int, r
 	return false
 }
 
-// updateBranch merges main into the PR branch, at most once per tick. The
+// updateBranch merges main into the PR branch. A tick updates at most
+// merge.max_updates_per_tick branches; the rest wait for the next tick. The
 // checks run again next tick on the new head.
 func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue int, roles []string) {
 	d := t.l.d
-	if t.updated {
-		t.log.Info("merge.waiting_update", "pr", pr.Number, "reason", "another branch was updated this tick")
+	if limit := t.maxUpdates(); t.updates >= limit {
+		t.log.Info("merge.waiting_update", "pr", pr.Number, "reason", "update cap reached this tick", "max_updates_per_tick", limit)
 		return
 	}
-	t.updated = true
+	if !t.stillIdle(ctx, pr.Number, issue) {
+		return
+	}
+	t.updates++
 	err := d.Effects.UpdateBranch(ctx, pr.Number, pr.HeadSHA)
 	switch {
 	case err == nil && t.dry:
@@ -386,6 +390,9 @@ func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue in
 func (t *tick) merge(ctx context.Context, pr github.PullRequest, issue int, head string, jobIDs []string) bool {
 	d := t.l.d
 	n := pr.Number
+	if !t.stillIdle(ctx, n, issue) {
+		return false
+	}
 	title, msg, err := committer.SquashMessage(pr.Title, n, jobIDs)
 	if err != nil {
 		t.log.Warn("merge.bad_message", "pr", n, "error", err)
