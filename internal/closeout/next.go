@@ -15,6 +15,7 @@ var nextRe = regexp.MustCompile(`^(triage|review):([a-z0-9][a-z0-9-]*)$`)
 // NextReq is one accepted next entry.
 type NextReq struct{ Stage, Role string }
 
+// String returns the entry in the "stage:role" form that the role file's next list uses.
 func (n NextReq) String() string { return n.Stage + ":" + n.Role }
 
 // Skip is a next entry that was not applied, with the reason.

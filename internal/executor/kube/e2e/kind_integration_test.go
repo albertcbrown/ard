@@ -23,9 +23,17 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cgi"
@@ -132,6 +140,8 @@ func TestKind(t *testing.T) {
 	t.Run("NetworkPolicyEnforced", e.networkPolicyEnforced)
 	t.Run("Admission", e.admission)
 	t.Run("HappyPath", func(t *testing.T) { e.inner(t, "TestInnerHappyPath", nil) })
+	t.Run("CloseOutCommit", func(t *testing.T) { e.inner(t, "TestInnerCloseOut", nil) })
+	t.Run("ReadOnlyJob", func(t *testing.T) { e.inner(t, "TestInnerReadOnly", nil) })
 	t.Run("ReadWriteOncePod", e.rwop)
 	t.Run("WrongKey", func(t *testing.T) { e.inner(t, "TestInnerWrongKey", nil) })
 	t.Run("ControllerRestart", e.restart)
@@ -717,9 +727,25 @@ func (e *env) network(t *testing.T) {
 
 // ---------------------------------------------------------------- inner mode
 
-// gitServer serves repoRoot (…/<owner>/<name>.git) over smart HTTP, read-only, to
-// callers that present a token the fake minted and has not revoked.
-func gitServer(t *testing.T, root string, valid func(token string) bool, seen *[]string) (addr string) {
+// gitSrv is the harness's fixture git server. Base is plain HTTP on the pod
+// IP, for the job pods' pre; TLSBase is HTTPS on 127.0.0.1, for the
+// controller's committer, which takes only an https remote with a credential.
+// CAFile trusts TLSBase.
+type gitSrv struct {
+	Base, TLSBase, CAFile string
+}
+
+// gitServer serves root (…/<owner>/<name>.git) over smart HTTP. Two token
+// kinds, each live until revoked:
+//
+//   - read (the job's token): fetch only; a push with it is refused 403;
+//   - push (the controller's, standing in for the installation token): fetch
+//     and push. push may be nil: then nothing can push.
+//
+// Anything else is 401. The served repositories refuse, on top of that, every
+// ref but refs/heads/worker/engineer-7-*, deletes and force-pushes (fixture's
+// pre-receive hook and receive.deny*).
+func gitServer(t *testing.T, root string, read, push func(token string) bool) gitSrv {
 	t.Helper()
 	out, err := exec.Command("git", "--exec-path").Output()
 	if err != nil {
@@ -736,12 +762,17 @@ func gitServer(t *testing.T, root string, valid func(token string) bool, seen *[
 				_, tok, _ = strings.Cut(string(b), ":")
 			}
 		}
-		if strings.Contains(r.URL.RawQuery, "git-receive-pack") || strings.HasSuffix(r.URL.Path, "git-receive-pack") || !valid(tok) {
+		isPush := strings.Contains(r.URL.RawQuery, "git-receive-pack") || strings.HasSuffix(r.URL.Path, "git-receive-pack")
+		canPush := push != nil && push(tok)
+		switch {
+		case isPush && canPush, !isPush && (canPush || read(tok)):
+			h.ServeHTTP(w, r)
+		case isPush && read(tok):
+			http.Error(w, "forbidden: a read token cannot push", http.StatusForbidden)
+		default:
 			w.Header().Set("WWW-Authenticate", `Basic realm="e2e"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
 		}
-		h.ServeHTTP(w, r)
 	})
 	ln, err := net.Listen("tcp", ":"+envOr("ARD_E2E_GIT_PORT", fmt.Sprint(gitPort)))
 	if err != nil {
@@ -750,7 +781,58 @@ func gitServer(t *testing.T, root string, valid func(token string) bool, seen *[
 	srv := &http.Server{Handler: mux}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
-	return "http://" + net.JoinHostPort(os.Getenv("ARD_E2E_POD_IP"), fmt.Sprint(ln.Addr().(*net.TCPAddr).Port))
+
+	cert, caFile := testCert(t)
+	tln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsrv := &http.Server{Handler: mux}
+	go tsrv.Serve(tln)
+	t.Cleanup(func() { tsrv.Close() })
+	return gitSrv{
+		Base:    "http://" + net.JoinHostPort(os.Getenv("ARD_E2E_POD_IP"), fmt.Sprint(ln.Addr().(*net.TCPAddr).Port)),
+		TLSBase: "https://" + tln.Addr().String(),
+		CAFile:  caFile,
+	}
+}
+
+// testCert makes a throwaway CA and a 127.0.0.1 server certificate it signs,
+// and writes the CA to a file for git's http.sslCAInfo.
+func testCert(t *testing.T) (tls.Certificate, string) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	caTmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ard e2e CA"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTmpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "127.0.0.1"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, leafTmpl, ca, &key.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(f, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, f
 }
 
 func envOr(k, d string) string {

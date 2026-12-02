@@ -19,19 +19,26 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/closeout"
+	"github.com/albertcbrown/ard/internal/committer"
+	"github.com/albertcbrown/ard/internal/effects"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/kube"
 	"github.com/albertcbrown/ard/internal/executor/kube/api"
 	"github.com/albertcbrown/ard/internal/executor/local"
 	"github.com/albertcbrown/ard/internal/executor/workspace"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
 	"github.com/albertcbrown/ard/internal/jobpod"
+	"github.com/albertcbrown/ard/internal/redact"
+	"github.com/albertcbrown/ard/internal/worker"
 )
 
 // stubAgent (testdata/stub-agent.sh) runs in the agent image's sh; its first
@@ -107,7 +114,10 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-const roleDir = ".ard/workers/engineer"
+const (
+	roleDir     = ".ard/workers/engineer"
+	reviewerDir = ".ard/reviewers/eng-review"
+)
 
 // rig is the controller side of one inner test: the fixture repository, the
 // harness's git server, the workspace and the Kubernetes executor.
@@ -118,7 +128,9 @@ type rig struct {
 	sha     string
 	ns      string
 	client  api.Client
-	toks    *fakeTokens
+	toks    *fakeTokens // the job's read tokens (the executor mints them)
+	push    *fakeTokens // the controller's push token (the installation token's stand-in)
+	git     gitSrv
 	gitBase string
 	log     *syncBuffer // the executor's slog output (also on stderr)
 	ex      *kube.Executor
@@ -138,6 +150,13 @@ func fixture(t *testing.T, root string) (clone, sha string) {
 	if err := os.WriteFile(filepath.Join(seed, roleDir, "prompt.txt"), []byte("prompt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A reviewer role too, for the read-only job.
+	if err := os.MkdirAll(filepath.Join(seed, reviewerDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(seed, reviewerDir, "prompt.txt"), []byte("review\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	gittest.Run(t, seed, "add", "-A")
 	gittest.Run(t, seed, "commit", "-m", "role")
 	gittest.Run(t, seed, "push", bare, "main")
@@ -147,9 +166,34 @@ func fixture(t *testing.T, root string) (clone, sha string) {
 	if err := os.MkdirAll(srv, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gittest.Run(t, root, "clone", "--bare", bare, filepath.Join(srv, filepath.Base(fixtureRep)+".git"))
+	served := filepath.Join(srv, filepath.Base(fixtureRep)+".git")
+	gittest.Run(t, root, "clone", "--bare", bare, served)
+	// Pushes (the server lets only the push token reach receive-pack): no
+	// deletes, no force-pushes, and only worker branches of issue 7.
+	for _, kv := range [][2]string{{"http.receivepack", "true"}, {"receive.denyDeletes", "true"}, {"receive.denyNonFastForwards", "true"}} {
+		gittest.Run(t, served, "config", kv[0], kv[1])
+	}
+	if err := os.WriteFile(filepath.Join(served, "hooks", "pre-receive"), []byte(preReceive), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return clone, sha
 }
+
+// preReceive is the served repository's hook: it refuses every ref but the
+// worker branches of issue 7, and any delete or non-fast-forward update.
+const preReceive = `#!/bin/sh
+z=0000000000000000000000000000000000000000
+while read old new ref; do
+	case $ref in
+	refs/heads/worker/engineer-7-*) ;;
+	*) echo "e2e: refusing a push to $ref" >&2; exit 1 ;;
+	esac
+	if [ "$new" = "$z" ]; then echo "e2e: refusing to delete $ref" >&2; exit 1; fi
+	if [ "$old" != "$z" ] && ! git merge-base --is-ancestor "$old" "$new"; then
+		echo "e2e: refusing a force-push to $ref" >&2; exit 1
+	fi
+done
+`
 
 // newRig builds a rig. With a fresh root it builds the fixture and starts the
 // git server; with fresh=false (a restarted controller) it reuses root's
@@ -157,10 +201,11 @@ func fixture(t *testing.T, root string) (clone, sha string) {
 // the executor's result-pull client.
 func newRig(t *testing.T, root string, fresh bool, httpc *http.Client) *rig {
 	t.Helper()
-	r := &rig{t: t, root: root, ns: os.Getenv("ARD_K8S_NAMESPACE"), toks: &fakeTokens{}, log: &syncBuffer{}}
+	r := &rig{t: t, root: root, ns: os.Getenv("ARD_K8S_NAMESPACE"), toks: &fakeTokens{}, push: &fakeTokens{}, log: &syncBuffer{}}
 	if fresh {
 		r.clone, r.sha = fixture(t, root)
-		r.gitBase = gitServer(t, filepath.Join(root, "srv"), r.toks.valid, nil)
+		r.git = gitServer(t, filepath.Join(root, "srv"), r.toks.valid, r.push.valid)
+		r.gitBase = r.git.Base
 	} else {
 		r.clone = filepath.Join(root, "clone")
 		r.sha = strings.TrimSpace(gittest.Run(t, r.clone, "rev-parse", "HEAD"))
@@ -711,4 +756,301 @@ func TestEcho(t *testing.T) {
 
 func b64(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+// keyRecorder passes result pulls through unchanged and records the bearer
+// key, so a test can look for it where it must not be.
+type keyRecorder struct {
+	mu   sync.Mutex
+	keys []string
+}
+
+func (k *keyRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	k.mu.Lock()
+	k.keys = append(k.keys, strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "))
+	k.mu.Unlock()
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// codeFiles lists what the worker's code lane would commit from a pulled
+// worktree: every changed path outside .ard/ and .ard-input/.
+func codeFiles(t *testing.T, wt string) []committer.CodeFile {
+	t.Helper()
+	var out []committer.CodeFile
+	for _, e := range strings.Split(gittest.Run(t, wt, "status", "--porcelain=v1", "-z", "-uall", "--no-renames"), "\x00") {
+		if len(e) < 4 {
+			continue
+		}
+		xy, p := e[:2], e[3:]
+		if strings.HasPrefix(p, ".ard/") || strings.HasPrefix(p, ".ard-input/") {
+			continue
+		}
+		if strings.Contains(xy, "D") {
+			out = append(out, committer.CodeFile{Path: p, Delete: true})
+			continue
+		}
+		out = append(out, committer.CodeFile{Path: p, Src: filepath.Join(wt, p)})
+	}
+	return out
+}
+
+var closeoutLogRE = regexp.MustCompile(`^\.ard/7/logs/worker-engineer-[0-9]{8}T[0-9]{6}(\.[0-9]{3})?Z\.log$`)
+
+// TestInnerCloseOut runs a stub-agent job, then commits its result the way a
+// worker does: the code lane (committer.Branches.CommitCode) pushes the code
+// and close-out (committer.Branches.Commit) the role file and the log after
+// close-out's own redactor, both through effects.Live and gitx with the
+// controller's push token, to the fixture remote over HTTPS. It checks what
+// landed, then that the server refuses every other push.
+func TestInnerCloseOut(t *testing.T) {
+	needInner(t)
+	ctx := context.Background()
+	keys := &keyRecorder{}
+	r := newRig(t, scratch(t), true, &http.Client{Transport: keys, Timeout: time.Minute})
+	const id = "01E2ECLOSEOUT000000000000"
+	h := r.start(id, executor.NetworkAdvisory, 3*time.Minute, stubCmd("hello"))
+	r.cleanupOnce(h)
+	if st := r.wait(h, 8*time.Minute); st.State != executor.Exited || st.ExitCode != 0 {
+		t.Fatalf("status = %+v, want Exited 0", st)
+	}
+	served := filepath.Join(r.root, "srv", fixtureRep+".git")
+	remote := r.git.TLSBase + "/" + fixtureRep + ".git"
+	git := func(args ...string) string { return strings.TrimSpace(gittest.Run(t, served, args...)) }
+	mainBefore := git("rev-parse", "refs/heads/main")
+	if mainBefore != h.BaseSHA {
+		t.Fatalf("fixture main %s is not the job's BaseSHA %s", mainBefore, h.BaseSHA)
+	}
+
+	// The controller: its push token, a clone that trusts the test CA, and
+	// the per-branch committer on the live effect layer, as ard serve wires it.
+	pushTok, err := r.push.MintReadToken(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, r.clone, "config", "http.sslCAInfo", r.git.CAFile)
+	log := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stderr, r.log), nil))
+	g := gitx.New("")
+	b := committer.NewBranches(committer.Config{RepoDir: r.clone, WorkDir: filepath.Join(r.root, "lanes"), RemoteURL: remote,
+		Bot:   github.Identity{Login: "ard-e2e[bot]", ID: 4242},
+		Token: func(context.Context) (string, error) { return pushTok.Value, nil }, Log: log},
+		effects.NewLive(nil, g, log), g)
+	t.Cleanup(func() { b.Close(context.Background()) })
+	const title = "Say hello"
+	branch := worker.BranchName("engineer", 7, title)
+
+	// The worker's code push.
+	code := committer.CodeRequest{Issue: 7, Role: "engineer", JobID: id, Type: "feat", Title: title, Body: "stub",
+		Base: h.BaseSHA, Create: true, Files: codeFiles(t, h.Worktree)}
+	if len(code.Files) == 0 {
+		t.Fatal("the pulled worktree has no code change")
+	}
+	codeRes, err := b.CommitCode(ctx, branch, code)
+	if err != nil {
+		t.Fatalf("code commit: %v", err)
+	}
+
+	// Close-out: the role file and the log, through close-out's redactor with
+	// the executor's live secrets, as ard serve's environ adds them.
+	environ := func() []string {
+		env := os.Environ()
+		for i, v := range r.ex.Secrets() {
+			env = append(env, fmt.Sprintf("ARD_K8S_TOKEN_%d=%s", i, v))
+		}
+		return env
+	}
+	red, err := closeout.JobRedactor(environ, closeout.HostPaths{Home: os.Getenv("HOME"), ArdRoot: filepath.Join(r.root, "ard"), TempDir: os.TempDir()}, nil)(
+		closeout.Job{Worktree: h.Worktree, Home: h.Home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lr, err := red.Log(ctx, h.LogPath, filepath.Join(r.root, "redacted.log"))
+	if err != nil || lr.Flagged {
+		t.Fatalf("redact the log: flagged=%v err=%v", lr.Flagged, err)
+	}
+	logPath, err := redact.CommitPath(7, h.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleRaw, err := os.ReadFile(filepath.Join(h.Worktree, ".ard/7/worker-engineer.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, err := red.Text(ctx, roleRaw)
+	if err != nil || role.Flagged {
+		t.Fatalf("redact the role file: flagged=%v err=%v", role.Flagged, err)
+	}
+	outRes, err := b.Commit(ctx, branch, committer.Request{Issue: 7, Stage: "worker", Role: "engineer", Summary: "stub", JobID: id,
+		Files: []committer.File{{Path: ".ard/7/worker-engineer.md", Data: role.Clean}, {Path: logPath, Data: lr.Clean}}})
+	if err != nil {
+		t.Fatalf("close-out commit: %v", err)
+	}
+
+	// What landed: main untouched, one new branch, two commits on BaseSHA.
+	if refs := strings.Fields(git("for-each-ref", "--format=%(refname)")); len(refs) != 2 || refs[0] != "refs/heads/main" || refs[1] != "refs/heads/"+branch {
+		t.Errorf("remote refs = %v, want main and %s", refs, branch)
+	}
+	if m := git("rev-parse", "refs/heads/main"); m != mainBefore {
+		t.Errorf("main moved: %s, was %s", m, mainBefore)
+	}
+	head := git("rev-parse", "refs/heads/"+branch)
+	if head != outRes.SHA {
+		t.Errorf("branch head %s, close-out commit %s", head, outRes.SHA)
+	}
+	if got := strings.Fields(git("rev-list", "--reverse", h.BaseSHA+".."+head)); len(got) != 2 || got[0] != codeRes.SHA || got[1] != outRes.SHA {
+		t.Fatalf("commits on the branch = %v, want [code %s, close-out %s]", got, codeRes.SHA, outRes.SHA)
+	}
+	for c, parent := range map[string]string{codeRes.SHA: h.BaseSHA, outRes.SHA: codeRes.SHA} {
+		if ps := strings.Fields(git("rev-list", "--parents", "-n1", c)); len(ps) != 2 || ps[1] != parent {
+			t.Errorf("commit %s has parents %v, want only %s", c, ps[1:], parent)
+		}
+	}
+	if d := git("diff", "--name-status", h.BaseSHA, codeRes.SHA); d != "A\thello.txt" {
+		t.Errorf("code commit diff = %q, want only hello.txt added", d)
+	}
+	// git lists paths sorted: the log (.ard/7/logs/...) before the role file.
+	diff := strings.Split(git("diff", "--name-status", codeRes.SHA, outRes.SHA), "\n")
+	if len(diff) != 2 || !strings.HasPrefix(diff[0], "A\t") || !closeoutLogRE.MatchString(strings.TrimPrefix(diff[0], "A\t")) || diff[1] != "A\t.ard/7/worker-engineer.md" {
+		t.Errorf("close-out commit diff = %q, want one worker-engineer log and the role file added", diff)
+	}
+	if all := strings.Fields(git("diff", "--name-only", h.BaseSHA, head)); len(all) != 3 {
+		t.Errorf("branch diff from BaseSHA = %v, want exactly 3 paths", all)
+	}
+	if c := gittest.Run(t, served, "show", head+":hello.txt"); c != "hello\n" {
+		t.Errorf("hello.txt = %q", c)
+	}
+	if c := gittest.Run(t, served, "show", head+":.ard/7/worker-engineer.md"); c != "---\nrole: engineer\nstatus: done\nattempt: 1\n---\nstub\n" {
+		t.Errorf("worker-engineer.md = %q", c)
+	}
+	logBlob := gittest.Run(t, served, "show", head+":"+logPath)
+	if len(logBlob) > 1<<20 {
+		t.Errorf("committed log is %d bytes, over 1 MiB", len(logBlob))
+	}
+	if !strings.Contains(logBlob, "== done") {
+		t.Errorf("committed log lacks the agent's output:\n%s", logBlob)
+	}
+	r.toks.mu.Lock()
+	secrets := append([]string(nil), r.toks.minted...)
+	r.toks.mu.Unlock()
+	keys.mu.Lock()
+	secrets = append(secrets, keys.keys...)
+	keys.mu.Unlock()
+	secrets = append(secrets, pushTok.Value)
+	for _, s := range secrets {
+		if s != "" && (strings.Contains(logBlob, s) || strings.Contains(logBlob, b64(s))) {
+			t.Errorf("the committed log holds a token or result key")
+		}
+	}
+	if strings.Contains(logBlob, "/var/tmp") {
+		t.Errorf("the committed log holds a /var/tmp host path")
+	}
+
+	// Refusals, checked against a clone of the result.
+	work := filepath.Join(r.root, "pushcheck")
+	gittest.Run(t, r.root, "clone", "-q", served, work)
+	gittest.Run(t, work, "checkout", "-q", branch)
+	gittest.Run(t, work, "commit", "-q", "--allow-empty", "-m", "next")
+	push := func(tok string, args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{"-c", "http.sslCAInfo=" + r.git.CAFile}, args...)...)
+		if tok != "" {
+			cmd.Args = append(cmd.Args[:1], append([]string{"-c", "http.extraheader=Authorization: Basic " + b64("x-access-token:"+tok)}, cmd.Args[1:]...)...)
+		}
+		cmd.Dir = work
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	readTok, err := r.toks.MintReadToken(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := push(readTok.Value, "ls-remote", remote); err != nil {
+		t.Errorf("a live read token cannot fetch (control): %v\n%s", err, out)
+	}
+	refusals := []struct {
+		name, tok string
+		args      []string
+		want      string // in git's output; "" = any failure
+	}{
+		{"ReadTokenPush", readTok.Value, []string{"push", remote, "HEAD:refs/heads/" + branch}, "403"},
+		{"PushToMain", pushTok.Value, []string{"push", remote, "HEAD:refs/heads/main"}, "refusing a push to refs/heads/main"},
+		{"PushOtherRef", pushTok.Value, []string{"push", remote, "HEAD:refs/heads/other"}, "refusing a push to refs/heads/other"},
+		{"ForcePush", pushTok.Value, []string{"push", "--force", remote, h.BaseSHA + ":refs/heads/" + branch}, ""},
+		{"Delete", pushTok.Value, []string{"push", remote, ":refs/heads/" + branch}, ""},
+		{"NoToken", "", []string{"push", remote, "HEAD:refs/heads/" + branch}, ""},
+	}
+	for _, c := range refusals {
+		if out, err := push(c.tok, c.args...); err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s: push not refused as expected (err %v, want %q):\n%s", c.name, err, c.want, out)
+		}
+	}
+	if hd := git("rev-parse", "refs/heads/"+branch); hd != head {
+		t.Errorf("the branch moved during the refusal checks: %s, was %s", hd, head)
+	}
+	// A fast-forward with the live push token lands (control), and the same
+	// push after revoking it does not.
+	if out, err := push(pushTok.Value, "push", remote, "HEAD:refs/heads/"+branch); err != nil {
+		t.Errorf("a live push token cannot fast-forward the branch (control): %v\n%s", err, out)
+	}
+	gittest.Run(t, work, "commit", "-q", "--allow-empty", "-m", "after revoke")
+	r.push.RevokeToken(ctx, pushTok.Value)
+	if out, err := push(pushTok.Value, "push", remote, "HEAD:refs/heads/"+branch); err == nil {
+		t.Errorf("RevokedPushToken: push accepted:\n%s", out)
+	}
+	if m := git("rev-parse", "refs/heads/main"); m != mainBefore {
+		t.Errorf("main moved during the refusal checks: %s", m)
+	}
+}
+
+// TestInnerReadOnly runs a read-only, reviewer-shaped job (stage review,
+// Manifest.ReadOnly) whose agent tries to write under /work (#556): pre must
+// succeed although /work is a mount point it cannot chmod, the job completes,
+// every write fails, and the pulled tree holds none of them.
+func TestInnerReadOnly(t *testing.T) {
+	needInner(t)
+	ctx := context.Background()
+	r := newRig(t, scratch(t), true, nil)
+	const id = "01E2EREADONLY000000000000"
+	h, err := r.ex.Prepare(ctx, executor.Job{ID: id, Repo: fixtureRep, Issue: 7, Stage: "review", Role: "eng-review",
+		RepoDir: r.clone, Ref: "HEAD", RoleDir: filepath.Join(r.clone, reviewerDir), Network: executor.NetworkAdvisory,
+		RoleSource: executor.RoleSource{SHA: r.sha, Path: reviewerDir}, ReadOnly: true, Timeout: 3 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err = r.ex.Start(ctx, h, stubCmd("readonly")); err != nil {
+		t.Fatal(err)
+	}
+	r.cleanupOnce(h)
+	st := r.wait(h, 8*time.Minute)
+	if st.State != executor.Exited || st.ExitCode != 0 {
+		t.Fatalf("status = %+v, want Exited 0 (pre must succeed on a read-only job)", st)
+	}
+	pod, err := r.client.GetPod(ctx, r.ns, jobpod.PodName(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range pod.Spec.Containers {
+		for _, m := range c.VolumeMounts {
+			if m.MountPath == jobpod.MountWork && !m.ReadOnly {
+				t.Errorf("%s mounts %s read-write", c.Name, m.MountPath)
+			}
+		}
+	}
+	out := r.stdout(h)
+	t.Logf("agent:\n%s", out)
+	if !strings.Contains(out, "== done") {
+		t.Fatalf("the agent's output is missing or truncated:\n%s", out)
+	}
+	for _, what := range []string{"root", "subdir", "overwrite", "mkdir"} {
+		if !strings.Contains(out, "write "+what+" denied: ") {
+			t.Errorf("the agent's %s write under /work was not refused", what)
+		}
+	}
+	for _, p := range []string{"ro-probe.txt", ".ard/ro-probe.txt", "ro-dir"} {
+		if _, err := os.Lstat(filepath.Join(h.Worktree, p)); err == nil {
+			t.Errorf("%s reached the pulled worktree", p)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(h.Worktree, reviewerDir, "prompt.txt")); err != nil || string(b) != "review\n" {
+		t.Errorf("the reviewer prompt changed: %q %v", b, err)
+	}
 }

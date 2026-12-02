@@ -386,3 +386,36 @@ func TestRolefileInputs(t *testing.T) {
 		t.Errorf("inputs on lead: %v", err)
 	}
 }
+
+func TestNetworkRound(t *testing.T) {
+	base := Job{Stage: StageWorker, Role: "engineer", Issue: 7, Network: &NetworkState{}}
+	noEngineer := roles{"worker/engineer": true, "triage/lead": true}
+	with := func(f func(*Job)) Job { j := base; ns := *base.Network; j.Network = &ns; f(&j); return j }
+	tests := []struct {
+		name   string
+		j      Job
+		rs     RoleSet
+		bounce bool
+		why    string
+	}{
+		{"off", with(func(j *Job) { j.Network = nil }), testRoles, false, ""},
+		{"branch", with(func(j *Job) { j.Branch = "worker/engineer-x" }), testRoles, false, "branch"},
+		{"pr", with(func(j *Job) { j.PR = 9 }), testRoles, false, "pull request"},
+		{"pushed", with(func(j *Job) { j.Worker = &WorkerResult{Pushed: true} }), testRoles, false, "pushed"},
+		{"second round", with(func(j *Job) { j.Network.Prior = 1 }), testRoles, false, "second"},
+		{"no engineer role", base, noEngineer, false, "no triage engineer"},
+		{"bounce", base, testRoles, true, ""},
+		{"worker not pushed", with(func(j *Job) { j.Worker = &WorkerResult{} }), testRoles, true, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bounce, why := NetworkRound(tc.j, tc.rs)
+			if bounce != tc.bounce {
+				t.Fatalf("bounce = %v, want %v (%q)", bounce, tc.bounce, why)
+			}
+			if tc.why == "" && why != "" || !strings.Contains(why, tc.why) {
+				t.Errorf("why = %q, want %q", why, tc.why)
+			}
+		})
+	}
+}
