@@ -28,6 +28,7 @@ type rawConfig struct {
 	limits                 rawLimits
 	intake                 rawIntake
 	protectedPaths         []string // merge.protected_paths
+	maxUpdatesPerTick      *int     // merge.max_updates_per_tick
 	haveMerge              bool
 	stale                  rawStale
 	prWatchPendingTimeout  *Duration // pr_watch.pending_timeout
@@ -217,8 +218,15 @@ func (raw *rawConfig) parseMerge(n *yaml.Node, file string) Errors {
 			paths, pathErrs := decodeStringList(value, file, "merge.protected_paths")
 			errs = append(errs, pathErrs...)
 			raw.protectedPaths = paths
+		case "max_updates_per_tick":
+			var n *int
+			decErrs := decodeValue(value, file, "merge.max_updates_per_tick", &n)
+			if len(decErrs) == 0 {
+				raw.maxUpdatesPerTick = n // nil on a decode error: reported once
+			}
+			errs = append(errs, decErrs...)
 		default:
-			errs = append(errs, &Error{File: file, Key: "merge." + key.Value, Msg: "unknown key (want protected_paths)"})
+			errs = append(errs, &Error{File: file, Key: "merge." + key.Value, Msg: "unknown key (want protected_paths or max_updates_per_tick)"})
 		}
 	}
 	return errs

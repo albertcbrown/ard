@@ -16,6 +16,7 @@ import (
 // Kind is the type of a role directory.
 type Kind string
 
+// KindScanner, KindTriage, KindWorker and KindReviewer are the role kinds; each names a directory under .ard/ (see kindDir).
 const (
 	KindScanner  Kind = "scanner"
 	KindTriage   Kind = "triage"
@@ -50,6 +51,13 @@ type Intervals struct {
 	Approvals Duration
 }
 
+// Merge configures the merger loop beyond merge.protected_paths.
+type Merge struct {
+	// MaxUpdatesPerTick is how many behind PR branches the merger updates from
+	// main in one tick (merge.max_updates_per_tick); default 15, at least 1.
+	MaxUpdatesPerTick int
+}
+
 // PRWatch configures the PR watch loop (#267).
 type PRWatch struct {
 	// PendingTimeout is how long required checks may stay pending on one head
@@ -82,6 +90,7 @@ type Gitleaks struct {
 // Route says where a scanner's issues go.
 type Route string
 
+// RoutePending, RouteNone and RouteNeedsHuman are the values a scanner's route can take: the pending queue, no one, or straight to a human.
 const (
 	RoutePending    Route = "pending"
 	RouteNone       Route = "none"
@@ -223,6 +232,7 @@ type Resolved struct {
 	Limits         Limits
 	Intake         Intake
 	ProtectedPaths []string // merge.protected_paths: "dir/" = directory prefix, else doublestar glob; see Protected
+	Merge          Merge
 	Stale          Stale
 	PRWatch        PRWatch
 	Redact         Redact
