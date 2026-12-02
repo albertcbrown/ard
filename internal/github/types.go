@@ -25,6 +25,7 @@ const (
 // StateReason says why an issue is closed (or reopened).
 type StateReason string
 
+// The Reason constants are the values of StateReason.
 const (
 	ReasonCompleted  StateReason = "completed"
 	ReasonNotPlanned StateReason = "not_planned"
