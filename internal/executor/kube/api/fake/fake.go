@@ -94,8 +94,8 @@ func (f *Fake) CreatePod(_ context.Context, ns string, p *api.Pod) (*api.Pod, er
 	return copyPod(c), nil
 }
 
-// GetPod returns a copy of the pod, or api.ErrNotFound when it is missing.
-// An injected error is returned first (see enter).
+// GetPod returns a copy of the stored Pod, or api.ErrNotFound when it does
+// not exist. Injected errors are honoured via enter.
 func (f *Fake) GetPod(_ context.Context, ns, name string) (*api.Pod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -190,8 +190,8 @@ func (f *Fake) CreateSecret(_ context.Context, ns string, s *api.Secret) error {
 	return nil
 }
 
-// DeleteSecret removes the secret; deleting a missing secret is not an error.
-// An injected error is returned first (see enter).
+// DeleteSecret removes the stored Secret; deleting a missing Secret is not an
+// error. Injected errors are honoured via enter.
 func (f *Fake) DeleteSecret(_ context.Context, ns, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -215,9 +215,9 @@ func (f *Fake) Secret(ns, name string) (*api.Secret, bool) {
 	return &c, true
 }
 
-// ListEvents returns the events in ns, filtered by involvedObject.name and
-// involvedObject.uid in the field selector. Selector parse errors are returned.
-// An injected error is returned first (see enter).
+// ListEvents returns the events added to ns with AddEvent, filtered by the
+// involvedObject.name and involvedObject.uid terms of fieldSelector. A
+// malformed selector returns an error.
 func (f *Fake) ListEvents(_ context.Context, ns, fieldSelector string) ([]api.Event, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
