@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "job": "01M8VQ8SXX2B01KG7YN783YB32",
+  "issue": 508,
+  "pr": 588,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [],
+  "tokens": null,
+  "cost_usd": null,
+  "steps": 0,
+  "started_at": "2026-12-02T15:51:45Z",
+  "ended_at": "2026-12-02T15:51:54Z"
+}
