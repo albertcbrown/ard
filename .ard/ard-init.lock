@@ -6,7 +6,7 @@ files:
     .ard/scanners/cve/merge.jq: 1f9ad613f3601fd44380057e4bddeed30ae8092f5626f96ae578d1e1177ad328
     .ard/scanners/cve/scan: 4571e04609cc848adf61810a189ad5b38ee33aa4772bae5f755f99b15cabdf8d
     .ard/scanners/docs/Dockerfile: 3ad37f5b611ab99746016ff61f1cdf389ac89c24e261fa60e3730dd4c3a6d535
-    .ard/scanners/docs/docscan.go: fa26d26326757b49ddc58fffef2bfb7ca094e06a41f6cb7490f53fc08ff0e419
+    .ard/scanners/docs/docscan.go: a280f710bf94b030e8c8283a2283cd31619e23268b751b6a48f4267023b0b4f4
     .ard/scanners/docs/scan: f6e4761a96b0a1bee67665799de3e5cd2dc71a8069f64af06adefef11bd81d6f
     .ard/scanners/lint/Dockerfile: e764ec4fec0381683b2c3399b71131fc4e0e285f7dd5bdbb1c725d95f51c26c0
     .ard/scanners/lint/normalize.jq: f41017ac6ebf81894d21eea565a1b5e8e4f3c1da94d54dc52f54768de269a09a
