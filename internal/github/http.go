@@ -568,6 +568,9 @@ func (h *HTTP) GetPR(ctx context.Context, n int) (PullRequest, error) {
 	return prFrom(p), nil
 }
 
+// ListPRs lists pull requests in the repository, filtered by o. State defaults
+// to open; Head is a branch name that is prefixed with the repository owner.
+// It returns every page.
 func (h *HTTP) ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error) {
 	state := o.State
 	if state == "" {
@@ -611,6 +614,8 @@ func (h *HTTP) ListPRFiles(ctx context.Context, n int) ([]PRFile, error) {
 	return items, h.fail(ctx, fmt.Sprintf("list PR files %d", n), n, err)
 }
 
+// ListReviewComments returns all review (line) comments on pull request n,
+// across all pages.
 func (h *HTTP) ListReviewComments(ctx context.Context, n int) ([]ReviewComment, error) {
 	opts := &gogh.PullRequestListCommentsOptions{}
 	opts.PerPage = 100
@@ -629,6 +634,7 @@ func (h *HTTP) ListReviewComments(ctx context.Context, n int) ([]ReviewComment, 
 	return items, h.fail(ctx, fmt.Sprintf("list review comments %d", n), n, err)
 }
 
+// ListReviews returns all reviews on pull request n, across all pages.
 func (h *HTTP) ListReviews(ctx context.Context, n int) ([]Review, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	items, err := paginate(0, func(page int) ([]Review, int, error) {
