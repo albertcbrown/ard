@@ -882,6 +882,7 @@ func (h *HTTP) GetVariable(ctx context.Context, name string) (string, bool, erro
 
 // ---- Writer ----
 
+// CreateIssue creates an issue with the given title and body, adding the labels when any are set, and returns it.
 func (h *HTTP) CreateIssue(ctx context.Context, in NewIssue) (Issue, error) {
 	req := &gogh.IssueRequest{Title: &in.Title, Body: &in.Body}
 	if len(in.Labels) > 0 {
@@ -935,6 +936,7 @@ func (h *HTTP) RemoveLabel(ctx context.Context, n int, label string) error {
 	return h.fail(ctx, fmt.Sprintf("remove label %d", n), n, err)
 }
 
+// CreateLabel creates a label with the given name, color and description. It returns an error wrapping ErrConflict when the label already exists.
 func (h *HTTP) CreateLabel(ctx context.Context, l Label) error {
 	_, _, err := h.gh.Issues.CreateLabel(ctx, h.o(), h.r(), &gogh.Label{Name: &l.Name, Color: &l.Color, Description: &l.Description})
 	if err != nil && isAlreadyExists(err) {
@@ -962,6 +964,7 @@ func (h *HTTP) CreateComment(ctx context.Context, n int, body string) (Comment, 
 	return commentFrom(c), nil
 }
 
+// CreatePR opens a pull request from in.Head into in.Base, as a draft when in.Draft is set, and returns it.
 func (h *HTTP) CreatePR(ctx context.Context, in NewPR) (PullRequest, error) {
 	req := &gogh.NewPullRequest{Title: &in.Title, Body: &in.Body, Head: &in.Head, Base: &in.Base}
 	if in.Draft {
