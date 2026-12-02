@@ -4,10 +4,10 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds three doc comments, each starting with the method name, for the three findings in the issue. It changes no code and the comments match the behaviour. Approved.
+The change adds the three doc comments plan.md asks for, each starting with the method name. It changes no code, and the comments match the code's behaviour. Approved.
 
 ## Checks
-- Lint: I did not run the repository lint entry point. `gofmt -l internal/effects` reported nothing.
+- Lint: I did not run `make lint`. `gofmt -l internal/effects` reported nothing and `go build ./internal/effects/` succeeded.
 - Diff coverage: skipped; the change adds only comments.
 
 ## Previous findings
