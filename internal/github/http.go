@@ -794,6 +794,7 @@ func (h *HTTP) AppID(ctx context.Context, slug string) (int64, error) {
 	return app.ID, err
 }
 
+// GetApp reads an App's public data (GET /apps/{slug}), including the permissions it requests.
 func (h *HTTP) GetApp(ctx context.Context, slug string) (AppInfo, error) {
 	app, _, err := h.gh.Apps.Get(ctx, slug)
 	if err != nil {
@@ -996,6 +997,7 @@ func (h *HTTP) MarkReady(ctx context.Context, n int) error {
 	return mapErr(fmt.Sprintf("mark PR %d ready", n), h.graphql(ctx, markReadyMutation, map[string]any{"id": pr.NodeID}, nil))
 }
 
+// CreateReview posts a COMMENT review on pull request n, with optional body, commit SHA and inline comments (side defaults to RIGHT), and returns the review id.
 func (h *HTTP) CreateReview(ctx context.Context, n int, in ReviewInput) (int64, error) {
 	ev := "COMMENT"
 	req := &gogh.PullRequestReviewRequest{Event: &ev}
@@ -1062,6 +1064,7 @@ func (h *HTTP) MergePR(ctx context.Context, n int, in MergeInput) (MergeResult, 
 	return MergeResult{SHA: res.GetSHA()}, nil
 }
 
+// DeleteBranch deletes the branch ref; a branch that is already gone is not an error.
 func (h *HTTP) DeleteBranch(ctx context.Context, branch string) error {
 	_, err := h.gh.Git.DeleteRef(ctx, h.o(), h.r(), "heads/"+branch)
 	if err != nil && (is404(err) || statusIs(err, http.StatusUnprocessableEntity)) {
