@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds three doc comments to HTTP.CreateIssue, HTTP.CreateLabel and HTTP.CreatePR, the three methods the issue lists. Each comment starts with the method name and matches the code. Approved.
+The change adds the three doc comments the plan and issue ask for, each starting with the method name. The CreateLabel comment matches the code, which wraps ErrConflict. Approved.
 
 ## Checks
 - Lint: `make lint` was not run, to save budget. `gofmt -l internal/github` reports nothing.
