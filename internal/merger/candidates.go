@@ -61,23 +61,52 @@ func (t *tick) recheck(ctx context.Context, listed github.PullRequest) (pr githu
 		return pr, 0, false
 	}
 	if t.busy == nil {
-		jobs, err := d.Store.RunningJobs(ctx)
+		busy, err := t.runningIssues(ctx)
 		if err != nil {
 			t.fail(pr.Number, "running_jobs", err)
 			return pr, 0, false
 		}
-		t.busy = map[int]bool{}
-		for _, j := range jobs {
-			if j.Stage == "worker" || j.Stage == "review" {
-				t.busy[j.Issue] = true
-			}
-		}
+		t.busy = busy
 	}
 	if t.busy[issue] {
 		t.skip(pr.Number, "job_running")
 		return pr, 0, false
 	}
 	return pr, issue, true
+}
+
+// runningIssues reads the issues with a running worker or review job.
+func (t *tick) runningIssues(ctx context.Context) (map[int]bool, error) {
+	jobs, err := t.l.d.Store.RunningJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	busy := map[int]bool{}
+	for _, j := range jobs {
+		if j.Stage == "worker" || j.Stage == "review" {
+			busy[j.Issue] = true
+		}
+	}
+	return busy, nil
+}
+
+// stillIdle re-reads the running jobs right before a branch update or a merge
+// and reports whether issue has none. t.busy is read once per tick, and a
+// tick that updates many branches runs long enough for a reviewer or worker
+// to claim the issue in between; the store is local, so the read is cheap.
+// A read error fails closed.
+func (t *tick) stillIdle(ctx context.Context, pr, issue int) bool {
+	busy, err := t.runningIssues(ctx)
+	if err != nil {
+		t.fail(pr, "running_jobs", err)
+		return false
+	}
+	if busy[issue] {
+		t.busy[issue] = true
+		t.skip(pr, "job_running")
+		return false
+	}
+	return true
 }
 
 // reviewerRoles are the configured reviewer role names.
