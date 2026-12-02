@@ -15,6 +15,7 @@ func (r Repo) String() string { return r.Owner + "/" + r.Name }
 // a list filter.
 type State string
 
+// StateOpen, StateClosed and StateAll are the values of State. StateAll is valid only as a list filter.
 const (
 	StateOpen   State = "open"
 	StateClosed State = "closed"
