@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds the three doc comments plan.md asks for, each starting with the method name. It changes no code, and the comments match the code's behaviour. Approved.
+The change adds three doc comments in internal/effects/live.go, each starting with the method name, and they match the code. It changes no behaviour. Approved.
 
 ## Checks
 - Lint: I did not run `make lint`. `gofmt -l internal/effects` reported nothing and `go build ./internal/effects/` succeeded.
