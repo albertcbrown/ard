@@ -459,6 +459,9 @@ func (h *HTTP) ListIssues(ctx context.Context, o ListIssuesOpts) ([]Issue, error
 	return out, nil
 }
 
+// SearchIssues runs q as an issue search scoped to this repository (it
+// prepends "repo:owner/name "), returning at most o.Max results (default 100,
+// capped at 1000) ordered by o.Sort and o.Order. Failures go through h.fail.
 func (h *HTTP) SearchIssues(ctx context.Context, q string, o SearchOpts) ([]Issue, error) {
 	max := o.Max
 	if max <= 0 {
@@ -663,6 +666,12 @@ func rulesUnavailable(err error) bool {
 	return strings.Contains(m, "upgrade to github pro") || strings.Contains(m, "make this repository public")
 }
 
+// RequiredChecks reads the required status checks of the rules that apply to
+// branch, following all pages. When the first page fails because the rules API
+// is unavailable (see rulesUnavailable) it returns an empty result with
+// Available false and no error; other failures are errors. Rule types it does
+// not evaluate (workflows, code scanning, required deployments) are listed,
+// sorted, in Unevaluated.
 func (h *HTTP) RequiredChecks(ctx context.Context, branch string) (RequiredChecksResult, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	failedPage := 0
@@ -993,6 +1002,9 @@ func (h *HTTP) CreateReview(ctx context.Context, n int, in ReviewInput) (int64, 
 	return rv.GetID(), nil
 }
 
+// UpdateBranch asks GitHub to merge the base branch into the head branch of
+// pull request n, provided its head is still expectedHeadSHA. A 202 (update
+// queued) is success; a 422 returns an error wrapping ErrConflict.
 func (h *HTTP) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	_, _, err := h.gh.PullRequests.UpdateBranch(ctx, h.o(), h.r(), n, &gogh.PullRequestBranchUpdateOptions{ExpectedHeadSHA: &expectedHeadSHA})
 	if err != nil {
