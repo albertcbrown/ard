@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/albertcbrown/ard/internal/github"
 )
@@ -114,14 +115,48 @@ func (g *Git) Push(ctx context.Context, op PushOp) error {
 	if err == nil {
 		return nil
 	}
-	stderr = stdout + stderr // --porcelain reports rejections on stdout
-	if cerr := classifyPush(stderr); cerr != nil {
-		if errors.Is(cerr, ErrTransient) {
-			return fmt.Errorf("gitx: push %s: %w: %v", op.Ref, cerr, err)
-		}
-		return fmt.Errorf("gitx: push %s: %w", op.Ref, cerr)
+	stdout = scrub(stdout, secrets...) // run scrubs stderr, not stdout
+	reason := pushReason(stdout, stderr)
+	suffix := ""
+	if reason != "" {
+		suffix = " (git said: " + reason + ")"
 	}
-	return fmt.Errorf("gitx: push %s: %w", op.Ref, err)
+	// --porcelain reports rejections on stdout.
+	if cerr := classifyPush(stdout + stderr); cerr != nil {
+		if errors.Is(cerr, ErrTransient) {
+			return fmt.Errorf("gitx: push %s: %w: %v%s", op.Ref, cerr, err, suffix)
+		}
+		return fmt.Errorf("gitx: push %s: %w%s", op.Ref, cerr, suffix)
+	}
+	return fmt.Errorf("gitx: push %s: %w%s", op.Ref, err, suffix)
+}
+
+// maxPushReason caps the rejection text put into a push error.
+const maxPushReason = 1024
+
+// pushReason extracts git's rejection lines from a failed push: porcelain
+// lines that start with "!" or name a rejection, and "remote:" lines. The
+// caller passes scrubbed text. The result is capped at maxPushReason bytes.
+func pushReason(stdout, stderr string) string {
+	var keep []string
+	for _, text := range []string{stdout, stderr} {
+		for _, line := range strings.Split(text, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "!") || strings.HasPrefix(line, "remote:") ||
+				strings.Contains(line, "[remote rejected]") || strings.Contains(line, "[rejected]") {
+				keep = append(keep, line)
+			}
+		}
+	}
+	r := strings.Join(keep, "; ")
+	if len(r) > maxPushReason {
+		r = r[:maxPushReason]
+		for len(r) > 0 && !utf8.ValidString(r) {
+			r = r[:len(r)-1]
+		}
+		r += "..."
+	}
+	return r
 }
 
 // classifyPush maps git's push output to ErrStaleLease, ErrNonFastForward,
@@ -136,7 +171,7 @@ func classifyPush(out string) error {
 		return ErrNonFastForward
 	case strings.Contains(out, "GH006"), strings.Contains(out, "Protected branch update failed"):
 		return ErrProtected
-	case classifyTransient(out):
+	case classifyTransient(out), containsAny(strings.ToLower(out), pushTransientMarkers):
 		return ErrTransient
 	}
 	return nil
@@ -155,6 +190,27 @@ var transientMarkers = []string{
 	"ssl_read",
 	"early eof",
 	"rpc failed",
+}
+
+// pushTransientMarkers are GitHub server-side push failures (pack or
+// quarantine write, unpack, ref lock) that pass on a retry. They are checked
+// for pushes only; fetch does not use them.
+var pushTransientMarkers = []string{
+	"unable to write file",
+	"unable to rename temporary",
+	"remote unpack failed",
+	"unpacker error",
+	"failed to update ref",
+	"cannot lock ref",
+}
+
+func containsAny(s string, subs []string) bool {
+	for _, m := range subs {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // classifyTransient reports whether git's stderr names a transient failure.

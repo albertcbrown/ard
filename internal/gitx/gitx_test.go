@@ -604,11 +604,43 @@ func TestClassifyPush(t *testing.T) {
 		{"non-ff", "! [rejected] (non-fast-forward)", ErrNonFastForward},
 		{"5xx", "remote: Internal Server Error", ErrTransient},
 		{"other", "fatal: something else", nil},
+		{"failed to update ref", "!\tHEAD:refs/heads/x\t[remote rejected] (failed to update ref)", ErrTransient},
+		{"pack write", "remote: error: unable to write file /data/repositories/x/objects/ghq_1/pack/pack-abc.pack: No such file or directory\nremote: fatal: unable to rename temporary '*.pack' file", ErrTransient},
+		{"unpacker", "! [remote rejected] (unpacker error)", ErrTransient},
+		{"unpack failed", "error: remote unpack failed: x", ErrTransient},
+		{"cannot lock", "cannot lock ref 'refs/heads/x'", ErrTransient},
+		{"stale beats transient", "! [rejected] (stale info)\nunpacker error", ErrStaleLease},
+		{"gh006 beats transient", gh + "\ncannot lock ref", ErrProtected},
+		{"hook declined", "!\tHEAD:refs/heads/x\t[remote rejected] (hook declined)", nil},
 	}
 	for _, tc := range tests {
 		got := classifyPush(tc.out)
 		if got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestPushReason(t *testing.T) {
+	if got := pushReason("", "error: failed to push some refs"); got != "" {
+		t.Errorf("empty reason: %q", got)
+	}
+	got := pushReason("To https://x\n!\tHEAD:refs/heads/x\t[remote rejected] (hook declined)\n", "remote: nope\nerror: failed")
+	want := "!\tHEAD:refs/heads/x\t[remote rejected] (hook declined); remote: nope"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	long := pushReason("!"+strings.Repeat("é", 2000), "")
+	if len(long) > maxPushReason+3 || !strings.HasSuffix(long, "...") {
+		t.Errorf("not capped: %d", len(long))
+	}
+}
+
+func TestPushKeepsAndScrubsReason(t *testing.T) {
+	tok := "tok-" + strings.Repeat("z", 12)
+	out := scrub("!\tHEAD:x\t[remote rejected] (denied "+tok+")", tok)
+	r := pushReason(out, "")
+	if strings.Contains(r, tok) || !strings.Contains(r, "[REDACTED]") {
+		t.Errorf("not scrubbed: %q", r)
 	}
 }
