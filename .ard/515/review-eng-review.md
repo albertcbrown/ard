@@ -8,7 +8,7 @@ findings:
     line: 372
     severity: low
     message: |
-      The new doc comments are single very long lines (Identity is over 190 characters). Wrapping them at about 80-100 columns would match common Go style. Not blocking.
+      The doc comment is a single line of over 190 characters (the GetPermission and GetVariable comments are also long). Wrapping at about 80-100 columns would match common Go style. Not blocking.
 ---
 The change adds accurate doc comments to HTTP.Identity, HTTP.GetPermission and HTTP.GetVariable, which are the three findings in the issue. It changes no code and follows plan.md. Approved.
 
