@@ -15,6 +15,7 @@ func (r Repo) String() string { return r.Owner + "/" + r.Name }
 // a list filter.
 type State string
 
+// StateOpen, StateClosed and StateAll are the values of State. StateAll is valid only as a list filter.
 const (
 	StateOpen   State = "open"
 	StateClosed State = "closed"
@@ -24,6 +25,7 @@ const (
 // StateReason says why an issue is closed (or reopened).
 type StateReason string
 
+// The Reason constants are the values of StateReason.
 const (
 	ReasonCompleted  StateReason = "completed"
 	ReasonNotPlanned StateReason = "not_planned"
@@ -168,6 +170,7 @@ func (p Permission) AtLeastWrite() bool {
 // AuthKind says how the client authenticates.
 type AuthKind string
 
+// The AuthKind values: AuthApp is GitHub App installation auth, AuthToken is a personal access token.
 const (
 	AuthApp   AuthKind = "app"
 	AuthToken AuthKind = "token"

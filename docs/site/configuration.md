@@ -49,6 +49,7 @@ The Reaper runs every minute and is not configurable.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `merge.protected_paths` | none | A pull request touching any entry waits for human approval. There is no built-in list: removing an entry removes its gate. An entry ending in `/` is a directory prefix, anything else is a glob |
+| `merge.max_updates_per_tick` | `15` | How many behind pull request branches the merger updates from `main` in one tick (at least 1). The rest wait for the next tick; a merge still ends the tick |
 
 `ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and build and deploy files.
 

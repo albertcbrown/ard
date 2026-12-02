@@ -17,6 +17,8 @@ import (
 	"strings"
 )
 
+// Begin and End are the markers that open and close the cost block in an
+// issue body; MaxBlockBytes and MaxBodyRunes are its size limits.
 const (
 	Begin = "<!-- ard:cost:begin -->"
 	End   = "<!-- ard:cost:end -->"

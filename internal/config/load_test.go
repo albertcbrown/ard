@@ -192,6 +192,31 @@ func TestLoadIntake(t *testing.T) {
 	}
 }
 
+func TestLoadMaxUpdatesPerTick(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want int
+	}{
+		{"absent", "paused: false\n", 15},
+		{"null merge", "merge:\n", 15},
+		{"protected paths only", "merge: {protected_paths: [infra/]}\n", 15},
+		{"null value", "merge: {max_updates_per_tick: }\n", 15},
+		{"one", "merge: {max_updates_per_tick: 1}\n", 1},
+		{"forty", "merge: {max_updates_per_tick: 40}\n", 40},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mustLoad(t, withConfig(t, tt.yaml)).Merge.MaxUpdatesPerTick; got != tt.want {
+				t.Errorf("MaxUpdatesPerTick = %d, want %d", got, tt.want)
+			}
+		})
+	}
+	if DefaultMaxUpdatesPerTick != 15 {
+		t.Errorf("DefaultMaxUpdatesPerTick = %d, want 15", DefaultMaxUpdatesPerTick)
+	}
+}
+
 func TestLoadRedactGitleaks(t *testing.T) {
 	tests := []struct {
 		name string
@@ -582,6 +607,26 @@ func TestLoadErrors(t *testing.T) {
 				{".ard/config.yaml", "merge.protected_paths[1]", "invalid glob"},
 				{".ard/config.yaml", "merge.protected_paths[2]", "names the whole repo"},
 			},
+		},
+		{
+			name: "max updates per tick zero",
+			yaml: "merge: {max_updates_per_tick: 0}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates_per_tick", "must be at least 1, got 0"}},
+		},
+		{
+			name: "max updates per tick negative",
+			yaml: "merge: {max_updates_per_tick: -3}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates_per_tick", "must be at least 1, got -3"}},
+		},
+		{
+			name: "max updates per tick not an int",
+			yaml: "merge: {max_updates_per_tick: lots}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates_per_tick", "cannot unmarshal"}},
+		},
+		{
+			name: "unknown merge key",
+			yaml: "merge: {max_updates: 3}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates", "want protected_paths or max_updates_per_tick"}},
 		},
 		{
 			name: "protected path has leading whitespace",
