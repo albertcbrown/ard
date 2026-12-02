@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds the three doc comments plan.md lists, to GetApp, CreateReview and DeleteBranch. Each starts with the method name and matches the code. Approved.
+The change adds doc comments to GetApp, CreateReview and DeleteBranch, the three methods the issue lists. Each starts with the method name and matches the code. Approved.
 
 ## Checks
 - Lint: `gofmt -l internal/github` reported nothing. I did not run `make lint`.
