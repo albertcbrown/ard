@@ -54,9 +54,10 @@ overrides:
   # group_size 3 for missing-tests and docs during the gate (owner, 2026-12-01).
   # lint's baseline is empty: existing lint findings count as work.
   scanners/missing-tests: { every: 24h, max_open: 5, group_size: 3, autoclose: true }
-  # max_open 70: file every docs finding at once (owner, 2026-12-01); 174 findings in
-  # 26 packages make 70 issues at group_size 3.
-  scanners/docs: { every: 3d, max_open: 70, group_size: 3, autoclose: true }
+  # max_open 70: file every docs finding at once (owner, 2026-12-01).
+  # group_size 40 (owner, 2026-12-02): the docs group is up to 3 files of one
+  # package, so an issue holds up to 40 findings from up to 3 files.
+  scanners/docs: { every: 3d, max_open: 70, group_size: 40, autoclose: true }
   scanners/lint: { every: 24h, max_open: 3, group_size: 20, autoclose: true }
   scanners/lts: { every: 7d, max_open: 5, group_size: 1, autoclose: true }
   # LLM scanner (#52): checks code against docs/proposal.md and the other design
