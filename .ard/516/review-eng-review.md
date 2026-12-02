@@ -10,11 +10,10 @@ findings:
     message: |
       The new doc comments are single long lines. Wrapping at about 80 columns would match the neighbouring comments. The ListCommitStatuses comment also repeats the inline comment inside the function.
 ---
-The change adds three doc comments, each starting with the method name, and changes no code. The comments match the behaviour, so this is approved.
+The change adds three doc comments, each starting with the method name, and changes no code. They match the behaviour and cover all three findings in the issue, so this is approved.
 
 ## Checks
-- Lint: `gofmt -l internal/github` reports nothing. I did not re-run `make lint`; the previous round showed it failing on an untouched fixture.
-- Build: `go build ./internal/github` only downloaded dependencies, with no errors.
+- Lint: `gofmt -l internal/github` reports nothing. I did not run `make lint`; the previous round showed it failing on an untouched fixture.
 - Diff coverage: skipped; the change adds only comment lines.
 
 ## Previous findings
