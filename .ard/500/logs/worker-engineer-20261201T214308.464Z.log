@@ -1,0 +1,96 @@
+go vet ./...
+go: downloading gopkg.in/yaml.v3 v3.0.1
+go: downloading golang.org/x/tools v0.52.0
+go: downloading github.com/spf13/cobra v1.10.2
+go: downloading github.com/spf13/pflag v1.0.9
+go: downloading github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
+go: downloading github.com/google/go-github/v88 v88.0.0
+go: downloading golang.org/x/time v0.16.0
+go: downloading github.com/bmatcuk/doublestar/v4 v4.10.4
+go: downloading charm.land/bubbletea/v2 v2.1.1
+go: downloading charm.land/lipgloss/v2 v2.1.0
+go: downloading github.com/charmbracelet/x/ansi v0.11.9
+go: downloading modernc.org/sqlite v1.62.0
+go: downloading github.com/oklog/ulid/v2 v2.1.2
+go: downloading github.com/charmbracelet/x/term v0.2.2
+go: downloading golang.org/x/sys v0.49.0
+go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+go: downloading github.com/lucasb-eyer/go-colorful v1.4.1
+go: downloading github.com/charmbracelet/colorprofile v0.4.3
+go: downloading github.com/muesli/cancelreader v0.2.2
+go: downloading github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
+go: downloading github.com/clipperhouse/uax29/v2 v2.7.0
+go: downloading github.com/mattn/go-runewidth v0.0.30
+go: downloading github.com/clipperhouse/displaywidth v0.11.0
+go: downloading github.com/rivo/uniseg v0.4.7
+go: downloading github.com/google/go-querystring v1.2.0
+go: downloading golang.org/x/sync v0.24.0
+go: downloading golang.org/x/mod v0.42.0
+go: downloading github.com/xo/terminfo v1.0.0
+go: downloading github.com/charmbracelet/x/windows v0.2.2
+go: downloading github.com/charmbracelet/x/termios v0.1.1
+go: downloading modernc.org/libc v1.80.1
+go: downloading github.com/ncruces/go-strftime v1.1.0
+go: downloading github.com/dustin/go-humanize v1.1.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading modernc.org/mathutil v1.7.1
+go: downloading github.com/mattn/go-isatty v0.0.24
+go: downloading modernc.org/memory v1.12.1
+go: downloading github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')', found 'EOF'
+go test ./...
+ok  	github.com/albertcbrown/ard/cmd/ard	0.646s
+?   	github.com/albertcbrown/ard/deploy/imagescan	[no test files]
+ok  	github.com/albertcbrown/ard/internal/agent	1.303s
+ok  	github.com/albertcbrown/ard/internal/agent/claude	1.961s
+ok  	github.com/albertcbrown/ard/internal/agentjob	2.429s
+ok  	github.com/albertcbrown/ard/internal/botcheck	30.345s
+ok  	github.com/albertcbrown/ard/internal/budget	3.434s
+ok  	github.com/albertcbrown/ard/internal/cli	3.897s
+ok  	github.com/albertcbrown/ard/internal/closeout	73.840s
+ok  	github.com/albertcbrown/ard/internal/committer	69.773s
+ok  	github.com/albertcbrown/ard/internal/config	4.746s
+ok  	github.com/albertcbrown/ard/internal/configcmd	12.452s
+ok  	github.com/albertcbrown/ard/internal/configsrc	33.527s
+ok  	github.com/albertcbrown/ard/internal/controller	6.212s
+ok  	github.com/albertcbrown/ard/internal/costblock	6.500s
+ok  	github.com/albertcbrown/ard/internal/costs	7.319s
+ok  	github.com/albertcbrown/ard/internal/digest	7.569s
+ok  	github.com/albertcbrown/ard/internal/docscheck	7.326s
+ok  	github.com/albertcbrown/ard/internal/effects	56.929s
+ok  	github.com/albertcbrown/ard/internal/effects/archtest	8.695s
+ok  	github.com/albertcbrown/ard/internal/executor	6.817s
+ok  	github.com/albertcbrown/ard/internal/executor/kube	7.841s
+ok  	github.com/albertcbrown/ard/internal/executor/kube/api	6.559s
+ok  	github.com/albertcbrown/ard/internal/executor/kube/api/fake	5.951s
+ok  	github.com/albertcbrown/ard/internal/executor/local	136.239s
+ok  	github.com/albertcbrown/ard/internal/executor/workspace	5.757s
+ok  	github.com/albertcbrown/ard/internal/github	30.039s
+?   	github.com/albertcbrown/ard/internal/github/clienttest	[no test files]
+ok  	github.com/albertcbrown/ard/internal/github/fake	5.541s
+ok  	github.com/albertcbrown/ard/internal/github/query	5.525s
+ok  	github.com/albertcbrown/ard/internal/gitref	5.101s
+ok  	github.com/albertcbrown/ard/internal/gitx	127.840s
+?   	github.com/albertcbrown/ard/internal/gitx/gittest	[no test files]
+ok  	github.com/albertcbrown/ard/internal/imagescan	4.671s
+ok  	github.com/albertcbrown/ard/internal/initcmd	24.577s
+ok  	github.com/albertcbrown/ard/internal/intake	4.943s
+ok  	github.com/albertcbrown/ard/internal/janitor	4.917s
+ok  	github.com/albertcbrown/ard/internal/jobexec	7.026s
+ok  	github.com/albertcbrown/ard/internal/jobpod	12.444s
+ok  	github.com/albertcbrown/ard/internal/jobpost	12.992s
+ok  	github.com/albertcbrown/ard/internal/jobpre	36.705s
+ok  	github.com/albertcbrown/ard/internal/labels	12.671s
+ok  	github.com/albertcbrown/ard/internal/labels/labelsync	12.664s
+ok  	github.com/albertcbrown/ard/internal/limits	12.467s
+ok  	github.com/albertcbrown/ard/internal/merger	78.188s
+ok  	github.com/albertcbrown/ard/internal/modelauth	10.568s
+ok  	github.com/albertcbrown/ard/internal/pool	10.521s
+ok  	github.com/albertcbrown/ard/internal/prgate	13.671s
+ok  	github.com/albertcbrown/ard/internal/prwatch	9.629s
+ok  	github.com/albertcbrown/ard/internal/reaper	17.975s
+ok  	github.com/albertcbrown/ard/internal/redact	130.551s
+ok  	github.com/albertcbrown/ard/internal/repopath	18.300s
+ok  	github.com/albertcbrown/ard/internal/reviewer	18.867s
+ok  	github.com/albertcbrown/ard/internal/reviewfix	19.481s
+make: *** [test] Terminated: 15
