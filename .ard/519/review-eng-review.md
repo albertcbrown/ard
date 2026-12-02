@@ -4,10 +4,10 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds the three doc comments the issue asks for, with the wording plan.md specifies. Only comments change, each starts with the method name, and each matches the code below it. Approved.
+The change adds the three doc comments plan.md specifies, each starting with the method name and matching the code below it. Only comments change. Approved.
 
 ## Checks
-- Lint: I did not run `make lint`. `gofmt -l internal/github` printed nothing. `go vet ./internal/github` printed only dependency download lines and no problems.
+- Lint: I did not run `make lint`. `gofmt -l internal/github` printed nothing.
 - Diff coverage: skipped, because the change adds no code lines.
 
 ## Previous findings
