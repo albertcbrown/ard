@@ -8,10 +8,13 @@ findings:
     line: 372
     severity: low
     message: |
-      The new doc comments are single very long lines (over 190 characters on Identity). Wrapping them at about 80-100 columns would match common Go style. Not blocking.
+      The new doc comments are single very long lines (Identity is over 190 characters). Wrapping them at about 80-100 columns would match common Go style. Not blocking.
 ---
-The change adds accurate doc comments to HTTP.Identity, HTTP.GetPermission and HTTP.GetVariable, which are the three findings in the issue. It changes no code, and each comment matches the behaviour I read in the code. Approved.
+The change adds accurate doc comments to HTTP.Identity, HTTP.GetPermission and HTTP.GetVariable, which are the three findings in the issue. It changes no code and follows plan.md. Approved.
 
 ## Checks
-- Lint: no repository lint entry point was run. The change adds comments only, and `gofmt -l internal/github` reports nothing.
+- Lint: I did not run `make lint`. The change adds comments only, and `gofmt -l internal/github` reports nothing.
 - Diff coverage: skipped; the change adds no code lines.
+
+## Previous findings
+- internal/github/http.go (long comment lines): still present, low and non-blocking.
