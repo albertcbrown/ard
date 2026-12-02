@@ -361,8 +361,9 @@ func TestUnevaluatedRulesWarn(t *testing.T) {
 	}
 }
 
-func TestBehindUpdatesOnePerTick(t *testing.T) {
+func TestBehindUpdatesUpToCapThenMerges(t *testing.T) {
 	h := newHarness(t)
+	h.cfg.Merge.MaxUpdatesPerTick = 1
 	a, b := h.newPR(), h.newPR()
 	h.commit("main", "main_only.go", "package m\n")
 	out := h.mustTick()
@@ -384,6 +385,153 @@ func TestBehindUpdatesOnePerTick(t *testing.T) {
 	if !h.merged(a.n) || h.merged(b.n) {
 		t.Fatalf("a merged = %v, b merged = %v", h.merged(a.n), h.merged(b.n))
 	}
+}
+
+// TestBehindUpdatesPerTickCap: one tick updates every behind branch up to
+// merge.max_updates_per_tick, in queue order; the rest wait for the next tick.
+func TestBehindUpdatesPerTickCap(t *testing.T) {
+	cases := []struct {
+		name    string
+		max     int // 0: unset, the default applies
+		prs     int
+		updates int
+	}{
+		{name: "all behind updated in one tick", max: 5, prs: 3, updates: 3},
+		{name: "cap stops further updates", max: 2, prs: 4, updates: 2},
+		{name: "cap of one", max: 1, prs: 2, updates: 1},
+		{name: "unset defaults to 15", max: 0, prs: 16, updates: 15},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.cfg.Merge.MaxUpdatesPerTick = tc.max
+			var prs []pr
+			for range tc.prs {
+				prs = append(prs, h.newPR())
+			}
+			h.commit("main", "main_only.go", "package m\n")
+			out := h.mustTick()
+			ups := h.calls("UpdateBranch")
+			if len(ups) != tc.updates {
+				t.Fatalf("UpdateBranch calls = %d, want %d: %+v", len(ups), tc.updates, ups)
+			}
+			for i, u := range ups {
+				if u.Args[0] != prs[i].n || u.Args[1] != prs[i].head {
+					t.Errorf("update %d = %+v, want PR %d at %s", i, u.Args, prs[i].n, prs[i].head)
+				}
+			}
+			if got := strings.Count(out, "msg=merge.update_branch"); got != tc.updates {
+				t.Errorf("update_branch logs = %d, want %d", got, tc.updates)
+			}
+			waiting := tc.prs - tc.updates
+			if got := strings.Count(out, "msg=merge.waiting_update"); got != waiting {
+				t.Errorf("waiting_update logs = %d, want %d:\n%s", got, waiting, out)
+			}
+			if waiting > 0 && !strings.Contains(out, "max_updates_per_tick="+itoa(tc.updates)) {
+				t.Errorf("waiting_update does not name the cap:\n%s", out)
+			}
+			if len(h.mergeCalls()) != 0 {
+				t.Fatal("merged while behind")
+			}
+		})
+	}
+}
+
+// TestBehindReviewInProgressNotUpdated: a behind PR whose review is still in
+// progress is neither updated nor merged, and does not use up the cap.
+func TestBehindReviewInProgressNotUpdated(t *testing.T) {
+	cases := []struct {
+		name string
+		mut  func(*spec)
+		post func(*harness, pr)
+	}{
+		{name: "review requested, not done", mut: func(s *spec) { s.labels = []string{labels.Request(labels.StageReview, reviewer)} }},
+		{name: "review running label", mut: func(s *spec) {
+			s.labels = []string{labels.Request(labels.StageReview, reviewer), labels.Running(labels.StageReview, reviewer)}
+		}},
+		{name: "running label beside done", mut: func(s *spec) { s.labels = append(s.labels, labels.Running(labels.StageReview, reviewer)) }},
+		{name: "running label of an unconfigured role", mut: func(s *spec) { s.labels = append(s.labels, labels.Running(labels.StageReview, "gone-role")) }},
+		{name: "second configured role requested, not done", mut: func(s *spec) {
+			s.labels = append(s.labels, labels.Request(labels.StageReview, "security-review"))
+		}},
+		{name: "review changes", mut: func(s *spec) { s.labels = append(s.labels, labels.Changes(reviewer)) }},
+		{name: "running review job", post: func(h *harness, p pr) {
+			if _, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "review", Role: reviewer, Issue: p.issue, PR: p.n, Branch: p.branch}); err != nil {
+				h.t.Fatal(err)
+			}
+		}},
+		{name: "running worker job", post: func(h *harness, p pr) {
+			if _, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "worker", Role: "engineer", Issue: p.issue, Branch: p.branch}); err != nil {
+				h.t.Fatal(err)
+			}
+		}},
+		{name: "review claimed mid-tick", post: func(h *harness, p pr) { h.claimAfterFirstRead(p) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.cfg.Roles = append(h.cfg.Roles, config.Role{Kind: config.KindReviewer, Name: "security-review"})
+			h.cfg.Merge.MaxUpdatesPerTick = 1
+			var mut []func(*spec)
+			if tc.mut != nil {
+				mut = append(mut, tc.mut)
+			}
+			busy := h.newPR(mut...)
+			if tc.post != nil {
+				tc.post(h, busy)
+			}
+			idle := h.newPR()
+			h.commit("main", "main_only.go", "package m\n")
+			h.mustTick()
+			ups := h.calls("UpdateBranch")
+			if len(ups) != 1 || ups[0].Args[0] != idle.n {
+				t.Fatalf("UpdateBranch calls = %+v, want only the idle PR %d", ups, idle.n)
+			}
+			if len(h.mergeCalls()) != 0 {
+				t.Fatal("merged while behind")
+			}
+		})
+	}
+}
+
+// TestReviewClaimedMidTickNotMerged: a review job that starts after the tick
+// read the running jobs still stops the merge.
+func TestReviewClaimedMidTickNotMerged(t *testing.T) {
+	h := newHarness(t)
+	p := h.newPR()
+	h.settle()
+	h.claimAfterFirstRead(p)
+	out := h.mustTick()
+	if len(h.mergeCalls()) != 0 || h.merged(p.n) {
+		t.Fatalf("merged a PR whose review started mid-tick:\n%s", out)
+	}
+	if !strings.Contains(out, "reason=job_running") {
+		t.Errorf("log: %s", out)
+	}
+}
+
+// claimStore starts a review job of one issue right after the first
+// RunningJobs read, as a reviewer claiming it mid-tick would.
+type claimStore struct {
+	*state.Store
+	t     *testing.T
+	p     pr
+	reads int
+}
+
+func (c *claimStore) RunningJobs(ctx context.Context) ([]state.Job, error) {
+	jobs, err := c.Store.RunningJobs(ctx)
+	c.reads++
+	if c.reads == 1 {
+		if _, cerr := c.Store.CreateJob(ctx, state.NewJob{Stage: "review", Role: reviewer, Issue: c.p.issue, PR: c.p.n, Branch: c.p.branch}); cerr != nil {
+			c.t.Fatal(cerr)
+		}
+	}
+	return jobs, err
+}
+
+func (h *harness) claimAfterFirstRead(p pr) {
+	h.loop.d.Store = &claimStore{Store: h.store, t: h.t, p: p}
 }
 
 func TestOtherIssuesArdCommitsDoNotMakeBehind(t *testing.T) {
