@@ -419,6 +419,7 @@ func (h *HTTP) baseTransport() http.RoundTripper {
 	return http.DefaultTransport
 }
 
+// GetIssue returns issue n (a pull request also answers here). Failures are classified by h.fail with the issue number.
 func (h *HTTP) GetIssue(ctx context.Context, n int) (Issue, error) {
 	i, _, err := h.gh.Issues.Get(ctx, h.o(), h.r(), n)
 	if err != nil {
@@ -561,6 +562,7 @@ func (h *HTTP) GetPermission(ctx context.Context, login string) (Permission, err
 	return Permission{Level: p.GetPermission(), Role: p.GetRoleName()}, nil
 }
 
+// GetPR returns pull request n, including MergedBy, which list calls omit.
 func (h *HTTP) GetPR(ctx context.Context, n int) (PullRequest, error) {
 	p, _, err := h.gh.PullRequests.Get(ctx, h.o(), h.r(), n)
 	if err != nil {
@@ -856,6 +858,7 @@ func (h *HTTP) ListRulesets(ctx context.Context) ([]Ruleset, error) {
 	return out, nil
 }
 
+// GetMergeSettings reads which merge methods (rebase, squash, merge commit) the repository allows.
 func (h *HTTP) GetMergeSettings(ctx context.Context) (MergeSettings, error) {
 	repo, _, err := h.gh.Repositories.Get(ctx, h.o(), h.r())
 	if err != nil {
