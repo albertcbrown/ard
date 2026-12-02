@@ -36,6 +36,7 @@ func (l *Live) WithOperator(tok func(ctx context.Context) (string, error), cfg g
 	return l
 }
 
+// DryRun reports false: Live performs effects for real.
 func (l *Live) DryRun() bool { return false }
 
 // done logs one effect record and wraps err with the op and target.
@@ -145,6 +146,7 @@ func (l *Live) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return l.done(ctx, "UpdatePR", n, l.w.UpdatePR(ctx, n, u), "title_set", u.Title != nil, "body_set", u.Body != nil)
 }
 
+// MarkReady marks pull request n ready for review through the GitHub writer and logs the effect.
 func (l *Live) MarkReady(ctx context.Context, n int) error {
 	if err := bad("MarkReady", n); err != nil {
 		return err
@@ -169,6 +171,7 @@ func (l *Live) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) 
 	return l.done(ctx, "UpdateBranch", n, l.w.UpdateBranch(ctx, n, expectedHeadSHA), "expected_head", expectedHeadSHA)
 }
 
+// MergePR merges pull request n with the given input through the GitHub writer, logs the effect and returns the merge result.
 func (l *Live) MergePR(ctx context.Context, n int, in github.MergeInput) (github.MergeResult, error) {
 	if err := bad("MergePR", n); err != nil {
 		return github.MergeResult{}, err
