@@ -765,6 +765,7 @@ func latestPerContext(all []CommitStatus) []CommitStatus {
 	return out
 }
 
+// AppID resolves an App's numeric id from its slug by calling GetApp.
 func (h *HTTP) AppID(ctx context.Context, slug string) (int64, error) {
 	app, err := h.GetApp(ctx, slug)
 	return app.ID, err
@@ -889,6 +890,7 @@ func (h *HTTP) PinIssue(ctx context.Context, n int) error {
 	return mapErr(fmt.Sprintf("pin issue %d", n), h.graphql(ctx, pinIssueMutation, map[string]any{"id": is.NodeID}, nil))
 }
 
+// AddLabels adds the labels to issue n. It does nothing when labels is empty.
 func (h *HTTP) AddLabels(ctx context.Context, n int, labels ...string) error {
 	if len(labels) == 0 {
 		return nil
@@ -921,6 +923,7 @@ func (h *HTTP) UpdateLabel(ctx context.Context, name string, l Label) error {
 	return h.fail(ctx, fmt.Sprintf("update label %q", name), 0, err)
 }
 
+// CreateComment posts body as a new comment on issue n and returns the created Comment.
 func (h *HTTP) CreateComment(ctx context.Context, n int, body string) (Comment, error) {
 	c, _, err := h.gh.Issues.CreateComment(ctx, h.o(), h.r(), n, &gogh.IssueComment{Body: &body})
 	if err != nil {
