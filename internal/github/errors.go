@@ -160,4 +160,5 @@ type ConnectError struct {
 	Detail string
 }
 
+// Error returns one safe line of the form "github: <kind>: <detail>".
 func (e *ConnectError) Error() string { return "github: " + string(e.Kind) + ": " + e.Detail }
