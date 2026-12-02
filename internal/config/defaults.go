@@ -23,6 +23,8 @@ const (
 	defaultGlobalMaxOpen   = 30
 	defaultIntakeMode      = IntakeLabel
 
+	defaultMaxUpdatesPerTick = 15 // exported as DefaultMaxUpdatesPerTick
+
 	defaultIntervalScanners  = Duration(4 * time.Hour)
 	defaultIntervalTriage    = Duration(15 * time.Minute)
 	defaultIntervalWorkers   = Duration(5 * time.Minute)
@@ -67,6 +69,7 @@ func newResolved(repoRoot string) *Resolved {
 		BudgetUSDPerDay: defaultBudgetUSDPerDay,
 		MaxBudgetUSD:    defaultMaxBudgetUSD,
 		GlobalMaxOpen:   defaultGlobalMaxOpen,
+		Merge:           Merge{MaxUpdatesPerTick: defaultMaxUpdatesPerTick},
 		Intervals: Intervals{
 			Scanners:  defaultIntervalScanners,
 			Triage:    defaultIntervalTriage,
@@ -192,6 +195,12 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 			}
 			res.ProtectedPaths = append(res.ProtectedPaths, norm)
 		}
+	}
+	if raw.maxUpdatesPerTick != nil {
+		res.Merge.MaxUpdatesPerTick = *raw.maxUpdatesPerTick
+	}
+	if res.Merge.MaxUpdatesPerTick < 1 {
+		errs = append(errs, &Error{File: cfgPath, Key: "merge.max_updates_per_tick", Msg: fmt.Sprintf("must be at least 1, got %d", res.Merge.MaxUpdatesPerTick)})
 	}
 
 	if raw.stale.inactiveFor != nil {
@@ -324,3 +333,6 @@ func normaliseRelPath(p string) (string, error) {
 
 // DefaultMaxPods is the job slot count when no config has loaded yet.
 const DefaultMaxPods = defaultMaxPods
+
+// DefaultMaxUpdatesPerTick is merge.max_updates_per_tick when unset.
+const DefaultMaxUpdatesPerTick = defaultMaxUpdatesPerTick

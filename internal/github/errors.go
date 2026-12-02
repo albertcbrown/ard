@@ -33,6 +33,7 @@ type RateLimitError struct {
 	Secondary bool
 }
 
+// Error implements error. It names the limit kind and, when ResetAt is set, the reset time.
 func (e *RateLimitError) Error() string {
 	kind := "primary"
 	if e.Secondary {
@@ -50,6 +51,7 @@ type HTTPError struct {
 	Message string
 }
 
+// Error implements error. It reports the HTTP status and message.
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("github: HTTP %d: %s", e.Status, e.Message)
 }
@@ -62,6 +64,7 @@ type RepoMovedError struct {
 	Location string // redirect target path, query stripped
 }
 
+// Error implements the error interface. It names the old and new repository when the move was resolved, and the redirect location otherwise.
 func (e *RepoMovedError) Error() string {
 	if e.To != (Repo{}) {
 		return fmt.Sprintf("github: repository %s has moved to %s; point ard at the new name", e.Repo, e.To)
@@ -69,6 +72,7 @@ func (e *RepoMovedError) Error() string {
 	return fmt.Sprintf("github: repository %s has moved (redirects to %s); point ard at its new name", e.Repo, e.Location)
 }
 
+// Unwrap returns ErrRepoMoved so errors.Is(err, ErrRepoMoved) matches.
 func (e *RepoMovedError) Unwrap() error { return ErrRepoMoved }
 
 // IsTransient reports whether retrying later may succeed: rate limits, 5xx
@@ -158,4 +162,5 @@ type ConnectError struct {
 	Detail string
 }
 
+// Error returns one safe line of the form "github: <kind>: <detail>".
 func (e *ConnectError) Error() string { return "github: " + string(e.Kind) + ": " + e.Detail }

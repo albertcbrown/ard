@@ -64,6 +64,7 @@ func (d *DryRun) Close() error {
 	return d.ledger.Close()
 }
 
+// DryRun reports true: this Effects implementation never touches GitHub.
 func (d *DryRun) DryRun() bool { return true }
 
 // emit logs and records one effect. If alloc, it assigns the next synthetic
@@ -116,6 +117,8 @@ func (d *DryRun) CreateIssue(ctx context.Context, in github.NewIssue) (github.Is
 	return github.Issue{Number: n, Title: in.Title, Body: in.Body, Labels: in.Labels, State: github.StateOpen, URL: url}, nil
 }
 
+// UpdateIssue records an UpdateIssue effect with only the title, body, state and
+// state reason that are set, redacting title and body. It sends nothing to GitHub.
 func (d *DryRun) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) error {
 	p := map[string]any{}
 	if u.Title != nil {
@@ -134,10 +137,12 @@ func (d *DryRun) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) e
 	return err
 }
 
+// UpdateIssueBody records a body-only UpdateIssue effect by calling UpdateIssue.
 func (d *DryRun) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return d.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
 
+// PinIssue records a PinIssue effect for issue n; nothing is pinned.
 func (d *DryRun) PinIssue(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "PinIssue", num(n), nil, false, nil)
 	return err
@@ -149,16 +154,21 @@ func (d *DryRun) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return err
 }
 
+// RemoveLabel records a RemoveLabel effect for the label on issue n; nothing is removed.
 func (d *DryRun) RemoveLabel(ctx context.Context, n int, label string) error {
 	_, err := d.emit(ctx, "RemoveLabel", num(n), map[string]any{"label": label}, false, nil)
 	return err
 }
 
+// CreateLabel records the label creation in the ledger; the label is not
+// created on GitHub.
 func (d *DryRun) CreateLabel(ctx context.Context, l github.Label) error {
 	_, err := d.emit(ctx, "CreateLabel", l.Name, map[string]any{"name": l.Name, "color": l.Color, "description": d.r(l.Description)}, false, nil)
 	return err
 }
 
+// UpdateLabel records an UpdateLabel effect for the label name, with the new
+// name, color and redacted description. It changes no label on GitHub.
 func (d *DryRun) UpdateLabel(ctx context.Context, name string, l github.Label) error {
 	_, err := d.emit(ctx, "UpdateLabel", name, map[string]any{"name": l.Name, "color": l.Color, "description": d.r(l.Description)}, false, nil)
 	return err
@@ -175,6 +185,8 @@ func (d *DryRun) CreateComment(ctx context.Context, n int, body string) (github.
 	return github.Comment{ID: int64(id), Body: body}, nil
 }
 
+// CreatePR records the effect and returns an open PullRequest with the next
+// synthetic number and a dry-run://pull/N URL; no pull request is opened.
 func (d *DryRun) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	p := map[string]any{"title": d.r(in.Title), "body": d.r(in.Body), "head": in.Head, "base": in.Base, "draft": in.Draft}
 	var url string
@@ -188,6 +200,7 @@ func (d *DryRun) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequ
 	return github.PullRequest{Number: n, Title: in.Title, Body: in.Body, HeadRef: in.Head, BaseRef: in.Base, Draft: in.Draft, State: github.StateOpen, URL: url}, nil
 }
 
+// UpdatePR records an update to pull request n's title and/or body (only the non-nil fields of u, redacted) and changes nothing on GitHub.
 func (d *DryRun) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	p := map[string]any{}
 	if u.Title != nil {
@@ -200,11 +213,14 @@ func (d *DryRun) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return err
 }
 
+// MarkReady records a MarkReady effect for pull request n; nothing is changed on GitHub.
 func (d *DryRun) MarkReady(ctx context.Context, n int) error {
 	_, err := d.emit(ctx, "MarkReady", num(n), nil, false, nil)
 	return err
 }
 
+// CreateReview records the review and its inline comments, and returns a
+// synthetic review id; nothing is posted to GitHub.
 func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	inline := make([]map[string]any, 0, len(in.Comments))
 	for _, c := range in.Comments {
@@ -216,6 +232,7 @@ func (d *DryRun) CreateReview(ctx context.Context, n int, in github.ReviewInput)
 	return int64(id), err
 }
 
+// UpdateBranch records an UpdateBranch effect for pull request n with the expected head SHA; the branch is not updated.
 func (d *DryRun) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	_, err := d.emit(ctx, "UpdateBranch", num(n), map[string]any{"expected_head": expectedHeadSHA}, false, nil)
 	return err
@@ -227,6 +244,7 @@ func (d *DryRun) MergePR(ctx context.Context, n int, in github.MergeInput) (gith
 	return github.MergeResult{}, err
 }
 
+// DeleteBranch records a DeleteBranch effect for branch; nothing is deleted.
 func (d *DryRun) DeleteBranch(ctx context.Context, branch string) error {
 	_, err := d.emit(ctx, "DeleteBranch", branch, nil, false, nil)
 	return err
