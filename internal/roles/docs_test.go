@@ -352,3 +352,61 @@ func TestDocscanHostilePaths(t *testing.T) {
 		}
 	}
 }
+
+// TestDocscanFileGroups checks that a group key covers at most three files of
+// one package, bucketed by the package's sorted files, and that fingerprints
+// stay docs:<kind>:<dir>[:<symbol>] so open issues keep matching.
+func TestDocscanFileGroups(t *testing.T) {
+	out, se, code := runDocscan(t, fixtureArgs("file_buckets")...)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, se)
+	}
+	found, err := scanner.DecodeFindings(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := map[string]string{}
+	firstFiles := map[string]map[string]bool{}
+	for _, f := range found {
+		group[f.Fingerprint] = f.Group
+		if firstFiles[f.Group] == nil {
+			firstFiles[f.Group] = map[string]bool{}
+		}
+		firstFiles[f.Group][f.Files[0]] = true
+	}
+	for _, tc := range []struct {
+		name        string
+		fingerprint string
+		group       string
+	}{
+		{"two files: one key", "docs:undoc:small:A", "small#0"},
+		{"two files: one key, second file", "docs:undoc:small:B", "small#0"},
+		{"package comment goes by firstPos", "docs:pkg:small", "small#0"},
+		{"seven files: first bucket", "docs:undoc:seven:F3", "seven#0"},
+		{"seven files: second bucket", "docs:undoc:seven:F4", "seven#1"},
+		{"seven files: second bucket, last", "docs:undoc:seven:F6", "seven#1"},
+		{"seven files: third bucket", "docs:undoc:seven:F7", "seven#2"},
+		{"build-tagged twin goes by its first file", "docs:undoc:seven:Twin", "seven#0"},
+		{"four files: first three share a key", "docs:undoc:four:C", "four#0"},
+		{"four files: fourth file splits off", "docs:undoc:four:D", "four#1"},
+		{"bucket counts files without findings", "docs:undoc:stable:D", "stable#1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := group[tc.fingerprint]
+			if !ok {
+				t.Fatalf("no finding with fingerprint %s (fingerprints must not change)", tc.fingerprint)
+			}
+			if got != tc.group {
+				t.Errorf("group = %q, want %q", got, tc.group)
+			}
+		})
+	}
+	for g, files := range firstFiles {
+		if len(files) > 3 {
+			t.Errorf("group %s spans %d files: %v", g, len(files), files)
+		}
+	}
+	if n := len(firstFiles); n != 7 {
+		t.Errorf("%d groups, want 7 (small#0, seven#0..2, four#0..1, stable#1)", n)
+	}
+}

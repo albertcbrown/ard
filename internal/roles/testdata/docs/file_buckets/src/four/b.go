@@ -1,0 +1,3 @@
+package four
+
+func B() {}
