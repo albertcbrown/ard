@@ -62,6 +62,7 @@ func (a *AppAuth) configure(repo Repo, baseURL string) {
 	a.baseURL = strings.TrimRight(baseURL, "/")
 }
 
+// Kind reports AuthApp: the client authenticates as a GitHub App installation.
 func (a *AppAuth) Kind() AuthKind { return AuthApp }
 
 // Transport returns a lazy round tripper: the installation is discovered and
