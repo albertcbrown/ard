@@ -38,8 +38,8 @@ func TestKeysCoverRenderedConfig(t *testing.T) {
 		if skip[p] {
 			continue
 		}
-		if p == "protected_paths" {
-			p = "merge.protected_paths"
+		if p == "protected_paths" || p == "max_updates_per_tick" {
+			p = "merge." + p
 		}
 		if !have[p] {
 			t.Errorf("config key %q is rendered but missing from Keys()", p)
