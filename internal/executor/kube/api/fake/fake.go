@@ -74,6 +74,8 @@ func copyPod(p *api.Pod) *api.Pod {
 	return &c
 }
 
+// CreatePod stores a copy of p in ns with phase Pending and a fresh UID, and returns a copy.
+// It returns api.ErrConflict if the pod already exists. An injected error is returned first (see enter).
 func (f *Fake) CreatePod(_ context.Context, ns string, p *api.Pod) (*api.Pod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -123,6 +125,8 @@ func parseSelector(sel string) (map[string]string, error) {
 	return out, nil
 }
 
+// ListPods returns copies of the pods in ns whose labels match every k=v pair of the
+// equality selector. Selector parse errors are returned. An injected error is returned first (see enter).
 func (f *Fake) ListPods(_ context.Context, ns, labelSelector string) ([]api.Pod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -152,6 +156,8 @@ func (f *Fake) ListPods(_ context.Context, ns, labelSelector string) ([]api.Pod,
 	return out, nil
 }
 
+// DeletePod removes the pod; deleting a missing pod is not an error. The grace period
+// is ignored. An injected error is returned first (see enter).
 func (f *Fake) DeletePod(_ context.Context, ns, name string, _ int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -162,6 +168,8 @@ func (f *Fake) DeletePod(_ context.Context, ns, name string, _ int64) error {
 	return nil
 }
 
+// CreateSecret stores a copy of s in ns with a fresh UID. It returns api.ErrConflict if the
+// secret already exists. An injected error is returned first (see enter).
 func (f *Fake) CreateSecret(_ context.Context, ns string, s *api.Secret) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
