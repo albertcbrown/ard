@@ -883,6 +883,8 @@ func (h *HTTP) CreateIssue(ctx context.Context, in NewIssue) (Issue, error) {
 	return issueFrom(i), nil
 }
 
+// UpdateIssue edits issue n: it sets the title and body from u and, when set,
+// its state and state reason (close with reason, reopen).
 func (h *HTTP) UpdateIssue(ctx context.Context, n int, u IssueUpdate) error {
 	req := &gogh.IssueRequest{Title: u.Title, Body: u.Body}
 	if u.State != nil {
@@ -934,6 +936,8 @@ func (h *HTTP) CreateLabel(ctx context.Context, l Label) error {
 	return h.fail(ctx, fmt.Sprintf("create label %q", l.Name), 0, err)
 }
 
+// UpdateLabel edits the label called name with the name, colour and
+// description from l; an empty l.Name keeps name.
 func (h *HTTP) UpdateLabel(ctx context.Context, name string, l Label) error {
 	if l.Name == "" {
 		l.Name = name
@@ -963,6 +967,7 @@ func (h *HTTP) CreatePR(ctx context.Context, in NewPR) (PullRequest, error) {
 	return prFrom(p), nil
 }
 
+// UpdatePR edits the title and body of pull request n from u.
 func (h *HTTP) UpdatePR(ctx context.Context, n int, u PRUpdate) error {
 	_, _, err := h.gh.PullRequests.Edit(ctx, h.o(), h.r(), n, &gogh.PullRequest{Title: u.Title, Body: u.Body})
 	return h.fail(ctx, fmt.Sprintf("update PR %d", n), n, err)
