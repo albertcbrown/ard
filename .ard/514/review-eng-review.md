@@ -4,10 +4,10 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds only the three doc comments the issue lists (GetIssue, GetPR, GetMergeSettings). Each starts with the method name. Approved.
+The change adds exactly the three doc comments plan.md lists (GetIssue, GetPR, GetMergeSettings). Each starts with the method name and the text matches the plan. No code changed. Approved.
 
 ## Checks
-- Lint: I found no repository lint entry point in this run. I used the fallback: `gofmt -l internal/github` reports nothing and `go build ./internal/github` succeeds.
+- Lint: `make lint` stopped with a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a file this change did not touch. The error was already there. `gofmt -l internal/github` reports nothing and `go build ./internal/github` succeeds.
 - Diff coverage: skipped; the change adds only comments.
 
 ## Previous findings
