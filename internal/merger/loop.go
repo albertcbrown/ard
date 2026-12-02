@@ -160,8 +160,17 @@ type tick struct {
 	required []github.RequiredCheck // empty: no rules apply
 	mainTip  string
 	busy     map[int]bool // issues with a running worker or review job
-	updated  bool         // one branch update per tick
+	updates  int          // branch updates this tick, capped by maxUpdates
 	errs     []error
+}
+
+// maxUpdates is how many branches one tick may update: merge.max_updates_per_tick,
+// or its default when the config does not set it.
+func (t *tick) maxUpdates() int {
+	if t.cfg == nil || t.cfg.Merge.MaxUpdatesPerTick < 1 {
+		return config.DefaultMaxUpdatesPerTick
+	}
+	return t.cfg.Merge.MaxUpdatesPerTick
 }
 
 // Tick implements controller.Loop.
