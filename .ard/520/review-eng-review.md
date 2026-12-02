@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds doc comments for PinIssue, RemoveLabel and MergePR, the three findings in the issue. It changes no behaviour, and each comment matches its function body. Approved.
+The change adds doc comments for PinIssue, RemoveLabel and MergePR, as plan.md asks. Each comment matches its function body (404 ignored, empty SHA rejected, 405 to ErrNotMergeable, 409 to ErrConflict, not-merged response to ErrNotMergeable). Approved.
 
 ## Checks
 - Lint: `gofmt -l internal/github` is clean. I did not run `make lint`.
