@@ -1,0 +1,3 @@
+package stable
+
+func D() {}

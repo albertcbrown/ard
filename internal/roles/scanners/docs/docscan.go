@@ -36,6 +36,7 @@ const (
 	maxFingerprint = 512
 	maxTitleRunes  = 200
 	maxGroupBytes  = 256
+	filesPerGroup  = 3
 	hint           = "Add a comment directly above the declaration that starts with its name (https://go.dev/doc/comment); for a const/var block, a comment on the block documents every name in it."
 )
 
@@ -59,8 +60,8 @@ type decl struct {
 
 type pkg struct {
 	name     string
-	files    []string
-	firstPos string // "file:line" of the package clause of the first file
+	files    []string // every parsed file, in walk order; build sorts it
+	firstPos string   // "file:line" of the package clause of the first file
 	hasDoc   bool
 	decls    []decl
 }
@@ -381,6 +382,31 @@ func fp(kind, dir, sym string) string {
 	return s
 }
 
+// fileGroups returns the group key of a file in package dir. The package's
+// files are sorted and cut into buckets of filesPerGroup, so a key never spans
+// more than filesPerGroup files and a file's bucket depends only on which files
+// the package has, not on which of them have findings. The key is
+// "<dir>#<bucket>", or "sha256:" and its hash when longer than maxGroupBytes.
+//
+// A finding goes by its first file: the package comment's by the file of
+// firstPos, a symbol's by the first of its sorted declarations. So a symbol
+// declared in build-tagged twins that fall in different buckets lands in the
+// bucket of its first file only.
+func fileGroups(dir string, files []string) func(file string) string {
+	sort.Strings(files)
+	bucket := make(map[string]int, len(files))
+	for i, f := range files {
+		bucket[f] = i / filesPerGroup
+	}
+	return func(file string) string {
+		g := fmt.Sprintf("%s#%d", dir, bucket[file])
+		if len(g) > maxGroupBytes {
+			g = "sha256:" + hash(g)
+		}
+		return g
+	}
+}
+
 func build(pkgs map[string]*pkg) ([]finding, error) {
 	var out []finding
 	dirs := make([]string, 0, len(pkgs))
@@ -390,17 +416,14 @@ func build(pkgs map[string]*pkg) ([]finding, error) {
 	sort.Strings(dirs)
 	for _, dir := range dirs {
 		pk := pkgs[dir]
-		group := dir
-		if len(group) > maxGroupBytes {
-			group = "sha256:" + hash(dir)
-		}
+		group := fileGroups(dir, pk.files)
 		if !pk.hasDoc {
 			file := strings.SplitN(pk.firstPos, ":", 2)[0]
 			out = append(out, finding{
 				Fingerprint: fp("pkg", dir, ""),
 				Title:       cutTitle(fmt.Sprintf("%s: package %s has no package comment", dir, pk.name)),
 				Severity:    "low",
-				Group:       group,
+				Group:       group(file),
 				Files:       []string{file},
 				Body:        fmt.Sprintf("Package without a package comment.\n\n- %s\n\nAdd a comment directly above the package clause that starts with \"Package %s\" (https://go.dev/doc/comment).", code(pk.firstPos), clean(pk.name)),
 			})
@@ -450,7 +473,7 @@ func build(pkgs map[string]*pkg) ([]finding, error) {
 				Fingerprint: fp("undoc", dir, sym),
 				Title:       cutTitle(title),
 				Severity:    "low",
-				Group:       group,
+				Group:       group(bad[0].file),
 				Files:       uniq(files),
 				Body:        body.String(),
 			})
