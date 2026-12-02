@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds the three doc comments the plan and issue ask for, each starting with the method name. The CreateLabel comment matches the code, which wraps ErrConflict. Approved.
+The change adds the three doc comments the issue asks for, each starting with the method name and matching the code. Approved.
 
 ## Checks
 - Lint: `make lint` was not run, to save budget. `gofmt -l internal/github` reports nothing.
