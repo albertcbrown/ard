@@ -427,6 +427,10 @@ func (h *HTTP) GetIssue(ctx context.Context, n int) (Issue, error) {
 	return issueFrom(i), nil
 }
 
+// ListIssues returns issues of the repository. The state defaults to StateOpen.
+// It filters by o.Labels (all must match) and o.Since, and skips pull requests
+// unless o.IncludePRs is set. It pages 100 at a time and stops at o.Max when
+// that is above 0.
 func (h *HTTP) ListIssues(ctx context.Context, o ListIssuesOpts) ([]Issue, error) {
 	state := o.State
 	if state == "" {
@@ -522,6 +526,7 @@ func (h *HTTP) ListTimeline(ctx context.Context, n int) ([]TimelineEvent, error)
 	return items, h.fail(ctx, fmt.Sprintf("list timeline %d", n), n, err)
 }
 
+// ListLabels returns every label of the repository, following all pages.
 func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	items, err := paginate(0, func(page int) ([]Label, int, error) {
@@ -584,6 +589,7 @@ func (h *HTTP) ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error
 	return items, h.fail(ctx, "list PRs", 0, err)
 }
 
+// ListPRFiles returns every file changed by pull request n, following all pages.
 func (h *HTTP) ListPRFiles(ctx context.Context, n int) ([]PRFile, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	items, err := paginate(0, func(page int) ([]PRFile, int, error) {
