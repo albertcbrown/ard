@@ -513,6 +513,7 @@ func (h *HTTP) ListComments(ctx context.Context, n int, since time.Time) ([]Comm
 	return items, h.fail(ctx, fmt.Sprintf("list comments %d", n), n, err)
 }
 
+// ListTimeline returns every timeline event of issue or PR n, oldest first, following all pages.
 func (h *HTTP) ListTimeline(ctx context.Context, n int) ([]TimelineEvent, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	items, err := paginate(0, func(page int) ([]TimelineEvent, int, error) {
@@ -806,6 +807,7 @@ func (h *HTTP) GetApp(ctx context.Context, slug string) (AppInfo, error) {
 	return out, nil
 }
 
+// ListRulesets returns the repository's active branch rulesets, fetching each one in full because the list omits bypass actors, conditions and rules.
 func (h *HTTP) ListRulesets(ctx context.Context) ([]Ruleset, error) {
 	opts := &gogh.RepositoryListRulesetsOptions{ListOptions: gogh.ListOptions{PerPage: 100}}
 	stubs, err := paginate(0, func(page int) ([]*gogh.RepositoryRuleset, int, error) {
@@ -979,6 +981,7 @@ func (h *HTTP) UpdatePR(ctx context.Context, n int, u PRUpdate) error {
 	return h.fail(ctx, fmt.Sprintf("update PR %d", n), n, err)
 }
 
+// MarkReady takes pull request n out of draft through the GraphQL markPullRequestReadyForReview mutation, looking up its node ID first.
 func (h *HTTP) MarkReady(ctx context.Context, n int) error {
 	pr, err := h.GetPR(ctx, n)
 	if err != nil {
