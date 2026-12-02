@@ -168,6 +168,7 @@ func (p Permission) AtLeastWrite() bool {
 // AuthKind says how the client authenticates.
 type AuthKind string
 
+// The AuthKind values: AuthApp is GitHub App installation auth, AuthToken is a personal access token.
 const (
 	AuthApp   AuthKind = "app"
 	AuthToken AuthKind = "token"
