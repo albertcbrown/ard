@@ -4,8 +4,11 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds doc comments to the three exported methods the issue lists (ListPRs, ListReviewComments, ListReviews). The comments match the code: the state default, the owner-prefixed head filter and the pagination all behave as described. Approved.
+The change adds doc comments to ListPRs, ListReviewComments and ListReviews in internal/github/http.go. I checked each comment against the code and they match: the state default, the owner-prefixed head filter and the pagination. Approved.
 
 ## Checks
-- Lint: not run; the change only adds comment lines and cannot affect compilation or formatting.
+- Lint: not run; the change only adds comment lines, so it cannot affect compilation or formatting.
 - Diff coverage: skipped; the change adds no code lines.
+
+## Previous findings
+- The previous review (approve) had no findings, so there is nothing to resolve.
