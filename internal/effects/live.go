@@ -92,6 +92,8 @@ func (l *Live) PinIssue(ctx context.Context, n int) error {
 	return l.done(ctx, "PinIssue", n, l.w.PinIssue(ctx, n))
 }
 
+// AddLabels adds labels to issue or PR n through the wrapped writer and logs the effect.
+// An invalid n is rejected before any call is made.
 func (l *Live) AddLabels(ctx context.Context, n int, labels ...string) error {
 	if err := bad("AddLabels", n); err != nil {
 		return err
@@ -180,6 +182,8 @@ func (l *Live) DeleteBranch(ctx context.Context, branch string) error {
 	return l.done(ctx, "DeleteBranch", 0, l.w.DeleteBranch(ctx, branch), "branch", branch)
 }
 
+// Commit commits what is already staged in op.Dir through the git runner.
+// It returns ErrNothingToCommit, logged at info level, when nothing is staged.
 func (l *Live) Commit(ctx context.Context, op CommitOp) (CommitResult, error) {
 	sha, err := l.g.Commit(ctx, op)
 	if err != nil {
