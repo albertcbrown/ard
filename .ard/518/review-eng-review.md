@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change only adds three doc comments in internal/github/http.go, and each matches the code: the state default, the owner-prefixed head filter and the pagination. Approved. The ListReviews comment leaves out "oldest first", which plan.md had; that is fine because nothing in the code orders the results.
+The change adds three doc comments in internal/github/http.go. Each starts with the method name, sits directly above its declaration and matches the code (state default, owner-prefixed head filter, pagination). Approved.
 
 ## Checks
 - Lint: `make lint` not run; the change only adds comment lines. `gofmt -l internal/github` reports nothing.
