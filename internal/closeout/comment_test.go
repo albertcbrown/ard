@@ -146,3 +146,27 @@ func TestCommentNeedsNetwork(t *testing.T) {
 		t.Errorf("mention not neutralised:\n%s", got)
 	}
 }
+
+func TestSanitizeExported(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"empty", "", ""},
+		{"plain", "hello world", "hello world"},
+		{"marker", "<!-- ard:closeout x -->", "&lt;!-- ard:closeout x -->"},
+		{"mention", "hi @user", "hi @​user"},
+		{"at end", "mail me @", "mail me @"},
+		{"at space", "a @ b", "a @ b"},
+		{"trailing at", "a@", "a@"},
+		{"multibyte", "héllo ✓ @é", "héllo ✓ @é"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Sanitize(tc.in)
+			if got != tc.want {
+				t.Errorf("Sanitize(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if strings.Contains(got, "<!--") {
+				t.Errorf("output still has a comment opener: %q", got)
+			}
+		})
+	}
+}
