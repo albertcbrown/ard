@@ -36,6 +36,8 @@ const (
 	NetworkNone     Network = "none"     // role says false; enforced (part 2)
 )
 
+// Job describes one unit of work for an Executor: the repository and ref to
+// check out, the role and stage to run, its inputs, network setting and timeout.
 type Job struct {
 	ID         string  // ULID minted at claim; ^[0-9A-Za-z]{1,64}$
 	Repo       string  // "owner/repo"
@@ -195,6 +197,8 @@ const (
 // LogStream selects which log file Logs reads.
 type LogStream int
 
+// Combined and Stdout select which log file Logs reads: Combined is the
+// combined log (Handle.LogPath), Stdout is the stdout-only file (Handle.StdoutPath).
 const (
 	Combined LogStream = iota
 	Stdout
