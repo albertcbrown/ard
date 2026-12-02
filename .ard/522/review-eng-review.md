@@ -4,11 +4,11 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds three doc comments in internal/github/http.go for UpdateIssue, UpdateLabel and UpdatePR. Each starts with the symbol name and matches the code. Approved.
+The change adds doc comments for UpdateIssue, UpdateLabel and UpdatePR in internal/github/http.go. Each starts with the symbol name and matches the code, and the three findings in the issue are covered. Approved.
 
 ## Checks
 - `gofmt -l internal/github`: clean.
-- `make lint` and `go vet` were not run. The change is comments only.
+- `make lint` and `go vet` were not run because the change is comments only.
 - Diff coverage: skipped; the change adds no code lines.
 
 ## Previous findings
