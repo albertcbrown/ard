@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds doc comments to Live.DryRun, Live.MarkReady and Live.MergePR. Each starts with the method name and describes what the method does, which resolves all three scanner findings. No code changes. Approved.
+The change adds three doc comments to Live.DryRun, Live.MarkReady and Live.MergePR, matching plan.md exactly. It has no behaviour change. Approved.
 
 ## Checks
 - `gofmt -l internal/effects` reports nothing, and `go build ./internal/effects/` succeeds.
