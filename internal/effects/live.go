@@ -71,6 +71,7 @@ func (l *Live) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issu
 	return is, l.done(ctx, "CreateIssue", is.Number, err, "title_len", len(in.Title), "body_len", len(in.Body), "labels", in.Labels)
 }
 
+// UpdateIssue applies u to issue n after rejecting a zero or synthetic number (ErrSyntheticTarget), then logs the effect.
 func (l *Live) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) error {
 	if err := bad("UpdateIssue", n); err != nil {
 		return err
@@ -79,6 +80,7 @@ func (l *Live) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) err
 		"body_set", u.Body != nil, "state", ptrStr(u.State), "reason", ptrStr(u.StateReason))
 }
 
+// UpdateIssueBody replaces the body of issue n with body; it calls UpdateIssue, so it gets the same target check and logging.
 func (l *Live) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return l.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
@@ -164,6 +166,7 @@ func (l *Live) CreateReview(ctx context.Context, n int, in github.ReviewInput) (
 		"commit", in.CommitSHA, "body_len", len(in.Body), "inline", len(in.Comments))
 }
 
+// UpdateBranch asks GitHub to merge the base branch into the head of pull request n, only if the head is still expectedHeadSHA. It rejects a zero or synthetic number.
 func (l *Live) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	if err := bad("UpdateBranch", n); err != nil {
 		return err
