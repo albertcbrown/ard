@@ -16,6 +16,7 @@ import (
 // Kind is the type of a role directory.
 type Kind string
 
+// KindScanner, KindTriage, KindWorker and KindReviewer are the role kinds; each names a directory under .ard/ (see kindDir).
 const (
 	KindScanner  Kind = "scanner"
 	KindTriage   Kind = "triage"
@@ -82,6 +83,7 @@ type Gitleaks struct {
 // Route says where a scanner's issues go.
 type Route string
 
+// RoutePending, RouteNone and RouteNeedsHuman are the values a scanner's route can take: the pending queue, no one, or straight to a human.
 const (
 	RoutePending    Route = "pending"
 	RouteNone       Route = "none"

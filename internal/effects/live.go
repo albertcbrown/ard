@@ -63,6 +63,8 @@ func bad(op string, n int) error {
 	return nil
 }
 
+// CreateIssue creates an issue through the wrapped writer and logs the effect
+// with the new issue number.
 func (l *Live) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issue, error) {
 	is, err := l.w.CreateIssue(ctx, in)
 	return is, l.done(ctx, "CreateIssue", is.Number, err, "title_len", len(in.Title), "body_len", len(in.Body), "labels", in.Labels)
@@ -80,6 +82,8 @@ func (l *Live) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return l.UpdateIssue(ctx, n, github.IssueUpdate{Body: &body})
 }
 
+// PinIssue pins issue n through the GitHub writer and logs the effect.
+// It rejects an invalid issue number before any call.
 func (l *Live) PinIssue(ctx context.Context, n int) error {
 	if err := bad("PinIssue", n); err != nil {
 		return err
@@ -87,6 +91,8 @@ func (l *Live) PinIssue(ctx context.Context, n int) error {
 	return l.done(ctx, "PinIssue", n, l.w.PinIssue(ctx, n))
 }
 
+// AddLabels adds labels to issue or PR n through the wrapped writer and logs the effect.
+// An invalid n is rejected before any call is made.
 func (l *Live) AddLabels(ctx context.Context, n int, labels ...string) error {
 	if err := bad("AddLabels", n); err != nil {
 		return err
@@ -94,6 +100,8 @@ func (l *Live) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return l.done(ctx, "AddLabels", n, l.w.AddLabels(ctx, n, labels...), "labels", labels)
 }
 
+// RemoveLabel removes label from issue n through the GitHub writer and logs
+// the effect. It rejects an invalid issue number before any call.
 func (l *Live) RemoveLabel(ctx context.Context, n int, label string) error {
 	if err := bad("RemoveLabel", n); err != nil {
 		return err
@@ -101,14 +109,19 @@ func (l *Live) RemoveLabel(ctx context.Context, n int, label string) error {
 	return l.done(ctx, "RemoveLabel", n, l.w.RemoveLabel(ctx, n, label), "label", label)
 }
 
+// CreateLabel creates a repository label and logs it. A label has no issue
+// target (number 0), so it skips the synthetic-target check.
 func (l *Live) CreateLabel(ctx context.Context, lb github.Label) error {
 	return l.done(ctx, "CreateLabel", 0, l.w.CreateLabel(ctx, lb), "label", lb.Name)
 }
 
+// UpdateLabel updates the repository label called name to match lb, and logs the outcome.
 func (l *Live) UpdateLabel(ctx context.Context, name string, lb github.Label) error {
 	return l.done(ctx, "UpdateLabel", 0, l.w.UpdateLabel(ctx, name, lb), "label", name)
 }
 
+// CreateComment posts a comment on issue n. It rejects a non-positive n with
+// ErrSyntheticTarget before anything is sent, and logs the body length.
 func (l *Live) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	if err := bad("CreateComment", n); err != nil {
 		return github.Comment{}, err
@@ -122,6 +135,8 @@ func (l *Live) CreatePR(ctx context.Context, in github.NewPR) (github.PullReques
 	return pr, l.done(ctx, "CreatePR", pr.Number, err, "head", in.Head, "base", in.Base, "draft", in.Draft, "body_len", len(in.Body))
 }
 
+// UpdatePR applies the non-nil title and body in u to pull request n, and logs the outcome.
+// It rejects a non-positive n.
 func (l *Live) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	if err := bad("UpdatePR", n); err != nil {
 		return err
@@ -164,6 +179,8 @@ func (l *Live) DeleteBranch(ctx context.Context, branch string) error {
 	return l.done(ctx, "DeleteBranch", 0, l.w.DeleteBranch(ctx, branch), "branch", branch)
 }
 
+// Commit commits what is already staged in op.Dir through the git runner.
+// It returns ErrNothingToCommit, logged at info level, when nothing is staged.
 func (l *Live) Commit(ctx context.Context, op CommitOp) (CommitResult, error) {
 	sha, err := l.g.Commit(ctx, op)
 	if err != nil {
@@ -177,6 +194,8 @@ func (l *Live) Commit(ctx context.Context, op CommitOp) (CommitResult, error) {
 	return CommitResult{SHA: sha}, l.done(ctx, "Commit", 0, nil, "dir", op.Dir, "sha", sha, "message_len", len(op.Message))
 }
 
+// Push pushes op.Ref to op.Remote through the git client and logs the effect,
+// including whether force-with-lease was used.
 func (l *Live) Push(ctx context.Context, op PushOp) error {
 	return l.done(ctx, "Push", 0, l.g.Push(ctx, op), "remote", op.Remote, "ref", op.Ref, "force_with_lease", op.ForceWithLease)
 }

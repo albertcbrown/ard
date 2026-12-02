@@ -150,6 +150,7 @@ type Handle struct {
 // State is the lifecycle state of a job.
 type State string
 
+// The State values below are the lifecycle states of a job, from Prepared to Gone.
 const (
 	Prepared State = "prepared"
 	Running  State = "running"

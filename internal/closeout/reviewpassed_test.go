@@ -2,29 +2,10 @@ package closeout
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/albertcbrown/ard/internal/state"
 )
-
-func reviewJob(t *testing.T, id, role string, pr int, phase Phase, out Outcome, rp *ReviewPlan) state.Job {
-	t.Helper()
-	b, err := json.Marshal(Record{Version: recordVersion, Phase: phase,
-		Job:  Job{ID: id, Role: role, Stage: StageReview, PR: pr},
-		Plan: Plan{Outcome: out, Review: rp}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return state.Job{ID: id, CloseoutPlan: b}
-}
-
-type errCloseouts struct{}
-
-func (errCloseouts) CloseoutsOf(context.Context, int, string) ([]state.Job, error) {
-	return nil, errors.New("store down")
-}
 
 func TestReviewPassed(t *testing.T) {
 	good := &ReviewPlan{CommitSHA: "abc"}
