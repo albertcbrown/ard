@@ -369,6 +369,7 @@ func (h *HTTP) r() string { return h.repo.Name }
 
 // ---- Reader ----
 
+// Identity returns the authenticated actor, resolving it on first use and caching it afterwards. For App auth it returns the app's bot user (slug + "[bot]"); for token auth it returns the token's user.
 func (h *HTTP) Identity(ctx context.Context) (Identity, error) {
 	h.idMu.Lock()
 	defer h.idMu.Unlock()
@@ -458,6 +459,9 @@ func (h *HTTP) ListIssues(ctx context.Context, o ListIssuesOpts) ([]Issue, error
 	return out, nil
 }
 
+// SearchIssues runs q as an issue search scoped to this repository (it
+// prepends "repo:owner/name "), returning at most o.Max results (default 100,
+// capped at 1000) ordered by o.Sort and o.Order. Failures go through h.fail.
 func (h *HTTP) SearchIssues(ctx context.Context, q string, o SearchOpts) ([]Issue, error) {
 	max := o.Max
 	if max <= 0 {
@@ -487,6 +491,7 @@ func (h *HTTP) SearchIssues(ctx context.Context, q string, o SearchOpts) ([]Issu
 	return items, nil
 }
 
+// ListComments returns every comment on issue or pull request n, all pages, oldest first. A non-zero since limits it to comments updated at or after that time.
 func (h *HTTP) ListComments(ctx context.Context, n int, since time.Time) ([]Comment, error) {
 	opts := &gogh.IssueListCommentsOptions{}
 	opts.PerPage = 100
@@ -543,6 +548,7 @@ func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	return items, h.fail(ctx, "list labels", 0, err)
 }
 
+// GetPermission returns login's permission level on the repository. A 404 from GitHub is reported as Level "none" with a nil error.
 func (h *HTTP) GetPermission(ctx context.Context, login string) (Permission, error) {
 	p, _, err := h.gh.Repositories.GetPermissionLevel(ctx, h.o(), h.r(), login)
 	if err != nil {
@@ -562,6 +568,9 @@ func (h *HTTP) GetPR(ctx context.Context, n int) (PullRequest, error) {
 	return prFrom(p), nil
 }
 
+// ListPRs lists pull requests in the repository, filtered by o. State defaults
+// to open; Head is a branch name that is prefixed with the repository owner.
+// It returns every page.
 func (h *HTTP) ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error) {
 	state := o.State
 	if state == "" {
@@ -605,6 +614,8 @@ func (h *HTTP) ListPRFiles(ctx context.Context, n int) ([]PRFile, error) {
 	return items, h.fail(ctx, fmt.Sprintf("list PR files %d", n), n, err)
 }
 
+// ListReviewComments returns all review (line) comments on pull request n,
+// across all pages.
 func (h *HTTP) ListReviewComments(ctx context.Context, n int) ([]ReviewComment, error) {
 	opts := &gogh.PullRequestListCommentsOptions{}
 	opts.PerPage = 100
@@ -623,6 +634,7 @@ func (h *HTTP) ListReviewComments(ctx context.Context, n int) ([]ReviewComment, 
 	return items, h.fail(ctx, fmt.Sprintf("list review comments %d", n), n, err)
 }
 
+// ListReviews returns all reviews on pull request n, across all pages.
 func (h *HTTP) ListReviews(ctx context.Context, n int) ([]Review, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	items, err := paginate(0, func(page int) ([]Review, int, error) {
@@ -654,6 +666,12 @@ func rulesUnavailable(err error) bool {
 	return strings.Contains(m, "upgrade to github pro") || strings.Contains(m, "make this repository public")
 }
 
+// RequiredChecks reads the required status checks of the rules that apply to
+// branch, following all pages. When the first page fails because the rules API
+// is unavailable (see rulesUnavailable) it returns an empty result with
+// Available false and no error; other failures are errors. Rule types it does
+// not evaluate (workflows, code scanning, required deployments) are listed,
+// sorted, in Unevaluated.
 func (h *HTTP) RequiredChecks(ctx context.Context, branch string) (RequiredChecksResult, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
 	failedPage := 0
@@ -706,6 +724,7 @@ func (h *HTTP) RequiredChecks(ctx context.Context, branch string) (RequiredCheck
 	return res, nil
 }
 
+// ListCheckRuns returns the latest check run per check on sha (filter=latest), across all pages.
 func (h *HTTP) ListCheckRuns(ctx context.Context, sha string) ([]CheckRun, error) {
 	opts := &gogh.ListCheckRunsOptions{Filter: gogh.Ptr("latest"), ListOptions: gogh.ListOptions{PerPage: 100}}
 	items, err := paginate(0, func(page int) ([]CheckRun, int, error) {
@@ -723,6 +742,7 @@ func (h *HTTP) ListCheckRuns(ctx context.Context, sha string) ([]CheckRun, error
 	return items, h.fail(ctx, fmt.Sprintf("list check runs of %s", sha), 0, err)
 }
 
+// ListCommitStatuses returns the latest status per context on sha, across all pages. It reads the list endpoint rather than the combined status because only it carries each status's creator. A missing permission is an error (ErrForbidden), never "none".
 func (h *HTTP) ListCommitStatuses(ctx context.Context, sha string) ([]CommitStatus, error) {
 	// The list endpoint, not the combined status: only it carries each
 	// status's creator, which a rule pinned to an App needs. It returns every
@@ -842,6 +862,7 @@ func (h *HTTP) GetMergeSettings(ctx context.Context) (MergeSettings, error) {
 	return MergeSettings{AllowRebaseMerge: repo.GetAllowRebaseMerge(), AllowSquashMerge: repo.GetAllowSquashMerge(), AllowMergeCommit: repo.GetAllowMergeCommit()}, nil
 }
 
+// GetVariable reads an Actions repository variable. found is false, with a nil error, when the variable does not exist.
 func (h *HTTP) GetVariable(ctx context.Context, name string) (string, bool, error) {
 	v, _, err := h.gh.Actions.GetRepoVariable(ctx, h.o(), h.r(), name)
 	if err != nil {
@@ -869,6 +890,8 @@ func (h *HTTP) CreateIssue(ctx context.Context, in NewIssue) (Issue, error) {
 	return issueFrom(i), nil
 }
 
+// UpdateIssue edits issue n: it sets the title and body from u and, when set,
+// its state and state reason (close with reason, reopen).
 func (h *HTTP) UpdateIssue(ctx context.Context, n int, u IssueUpdate) error {
 	req := &gogh.IssueRequest{Title: u.Title, Body: u.Body}
 	if u.State != nil {
@@ -917,6 +940,8 @@ func (h *HTTP) CreateLabel(ctx context.Context, l Label) error {
 	return h.fail(ctx, fmt.Sprintf("create label %q", l.Name), 0, err)
 }
 
+// UpdateLabel edits the label called name with the name, colour and
+// description from l; an empty l.Name keeps name.
 func (h *HTTP) UpdateLabel(ctx context.Context, name string, l Label) error {
 	if l.Name == "" {
 		l.Name = name
@@ -947,6 +972,7 @@ func (h *HTTP) CreatePR(ctx context.Context, in NewPR) (PullRequest, error) {
 	return prFrom(p), nil
 }
 
+// UpdatePR edits the title and body of pull request n from u.
 func (h *HTTP) UpdatePR(ctx context.Context, n int, u PRUpdate) error {
 	_, _, err := h.gh.PullRequests.Edit(ctx, h.o(), h.r(), n, &gogh.PullRequest{Title: u.Title, Body: u.Body})
 	return h.fail(ctx, fmt.Sprintf("update PR %d", n), n, err)
@@ -984,6 +1010,9 @@ func (h *HTTP) CreateReview(ctx context.Context, n int, in ReviewInput) (int64, 
 	return rv.GetID(), nil
 }
 
+// UpdateBranch asks GitHub to merge the base branch into the head branch of
+// pull request n, provided its head is still expectedHeadSHA. A 202 (update
+// queued) is success; a 422 returns an error wrapping ErrConflict.
 func (h *HTTP) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	_, _, err := h.gh.PullRequests.UpdateBranch(ctx, h.o(), h.r(), n, &gogh.PullRequestBranchUpdateOptions{ExpectedHeadSHA: &expectedHeadSHA})
 	if err != nil {

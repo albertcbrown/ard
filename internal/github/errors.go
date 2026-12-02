@@ -33,6 +33,7 @@ type RateLimitError struct {
 	Secondary bool
 }
 
+// Error implements error. It names the limit kind and, when ResetAt is set, the reset time.
 func (e *RateLimitError) Error() string {
 	kind := "primary"
 	if e.Secondary {
@@ -50,6 +51,7 @@ type HTTPError struct {
 	Message string
 }
 
+// Error implements error. It reports the HTTP status and message.
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("github: HTTP %d: %s", e.Status, e.Message)
 }
