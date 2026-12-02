@@ -6,7 +6,8 @@
 // (its direct .ard/ commits need that), so GitHub would accept a merge with red
 // or pending checks. Every gate below is therefore checked in code, in this
 // order, and every unreadable fact fails closed. A tick merges at most one PR
-// and updates at most one branch, oldest PR first.
+// and updates at most merge.max_updates_per_tick branches (default 15), in
+// queue order.
 //
 // # Candidates
 //
@@ -15,7 +16,9 @@
 // but the merger re-checks every review itself and never trusts the flag. A
 // candidate is skipped while the PR or its issue carries hold or needs-human,
 // while the PR carries tests:failed or executor:failed, while the issue is
-// closed and while a worker or review job of the issue runs.
+// closed and while a worker or review job of the issue runs. The running jobs
+// are read once per tick and again right before each branch update and the
+// merge, so a job claimed mid-tick still holds the PR.
 //
 // # Gates
 //
@@ -35,7 +38,8 @@
 //     mean retry next tick: never a label.
 //  4. Up to date: the branch is behind when main changed outside
 //     .ard/<digits>/ since the merge base. The merger calls UpdateBranch (at
-//     most once per tick) and checks again next tick on the new head. Other
+//     most merge.max_updates_per_tick per tick; the rest log
+//     merge.waiting_update) and checks again next tick on the new head. Other
 //     issues' .ard/ commits on main do not count, or the committer's close-out
 //     pushes would keep every branch behind forever. GitHub's merge API guards
 //     the head SHA, not the base, so a push to main between the merger's fetch
