@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds three doc comments in internal/github/http.go. Each starts with the symbol name and matches the code. Nothing else changes. Approved.
+The change adds three doc comments in internal/github/http.go for UpdateIssue, UpdateLabel and UpdatePR. Each starts with the symbol name and matches the code. Approved.
 
 ## Checks
 - `gofmt -l internal/github`: clean.
