@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// DefaultMaxBytes and DefaultHeadBytes are the default total and head byte caps of a Redactor (1 MiB and 32 KiB); defaultFindings is the default cap on stored findings.
 const (
 	DefaultMaxBytes  int64 = 1 << 20
 	DefaultHeadBytes int64 = 32 << 10
