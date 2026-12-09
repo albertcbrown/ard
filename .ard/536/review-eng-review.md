@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds doc comments to Fake.UpdateIssue, UpdateLabel and UpdateBranch. Each starts with the method name and matches the code. Approved.
+The change adds doc comments to Fake.UpdateIssue, UpdateLabel and UpdateBranch. Each starts with the method name and matches the code, so the issue's three findings are covered. Approved.
 
 ## Checks
 - `gofmt -l internal/github/fake`: clean.
