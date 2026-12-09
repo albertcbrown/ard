@@ -487,6 +487,7 @@ func (f *Fake) Identity(ctx context.Context) (github.Identity, error) {
 	return f.actor, nil
 }
 
+// GetIssue returns a copy of issue n. It returns an error wrapping the store lookup failure when n does not exist.
 func (f *Fake) GetIssue(ctx context.Context, n int) (github.Issue, error) {
 	unlock, err := f.beginRead("GetIssue")
 	defer unlock()
@@ -644,6 +645,7 @@ func (f *Fake) GetPermission(ctx context.Context, login string) (github.Permissi
 	return github.Permission{Level: "none"}, nil
 }
 
+// GetPR returns a copy of pull request n. It wraps github.ErrNotFound when n is missing or is an issue rather than a PR.
 func (f *Fake) GetPR(ctx context.Context, n int) (github.PullRequest, error) {
 	unlock, err := f.beginRead("GetPR")
 	defer unlock()
@@ -797,6 +799,7 @@ func (f *Fake) ListRulesets(ctx context.Context) ([]github.Ruleset, error) {
 	return append([]github.Ruleset(nil), f.s.rulesets...), nil
 }
 
+// GetMergeSettings returns the repository merge settings held by the fake.
 func (f *Fake) GetMergeSettings(ctx context.Context) (github.MergeSettings, error) {
 	unlock, err := f.beginRead("GetMergeSettings")
 	defer unlock()
