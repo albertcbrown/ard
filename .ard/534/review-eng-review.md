@@ -5,14 +5,17 @@ attempt: 1
 verdict: approve
 findings:
   - file: "internal/github/fake/fake.go"
-    line: 1105
+    line: 1141
     severity: info
     message: |
-      The MergePR comment does not mention that an empty in.SHA returns a plain error (no sentinel).
-      Optional addition; the comment is otherwise accurate against the code.
+      The MergePR comment still does not mention that an empty in.SHA returns a plain error with no sentinel.
+      Optional addition; the rest of the comment matches the code.
 ---
-The change adds three doc comments, one for each method the issue lists. Each starts with the method name and matches the code's behaviour. Approved.
+The change adds three doc comments and no code. I checked each against the implementation and all are accurate. Approved.
 
 ## Checks
-- Lint: no repository lint entry point was run. I ran `go build ./internal/github/fake/` and `gofmt -l internal/github/fake`, and both were clean.
-- Diff coverage: skipped; the change adds only comments and no code.
+- Lint: the repository lint entry point was not run. I ran `gofmt -l` on the fake package, which was clean, and `go build ./` there, which succeeded.
+- Diff coverage: skipped; the change adds only comments.
+
+## Previous findings
+- internal/github/fake/fake.go (MergePR comment and empty SHA): still present. It is info only and not blocking.
