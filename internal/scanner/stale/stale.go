@@ -18,6 +18,8 @@ import (
 	"github.com/albertcbrown/ard/internal/labels"
 )
 
+// Name is the scanner's name, Interval is how often the loop runs, and Marker
+// tags the closing comment.
 const (
 	Name     = "stale"
 	Interval = 24 * time.Hour
