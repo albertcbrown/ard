@@ -3,6 +3,7 @@ package claude
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -90,10 +91,23 @@ func TestAgentImageToolPins(t *testing.T) {
 		t.Errorf("deploy/agent/Dockerfile GO_IMAGE = %q, want a digest pin", arg(agent, "GO_IMAGE"))
 	}
 	hex64 := regexp.MustCompile(`^[0-9a-f]{64}$`)
-	for _, name := range []string{"SHELLCHECK_SHA256_AMD64", "SHELLCHECK_SHA256_ARM64"} {
+	for _, name := range []string{"SHELLCHECK_SHA256_AMD64", "SHELLCHECK_SHA256_ARM64", "NODE_SHA256_AMD64", "NODE_SHA256_ARM64"} {
 		if !hex64.MatchString(arg(agent, name)) {
 			t.Errorf("deploy/agent/Dockerfile %s = %q, want 64 lowercase hex digits", name, arg(agent, name))
 		}
+	}
+	// kimi (#56, #621): an exact npm version, its registry sha512 integrity
+	// (base64, 88 characters), and a Node at or above kimi's engines.node 22.19.
+	if v := arg(agent, "KIMI_VERSION"); !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(v) {
+		t.Errorf("deploy/agent/Dockerfile KIMI_VERSION = %q, want an exact release version", v)
+	}
+	if s := arg(agent, "KIMI_SHA512"); !regexp.MustCompile(`^[A-Za-z0-9+/]{86}==$`).MatchString(s) {
+		t.Errorf("deploy/agent/Dockerfile KIMI_SHA512 = %q, want the registry's base64 sha512 integrity", s)
+	}
+	if m := regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.[0-9]+$`).FindStringSubmatch(arg(agent, "NODE_VERSION")); m == nil {
+		t.Errorf("deploy/agent/Dockerfile NODE_VERSION = %q, want vMAJOR.MINOR.PATCH", arg(agent, "NODE_VERSION"))
+	} else if major, minor := atoi(m[1]), atoi(m[2]); major < 22 || (major == 22 && minor < 19) {
+		t.Errorf("deploy/agent/Dockerfile NODE_VERSION = %q, want >= v22.19.0 (kimi-code's engines.node)", arg(agent, "NODE_VERSION"))
 	}
 	stage := ""
 	for n, line := range strings.Split(agent, "\n") {
@@ -114,4 +128,12 @@ func TestAgentImageToolPins(t *testing.T) {
 			t.Errorf("deploy/agent/Dockerfile line %d: a RUN outside a $BUILDPLATFORM stage needs emulation for the other platform", n+1)
 		}
 	}
+}
+
+func atoi(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return -1
+	}
+	return n
 }

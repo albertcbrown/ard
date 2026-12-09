@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds deploy/agent/Dockerfile and checks the ard-agent image:
 #   - one build for linux/amd64 + linux/arm64 into an OCI layout: the index lists exactly those two platforms
-#   - the native platform loaded into Docker: claude at claude.TestedVersion, every tool at its Dockerfile pin,
+#   - the native platform loaded into Docker: claude at claude.TestedVersion, every tool (node and kimi included) at its Dockerfile pin,
 #     gh/ard/trufflehog absent, uid 65532:65532 with a passwd entry, DISABLE_AUTOUPDATER=1, labels
 #   - run as the k8s executor runs the agent container: read-only root, uid 65532, no capabilities, HOME on a
 #     writable mount, a static ard (as `pre` copies it) on a read-only /ard-bin running `job-exec`
@@ -79,6 +79,8 @@ check_tool "osv-scanner is $(arg OSV_SCANNER_VERSION)" "osv-scanner version: $(v
 check_tool "govulncheck is $(arg GOVULNCHECK_VERSION)" "govulncheck@$(arg GOVULNCHECK_VERSION)" govulncheck -version
 check_tool "golangci-lint is $(arg GOLANGCI_LINT_VERSION)" "has version $(v "$(arg GOLANGCI_LINT_VERSION)") " golangci-lint --version
 check_tool "shellcheck is $(arg SHELLCHECK_VERSION)" "version: $(v "$(arg SHELLCHECK_VERSION)")" shellcheck --version
+check_tool "node is $(arg NODE_VERSION)" "$(arg NODE_VERSION)" node --version
+check_tool "kimi is $(arg KIMI_VERSION)" "$(arg KIMI_VERSION)" kimi --version
 check_tool "git is on PATH" "git version 2." git --version
 check_tool "make is on PATH" "GNU Make" make --version
 check_tool "curl is on PATH" "curl " curl --version

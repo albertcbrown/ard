@@ -2,7 +2,9 @@
 # image the local executor runs untrusted-input roles in (ARD_AGENT_IMAGE).
 # It holds the claude CLI, git, make, the Go toolchain and the starter roles'
 # tools (jq, yq, osv-scanner, govulncheck, golangci-lint) plus shellcheck, so
-# every starter role runs on it under `executor: k8s` (#312 gap 7 (a)).
+# every starter role runs on it under `executor: k8s` (#312 gap 7 (a)). It also
+# holds the kimi CLI and the Node runtime it needs, for roles with `agent: kimi`
+# (#56, #621).
 #
 # Published publicly as ghcr.io/albertcbrown/ard/agent, beside the ard image
 # (owner decision on #320): `ard-build` builds it for linux/amd64 and
@@ -35,6 +37,15 @@
 # (internal/roles/scanners/{cve,lts,lint}/Dockerfile). shellcheck v0.11.0
 # checksums are the release assets' sha256 digests as GitHub reports them
 # (gh release view v0.11.0 -R koalaman/shellcheck --json assets), 2026-11-25.
+# KIMI_VERSION is the npm package @moonshot-ai/kimi-code (MIT): a bundled
+# dist/ that imports only Node built-ins, so the tarball is unpacked directly,
+# with no npm and no postinstall (which only migrates an older kimi install).
+# KIMI_SHA512 is the registry's dist.integrity for that version
+# (npm view @moonshot-ai/kimi-code@<version> dist.integrity), 2026-12-08. Only
+# dist/, package.json and LICENSE are kept: web-dist/ (the web UI) and native/
+# (clipboard and desktop helpers) are not used headless. NODE_VERSION is a
+# Node LTS at or above kimi's engines.node (>=22.19.0); its checksums (the .tar.gz assets: the base has no xz) are from
+# https://nodejs.org/dist/<version>/SHASUMS256.txt, 2026-12-08.
 # TestAgentImagePins and TestAgentImageToolPins keep all of these in step.
 #
 # The base is trixie, not bookworm: git 2.39 breaks the committer's fetches (#163).
@@ -75,12 +86,19 @@ ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd
 ARG SHELLCHECK_VERSION=v0.11.0
 ARG SHELLCHECK_SHA256_AMD64=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
 ARG SHELLCHECK_SHA256_ARM64=68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc
+ARG NODE_VERSION=v26.14.0
+ARG NODE_SHA256_AMD64=a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c
+ARG NODE_SHA256_ARM64=206121672327663b8b41d73a3a72bd412f4e5d336aad55cbdb3abe4af06787c7
+ARG KIMI_VERSION=2.9.1
+ARG KIMI_SHA512=v+bUdMBkeXyeLoG+19OVmtT8d2RsfJq7FH+giPi/YbjV/YzAfwtME4LddtCpldOL9JC6BTlFdqIvboenNWmflw==
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) cl_plat=linux-x64; cl_sha="${CLAUDE_SHA256_AMD64}"; osv_sha="${OSV_SCANNER_SHA256_AMD64}"; jq_sha="${JQ_SHA256_AMD64}"; \
-             yq_sha="${YQ_SHA256_AMD64}"; sc_arch=x86_64; sc_sha="${SHELLCHECK_SHA256_AMD64}" ;; \
+             yq_sha="${YQ_SHA256_AMD64}"; sc_arch=x86_64; sc_sha="${SHELLCHECK_SHA256_AMD64}"; \
+             node_arch=x64; node_sha="${NODE_SHA256_AMD64}" ;; \
       arm64) cl_plat=linux-arm64; cl_sha="${CLAUDE_SHA256_ARM64}"; osv_sha="${OSV_SCANNER_SHA256_ARM64}"; jq_sha="${JQ_SHA256_ARM64}"; \
-             yq_sha="${YQ_SHA256_ARM64}"; sc_arch=aarch64; sc_sha="${SHELLCHECK_SHA256_ARM64}" ;; \
+             yq_sha="${YQ_SHA256_ARM64}"; sc_arch=aarch64; sc_sha="${SHELLCHECK_SHA256_ARM64}"; \
+             node_arch=arm64; node_sha="${NODE_SHA256_ARM64}" ;; \
       *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     mkdir /out /sc; \
@@ -96,7 +114,20 @@ RUN set -eu; \
     echo "${sc_sha}  /sc/sc.tar.gz" | sha256sum -c -; \
     tar -xzf /sc/sc.tar.gz -C /sc; \
     cp "/sc/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /out/shellcheck; \
-    chmod 0755 /out/claude /out/osv-scanner /out/jq /out/yq /out/shellcheck
+    chmod 0755 /out/claude /out/osv-scanner /out/jq /out/yq /out/shellcheck; \
+    mkdir /node /kimi /kimi-out; \
+    curl -fsSL -o /node/node.tar.gz "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${node_arch}.tar.gz"; \
+    echo "${node_sha}  /node/node.tar.gz" | sha256sum -c -; \
+    tar -xzf /node/node.tar.gz -C /node; \
+    cp "/node/node-${NODE_VERSION}-linux-${node_arch}/bin/node" /out/node; \
+    curl -fsSL -o /kimi/kimi.tgz "https://registry.npmjs.org/@moonshot-ai/kimi-code/-/kimi-code-${KIMI_VERSION}.tgz"; \
+    got="$(openssl dgst -sha512 -binary /kimi/kimi.tgz | base64 -w0)"; \
+    [ "$got" = "${KIMI_SHA512}" ] || { echo "kimi-code ${KIMI_VERSION}: sha512 mismatch" >&2; exit 1; }; \
+    tar -xzf /kimi/kimi.tgz -C /kimi; \
+    cp -R /kimi/package/dist /kimi/package/package.json /kimi/package/LICENSE /kimi-out/; \
+    chmod -R a+rX,go-w /kimi-out; \
+    printf '#!/bin/sh\nexec /usr/local/bin/node /usr/local/lib/kimi-code/dist/main.mjs "$@"\n' >/out/kimi; \
+    chmod 0755 /out/node /out/kimi
 # The agent user, without a RUN on the target platform: passwd and group are
 # the base's (the same files on every platform) plus one line each.
 RUN set -eu; mkdir /etc-out; \
@@ -112,6 +143,9 @@ ARG REVISION=unknown
 COPY --from=tools /etc-out/passwd /etc-out/group /etc/
 COPY --from=tools /out/claude /out/osv-scanner /out/jq /out/yq /out/shellcheck /usr/local/bin/
 COPY --from=gotools /out/govulncheck /out/golangci-lint /usr/local/bin/
+# kimi is a two-line wrapper that runs the package's dist/main.mjs on node.
+COPY --from=tools /out/node /out/kimi /usr/local/bin/
+COPY --from=tools /kimi-out /usr/local/lib/kimi-code/
 # HOME and TMPDIR are overridden by both executors (k8s: /job/home and /tmp;
 # local: /tmp). DISABLE_AUTOUPDATER: the root filesystem is read-only and the
 # version is pinned. GOTOOLCHAIN=local: no implicit toolchain downloads.
@@ -125,4 +159,4 @@ LABEL org.opencontainers.image.source="https://github.com/albertcbrown/ard" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.version="${CLAUDE_VERSION}" \
       org.opencontainers.image.title="ard-agent" \
-      org.opencontainers.image.description="ard's default agent image: claude CLI, git, Go and the starter roles' tools; no credentials"
+      org.opencontainers.image.description="ard's default agent image: claude and kimi CLIs, git, Go and the starter roles' tools; no credentials"
