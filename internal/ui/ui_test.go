@@ -126,7 +126,7 @@ func TestEscapesInert(t *testing.T) {
 		out := Render(model(sz[0], sz[1], s))
 		// Only SGR style sequences may remain.
 		stripped := ansi.Strip(out)
-		if strings.ContainsAny(stripped, "\x1b\x07\x9b") {
+		if strings.ContainsAny(stripped, "\x1b\x07\u009b") || strings.IndexByte(stripped, 0x9b) >= 0 {
 			t.Fatalf("control characters survived: %q", stripped)
 		}
 		if strings.Contains(out, "]0;pwn") || strings.Contains(out, "[2J") {
