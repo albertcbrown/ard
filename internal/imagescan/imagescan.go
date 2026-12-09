@@ -29,6 +29,8 @@ type Finding struct {
 	Line int    // 1-based line of a content hit; 0 for a name hit
 }
 
+// String formats the finding as "/path: rule" for a name hit (Line 0), or
+// "/path:line: rule" for a content hit. It never includes the matched text.
 func (f Finding) String() string {
 	if f.Line == 0 {
 		return fmt.Sprintf("/%s: %s", f.Path, f.Rule)
