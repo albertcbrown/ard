@@ -12,12 +12,15 @@ import (
 // CheckState is the verdict on a head's checks.
 type CheckState int
 
+// ChecksGreen, ChecksPending and ChecksRed are the CheckState values: all
+// checks passed, at least one still running, or at least one failed.
 const (
 	ChecksGreen CheckState = iota
 	ChecksPending
 	ChecksRed
 )
 
+// String returns "green", "pending" or "red" for the state.
 func (s CheckState) String() string {
 	return [...]string{"green", "pending", "red"}[s]
 }
