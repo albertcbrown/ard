@@ -42,6 +42,9 @@ type Input struct {
 // Outcome is the verdict of Admit.
 type Outcome string
 
+// OutcomeSkip, OutcomeAdmit and OutcomeRefuse are the values of Outcome: skip
+// takes no action this poll, admit lets the issue enter triage, refuse means
+// the label is present but not honoured.
 const (
 	OutcomeSkip   Outcome = "skip" // not admitted; take no action this poll (the zero value is never "admit")
 	OutcomeAdmit  Outcome = "admit"
@@ -51,6 +54,8 @@ const (
 // Reason is stable, for slog and the refusal comment.
 type Reason string
 
+// ReasonAllMode and the other Reason constants are the stable reason strings
+// Admit returns, used in slog events and the refusal comment.
 const (
 	ReasonAllMode      Reason = "all-mode"
 	ReasonAppAuthored  Reason = "app-authored" // scanner-filed: unaffected by intake
