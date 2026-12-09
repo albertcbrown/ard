@@ -7,20 +7,53 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/clienttest"
 	"github.com/albertcbrown/ard/internal/github/fake"
 )
 
+func seedPR(t *testing.T, c github.Client) (int, string) {
+	f := c.(*fake.Fake)
+	n := f.SeedPR(github.PullRequest{Title: "pr", HeadRef: "feat", HeadSHA: "abc123", BaseRef: "main"})
+	return n, "abc123"
+}
+
+func TestConformanceEventualConsistency(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client { return fake.New() },
+		clienttest.WithEventualConsistency(time.Second, 10*time.Millisecond),
+		clienttest.WithPR(seedPR),
+	)
+}
+
+func TestConformanceRequiredCheck(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client {
+			f := fake.New()
+			f.SetRequiredChecks("main", github.RequiredCheck{Context: "ci"})
+			return f
+		},
+		clienttest.WithRequiredCheck("ci"),
+	)
+}
+
+func TestConformanceRulesUnavailable(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client {
+			f := fake.New()
+			f.SetRulesUnavailable("main")
+			return f
+		},
+		clienttest.WithRulesUnavailable(),
+	)
+}
+
 func TestConformance(t *testing.T) {
 	clienttest.Run(t,
 		func(t *testing.T) github.Client { return fake.New() },
-		clienttest.WithPR(func(t *testing.T, c github.Client) (int, string) {
-			f := c.(*fake.Fake)
-			n := f.SeedPR(github.PullRequest{Title: "pr", HeadRef: "feat", HeadSHA: "abc123", BaseRef: "main"})
-			return n, "abc123"
-		}),
+		clienttest.WithPR(seedPR),
 		clienttest.WithPin(nil),
 		clienttest.WithTransfer(func(t *testing.T, c github.Client, n int) { c.(*fake.Fake).TransferIssue(n) }),
 	)
