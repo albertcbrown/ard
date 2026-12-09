@@ -50,8 +50,13 @@ var (
 // NewLoop returns the scanners loop over p.
 func NewLoop(p *Pipeline, builtins ...Builtin) *Loop { return &Loop{p: p, builtins: builtins} }
 
-func (l *Loop) Name() string                            { return "scanners" }
-func (l *Loop) Claims() bool                            { return true }
+// Name returns the loop name, "scanners".
+func (l *Loop) Name() string { return "scanners" }
+
+// Claims reports true: a scan writes to GitHub (issues), so the kill switch gates the loop.
+func (l *Loop) Claims() bool { return true }
+
+// Interval returns PollInterval.
 func (l *Loop) Interval(*config.Resolved) time.Duration { return PollInterval }
 
 // TickTimeout bounds a tick by the longest scan timeout, LLM scanners
