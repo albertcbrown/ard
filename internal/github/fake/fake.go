@@ -619,6 +619,7 @@ func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent,
 	return append([]github.TimelineEvent(nil), it.timeline...), nil
 }
 
+// ListLabels returns every seeded label, sorted by name.
 func (f *Fake) ListLabels(ctx context.Context) ([]github.Label, error) {
 	unlock, err := f.beginRead("ListLabels")
 	defer unlock()
@@ -659,6 +660,7 @@ func (f *Fake) GetPR(ctx context.Context, n int) (github.PullRequest, error) {
 	return it.copyPR(), nil
 }
 
+// ListPRs returns the seeded pull requests, oldest (lowest number) first. An empty State means open; Head and Base filter on the branch refs. MergedBy is cleared, as GitHub omits it from lists.
 func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error) {
 	unlock, err := f.beginRead("ListPRs")
 	defer unlock()
@@ -687,6 +689,7 @@ func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.Pull
 	return out, nil
 }
 
+// ListPRFiles returns a copy of the files seeded for pull request n, or an error wrapping github.ErrNotFound when n is missing or not a PR.
 func (f *Fake) ListPRFiles(ctx context.Context, n int) ([]github.PRFile, error) {
 	unlock, err := f.beginRead("ListPRFiles")
 	defer unlock()
