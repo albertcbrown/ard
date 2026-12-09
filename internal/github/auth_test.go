@@ -8,6 +8,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/bradleyfalzon/ghinstallation/v2"
+	gogh "github.com/google/go-github/v88/github"
 )
 
 func testKeyPEM(t *testing.T) string {
@@ -272,5 +277,65 @@ func TestTokenAuthNeverFormats(t *testing.T) {
 	}
 	if s := fmt.Sprintf("%v", ta); s != "token(gh)" {
 		t.Errorf("String = %q", s)
+	}
+}
+
+func TestAppAuthDiscoverInstallation(t *testing.T) {
+	stub := newAppStub(t, 77)
+	newAuth := func() *AppAuth { return &AppAuth{AppID: 12, PrivateKey: []byte(testKeyPEM(t))} }
+	for _, base := range []string{stub.URL, stub.URL + "/"} {
+		id, err := newAuth().DiscoverInstallation(context.Background(), Repo{"o", "r"}, base)
+		if err != nil || id != 77 {
+			t.Fatalf("base %q: id=%d err=%v, want 77", base, id, err)
+		}
+	}
+	if stub.discovers.Load() != 2 || stub.mints.Load() != 0 {
+		t.Errorf("discovers=%d mints=%d", stub.discovers.Load(), stub.mints.Load())
+	}
+	if _, err := newAuth().DiscoverInstallation(context.Background(), Repo{"x", "y"}, stub.URL); err == nil {
+		t.Error("unknown repo: want error")
+	}
+	if _, err := newAuth().DiscoverInstallation(context.Background(), Repo{}, stub.URL); err == nil {
+		t.Error("empty repo: want error")
+	}
+}
+
+func TestDefaultAPIBaseURL(t *testing.T) {
+	if got := DefaultAPIBaseURL(); got != "https://api.github.com/" {
+		t.Errorf("DefaultAPIBaseURL() = %q", got)
+	}
+}
+
+type statusErr int
+
+func (e statusErr) Error() string   { return "status" }
+func (e statusErr) StatusCode() int { return int(e) }
+
+func TestIsTransientToken(t *testing.T) {
+	resp := func(c int) *http.Response { return &http.Response{StatusCode: c} }
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"unexpected EOF", fmt.Errorf("mint: %w", io.ErrUnexpectedEOF), true},
+		{"net error", &net.OpError{Err: errors.New("x")}, true},
+		{"ghinstallation 502", &ghinstallation.HTTPError{Response: resp(502)}, true},
+		{"ghinstallation 401", &ghinstallation.HTTPError{Response: resp(401)}, false},
+		{"ghinstallation nil response", &ghinstallation.HTTPError{}, false},
+		{"go-github 503", &gogh.ErrorResponse{Response: resp(503)}, true},
+		{"go-github 404", &gogh.ErrorResponse{Response: resp(404)}, false},
+		{"go-github nil response", &gogh.ErrorResponse{}, false},
+		{"status 500", statusErr(500), true},
+		{"status 400", statusErr(400), false},
+		{"plain", errors.New("boom"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsTransientToken(tt.err); got != tt.want {
+				t.Errorf("IsTransientToken(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }
