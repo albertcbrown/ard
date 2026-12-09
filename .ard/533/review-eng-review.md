@@ -4,7 +4,7 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change adds accurate doc comments to ListReviewComments, ListReviews and ListRulesets, with no behaviour change. Approved.
+The change adds doc comments to ListReviewComments, ListReviews and ListRulesets in the fake. They match the method bodies and nothing else changes. Approved.
 
 ## Checks
 - Lint: no repository lint entry point was run. `gofmt -l internal/github/fake` reported nothing.
