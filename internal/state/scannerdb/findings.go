@@ -14,6 +14,7 @@ import (
 // planned or duplicate has no row: it lives only in the suppressions table.
 type Status string
 
+// StatusOpen, StatusGone and StatusFixed are the values of Status: a finding is open while a scan reports it, gone once a scan stops reporting it or a human ticks it, and fixed once its issue closes as completed.
 const (
 	StatusOpen  Status = "open"
 	StatusGone  Status = "gone"
