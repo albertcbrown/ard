@@ -542,6 +542,7 @@ func (f *Fake) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]githu
 	return out, nil
 }
 
+// SearchIssues returns the issues and pull requests in the store that match the query q, sorted and ordered as o asks. A query the fake cannot parse is an error.
 func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 	unlock, err := f.beginRead("SearchIssues")
 	defer unlock()
@@ -900,6 +901,7 @@ func (f *Fake) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) err
 	return nil
 }
 
+// PinIssue marks the issue n as pinned. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	unlock, err := f.begin("PinIssue", n)
 	defer unlock()
@@ -935,6 +937,7 @@ func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return nil
 }
 
+// RemoveLabel removes label from the issue or pull request n and records the removal in the timeline. A label the item does not have is not an error; an unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) RemoveLabel(ctx context.Context, n int, label string) error {
 	unlock, err := f.begin("RemoveLabel", n, label)
 	defer unlock()
