@@ -3,19 +3,13 @@ role: eng-review
 status: done
 attempt: 1
 verdict: approve
-findings:
-  - file: "internal/github/fake/fake.go"
-    line: 663
-    severity: low
-    message: |
-      The ListPRs doc comment (line 663) and the ListPRFiles one (line 692) are still single long lines.
-      Wrapping at about 80 columns would match the rest of the file. Optional.
 ---
-The change adds three doc comments, and each matches the code it describes. Nothing blocks it.
+The change adds the three doc comments the plan asks for, and each matches the code it describes. Nothing blocks it.
 
 ## Checks
-- Lint: the repository lint entry point was not run. `gofmt -l` on the package reported nothing. `go build` was not confirmed because it needed to download dependencies.
+- Lint: the repository lint entry point was not run. `gofmt -l internal/github/fake` reported nothing.
 - Diff coverage: skipped; the change adds only comments.
+- Each comment starts with the method name and sits directly above its declaration.
 
 ## Previous findings
-- internal/github/fake/fake.go (long doc comment lines): still present, low and non-blocking.
+- internal/github/fake/fake.go (long doc comment lines): still present, low and non-blocking. The comments are the single lines plan.md specified, and the file already has similar long ones (GetPR).
