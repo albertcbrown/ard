@@ -608,6 +608,8 @@ func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]gith
 	return out, nil
 }
 
+// ListTimeline returns a copy of the timeline events recorded for issue or PR
+// n, or an error wrapping github.ErrNotFound when n does not exist.
 func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent, error) {
 	unlock, err := f.beginRead("ListTimeline")
 	defer unlock()
@@ -1069,6 +1071,8 @@ func (f *Fake) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return nil
 }
 
+// MarkReady takes pull request n out of draft, moving a draft merge state to
+// clean. It returns an error wrapping github.ErrNotFound when n is not a PR.
 func (f *Fake) MarkReady(ctx context.Context, n int) error {
 	unlock, err := f.begin("MarkReady", n)
 	defer unlock()
@@ -1137,6 +1141,11 @@ func (f *Fake) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) 
 	return nil
 }
 
+// MergePR merges pull request n when in.SHA matches the head. It fails with
+// github.ErrConflict when the head moved, github.ErrNotMergeable when the PR
+// is closed, draft, dirty, blocked or of unknown mergeability, and
+// github.ErrNotFound when n is not a PR. Merging into main closes issues named
+// by Closes lines.
 func (f *Fake) MergePR(ctx context.Context, n int, in github.MergeInput) (github.MergeResult, error) {
 	unlock, err := f.begin("MergePR", n, in)
 	defer unlock()
