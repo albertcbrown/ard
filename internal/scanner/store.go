@@ -100,6 +100,8 @@ type ScanError struct {
 	Err      error
 }
 
+// Error describes why the scan failed: a timeout, decode errors, the wrapped
+// error or the exit status, in that order of precedence.
 func (e *ScanError) Error() string {
 	switch {
 	case e.TimedOut:
