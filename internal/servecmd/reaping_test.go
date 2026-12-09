@@ -55,10 +55,13 @@ func newTestWiring(t *testing.T) *wiring {
 // scanners and the Reaper must share them.
 func TestSharedParts(t *testing.T) {
 	w := newTestWiring(t)
-	if w.closer() != w.closer() {
+	c1, c2 := w.closer(), w.closer()
+	if c1 != c2 {
 		t.Error("closer is not shared")
 	}
-	if w.mainCommitter() != w.mainCommitter() || w.branchCommitter() != w.branchCommitter() {
+	m1, m2 := w.mainCommitter(), w.mainCommitter()
+	b1, b2 := w.branchCommitter(), w.branchCommitter()
+	if m1 != m2 || b1 != b2 {
 		t.Error("committers are not shared")
 	}
 	a, err := w.newExecutor()
