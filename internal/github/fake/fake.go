@@ -701,6 +701,9 @@ func (f *Fake) ListPRFiles(ctx context.Context, n int) ([]github.PRFile, error) 
 	return append([]github.PRFile(nil), it.files...), nil
 }
 
+// ListReviewComments returns a copy of the review comments recorded for pull
+// request n, or an error if n is unknown or not a pull request, or a fault is
+// injected.
 func (f *Fake) ListReviewComments(ctx context.Context, n int) ([]github.ReviewComment, error) {
 	unlock, err := f.beginRead("ListReviewComments")
 	defer unlock()
@@ -714,6 +717,8 @@ func (f *Fake) ListReviewComments(ctx context.Context, n int) ([]github.ReviewCo
 	return append([]github.ReviewComment(nil), it.reviews...), nil
 }
 
+// ListReviews returns a copy of the reviews recorded for pull request n, or an
+// error if n is unknown or not a pull request, or a fault is injected.
 func (f *Fake) ListReviews(ctx context.Context, n int) ([]github.Review, error) {
 	unlock, err := f.beginRead("ListReviews")
 	defer unlock()
@@ -793,6 +798,8 @@ func (f *Fake) GetApp(ctx context.Context, slug string) (github.AppInfo, error) 
 	return github.AppInfo{}, fmt.Errorf("github: app %s: %w", slug, github.ErrNotFound)
 }
 
+// ListRulesets returns a copy of the branch rulesets set by SetRulesets, or an
+// error if a fault is injected.
 func (f *Fake) ListRulesets(ctx context.Context) ([]github.Ruleset, error) {
 	unlock, err := f.beginRead("ListRulesets")
 	defer unlock()
