@@ -585,6 +585,7 @@ func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) 
 	return out, nil
 }
 
+// ListComments returns the comments on issue n in creation order, skipping those created before since when since is non-zero. It fails when n is unknown or a fault is injected.
 func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error) {
 	unlock, err := f.beginRead("ListComments")
 	defer unlock()
@@ -740,6 +741,7 @@ func (f *Fake) RequiredChecks(ctx context.Context, branch string) (github.Requir
 	return r, nil
 }
 
+// ListCheckRuns returns a copy of the check runs recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun, error) {
 	unlock, err := f.beginRead("ListCheckRuns")
 	defer unlock()
@@ -749,6 +751,7 @@ func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun
 	return append([]github.CheckRun(nil), f.s.runs[sha]...), nil
 }
 
+// ListCommitStatuses returns a copy of the commit statuses recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCommitStatuses(ctx context.Context, sha string) ([]github.CommitStatus, error) {
 	unlock, err := f.beginRead("ListCommitStatuses")
 	defer unlock()
