@@ -1037,6 +1037,9 @@ func (f *Fake) CreatePR(ctx context.Context, in github.NewPR) (github.PullReques
 	return it.copyPR(), nil
 }
 
+// UpdatePR sets the title and body of pull request n from the non-nil
+// fields of u and bumps its UpdatedAt. It returns an error wrapping
+// github.ErrNotFound when n does not exist or is not a pull request.
 func (f *Fake) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	unlock, err := f.begin("UpdatePR", n, u)
 	defer unlock()
