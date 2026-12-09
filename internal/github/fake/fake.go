@@ -763,6 +763,7 @@ func (f *Fake) ListCommitStatuses(ctx context.Context, sha string) ([]github.Com
 	return append([]github.CommitStatus(nil), f.s.statuses[sha]...), nil
 }
 
+// AppID returns the numeric id registered for slug in the fake's app table, or an error wrapping github.ErrNotFound when there is none.
 func (f *Fake) AppID(ctx context.Context, slug string) (int64, error) {
 	unlock, err := f.beginRead("AppID")
 	defer unlock()
@@ -897,6 +898,7 @@ func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	return nil
 }
 
+// AddLabels adds the labels that the issue or pull request n does not already have, ignoring duplicates, and records each addition in the timeline. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	unlock, err := f.begin("AddLabels", n, labels)
 	defer unlock()
@@ -985,6 +987,7 @@ func (f *Fake) UpdateLabel(ctx context.Context, name string, l github.Label) err
 	return nil
 }
 
+// CreateComment appends a comment with body, authored by the fake's actor, to issue n, records a "commented" timeline event and returns the comment.
 func (f *Fake) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	unlock, err := f.begin("CreateComment", n, body)
 	defer unlock()
