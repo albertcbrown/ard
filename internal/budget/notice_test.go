@@ -60,7 +60,11 @@ func newNoticeEnv(t *testing.T, caps ...Cap) *noticeEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close state store: %v", err)
+		}
+	})
 	e.st = st
 	return e
 }
