@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01M9CC5Q41X2HT19EMA56FNTJB",
+  "issue": 528,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "usage-limit",
+  "cause": "usage_limit",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "cache_write": 0,
+    "cache_read": 0
+  },
+  "cost_usd": 0,
+  "steps": 1,
+  "started_at": "2026-12-09T03:04:55Z",
+  "ended_at": "2026-12-09T03:04:59Z"
+}
