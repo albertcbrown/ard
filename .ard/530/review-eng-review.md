@@ -8,7 +8,6 @@ The change adds three doc comments for Identity, GetPermission and GetVariable. 
 
 ## Checks
 - Lint: `make lint` was not run. `gofmt -l internal/github/fake` reported nothing.
-- Build: `go build ./internal/github/fake` only downloaded dependencies and printed no errors.
 - Diff coverage: skipped; the change adds only comments.
 
 ## Previous findings
