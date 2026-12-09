@@ -3,13 +3,14 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a doc comment above the exported Type const block (TypeAny, TypeIssue, TypePR) in the query package, so the docs scanner no longer reports it. Comment only, no behaviour change.
+Adds a doc comment above the exported Type const block (TypeAny, TypeIssue, TypePR) in the query package so the docs scanner no longer reports it.
 
 ## Changes
-- internal/github/query/query.go: doc comment above the const block.
+- internal/github/query/query.go: doc comment starting with TypeAny above the const block. Comment only, no code change.
 
 ## Testing
-The previous `make lint test` run failed in internal/controller TestLockDiesWithProcess, a process-lock test unrelated to this comment. Rerunning it alone passes, so it looks flaky. All other packages passed. The comment-only change needed no code fix.
+The previous run's `make lint test` exited 2 because `TestLockDiesWithProcess` in internal/controller failed. It is unrelated to this comment-only change. I reran it with `go test ./internal/controller -run TestLockDiesWithProcess -count=3` and it passed, so it looks flaky. All other packages passed. No tests were added, because the change is a comment.
 
 ## Open issues
-- The earlier lint output also printed a parse error for internal/roles/testdata/docs/skips/src/_x.go. It is an intentional fixture, not part of this change.
+- `go vet` prints a parse error for internal/roles/testdata/docs/skips/src/_x.go. It is an intentional fixture and not related to this change.
+- `TestLockDiesWithProcess` is flaky under full-suite load.
