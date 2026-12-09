@@ -18,6 +18,7 @@ func newError(kind error, entry, why string) *Error {
 	return &Error{Entry: entry, Why: why, kind: kind}
 }
 
+// Error returns "tarball: <Why>", followed by ": <Entry>" when Entry is not empty.
 func (e *Error) Error() string {
 	if e.Entry == "" {
 		return "tarball: " + e.Why
