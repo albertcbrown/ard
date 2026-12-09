@@ -20,9 +20,12 @@ type Conversion struct {
 	PEM  string
 }
 
+// String returns the redacted form of c, with the private key replaced by a placeholder.
 func (c Conversion) String() string {
 	return fmt.Sprintf("Conversion{id=%d slug=%s pem=[redacted]}", c.ID, c.Slug)
 }
+
+// GoString returns the same redacted form as String, so %#v never prints the key.
 func (c Conversion) GoString() string { return c.String() }
 
 // Format makes %v, %+v, %#v and %s all print the redacted form.
