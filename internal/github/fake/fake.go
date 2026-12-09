@@ -832,6 +832,9 @@ func (f *Fake) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issu
 	return it.copyIssue(), nil
 }
 
+// UpdateIssue applies the non-nil Title and Body of u to issue n and, when u.State is set,
+// closes the issue (reason defaults to completed) or reopens it, recording a timeline event.
+// It wraps github.ErrNotFound for an unknown issue and rejects any other state.
 func (f *Fake) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) error {
 	unlock, err := f.begin("UpdateIssue", n, u)
 	defer unlock()
@@ -946,6 +949,9 @@ func (f *Fake) CreateLabel(ctx context.Context, l github.Label) error {
 	return nil
 }
 
+// UpdateLabel renames or recolours the label called name; an empty l.Name or l.Color keeps
+// the old value. A rename is applied to every issue carrying the label. It wraps
+// github.ErrNotFound if the label does not exist.
 func (f *Fake) UpdateLabel(ctx context.Context, name string, l github.Label) error {
 	unlock, err := f.begin("UpdateLabel", name, l)
 	defer unlock()
@@ -1077,6 +1083,9 @@ func (f *Fake) CreateReview(ctx context.Context, n int, in github.ReviewInput) (
 	return rid, nil
 }
 
+// UpdateBranch simulates merging the base branch into pull request n's head. It wraps
+// github.ErrNotFound for a non-PR, and github.ErrConflict when expectedHeadSHA is stale or
+// the merge state is dirty; on success the head SHA changes and the merge state becomes clean.
 func (f *Fake) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	unlock, err := f.begin("UpdateBranch", n, expectedHeadSHA)
 	defer unlock()
