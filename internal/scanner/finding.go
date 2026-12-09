@@ -73,11 +73,13 @@ type DecodeError struct {
 	Msg  string
 }
 
+// Error reports the invalid line number and the reason, as "line N: msg".
 func (e DecodeError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Msg) }
 
 // DecodeErrors lists the invalid lines of a scanner's output, at most 20.
 type DecodeErrors []DecodeError
 
+// Error joins the messages of every invalid line into one "invalid scanner output: ..." string.
 func (e DecodeErrors) Error() string {
 	parts := make([]string, 0, len(e))
 	for _, d := range e {
