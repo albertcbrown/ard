@@ -773,6 +773,7 @@ func (f *Fake) AppID(ctx context.Context, slug string) (int64, error) {
 	return id, nil
 }
 
+// GetApp returns the app data set with SetApp for slug, or one built from the registered app id, and wraps github.ErrNotFound when slug is unknown.
 func (f *Fake) GetApp(ctx context.Context, slug string) (github.AppInfo, error) {
 	unlock, err := f.beginRead("GetApp")
 	defer unlock()
@@ -1055,6 +1056,7 @@ func (f *Fake) MarkReady(ctx context.Context, n int) error {
 	return nil
 }
 
+// CreateReview records a COMMENTED review, plus its inline comments, on pull request n and returns the review id; it wraps github.ErrNotFound when n is not a pull request.
 func (f *Fake) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	unlock, err := f.begin("CreateReview", n, in)
 	defer unlock()
@@ -1153,6 +1155,7 @@ func (f *Fake) closeLinked(body string) {
 	}
 }
 
+// DeleteBranch removes branch from the fake's branch set; deleting a branch that does not exist is not an error.
 func (f *Fake) DeleteBranch(ctx context.Context, branch string) error {
 	unlock, err := f.begin("DeleteBranch", branch)
 	defer unlock()
