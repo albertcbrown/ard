@@ -58,6 +58,9 @@ type Reject struct {
 	Why  string
 }
 
+// String renders the rejection as "path:line: why", "path: why" or just the
+// reason, with the path clipped to maxPathRune runes. It never includes file
+// content.
 func (r Reject) String() string {
 	p := clipRunes(r.Path, maxPathRune)
 	switch {
