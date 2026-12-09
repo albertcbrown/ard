@@ -820,6 +820,7 @@ func (f *Fake) GetVariable(ctx context.Context, name string) (string, bool, erro
 
 // ---- Writer ----
 
+// CreateIssue creates an issue authored by the fake actor, seeds the next number, ensures and applies each deduplicated label with a "labeled" timeline event, and returns a copy.
 func (f *Fake) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issue, error) {
 	unlock, err := f.begin("CreateIssue", in)
 	defer unlock()
@@ -934,6 +935,7 @@ func (f *Fake) RemoveLabel(ctx context.Context, n int, label string) error {
 	return nil
 }
 
+// CreateLabel registers a label, defaulting the color to "ededed", and returns an error wrapping github.ErrConflict if the name exists.
 func (f *Fake) CreateLabel(ctx context.Context, l github.Label) error {
 	unlock, err := f.begin("CreateLabel", l)
 	defer unlock()
@@ -997,6 +999,7 @@ func (f *Fake) CreateComment(ctx context.Context, n int, body string) (github.Co
 	return c, nil
 }
 
+// CreatePR opens a pull request (a draft if requested; merge state "draft", else "clean"), requires head and base, records the head branch and returns a copy.
 func (f *Fake) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	unlock, err := f.begin("CreatePR", in)
 	defer unlock()
