@@ -15,6 +15,7 @@ type Version struct{ Major, Minor, Patch int }
 // exact boundary is unverified, so this is a conservative choice.
 var MinVersion = Version{2, 47, 0}
 
+// String formats v as "Major.Minor.Patch".
 func (v Version) String() string { return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch) }
 
 // Less reports whether v is older than o.

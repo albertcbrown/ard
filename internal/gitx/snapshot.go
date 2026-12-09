@@ -58,6 +58,7 @@ type SnapshotOptions struct {
 // hashed. Path is "" for the count limit. Why is fixed text.
 type LimitError struct{ Path, Why string }
 
+// Error returns the limit message, naming Path when it is set.
 func (e *LimitError) Error() string {
 	if e.Path == "" {
 		return "gitx: snapshot: " + e.Why
