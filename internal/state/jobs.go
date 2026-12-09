@@ -15,6 +15,7 @@ import (
 // Status is a job's lifecycle state.
 type Status string
 
+// StatusRunning, StatusDone and StatusFailed are the values a Job's Status takes: a job is running until it closes out as done or failed.
 const (
 	StatusRunning Status = "running"
 	StatusDone    Status = "done"
