@@ -233,3 +233,48 @@ func TestResolveRepo(t *testing.T) {
 		}
 	})
 }
+
+func TestCommand(t *testing.T) {
+	tests := []struct {
+		name       string
+		cfg        string
+		missingCfg bool
+		repo       string
+		token      string
+		appID      string
+		wantErr    string
+		wantIs     error
+	}{
+		{name: "bad config path", cfg: "max_pods: 5\n", missingCfg: true, repo: "o/r", wantErr: "labels sync:"},
+		{name: "invalid config", cfg: "executor: remote\n", repo: "o/r", wantErr: "executor"},
+		{name: "bad repo flag", cfg: "max_pods: 5\n", repo: "not-a-repo", wantErr: "not-a-repo"},
+		{name: "no repo, no origin", cfg: "max_pods: 5\n", wantErr: "--repo owner/repo is required"},
+		{name: "no credentials", cfg: "max_pods: 5\n", repo: "o/r", wantErr: "labels sync:", wantIs: github.ErrNoCredentials},
+		{name: "conflicting auth", cfg: "max_pods: 5\n", repo: "o/r", token: "t", appID: "1", wantErr: "use one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ARD_GITHUB_APP_ID", tt.appID)
+			t.Setenv("ARD_GITHUB_INSTALLATION_ID", "")
+			t.Setenv("ARD_GITHUB_PRIVATE_KEY", "")
+			t.Setenv("ARD_GITHUB_PRIVATE_KEY_FILE", "")
+			t.Setenv("ARD_GITHUB_TOKEN", tt.token)
+			root := writeRepo(t, tt.cfg)
+			e, out := env(root, false)
+			if tt.missingCfg {
+				e.ConfigPath = filepath.Join(root, "nope", "config.yaml")
+			}
+			e.Repo = tt.repo
+			err := Command(context.Background(), e)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
+				t.Errorf("err = %v, want %v", err, tt.wantIs)
+			}
+			if out.Len() != 0 {
+				t.Errorf("stdout = %q, want empty", out.String())
+			}
+		})
+	}
+}
