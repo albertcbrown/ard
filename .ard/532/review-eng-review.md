@@ -8,10 +8,10 @@ findings:
     line: 661
     severity: low
     message: |
-      The ListPRs and ListPRFiles (line 690) doc comments are still single long lines.
+      The ListPRs doc comment (line 661) and the ListPRFiles one (line 690) are still single long lines.
       Wrapping at about 80 columns would match the rest of the file. Optional.
 ---
-The change adds only three accurate doc comments, as the issue asks. Nothing blocks it. The wrapping nit from the previous round is still present but optional.
+The change adds three doc comments, and each matches the code it describes. Nothing blocks it.
 
 ## Checks
 - Lint: the repository lint entry point was not run. `go build ./internal/github/fake/` succeeded and `gofmt -l` reported nothing.
