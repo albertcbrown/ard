@@ -1,40 +1,40 @@
 ard serve  o/r  [3 Master-detail]                                                                                    Ard
 paused  2026-11-25 12:00:00Z  today $3.50/$20.00  limits 5h 42%                                                   v0.1.2
-logs: /home/u/.ard/logs/o/r/serve.log                                                                                   
-Needs you                                                                                                               
-paused workers: label                                                                                                   
-limit opus until 14:00Z                                                                                                 
-error 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本… 
-Running 2/4 (1 jobs)                                                                                                    
-#414 PR#628 worker:engineer 5m00s/1h00m $1.25                                                                           
-Waiting                                                                                                                 
-worker:engineer 3 slot oldest 1m30s                                                                                     
-Limits                                                                                                                  
-5h  42% allowed resets 13:00Z                                                                                           
-Issues (page 1/5)                                                                                                       
-#1     triage:engineer done  jobs 1  $1.25                                                                              
-#2     triage:engineer done  jobs 1  $1.25                                                                              
-#3     triage:engineer done  jobs 1  $1.25                                                                              
-#4     triage:engineer done  jobs 1  $1.25                                                                              
-#5     triage:engineer done  jobs 1  $1.25                                                                              
-#6     triage:engineer done  jobs 1  $1.25                                                                              
-#7     triage:engineer done  jobs 1  $1.25                                                                              
-#8     triage:engineer done  jobs 1  $1.25                                                                              
-#9     triage:engineer done  jobs 1  $1.25                                                                              
-#10    triage:engineer done  jobs 1  $1.25                                                                              
-#11    triage:engineer done  jobs 1  $1.25                                                                              
-#12    triage:engineer done  jobs 1  $1.25                                                                              
-#13    triage:engineer done  jobs 1  $1.25                                                                              
-Next tick                                                                                                               
-triage     ticks 7 next in 3:12                                                                                         
-Recent events                                                                                                           
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語…
-Open issues (0, 0 blocked)                                                                                              
-1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                             
+┏━ Issues · 60 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Running 2/4  ● ● ○ ○ ─────────────────────── Next tick ─┐
+┃ NEEDS YOU · approve to start  (a)                        ┃│ #414   worker:engineer 5m00s $1.25                       │
+┃ ▸ ? #2    not approved  日本語🎉x日本語🎉x日本語🎉x日本… ┃│╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+┃                                                          ┃│ triage     3:12     ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ │
+┃ DONE                                                     ┃│                                                          │
+┃   + #1    done                                           ┃│                                                          │
+┃   + #3    done                                           ┃│                                                          │
+┃   + #4    done                                           ┃│                                                          │
+┃   + #5    done                                           ┃│                                                          │
+┃   + #6    done                                           ┃│                                                          │
+┃   + #7    done                                           ┃│                                                          │
+┃   + #8    done                                           ┃│                                                          │
+┃   + #9    done                                           ┃│                                                          │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
+╔═ #2  日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日… ╗
+║ [ Why ]  Plan   Jobs   Log   Labels                                                                                  ║
+║ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ║
+║ NEEDS APPROVAL   not approved                                                                                        ║
+║                                                                                                                      ║
+║ Why       Triage finished and the plan waits for ard:approved.                                                       ║
+║                                                                                                                      ║
+║ You do    1. Read the plan (Plan tab), then press a to approve.                                                      ║
+║                                                                                                                      ║
+║ ETA       -                                                                                                          ║
+║ Cost      $1.25 over 1 jobs                                                                                          ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║ j/k move  enter detail  [/] tab  a approve                                                                           ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit                  

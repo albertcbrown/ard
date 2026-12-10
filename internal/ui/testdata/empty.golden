@@ -1,24 +1,24 @@
 ard serve  o/r  [3 Master-detail]                                            Ard
 ok  0001-01-01 00:00:00Z  today $0.00                                     v0.1.2
-logs: /home/u/.ard/logs/o/r/serve.log                                           
-Needs you                                                                       
-nothing                                                                         
-Running -/- (0 jobs)                                                            
-Waiting                                                                         
-nothing                                                                         
-Limits                                                                          
-no readings                                                                     
-Issues                                                                          
-none today                                                                      
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r re…
+┏━ Issues 0 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ enter: details ━┓
+┃ no issues                                                                    ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┃
+┃ no issue selected                                                            ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Next tick ──────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p …
