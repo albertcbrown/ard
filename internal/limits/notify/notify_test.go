@@ -22,10 +22,12 @@ type fakeGate struct {
 	sum    limits.Summary
 	denied bool
 	missed int
+	err    error
 }
 
 func (g *fakeGate) Summarize(limits.Policy) (limits.Summary, bool) { return g.sum, g.denied }
 func (g *fakeGate) MissedCount() int                               { return g.missed }
+func (g *fakeGate) Ready() error                                   { return g.err }
 
 // thread is a comment reader and writer in one.
 type thread struct {
@@ -177,8 +179,6 @@ func TestEscalationIsLoggedOnly(t *testing.T) {
 	tick(t, l)
 	e.g.sum = sum(90, "stop-all")
 	tick(t, l)
-	e.g.sum.Episode = "seven_day:5" // another window takes over inside the pause
-	tick(t, l)
 	if len(e.th.cs) != 1 {
 		t.Fatalf("comments = %q", e.th.cs)
 	}
@@ -283,5 +283,50 @@ func TestDryRunWritesLedger(t *testing.T) {
 func TestClaimsIsFalse(t *testing.T) {
 	if NewLoop(Deps{}).Claims() {
 		t.Error("the limits loop must not claim")
+	}
+}
+
+func TestUnavailableGateChangesNothing(t *testing.T) {
+	e := newEnv(t)
+	l := e.loop()
+	e.g.denied, e.g.sum = true, sum(80, "r1")
+	tick(t, l)
+	e.g.err, e.g.denied = errors.New("book down"), false
+	for i := 0; i < 2; i++ {
+		tick(t, l)
+	}
+	if len(e.th.cs) != 1 {
+		t.Fatalf("unavailable gate must post nothing: %q", e.th.cs)
+	}
+	e.g.err, e.g.denied = nil, true
+	tick(t, l)
+	if len(e.th.cs) != 1 {
+		t.Fatalf("one episode, one pause: %q", e.th.cs)
+	}
+}
+
+func TestNewEpisodeWhileOpenClosesOldAndPauses(t *testing.T) {
+	e := newEnv(t)
+	l := e.loop()
+	e.g.denied, e.g.sum = true, sum(80, "r1")
+	tick(t, l)
+	e.g.sum.Episode = "seven_day:2000"
+	e.g.sum.Window = limits.WindowSevenDay
+	tick(t, l)
+	tick(t, l)
+	if e.count("ard:limits resume episode=five_hour:1000") != 1 || e.count("ard:limits pause episode=seven_day:2000") != 1 || len(e.th.cs) != 3 {
+		t.Fatalf("comments = %q", e.th.cs)
+	}
+}
+
+func TestReasonChangeInsideEpisodeIsEscalation(t *testing.T) {
+	e := newEnv(t)
+	l := e.loop()
+	e.g.denied, e.g.sum = true, sum(80, "stop-workers")
+	tick(t, l)
+	e.g.sum.Reason = "stop-all"
+	tick(t, l)
+	if len(e.th.cs) != 1 || !strings.Contains(e.log.String(), "limits.escalated") {
+		t.Fatalf("comments = %q log = %s", e.th.cs, e.log.String())
 	}
 }

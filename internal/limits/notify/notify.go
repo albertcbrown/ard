@@ -36,6 +36,9 @@ const markerWindow = 48 * time.Hour
 type Gate interface {
 	Summarize(limits.Policy) (limits.Summary, bool)
 	MissedCount() int
+	// Ready reports whether the readings can be read. While it fails the
+	// loop changes nothing: no comment and no event.
+	Ready() error
 }
 
 // Events is the part of *state.Store the loop uses.
@@ -105,6 +108,7 @@ type noticeData struct {
 	Phase   string `json:"phase"`
 	Episode string `json:"episode"`
 	Window  string `json:"window,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // Tick posts the notices that are due.
@@ -113,6 +117,10 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	defer l.mu.Unlock()
 	issue := l.d.StatusIssue()
 	if issue == 0 {
+		return nil
+	}
+	if err := l.d.Gate.Ready(); err != nil {
+		l.d.Log.Warn("limits.notice_skipped", "error", err)
 		return nil
 	}
 	evs, err := l.d.Store.Events(ctx, state.EventFilter{Kind: state.EventLimitsNotice})
@@ -140,16 +148,30 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	}
 	var errs []error
 	sum, denied := l.d.Gate.Summarize(l.d.Policy())
+	if denied && open != nil && open.Episode != sum.Episode {
+		// A new episode while another is open: close the old one first.
+		d := noticeData{Phase: "resume", Episode: open.Episode, Window: open.Window}
+		if err := l.post(ctx, issue, d, RenderResume(*open), markerWindow); err != nil {
+			errs = append(errs, err)
+			denied = false // retry both next tick
+			open = nil
+		} else {
+			open = nil
+		}
+	}
 	switch {
+	case len(errs) > 0:
 	case denied && open == nil:
-		d := noticeData{Phase: "pause", Episode: sum.Episode, Window: sum.Window}
+		d := noticeData{Phase: "pause", Episode: sum.Episode, Window: sum.Window, Reason: sum.Reason}
 		if err := l.post(ctx, issue, d, RenderPause(sum), markerWindow); err != nil {
 			errs = append(errs, err)
 		}
-	case denied && open.Episode != sum.Episode:
-		l.d.Log.Info("limits.escalated", "episode", open.Episode, "now", sum.Episode, "reason", sum.Reason)
 	case denied:
-		l.d.Log.Debug("limits.paused", "episode", sum.Episode, "reason", sum.Reason)
+		if open.Reason != "" && open.Reason != sum.Reason {
+			l.d.Log.Info("limits.escalated", "episode", sum.Episode, "from", open.Reason, "to", sum.Reason)
+		} else {
+			l.d.Log.Debug("limits.paused", "episode", sum.Episode, "reason", sum.Reason)
+		}
 	case open != nil:
 		d := noticeData{Phase: "resume", Episode: open.Episode, Window: open.Window}
 		if err := l.post(ctx, issue, d, RenderResume(*open), markerWindow); err != nil {
@@ -222,7 +244,7 @@ func windowName(w string) string {
 // only: no agent text and no "@".
 func RenderPause(s limits.Summary) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n**ard · usage limit pause**\n\n", marker(noticeData{Phase: "pause", Episode: s.Episode}))
+	fmt.Fprintf(&b, "**ard · usage limit pause**\n\n")
 	fmt.Fprintf(&b, "Claude subscription usage is high (%s window at %.0f%%). No new worker, triage or agent scanner jobs start; running jobs finish.", windowName(s.Window), s.Percent)
 	if !s.ResetsAt.IsZero() {
 		fmt.Fprintf(&b, " The window resets at %s UTC.", s.ResetsAt.UTC().Format("2006-01-02 15:04"))
@@ -234,7 +256,7 @@ func RenderPause(s limits.Summary) string {
 // RenderResume is the resume comment for the open episode.
 func RenderResume(d noticeData) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n**ard · usage limit pause over**\n\n", marker(noticeData{Phase: "resume", Episode: d.Episode}))
+	fmt.Fprintf(&b, "**ard · usage limit pause over**\n\n")
 	fmt.Fprintf(&b, "Usage of the %s window is below the thresholds again. New jobs start.\n", windowName(d.Window))
 	return b.String()
 }
@@ -242,7 +264,7 @@ func RenderResume(d noticeData) string {
 // RenderNoSignal is the one-time warning that no usage reading arrives.
 func RenderNoSignal(n int) string {
 	var b strings.Builder
-	b.WriteString(marker(noticeData{Phase: "no_signal"}) + "\n**ard · no usage signal**\n\n")
+	b.WriteString("**ard · no usage signal**\n\n")
 	fmt.Fprintf(&b, "The last %d subscription agent steps carried no usage reading. ard falls back to reactive handling: it pauses only after a job is stopped by a rejected usage limit, not before the `limits` thresholds. This notice is posted once.\n", n)
 	return b.String()
 }
