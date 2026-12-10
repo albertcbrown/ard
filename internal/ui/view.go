@@ -287,6 +287,9 @@ func renderHelp(m Model) []string {
 // renderBody is today's screen body, shared by all five views until their
 // own issues land. It may return more rows than bodyH; Render cuts them.
 func renderBody(m Model, bodyH int) []string {
+	if m.view == 4 {
+		return renderTimeline(m, bodyH)
+	}
 	w, s := m.width, m.snap
 	var lines []string
 	add := func(l string) { lines = append(lines, Trunc(l, w)) }

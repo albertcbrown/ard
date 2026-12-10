@@ -92,6 +92,22 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
+	if m.view == 4 {
+		switch key {
+		case "j", "down":
+			m.tlMove(1)
+			return m, nil
+		case "k", "up":
+			m.tlMove(-1)
+			return m, nil
+		case "enter":
+			m.tlWhy = !m.tlWhy && len(tlItems(m.snap)) > 0
+			return m, nil
+		case "esc":
+			m.tlWhy = false
+			return m, nil
+		}
+	}
 	switch key {
 	case "1", "2", "3", "4", "5":
 		m.view = int(key[0] - '0')
