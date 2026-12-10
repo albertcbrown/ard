@@ -45,6 +45,17 @@ type Snapshot struct {
 	Spend   SpendView
 	Events  []Event
 	Errors  []string
+
+	// Open are the open issues from the loops' last searches, with their
+	// blocking reason; OpenAsOf stamps the cache. Titles are raw.
+	Open     []OpenIssue
+	OpenAsOf time.Time
+	// PRHolds are the PRs the merger and reviewer last skipped, with the reason.
+	PRHolds []PRHold
+	// Idle is why ard is not starting work; meaningful when Running is empty.
+	Idle Idle
+	// NeedsYou are the items only a person can clear.
+	NeedsYou []NeedsItem
 }
 
 // PoolView is the slot pool.
@@ -92,6 +103,7 @@ type TickView struct {
 	Count      int
 	Start, End time.Time
 	Err        string
+	Next       time.Time // next scheduled tick; zero when unknown
 }
 
 // LimitsView holds the usage-limit readings and active blocks.
@@ -198,7 +210,9 @@ type Sources struct {
 	Override  func() (int, bool)
 	Ring      *Ring
 	Approvals QueueSource // may be nil
-	Now       func() time.Time
+	// Issues is the open-issues cache the loops' searches fill (optional).
+	Issues *IssueCache
+	Now    func() time.Time
 }
 
 // Taker takes snapshots. It is safe for concurrent use.
@@ -207,6 +221,9 @@ type Taker struct {
 
 	mu    sync.Mutex
 	cache map[int]cachedUsage
+	// hostUntrusted is sticky: the executor.host_untrusted warning stands
+	// even after it rolls out of the event ring.
+	hostUntrusted bool
 }
 
 type cachedUsage struct {
@@ -251,7 +268,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	if t.s.Control != nil {
 		snap.Pause = pauseViews(t.s.Control.PauseStates())
 		for _, k := range t.s.Control.Ticks() {
-			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err})
+			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err, Next: k.Next})
 		}
 	}
 	if t.s.Limits != nil {
@@ -265,7 +282,12 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	if t.s.Ring != nil {
 		snap.Events = t.s.Ring.Events()
 	}
+	var outcomes map[string]controller.TickOutcome
+	if oc, ok := t.s.Control.(OutcomeSource); ok && oc != nil {
+		outcomes = oc.Outcomes()
+	}
 	if t.s.State == nil {
+		t.deriveOpen(ctx, &snap, outcomes, nil, cfg, now)
 		return snap
 	}
 
@@ -294,6 +316,13 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		}
 		snap.Spend.CappedNow = caps
 	}
+	var recent []state.Job
+	if rj, ok := t.s.State.(RecentJobsSource); ok {
+		if recent, err = rj.RecentJobs(ctx, recentJobsLimit); err != nil {
+			fail("recent jobs", err)
+		}
+	}
+	t.deriveOpen(ctx, &snap, outcomes, recent, cfg, now)
 	return snap
 }
 

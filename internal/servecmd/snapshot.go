@@ -1,8 +1,14 @@
 package servecmd
 
 import (
+	"context"
+	"strings"
+	"time"
+
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/triage"
 )
@@ -43,6 +49,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		},
 		Ring:      events,
 		Approvals: queueSource{&w.approvals},
+		Issues:    w.issues,
 	})
 }
 
@@ -56,4 +63,38 @@ func (s queueSource) Queue() []snapshot.QueueItem {
 		out = append(out, snapshot.QueueItem{Issue: it.Issue, Title: it.Title, Role: it.Role, PlanURL: it.PlanURL})
 	}
 	return out
+}
+
+// cachingReader fills the command center's open-issues cache from the
+// searches the loops already make, so the UI needs no GitHub call of its own.
+type cachingReader struct {
+	github.Reader
+	cache *snapshot.IssueCache
+	now   func() time.Time
+}
+
+func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
+	hits, err := r.Reader.SearchIssues(ctx, q, o)
+	if err != nil || r.cache == nil {
+		return hits, err
+	}
+	var open []snapshot.CachedIssue
+	for _, h := range hits {
+		if h.IsPR {
+			continue
+		}
+		if h.State == github.StateClosed {
+			r.cache.Remove(h.Number)
+			continue
+		}
+		var ard []string
+		for _, l := range h.Labels {
+			if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+				ard = append(ard, l)
+			}
+		}
+		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Labels: ard})
+	}
+	r.cache.Add(r.now(), open...)
+	return hits, err
 }

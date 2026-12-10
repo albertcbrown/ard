@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
 const (
@@ -115,6 +116,24 @@ func Render(m Model) string {
 		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.FinishedCostUSD)))
 	}
 
+	if len(s.Running) == 0 && s.Idle.Code != "" {
+		add(warnStyle.Render("idle") + " " + Clean(s.Idle.Text) + idleTail(s.Idle))
+	}
+	if len(s.NeedsYou) > 0 {
+		section(fmt.Sprintf("Needs you (%d)", len(s.NeedsYou)))
+		for i, n := range s.NeedsYou {
+			if i == 4 {
+				add(dimStyle.Render(fmt.Sprintf("... %d more", len(s.NeedsYou)-i)))
+				break
+			}
+			ref := "host"
+			if n.Issue > 0 {
+				ref = fmt.Sprintf("#%d", n.Issue)
+			}
+			add(fmt.Sprintf("%-6s %s: %s", ref, Clean(n.Code), Clean(n.Title+" "+n.Text)) + " -> " + Clean(n.Clear))
+		}
+	}
+
 	section("Waiting")
 	if len(s.Pool.Waiting) == 0 {
 		add(dimStyle.Render("nothing"))
@@ -155,11 +174,36 @@ func Render(m Model) string {
 		}
 	}
 
+	if w >= largeWidth && h >= largeHeight {
+		blocked := 0
+		for _, o := range s.Open {
+			if o.Block != nil {
+				blocked++
+			}
+		}
+		head := fmt.Sprintf("Open issues (%d, %d blocked", len(s.Open), blocked)
+		if !s.OpenAsOf.IsZero() {
+			head += ", as of " + s.OpenAsOf.UTC().Format("15:04:05Z")
+		}
+		tail = append(tail, headStyle.Render(head+")"))
+		shown := 0
+		for _, o := range s.Open {
+			if o.Block == nil || shown == 6 {
+				continue
+			}
+			shown++
+			tail = append(tail, Trunc(fmt.Sprintf("#%-5d %s: %s -> %s", o.Number, Clean(o.Block.Code), Clean(o.Title), Clean(o.Block.Clear)), w))
+		}
+	}
+
 	if m.help {
 		lines = append(lines, headStyle.Render("Help"),
 			"?  toggle help", "j/k, arrows  select issue", "o  open selected issue in the browser", "a  approve the selected issue (asks first)", "p  pause (pause file) / unpause (asks first)", "+ / -  raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
 			"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects",
-			"q  quit (asks first)", "ctrl+c  stop now")
+			"q  quit (asks first)", "ctrl+c  stop now", headStyle.Render("Blocking reasons"))
+		for _, g := range snapshot.Glossary {
+			lines = append(lines, Trunc(g.Code+": "+g.Text+" -> "+g.Clear, w))
+		}
 	}
 
 	room := h - len(lines) - len(tail) - 2 // issues heading and footer
@@ -221,4 +265,22 @@ func Render(m Model) string {
 	}
 	lines = append(lines, dimStyle.Render(Trunc(footer, w)))
 	return strings.Join(lines, "\n")
+}
+
+// idleTail adds the times that go with an idle reason.
+func idleTail(i snapshot.Idle) string {
+	if i.Code != snapshot.IdleNothing {
+		return ""
+	}
+	var parts []string
+	if !i.NextScan.IsZero() {
+		parts = append(parts, "next scan "+i.NextScan.UTC().Format("15:04Z"))
+	}
+	if !i.NextTriage.IsZero() {
+		parts = append(parts, "next triage "+i.NextTriage.UTC().Format("15:04Z"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }

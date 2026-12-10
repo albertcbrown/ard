@@ -74,6 +74,7 @@ func (r *runner) run(workCtx context.Context, stopping <-chan struct{}) {
 		default:
 		}
 		wait = r.tick(workCtx, stopping)
+		r.c.recordNext(r.loop.Name(), time.Now().Add(wait))
 	}
 }
 

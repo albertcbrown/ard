@@ -8,6 +8,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/intake"
@@ -73,6 +74,7 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 		}
 		for _, hit := range hits {
 			if busy[hit.Number] {
+				l.out.Skip(hit.Number, controller.SkipBusy)
 				continue
 			}
 			c, ok, err := t.consider(ctx, role, hit.Number)
@@ -107,6 +109,7 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 	}
 	if t.cfg.RequireApproval && !hasLabel(is.Labels, labels.Approved) {
 		t.log.Info("worker.awaiting_approval", "issue", n, "role", role.Name)
+		l.out.Skip(n, controller.SkipAwaitingApproval)
 		return candidate{}, false, nil
 	}
 	ok, err := t.recheck().Admitted(ctx, is)

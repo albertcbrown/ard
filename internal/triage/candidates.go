@@ -10,6 +10,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/intake"
@@ -119,6 +120,7 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 		// Not a candidate, so it does not mark the issue busy: the prerequisite
 		// may still claim it this tick. Held before intake, so it costs no reads.
 		t.log.Info("triage.held", "issue", n, "role", role.Name, "waiting_for", dep)
+		l.out.Skip(n, controller.SkipHeld)
 		return candidate{}, false, nil
 	}
 	c := candidate{role: role, issue: is, priority: labels.Priority(is.Labels)}
@@ -137,6 +139,7 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 	if !lead && (stored == nil || stored.BodyHash == hash) {
 		if stored == nil {
 			t.log.Info("triage.not_admitted", "issue", n, "role", role.Name)
+			l.out.Skip(n, controller.SkipNotAdmitted)
 			return candidate{}, false, nil
 		}
 		c.reason = intake.ReasonAdmitted

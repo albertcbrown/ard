@@ -268,8 +268,10 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		log.Info("serve.agent_image", "image", agentImage)
 	}
 
+	issues := snapshot.NewIssueCache()
 	w := &wiring{
-		AgentImage: agentImage, Log: log, Reader: d.Reader, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
+		issues:     issues,
+		AgentImage: agentImage, Log: log, Reader: &cachingReader{Reader: d.Reader, cache: issues, now: time.Now}, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
 		Repo: repo, Root: clone, Home: home, RemoteURL: d.RemoteURL, Token: d.Token, Scanners: scanners, Model: d.Model,
 		StateDir: stateDir, Started: time.Now(), K8s: k8s, Auth: d.Auth,
 	}
@@ -409,6 +411,8 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 type wiring struct {
 	// approvals lists the issues the triage gate waits on; the UI's approve key reads it.
 	approvals triage.ApprovalQueue
+	// issues is the open-issues cache the loops' searches fill; the UI reads it.
+	issues *snapshot.IssueCache
 	// AgentImage is the default agent image (ARD_AGENT_IMAGE); "" = host mode for roles without a Dockerfile.
 	AgentImage string
 	Log        *slog.Logger

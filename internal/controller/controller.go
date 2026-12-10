@@ -325,11 +325,20 @@ type TickInfo struct {
 	Start time.Time // last tick start; zero before the first
 	End   time.Time // last tick end; zero while the first is running
 	Err   string    // last tick's error; "" when it succeeded
+	Next  time.Time // when the next tick is due, as scheduled after the last one; zero before the first
 }
 
 func (c *Controller) recordPause(loop string, st PauseState) {
 	c.mu.Lock()
 	c.pauses[loop] = st
+	c.mu.Unlock()
+}
+
+func (c *Controller) recordNext(loop string, at time.Time) {
+	c.mu.Lock()
+	t := c.ticks[loop]
+	t.Loop, t.Next = loop, at
+	c.ticks[loop] = t
 	c.mu.Unlock()
 }
 

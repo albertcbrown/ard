@@ -109,6 +109,7 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 
 func (t *tick) skip(pr int, role, reason string) {
 	t.log.Info("review.skip", "pr", pr, "role", role, "reason", reason)
+	t.l.out.Skip(pr, reason)
 }
 
 // consider re-reads PR hit.Number (search is eventually consistent) and its

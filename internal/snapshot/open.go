@@ -1,0 +1,157 @@
+package snapshot
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/state"
+)
+
+// recentJobsLimit bounds the jobs read for the per-issue timelines.
+const recentJobsLimit = 500
+
+// OutcomeSource is optionally implemented by the ControlSource;
+// *controller.Controller satisfies it.
+type OutcomeSource interface {
+	Outcomes() map[string]controller.TickOutcome
+}
+
+// RecentJobsSource is optionally implemented by the StateSource;
+// *state.Store satisfies it.
+type RecentJobsSource interface {
+	RecentJobs(ctx context.Context, limit int) ([]state.Job, error)
+}
+
+// OpenIssue is a cached open issue with its blocking reason (nil when
+// nothing blocks it), its job timeline (oldest first) and last close-out.
+type OpenIssue struct {
+	Number   int
+	Title    string // raw; the UI cleans it
+	Labels   []string
+	Block    *BlockReason
+	Timeline []TimelineEntry
+	Closeout Closeout
+}
+
+// PRHold is a PR the merger or a reviewer skipped on its last tick.
+type PRHold struct {
+	PR     int
+	Loop   string
+	Reason string
+	Block  *BlockReason // nil for reasons with no glossary entry
+}
+
+// NeedsItem is something only a person can clear.
+type NeedsItem struct {
+	Code  string // "approval", "needs-human", "failed", "needs-approval", "host-untrusted"
+	Issue int    // issue or PR number; 0 for a standing warning
+	Title string // raw
+	Text  string
+	Clear string
+}
+
+// HostUntrustedMsg is the log message of the standing executor warning.
+const HostUntrustedMsg = "executor.host_untrusted"
+
+// deriveOpen fills Open, PRHolds, Idle and NeedsYou. It reads no GitHub.
+func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[string]controller.TickOutcome, recent []state.Job, cfg *config.Resolved, now time.Time) {
+	var cached []CachedIssue
+	if t.s.Issues != nil {
+		cached, snap.OpenAsOf = t.s.Issues.View(now)
+	}
+	byIssue := map[int][]state.Job{}
+	for _, j := range recent {
+		byIssue[j.Issue] = append(byIssue[j.Issue], j)
+	}
+	queued := map[int]bool{}
+	for _, q := range snap.Queue {
+		queued[q.Issue] = true
+	}
+	require := cfg != nil && cfg.RequireApproval
+
+	needsHuman := 0
+	for _, c := range cached {
+		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels}
+		o.Timeline, o.Closeout = Timeline(byIssue[c.Number])
+		facts := IssueFacts{Labels: c.Labels, Queued: queued[c.Number], RequireApproval: require}
+		for i := len(o.Timeline) - 1; i >= 0; i-- { // latest failure
+			if o.Timeline[i].Status == string(state.StatusFailed) && o.Timeline[i].Cause != "" {
+				facts.FailReason = o.Timeline[i].Cause
+				break
+			}
+		}
+		if b, ok := Blocking(facts); ok {
+			o.Block = &b
+		}
+		if has(c.Labels, labels.NeedsHuman) {
+			needsHuman++
+			b := glossary(BlockNeedsHuman)
+			if o.Block != nil {
+				b = *o.Block
+			}
+			snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "needs-human", Issue: c.Number, Title: c.Title, Text: b.Text, Clear: b.Clear})
+		}
+		snap.Open = append(snap.Open, o)
+	}
+
+	for _, q := range snap.Queue {
+		g := glossary(BlockAwaiting)
+		snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "approval", Issue: q.Issue, Title: q.Title, Text: g.Text, Clear: g.Clear})
+	}
+	// Failed jobs today whose issue has no later job.
+	latest := map[int]state.Job{}
+	for _, j := range recent {
+		if l, ok := latest[j.Issue]; !ok || j.CreatedAt.After(l.CreatedAt) {
+			latest[j.Issue] = j
+		}
+	}
+	for n, j := range latest {
+		if j.Status == state.StatusFailed && !j.LimitStop && !j.AutoRetry && !j.EndedAt.Before(snap.DayFrom) {
+			snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "failed", Issue: n, Text: "last job failed: " + j.FailReason, Clear: "read the close-out comment, then fix the cause and re-label"})
+		}
+	}
+
+	loops := make([]string, 0, len(outcomes))
+	for l := range outcomes {
+		loops = append(loops, l)
+	}
+	sort.Strings(loops)
+	for _, l := range loops {
+		if l != "merger" && l != "reviewers" {
+			continue
+		}
+		for _, it := range outcomes[l].Items {
+			h := PRHold{PR: it.Number, Loop: l, Reason: it.Reason}
+			if b, ok := Blocking(IssueFacts{MergeReason: it.Reason}); ok {
+				h.Block = &b
+			} else if it.Reason == "needs_approval" {
+				b := glossary(BlockNeedsApproval)
+				h.Block = &b
+			}
+			snap.PRHolds = append(snap.PRHolds, h)
+			if it.Reason == "needs_approval" {
+				snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "needs-approval", Issue: it.Number, Text: glossary(BlockNeedsApproval).Text, Clear: glossary(BlockNeedsApproval).Clear})
+			}
+		}
+	}
+
+	t.mu.Lock()
+	for _, e := range snap.Events {
+		if strings.HasPrefix(e.Msg, HostUntrustedMsg) && !strings.HasPrefix(e.Msg, HostUntrustedMsg+"_not_recorded") {
+			t.hostUntrusted = true
+		}
+	}
+	host := t.hostUntrusted
+	t.mu.Unlock()
+	if host {
+		snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "host-untrusted", Text: "agent jobs run on this host without a container", Clear: "set ARD_AGENT_IMAGE to run jobs in Docker"})
+	}
+
+	snap.Idle = IdleReason(IdleInputs{Pause: snap.Pause, Blocks: snap.Limits.Blocks, CappedNow: snap.Spend.CappedNow,
+		Pool: snap.Pool, Outcomes: outcomes, Ticks: snap.Ticks, Approvals: len(snap.Queue), NeedsHuman: needsHuman, Errors: snap.Errors})
+}

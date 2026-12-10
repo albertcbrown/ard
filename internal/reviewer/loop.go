@@ -113,7 +113,8 @@ type Deps struct {
 
 // Loop is the reviewer loop. It implements controller.Loop.
 type Loop struct {
-	d Deps
+	out controller.OutcomeRecorder
+	d   Deps
 
 	mu     sync.Mutex
 	noCred bool
@@ -162,7 +163,8 @@ func (l *Loop) offer(cfg *config.Resolved, cands []pool.Candidate) []pool.Decisi
 
 // Tick implements controller.Loop. Errors for one PR are logged and joined, so
 // one bad PR never stops the others.
-func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
+func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
+	defer l.out.Begin()(&tickErr)
 	cfg := env.Cfg
 	log := env.Log
 	if log == nil {
@@ -193,6 +195,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 		return nil
 	}
 	cands, errs := t.candidates(ctx)
+	l.out.SetCandidates(len(cands))
 
 	if dry {
 		sort.SliceStable(cands, func(i, j int) bool {
@@ -227,6 +230,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 			continue
 		}
 		c := cands[i]
+		l.out.Claim()
 		name := fmt.Sprintf("review:%s:%d", c.role.Name, c.pr.Number)
 		slot := d.Slot
 		if err := env.Inflight.Go(name, func(wctx context.Context) { l.run(wctx, env, cfg, c, slot) }); err != nil {
@@ -253,3 +257,6 @@ func (t *tick) recheck() agentjob.Recheck {
 	return agentjob.Recheck{Stage: "review", Stopped: "reviewing", Label: intake.Label(t.cfg.Intake),
 		Self: t.self, Dry: t.dry, Log: t.log, Store: d.Store, Reader: d.Reader, Effects: d.Effects}
 }
+
+// Outcome implements controller.OutcomeReporter.
+func (l *Loop) Outcome() controller.TickOutcome { return l.out.Outcome() }
