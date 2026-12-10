@@ -612,6 +612,12 @@ func TestClassifyPush(t *testing.T) {
 		{"stale beats transient", "! [rejected] (stale info)\nunpacker error", ErrStaleLease},
 		{"gh006 beats transient", gh + "\ncannot lock ref", ErrProtected},
 		{"hook declined", "!\tHEAD:refs/heads/x\t[remote rejected] (hook declined)", nil},
+		{"bare failed porcelain", "remote: Create a pull request for 'worker/engineer-548-x' on GitHub\n!\tHEAD:refs/heads/worker/engineer-548-x\t[remote rejected] (failed)\n", ErrTransient},
+		{"bare failed no tab", "! HEAD:refs/heads/x [remote rejected] (failed)", ErrTransient},
+		{"failed with name stays permanent", "!\tHEAD:refs/heads/x\t[remote rejected] (failed hook)", nil},
+		{"failed colon stays permanent", "!\tHEAD:refs/heads/x\t[remote rejected] (failed: denied)", nil},
+		{"gh006 beats bare failed", gh + "\n! HEAD:x [remote rejected] (failed)", ErrProtected},
+		{"stale beats bare failed", "! [rejected] (stale info)\n! HEAD:x [remote rejected] (failed)", ErrStaleLease},
 	}
 	for _, tc := range tests {
 		got := classifyPush(tc.out)
