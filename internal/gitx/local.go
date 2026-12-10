@@ -122,6 +122,72 @@ func (g *Git) WorktreeAdd(ctx context.Context, repoDir, path, ref string) error 
 	return nil
 }
 
+// RecoverStaleWorktree clears the half-added registration that an interrupted
+// `git worktree add` leaves behind: an entry for path whose directory is
+// missing and whose lock reason is exactly "initializing". It unlocks and
+// prunes that entry and reports true. Every other state (directory present,
+// other or empty lock reason, unlocked, other paths' entries) is left alone
+// and reports false.
+func (g *Git) RecoverStaleWorktree(ctx context.Context, repoDir, path string) (bool, error) {
+	unlock, err := g.worktreeLock(ctx, repoDir)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(ctx, worktreeAdminTimeout)
+	defer cancel()
+	common, err := g.commonDir(ctx, repoDir)
+	if err != nil {
+		return false, fmt.Errorf("gitx: recover worktree %s: %w", path, err)
+	}
+	if _, err := os.Lstat(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return false, fmt.Errorf("gitx: recover worktree %s: %w", path, err)
+		}
+		return false, nil
+	}
+	entries, err := os.ReadDir(filepath.Join(common, "worktrees"))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("gitx: recover worktree %s: %w", path, err)
+	}
+	want := resolveParent(path)
+	for _, e := range entries {
+		dir := filepath.Join(common, "worktrees", e.Name())
+		gd, err := os.ReadFile(filepath.Join(dir, "gitdir"))
+		if err != nil {
+			continue
+		}
+		got := filepath.Clean(strings.TrimSuffix(strings.TrimSpace(string(gd)), "/.git"))
+		if got != want && got != filepath.Clean(path) {
+			continue
+		}
+		reason, err := os.ReadFile(filepath.Join(dir, "locked"))
+		if err != nil || strings.TrimSpace(string(reason)) != "initializing" {
+			return false, nil
+		}
+		if _, _, err := g.run(ctx, repoDir, nil, "", nil, "worktree", "unlock", path); err != nil {
+			return false, fmt.Errorf("gitx: recover worktree %s: %w", path, err)
+		}
+		if _, _, err := g.run(ctx, repoDir, nil, "", nil, "worktree", "prune"); err != nil {
+			return false, fmt.Errorf("gitx: recover worktree %s: %w", path, err)
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// resolveParent cleans path and resolves symlinks in its parent directory.
+func resolveParent(path string) string {
+	path = filepath.Clean(path)
+	if p, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(p, filepath.Base(path))
+	}
+	return path
+}
+
 // WorktreeRemove deletes the worktree at path, whatever state it is in, and
 // prunes stale registrations. A missing worktree is not an error. It is
 // cleanup, so it runs even when ctx is cancelled, bounded by a 30 s deadline.

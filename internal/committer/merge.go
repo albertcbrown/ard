@@ -51,7 +51,7 @@ func (l *lane) runMerge(ctx context.Context, s snap) (Result, error) {
 	if err := l.g.WorktreeRemove(ctx, l.cfg.RepoDir, l.wt); err != nil {
 		return Result{}, err
 	}
-	if err := l.g.WorktreeAdd(ctx, l.cfg.RepoDir, l.wt, mainTip); err != nil {
+	if err := l.worktreeAdd(ctx, l.wt, mainTip); err != nil {
 		return Result{}, err
 	}
 	defer func() { _ = l.g.WorktreeRemove(context.WithoutCancel(ctx), l.cfg.RepoDir, l.wt) }()

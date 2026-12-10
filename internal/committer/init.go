@@ -142,7 +142,7 @@ func (i *Init) Propose(ctx context.Context, base string, files []InitFile) (res 
 	if err := g.WorktreeRemove(ctx, repo, i.wt); err != nil {
 		return Result{}, err
 	}
-	if err := g.WorktreeAdd(ctx, repo, i.wt, base); err != nil {
+	if err := i.c.worktreeAdd(ctx, i.wt, base); err != nil {
 		return Result{}, err
 	}
 	defer func() {
