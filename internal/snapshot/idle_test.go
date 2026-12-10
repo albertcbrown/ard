@@ -33,7 +33,7 @@ func TestIdleReasonEvery(t *testing.T) {
 		{"held", IdleInputs{Outcomes: skips(map[string]int{controller.SkipHeld: 1})}, IdleHeld},
 		{"errors", IdleInputs{Ticks: []TickView{{Loop: "triage", Err: "boom"}}}, IdleErrors},
 		{"config-error", IdleInputs{Errors: []string{"spend: x"}}, IdleErrors},
-		{"nothing", IdleInputs{Ticks: []TickView{{Loop: "scanners", Next: next}, {Loop: "triage", Next: next.Add(time.Minute)}}}, IdleNothing},
+		{"nothing", IdleInputs{Ticks: []TickView{{Loop: "scanners", NextAt: next}, {Loop: "triage", NextAt: next.Add(time.Minute)}}}, IdleNothing},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := IdleReason(c.in)
@@ -56,7 +56,7 @@ func TestIdleDetails(t *testing.T) {
 		t.Fatalf("counts = %+v", g)
 	}
 	n := now.Add(time.Minute)
-	if g := IdleReason(IdleInputs{Ticks: []TickView{{Loop: "scanners", Next: n}, {Loop: "triage", Next: n.Add(time.Minute)}}}); !g.NextScan.Equal(n) || !g.NextTriage.Equal(n.Add(time.Minute)) {
+	if g := IdleReason(IdleInputs{Ticks: []TickView{{Loop: "scanners", NextAt: n}, {Loop: "triage", NextAt: n.Add(time.Minute)}}}); !g.NextScan.Equal(n) || !g.NextTriage.Equal(n.Add(time.Minute)) {
 		t.Fatalf("next = %+v", g)
 	}
 }

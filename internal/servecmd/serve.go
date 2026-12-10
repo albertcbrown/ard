@@ -41,6 +41,7 @@ import (
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/janitor"
 	"github.com/albertcbrown/ard/internal/limits"
+	"github.com/albertcbrown/ard/internal/limits/notify"
 	"github.com/albertcbrown/ard/internal/modelauth"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/prwatch"
@@ -106,7 +107,7 @@ func loopNames(loops []controller.Loop) []string {
 // knownLoops are the names registerLoops' loops report (Loop.Name), in the
 // order they register. "budget" selects the status-issue notice loop; the
 // claim gate itself is built into the pool whatever --loops says.
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", digest.Name, controller.ApprovalsName}
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName}
 
 // selectLoops keeps the loops named in want, in registration order; an empty
 // want keeps every loop. A name that is not a known loop is a usage error
@@ -804,7 +805,7 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	}
 	loops = append(loops, costs.New(costs.Deps{Store: w.Store, Reader: w.Reader, Effects: w.Effects,
 		Repo: w.Repo, Locks: &w.bodyLocks, Log: w.Log}))
-	loops = append(loops, budgetLoop(w))
+	loops = append(loops, budgetLoop(w), limitsNotifyLoop(w))
 	loops = append(loops, digestLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 		return w.Reader.SearchIssues(ctx, q, o)

@@ -58,7 +58,9 @@ func (r *runner) interval() time.Duration {
 // run is the loop goroutine. It returns when stopping is closed.
 func (r *runner) run(workCtx context.Context, stopping <-chan struct{}) {
 	wait := time.Duration(r.c.rand() * 0.1 * float64(r.interval()))
+	backoff := false
 	for {
+		r.c.recordNext(r.loop.Name(), time.Now().Add(wait), backoff)
 		t := time.NewTimer(wait)
 		select {
 		case <-stopping:
@@ -74,7 +76,7 @@ func (r *runner) run(workCtx context.Context, stopping <-chan struct{}) {
 		default:
 		}
 		wait = r.tick(workCtx, stopping)
-		r.c.recordNext(r.loop.Name(), time.Now().Add(wait))
+		backoff = r.errs >= backoffAfter
 	}
 }
 

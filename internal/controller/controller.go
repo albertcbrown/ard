@@ -325,7 +325,18 @@ type TickInfo struct {
 	Start time.Time // last tick start; zero before the first
 	End   time.Time // last tick end; zero while the first is running
 	Err   string    // last tick's error; "" when it succeeded
-	Next  time.Time // when the next tick is due, as scheduled after the last one; zero before the first
+
+	NextAt  time.Time // deadline of the armed timer; zero while a tick runs or before the first schedule
+	Backoff bool      // NextAt comes from the error backoff
+	Active  bool      // a tick is running its work now
+}
+
+func (c *Controller) recordNext(loop string, at time.Time, backoff bool) {
+	c.mu.Lock()
+	t := c.ticks[loop]
+	t.Loop, t.NextAt, t.Backoff = loop, at, backoff
+	c.ticks[loop] = t
+	c.mu.Unlock()
 }
 
 func (c *Controller) recordPause(loop string, st PauseState) {
@@ -334,18 +345,11 @@ func (c *Controller) recordPause(loop string, st PauseState) {
 	c.mu.Unlock()
 }
 
-func (c *Controller) recordNext(loop string, at time.Time) {
-	c.mu.Lock()
-	t := c.ticks[loop]
-	t.Loop, t.Next = loop, at
-	c.ticks[loop] = t
-	c.mu.Unlock()
-}
-
 func (c *Controller) recordTickStart(loop string, n int, at time.Time) {
 	c.mu.Lock()
 	t := c.ticks[loop]
 	t.Loop, t.Count, t.Start = loop, n, at
+	t.NextAt = time.Time{} // a tick is starting: no timer is armed
 	c.ticks[loop] = t
 	c.mu.Unlock()
 }
@@ -378,7 +382,8 @@ func (c *Controller) PauseStates() map[string]PauseState {
 func (c *Controller) Ticks() []TickInfo {
 	c.mu.Lock()
 	out := make([]TickInfo, 0, len(c.ticks))
-	for _, v := range c.ticks {
+	for k, v := range c.ticks {
+		v.Active = c.active[k]
 		out = append(out, v)
 	}
 	c.mu.Unlock()

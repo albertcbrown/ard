@@ -369,3 +369,121 @@ func TestWakeAfterStopIgnored(t *testing.T) {
 		}
 	})
 }
+
+func tickOf(c *Controller, name string) TickInfo {
+	for _, k := range c.Ticks() {
+		if k.Loop == name {
+			return k
+		}
+	}
+	return TickInfo{}
+}
+
+func TestNextAtCountsDown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, _ := newLog()
+		l := &testLoop{name: "n", interval: func(*config.Resolved) time.Duration { return 5 * time.Minute }}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l)
+		stop := start(t, c)
+		time.Sleep(time.Hour) // first tick done, timer armed
+		first := tickOf(c, "n").NextAt
+		if first.IsZero() || !first.After(time.Now()) {
+			t.Fatalf("NextAt = %v, want a future deadline", first)
+		}
+		remaining := first.Sub(time.Now())
+		time.Sleep(time.Second)
+		if got := tickOf(c, "n").NextAt; !got.Equal(first) {
+			t.Errorf("NextAt moved from %v to %v", first, got)
+		}
+		if got := first.Sub(time.Now()); got != remaining-time.Second {
+			t.Errorf("remaining = %v, want %v", got, remaining-time.Second)
+		}
+		_ = stop()
+	})
+}
+
+func TestWakeResetsNextAt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, _ := newLog()
+		release := make(chan struct{})
+		var n atomic.Int32
+		l := &testLoop{name: "w", interval: func(*config.Resolved) time.Duration { return time.Hour },
+			tick: func(context.Context, Env) error {
+				if n.Add(1) == 2 {
+					<-release
+				}
+				return nil
+			}}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l)
+		stop := start(t, c)
+		time.Sleep(10 * time.Minute)
+		old := tickOf(c, "w").NextAt
+		c.WakeLoops(WakeCloseout, "w")
+		time.Sleep(time.Minute) // debounce passes; tick 2 is blocked
+		if k := tickOf(c, "w"); !k.NextAt.IsZero() || !k.Active {
+			t.Errorf("during tick: NextAt=%v Active=%v, want zero and active", k.NextAt, k.Active)
+		}
+		close(release)
+		time.Sleep(time.Second)
+		if k := tickOf(c, "w"); k.NextAt.IsZero() || !k.NextAt.After(old) {
+			t.Errorf("after wake NextAt = %v, want later than %v", k.NextAt, old)
+		}
+		_ = stop()
+	})
+}
+
+func TestBackoffSetsNextAtAndFlag(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, _ := newLog()
+		var n atomic.Int32
+		l := &testLoop{name: "b", interval: func(*config.Resolved) time.Duration { return 5 * time.Minute },
+			tick: func(context.Context, Env) error {
+				if n.Add(1) > 3 {
+					return nil
+				}
+				return errors.New("nope")
+			}}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l)
+		stop := start(t, c)
+		// ticks 1 and 2: no backoff
+		for n.Load() < 2 {
+			time.Sleep(time.Minute)
+		}
+		time.Sleep(time.Second)
+		if k := tickOf(c, "b"); k.Backoff || k.NextAt.Sub(k.End) != 5*time.Minute {
+			t.Errorf("after error 2: Backoff=%v wait=%v", k.Backoff, k.NextAt.Sub(k.End))
+		}
+		for n.Load() < 3 {
+			time.Sleep(time.Minute)
+		}
+		time.Sleep(time.Second)
+		if k := tickOf(c, "b"); !k.Backoff || k.NextAt.Sub(k.End) != 10*time.Minute {
+			t.Errorf("after error 3: Backoff=%v wait=%v", k.Backoff, k.NextAt.Sub(k.End))
+		}
+		for n.Load() < 4 {
+			time.Sleep(time.Minute)
+		}
+		time.Sleep(time.Second)
+		if k := tickOf(c, "b"); k.Backoff {
+			t.Errorf("Backoff still set after success")
+		}
+		_ = stop()
+	})
+}
+
+func TestRateLimitNextAt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, _ := newLog()
+		reset := time.Now().Add(2 * time.Hour)
+		l := &testLoop{name: "r", tick: func(context.Context, Env) error {
+			return &github.RateLimitError{ResetAt: reset}
+		}}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l)
+		stop := start(t, c)
+		time.Sleep(10 * time.Minute)
+		if got := tickOf(c, "r").NextAt; got.Before(reset) {
+			t.Errorf("NextAt = %v, want >= %v", got, reset)
+		}
+		_ = stop()
+	})
+}

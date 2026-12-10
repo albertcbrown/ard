@@ -156,9 +156,9 @@ func IdleReason(in IdleInputs) Idle {
 	for _, t := range in.Ticks {
 		switch t.Loop {
 		case "scanners":
-			idle.NextScan = t.Next
+			idle.NextScan = t.NextAt
 		case "triage":
-			idle.NextTriage = t.Next
+			idle.NextTriage = t.NextAt
 		}
 	}
 	return idle

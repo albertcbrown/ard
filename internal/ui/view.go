@@ -157,8 +157,12 @@ func Render(m Model) string {
 	var tail []string
 	if w >= largeWidth && h >= largeHeight {
 		tail = append(tail, headStyle.Render("Next tick"))
+		paused := map[string]bool{}
+		for _, p := range s.Pause {
+			paused[p.Loop] = true
+		}
 		for _, t := range s.Ticks {
-			l := fmt.Sprintf("%-10s ticks %d last %s", Clean(t.Loop), t.Count, t.End.UTC().Format("15:04:05Z"))
+			l := fmt.Sprintf("%-10s ticks %d next %s", Clean(t.Loop), t.Count, countdown(t, t.Active, paused[t.Loop], s.TakenAt))
 			if t.Err != "" {
 				l += " err: " + Clean(t.Err)
 			}
@@ -283,4 +287,22 @@ func idleTail(i snapshot.Idle) string {
 		return ""
 	}
 	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+// countdown renders when a loop next ticks. now is the snapshot time, so the
+// output is stable.
+func countdown(t snapshot.TickView, running, paused bool, now time.Time) string {
+	switch {
+	case running:
+		return "running"
+	case paused:
+		return "paused"
+	case t.NextAt.IsZero() || !t.NextAt.After(now):
+		return "now"
+	}
+	d := t.NextAt.Sub(now).Round(time.Second)
+	if t.Backoff {
+		return fmt.Sprintf("backoff %dm", int(d.Round(time.Minute)/time.Minute))
+	}
+	return fmt.Sprintf("in %d:%02d", int(d/time.Minute), int(d%time.Minute/time.Second))
 }
