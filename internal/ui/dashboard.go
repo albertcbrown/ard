@@ -444,17 +444,39 @@ func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
 	return out
 }
 
-func tickRows(m Model, g dashGlyphs, w int) []string {
+func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	s := m.snap
 	paused := map[string]bool{}
 	for _, p := range s.Pause {
 		paused[p.Loop] = true
 	}
 	bw := max(w-4, 4)
+	sel := -1
+	if m.focus == boxTick {
+		sel = m.boxSelClamped(boxTick)
+	}
 	var out []string
-	for _, t := range s.Ticks {
-		l := fmt.Sprintf("%-10s %6s  %s", Trunc(t.Loop, 10), tickText(t, paused[t.Loop], s.TakenAt), everyText(t))
-		out = append(out, l, " "+tickTail(g, t, s.TakenAt, bw), "")
+	// selFirst and selLast are the lines of the selected item.
+	selFirst, selLast := 0, 0
+	for i, it := range tickItems(s) {
+		var lines []string
+		if it.Scanner {
+			lines = []string{scannerRow(it.Sc, s.TakenAt, w)}
+		} else {
+			t := it.Loop
+			l := fmt.Sprintf("%-10s %6s  %s", Trunc(t.Loop, 10), tickText(t, paused[t.Loop], s.TakenAt), everyText(t))
+			lines = []string{l, " " + tickTail(g, t, s.TakenAt, bw), ""}
+		}
+		if i == sel {
+			selFirst, selLast = len(out), len(out)+len(lines)-1
+			lines[0] = selStyle.Render(ansi.Strip("> " + lines[0]))
+		}
+		out = append(out, lines...)
+	}
+	if sel >= 0 && h > 0 && selLast >= h {
+		// Scroll so the selected item stays visible.
+		start := min(selLast-h+1, selFirst)
+		out = out[start:]
 	}
 	if len(out) == 0 {
 		out = append(out, dimStyle.Render("no loop has ticked yet"))
@@ -526,7 +548,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, m.focus == boxLimits)
 	}
 	panels.tick = func(pw, ph int) []string {
-		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, m.focus == boxTick)
+		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2, ph-2), pw, ph, m.focus == boxTick)
 	}
 
 	var out []string
@@ -580,4 +602,31 @@ func renderDashboard(m Model, bodyH int) []string {
 		out = append(out, "")
 	}
 	return out[:bodyH]
+}
+
+// scannerRow is one scanner under the scanners loop: name, last run, next due
+// and its every.
+func scannerRow(sc snapshot.ScannerView, now time.Time, w int) string {
+	last, next := "never", "now"
+	if !sc.LastRun.IsZero() {
+		last = durText(now.Sub(sc.LastRun)) + " ago"
+		if d := sc.NextDue.Sub(now); d > 0 {
+			next = "in " + durText(d)
+		}
+	}
+	return Trunc(fmt.Sprintf("  %s  last %s  next %s  every %s", Clean(sc.Name), last, next, durText(sc.Every)), w)
+}
+
+// durText is a short duration: 45s, 12m, 3h, 2d.
+func durText(d time.Duration) string {
+	d = max(d, 0)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }

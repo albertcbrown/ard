@@ -37,7 +37,9 @@ func scannerLoop(w *wiring) controller.Loop {
 			return r, nil
 		},
 	}
-	return scanner.NewLoop(scannerPipeline(w, w.mainCommitter(), scannerEngines(w, deps)))
+	l := scanner.NewLoop(scannerPipeline(w, w.mainCommitter(), scannerEngines(w, deps)))
+	w.scanLoop.Store(l)
+	return l
 }
 
 // scannerEngines routes scan executables to the exec engine and prompt.txt
