@@ -5,26 +5,32 @@ attempt: 1
 verdict: approve
 findings:
   - file: "internal/ui/keys.go"
-    line: 124
+    line: 159
     severity: low
     message: |
-      The expanded card state (`calmOpen`) is not reset when `j`/`k` change the selected item, when the view changes, or when a refresh removes the item.
-      The next item then opens already expanded, and `enter` with no items flips an invisible flag. Reset `calmOpen` in `move` and on view switch, and make `enter` do nothing when there are no items.
+      `calmOpen` is still not reset when `j`/`k` move the selection, when the view changes, or when a refresh removes the item, so the next card opens already expanded.
+      `enter` with no items still flips an invisible flag. Reset `calmOpen` in `move` and on view switch, and make `enter` a no-op when there are no items.
   - file: "internal/ui/calm_test.go"
-    line: 117
+    line: 492
     severity: low
     message: |
-      plan.md's edge cases "zero tick times" and "selected item vanishing after a refresh" are only weakly covered. The vanish case ends in an assert that `selectedIssue() != 0`, and no test uses zero `NextAt` values.
-      Also, the golden test sits in calm_test.go where plan.md names ui_test.go; this is harmless.
+      Zero tick times and a selected item that vanishes after a refresh are still only weakly covered; the vanish case ends in a loose `selectedIssue() != 0` check.
+      Add a case with zero NextAt values and one that asserts the exact selection after the list shrinks.
   - file: "internal/ui/calm.go"
-    line: 291
-    severity: info
+    line: 320
+    severity: low
     message: |
-      The ordering by issue number is a heuristic for "oldest". The code comment states it, which is fine.
+      In the 100-139 column layout the left column is cut to half the width, so the golden frames show "…" where the "→ clear" action should be (calm-idle-120x40.golden lines 14-15). The action is the useful part of the row.
+      Drop the title or text first and keep the action visible.
 ---
-The calm view matches plan.md: it has the three breakpoints, the Do next card, j/k/enter/esc/o handling, the ASCII fallback and all six goldens. Tests pass and I found no blocking bugs; only minor state-reset and coverage gaps remain.
+The calm view still matches plan.md and the previous round's findings are unchanged low-severity items; none block. Approved.
 
 ## Checks
-- `go test ./internal/ui -cover`: ok, 91.2% statement coverage for the package.
-- `make lint`: stops at `internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')'`, a file this change does not touch, so it was already failing. The `go vet` step ran before it.
+- `go test ./internal/ui -cover`: ok, 93.2% statement coverage for the package.
+- `make lint`: stops at `internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')'`, a file this change does not touch, so it was already failing.
 - Diff coverage by line was not examined beyond the package total.
+
+## Previous findings
+- internal/ui/keys.go (calmOpen not reset): still present.
+- internal/ui/calm_test.go (weak edge-case coverage): still present.
+- internal/ui/calm.go (oldest-by-issue-number heuristic, info): no longer applicable; the code comment states it and it needs no action.
