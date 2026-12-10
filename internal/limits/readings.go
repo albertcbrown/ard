@@ -6,13 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
-const readingsKey = "limits.readings"
+const (
+	readingsKey = "limits.readings"
+	missedKey   = "limits.missed"
+)
 
 // maxReadings bounds the persisted readings: a new window type is ignored
 // once the book holds this many.
@@ -40,13 +44,55 @@ func (b *Book) loadReadings(ctx context.Context) error {
 	var got map[string]Reading
 	if err := json.Unmarshal([]byte(v), &got); err != nil {
 		b.log.Warn("limits.corrupt", "key", readingsKey, "error", err)
-		return nil
-	}
-	if got != nil {
+	} else if got != nil {
 		b.readings = got
 	}
 	return nil
 }
+
+// loadMissed reads the persisted missed-reading counter; called by Open. A
+// corrupt value logs limits.corrupt and counts as 0.
+func (b *Book) loadMissed(ctx context.Context) error {
+	v, err := b.meta.Meta(ctx, missedKey)
+	switch {
+	case errors.Is(err, state.ErrNotFound):
+		return nil
+	case err != nil:
+		return fmt.Errorf("open limits missed count: %w", err)
+	}
+	n, perr := strconv.Atoi(v)
+	if perr != nil || n < 0 {
+		b.log.Warn("limits.corrupt", "key", missedKey)
+		return nil
+	}
+	b.missed = n
+	return nil
+}
+
+// Missed counts one OAuth agent step that carried no usage reading. It is
+// persisted before memory changes; a later Observe with readings resets it.
+func (b *Book) Missed(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.missed >= maxMissed {
+		return nil
+	}
+	if err := b.meta.SetMeta(ctx, missedKey, strconv.Itoa(b.missed+1)); err != nil {
+		return fmt.Errorf("persist limits missed count: %w", err)
+	}
+	b.missed++
+	return nil
+}
+
+// MissedCount is the number of consecutive OAuth steps with no reading.
+func (b *Book) MissedCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.missed
+}
+
+// maxMissed bounds the counter.
+const maxMissed = 1 << 20
 
 // Observe records the latest reading of each window in ws, stamped with the
 // book's clock, and persists them. A window whose reading is unchanged is
@@ -58,6 +104,12 @@ func (b *Book) Observe(ctx context.Context, ws []agent.Window) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.missed != 0 {
+		if err := b.meta.SetMeta(ctx, missedKey, "0"); err != nil {
+			return fmt.Errorf("reset limits missed count: %w", err)
+		}
+		b.missed = 0
+	}
 	now := b.now().UTC()
 	next := make(map[string]Reading, len(b.readings)+len(ws))
 	for k, r := range b.readings {
