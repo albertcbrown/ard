@@ -152,6 +152,27 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 		snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "host-untrusted", Text: "agent jobs run on this host without a container", Clear: "set ARD_AGENT_IMAGE to run jobs in Docker"})
 	}
 
+	snap.NeedsYou = sortNeeds(snap.NeedsYou)
+
 	snap.Idle = IdleReason(IdleInputs{Pause: snap.Pause, Blocks: snap.Limits.Blocks, CappedNow: snap.Spend.CappedNow,
 		Pool: snap.Pool, Outcomes: outcomes, Ticks: snap.Ticks, Approvals: len(snap.Queue), NeedsHuman: needsHuman, Errors: snap.Errors})
+}
+
+// sortNeeds orders items by code then issue and drops repeats of one code for
+// one issue, so the list does not flicker with map iteration order.
+func sortNeeds(in []NeedsItem) []NeedsItem {
+	sort.SliceStable(in, func(i, j int) bool {
+		if in[i].Code != in[j].Code {
+			return in[i].Code < in[j].Code
+		}
+		return in[i].Issue < in[j].Issue
+	})
+	out := in[:0]
+	for i, it := range in {
+		if i > 0 && it.Code == in[i-1].Code && it.Issue == in[i-1].Issue {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }
