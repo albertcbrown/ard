@@ -66,51 +66,198 @@ func fixed() snapshot.Snapshot {
 }
 
 func model(w, h int, s snapshot.Snapshot) Model {
-	m := New("o/r", "/home/u/.ard/logs/o/r/serve.log", nil, nil)
-	m.width, m.height, m.snap = w, h, s
+	m := New("o/r", "/home/u/.ard/logs/o/r/serve.log", "v0.1.2", nil, nil)
+	m.width, m.height, m.snap, m.sized = w, h, s, true
 	return m
 }
 
+// stress adds 500-character CJK/emoji titles and 2 KB event attributes.
+func stress(s snapshot.Snapshot) snapshot.Snapshot {
+	long := strings.Repeat("日本語🎉x", 100)
+	s.Errors = []string{long}
+	s.Events = nil
+	for i := 0; i < 12; i++ {
+		s.Events = append(s.Events, snapshot.Event{Time: s.TakenAt, Level: slog.LevelInfo, Msg: long, Attrs: strings.Repeat("k=v ", 512)})
+	}
+	s.Queue = []snapshot.QueueItem{{Issue: 2, Title: long, Role: "engineer", PlanURL: "https://github.com/o/r/blob/main/.ard/2/plan.md"}}
+	return s
+}
+
 func TestGolden(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		w, h int
-		s    snapshot.Snapshot
-	}{
-		{"80x24", 80, 24, fixed()},
-		{"160x50", 160, 50, fixed()},
-		{"empty", 80, 24, snapshot.Snapshot{}},
-		{"tiny", 10, 4, fixed()},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got := ansi.Strip(Render(model(c.w, c.h, c.s))) + "\n"
-			if lines := strings.Count(got, "\n"); lines > c.h && c.name != "tiny" {
-				t.Errorf("%d lines > height %d", lines, c.h)
-			}
-			for _, l := range strings.Split(got, "\n") {
-				if ansi.StringWidth(l) > c.w && c.name != "tiny" {
-					t.Errorf("line too wide: %q", l)
+	sizes := [][2]int{{80, 24}, {120, 40}, {200, 60}, {18, 8}}
+	for _, sz := range sizes {
+		for _, mode := range []string{"", "-help", "-approve"} {
+			name := fmt.Sprintf("%dx%d%s", sz[0], sz[1], mode)
+			t.Run(name, func(t *testing.T) {
+				w, h := sz[0], sz[1]
+				m := model(w, h, stress(fixed())).WithApprove(func(int) (string, error) { return "", nil })
+				switch mode {
+				case "-help":
+					m.help = true
+				case "-approve":
+					m.selected = 1
+					m, _ = press(m, "a")
+					if m.confirmApprove == nil {
+						t.Fatal("confirm not open")
+					}
 				}
-			}
-			p := filepath.Join("testdata", c.name+".golden")
-			if *update {
-				if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				out := Render(m)
+				checkFrame(t, out, w, h)
+				got := ansi.Strip(out) + "\n"
+				p := filepath.Join("testdata", name+".golden")
+				if *update {
+					if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				want, err := os.ReadFile(p)
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			want, err := os.ReadFile(p)
-			if err != nil {
+				if got != string(want) {
+					t.Errorf("frame differs from %s:\n%s", p, got)
+				}
+			})
+		}
+	}
+	for _, name := range []string{"empty"} {
+		out := Render(model(80, 24, snapshot.Snapshot{}))
+		checkFrame(t, out, 80, 24)
+		got := ansi.Strip(out) + "\n"
+		p := filepath.Join("testdata", name+".golden")
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if got != string(want) {
-				t.Errorf("frame differs from %s:\n%s", p, got)
-			}
-		})
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
 	}
-	big := ansi.Strip(Render(model(160, 50, fixed())))
+	big := ansi.Strip(Render(model(200, 60, fixed())))
 	small := ansi.Strip(Render(model(80, 24, fixed())))
 	if !strings.Contains(big, "Recent events") || strings.Contains(small, "Recent events") {
 		t.Error("events panel must appear only on the large frame")
+	}
+}
+
+// checkFrame asserts the frame invariants: h rows, each w cells, no \r.
+func checkFrame(t *testing.T, out string, w, h int) {
+	t.Helper()
+	rows := strings.Split(out, "\n")
+	if len(rows) != h {
+		t.Errorf("%d rows, want %d", len(rows), h)
+	}
+	for _, l := range rows {
+		if n := ansi.StringWidth(l); n != w {
+			t.Errorf("row width %d, want %d: %q", n, w, l)
+		}
+		if strings.ContainsAny(l, "\r\n") {
+			t.Errorf("row has a line break: %q", l)
+		}
+	}
+}
+
+func TestNoRenderBeforeSize(t *testing.T) {
+	m := New("o/r", "", "dev", nil, nil)
+	if got := Render(m); got != "" {
+		t.Errorf("rendered before WindowSizeMsg: %q", got)
+	}
+}
+
+func TestShrinkBlanksDroppedRows(t *testing.T) {
+	s := fixed()
+	s.Issues = s.Issues[:10]
+	m := model(80, 40, s)
+	before := strings.Split(ansi.Strip(Render(m)), "\n")
+	m.snap.Issues = s.Issues[:3]
+	after := strings.Split(ansi.Strip(Render(m)), "\n")
+	if len(before) != len(after) {
+		t.Fatal("height changed")
+	}
+	blank := strings.Repeat(" ", 80)
+	n := 0
+	for i := range before {
+		if strings.HasPrefix(before[i], "#4 ") || strings.HasPrefix(before[i], "#10 ") {
+			n++
+			if after[i] != blank {
+				t.Errorf("row %d not blank padding: %q", i, after[i])
+			}
+		}
+	}
+	if n != 2 {
+		t.Fatalf("found %d dropped rows", n)
+	}
+}
+
+func TestRunningHeading(t *testing.T) {
+	for _, c := range []struct {
+		p    snapshot.PoolView
+		want string
+	}{
+		{snapshot.PoolView{Used: 2, Max: 3}, "Running 2/3"},
+		{snapshot.PoolView{Used: 2, Max: 4, Override: true, ConfigMax: 3}, "Running 2/4 (config 3)"},
+		{snapshot.PoolView{Used: 4, Max: 3}, "Running 4/3 draining"},
+		{snapshot.PoolView{Used: 4, Max: 3, Override: true, ConfigMax: 5}, "Running 4/3 (config 5) draining"},
+		{snapshot.PoolView{}, "Running -/-"},
+	} {
+		if got := runningHeading(c.p); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.p, got, c.want)
+		}
+	}
+	out := ansi.Strip(Render(model(120, 40, fixed())))
+	if strings.Contains(out, "pool ") || strings.Contains(out, "max_pods") {
+		t.Errorf("old pool text still shown:\n%s", out)
+	}
+	if !strings.Contains(out, "Running 2/4") {
+		t.Errorf("no Running heading:\n%s", out)
+	}
+}
+
+func TestFrameBrandAndView(t *testing.T) {
+	rows := strings.Split(ansi.Strip(Render(model(80, 24, fixed()))), "\n")
+	if !strings.HasSuffix(strings.TrimRight(rows[0], " "), "Ard") || !strings.HasSuffix(strings.TrimRight(rows[1], " "), "v0.1.2") {
+		t.Errorf("brand/version missing:\n%q\n%q", rows[0], rows[1])
+	}
+	if out := ansi.Strip(Render(model(79, 24, fixed()))); strings.Contains(out, "v0.1.2") || strings.Contains(out, " Ard") {
+		t.Error("brand must hide below 80 columns")
+	}
+	for i := 1; i <= 5; i++ {
+		m := model(100, 24, fixed())
+		m.view = i
+		if want := fmt.Sprintf("[%d %s]", i, viewNames[i-1]); !strings.Contains(Render(m), want) {
+			t.Errorf("view label %s missing", want)
+		}
+	}
+	m := model(100, 24, fixed())
+	if !strings.Contains(Render(m), "[3 Master-detail]") {
+		t.Error("default view is not 3")
+	}
+	for _, want := range []string{"1-5 views", "tab", "? help", "r redraw"} {
+		if !strings.Contains(Render(m), want) {
+			t.Errorf("hint %q missing", want)
+		}
+	}
+}
+
+func TestTinyAndHostileText(t *testing.T) {
+	out := Render(model(18, 8, fixed()))
+	checkFrame(t, out, 18, 8)
+	if !strings.Contains(out, "terminal too small") {
+		t.Error("no too-small message")
+	}
+	s := fixed()
+	evil := "\x1b]0;pwn\x07a\nb\r日本語日本語日本語🎉"
+	m := model(81, 24, s)
+	m.Repo = evil
+	m.toast = evil
+	for w := 20; w < 40; w++ {
+		m.width = w
+		checkFrame(t, Render(m), w, 24)
 	}
 }
 
@@ -199,6 +346,11 @@ func TestKeys(t *testing.T) {
 	if m.help {
 		t.Error("? should hide help")
 	}
+	m, _ = send(m, "?")
+	m, _ = press(m, "esc")
+	if m.help {
+		t.Error("esc should hide help")
+	}
 	m, c := send(m, "q")
 	if !m.confirmQuit || isQuit(c) {
 		t.Error("q must ask first")
@@ -221,7 +373,7 @@ func TestKeys(t *testing.T) {
 
 func TestUpdateTickAndResize(t *testing.T) {
 	calls := 0
-	m := New("o/r", "", func(context.Context) snapshot.Snapshot { calls++; return fixed() }, nil)
+	m := New("o/r", "", "dev", func(context.Context) snapshot.Snapshot { calls++; return fixed() }, nil)
 	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = nm.(Model)
 	if m.width != 120 || m.height != 30 {
@@ -350,6 +502,90 @@ func TestApproveIgnoredOffQueue(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestViewAndRedrawKeys(t *testing.T) {
+	m := model(80, 24, fixed())
+	if m.view != 3 {
+		t.Fatalf("default view %d", m.view)
+	}
+	for _, k := range []string{"1", "2", "3", "4", "5"} {
+		m, _ = send(m, k)
+		if want := int(k[0] - '0'); m.view != want {
+			t.Errorf("%s: view %d", k, m.view)
+		}
+	}
+	m.view = 3
+	for _, want := range []int{4, 5, 1, 2} {
+		m, _ = press2(m, tea.KeyPressMsg{Code: tea.KeyTab})
+		if m.view != want {
+			t.Errorf("tab: view %d, want %d", m.view, want)
+		}
+	}
+	m.view = 3
+	for _, want := range []int{2, 1, 5, 4} {
+		m, _ = press2(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+		if m.view != want {
+			t.Errorf("shift+tab: view %d, want %d", m.view, want)
+		}
+	}
+	for _, k := range []tea.KeyPressMsg{{Code: 'r', Text: "r"}, {Code: 'l', Mod: tea.ModCtrl}} {
+		var calls []int
+		a := approveModel(&calls)
+		a, _ = press(a, "a")
+		a.selected = 1
+		before := a
+		a, cmd := press2(a, k)
+		if cmd == nil || a.selected != before.selected || a.confirmApprove == nil {
+			t.Errorf("%v: cmd=%v selected=%d confirm=%v", k, cmd != nil, a.selected, a.confirmApprove != nil)
+		}
+		q := model(80, 24, fixed())
+		q.confirmQuit = true
+		if q, cmd = press2(q, k); cmd == nil || !q.confirmQuit {
+			t.Errorf("%v cancelled the quit confirm", k)
+		}
+		u := model(80, 24, fixed())
+		u.confirmUnpause = true
+		if u, cmd = press2(u, k); cmd == nil || !u.confirmUnpause {
+			t.Errorf("%v cancelled the unpause confirm", k)
+		}
+		h := model(80, 24, fixed())
+		h.help = true
+		if h, cmd = press2(h, k); cmd == nil || !h.help {
+			t.Errorf("%v closed help", k)
+		}
+	}
+}
+
+func press2(m Model, k tea.KeyPressMsg) (Model, tea.Cmd) {
+	n, c := m.Update(k)
+	return n.(Model), c
+}
+
+func TestHelpCloseRestoresScreen(t *testing.T) {
+	m := model(100, 30, fixed())
+	m.selected = 5
+	before := Render(m)
+	h, _ := press(m, "?")
+	if h.view != 3 || !strings.Contains(ansi.Strip(Render(h)), "Help · ard serve command center") {
+		t.Fatal("help not shown")
+	}
+	h, _ = press(h, "j") // ignored while help is open
+	if h.selected != 5 {
+		t.Error("keys must be ignored in help")
+	}
+	h, _ = press(h, "esc")
+	if Render(h) != before {
+		t.Error("screen differs after closing help")
+	}
+}
+
+func TestResizeClears(t *testing.T) {
+	m := New("o/r", "", "dev", nil, nil)
+	nm, cmd := m.Update(tea.WindowSizeMsg{Width: 90, Height: 30})
+	if cmd == nil || !nm.(Model).sized {
+		t.Error("resize must clear the screen and mark the model sized")
 	}
 }
 
