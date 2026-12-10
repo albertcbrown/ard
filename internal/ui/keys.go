@@ -43,7 +43,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		case "c", "esc":
 			m.cfgScreen, m.cfgTop = false, 0
 		case "j", "down":
-			m.cfgTop++ // renderConfig clamps
+			m.cfgTop = min(m.cfgTop+1, m.cfgMaxTop())
 		case "k", "up":
 			m.cfgTop = max(m.cfgTop-1, 0)
 		}

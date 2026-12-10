@@ -8,8 +8,7 @@
 ║   esc               close help; back to the list; collapse the card          ║
 ║                                                                              ║
 ║ Views                                                                        ║
-║   1-5               switch to view 1-5                                       ║
-║   tab / shift+tab   next / previous view                                     ║
+║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
 ║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
@@ -21,4 +20,5 @@
 ║   c                 config screen: how this serve is set up (j/k scroll; es… ║
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
+║   r  ctrl+l         wipe and redraw the whole screen                         ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -165,3 +165,23 @@ func TestConfigScrolls(t *testing.T) {
 		t.Fatal("did not scroll back")
 	}
 }
+
+func TestConfigScrollClamped(t *testing.T) {
+	m := model(80, 24, cfgSnap(true))
+	m.cfgScreen = true
+	first := ansi.Strip(Render(m))
+	for i := 0; i < 200; i++ {
+		m, _ = press(m, "j")
+	}
+	if m.cfgTop != m.cfgMaxTop() {
+		t.Fatalf("cfgTop %d, want clamp %d", m.cfgTop, m.cfgMaxTop())
+	}
+	end := ansi.Strip(Render(m))
+	m, _ = press(m, "k")
+	if ansi.Strip(Render(m)) == end {
+		t.Fatal("one k did not move the view")
+	}
+	if first == end {
+		t.Fatal("never scrolled")
+	}
+}

@@ -168,6 +168,16 @@ func cfgDur(d time.Duration) string {
 	return dur(d)
 }
 
+// cfgMaxTop is the largest scroll offset that still fills the window.
+func (m Model) cfgMaxTop() int {
+	avail := m.height - 2
+	text := configRows(m, m.width-4)
+	if len(text) <= avail || avail <= 2 {
+		return 0
+	}
+	return len(text) - (avail - 1)
+}
+
 // renderConfig is the full-screen, read-only config view, bordered like the
 // help screen. Rows beyond the height are cut with a "more" marker.
 func renderConfig(m Model) []string {

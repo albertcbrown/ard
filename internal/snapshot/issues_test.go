@@ -145,6 +145,21 @@ func TestConfigViewFromResolved(t *testing.T) {
 	}
 }
 
+func TestConfigViewDockerRoleHost(t *testing.T) {
+	c := &config.Resolved{Agent: "claude", Roles: []config.Role{
+		{Kind: config.KindScanner, Name: "det", ScanPath: "x"},
+		{Kind: config.KindScanner, Name: "llm"},
+		{Kind: config.KindWorker, Name: "plain"},
+	}}
+	snap := taker(Sources{Config: func() *config.Resolved { return c },
+		Info: func() Config { return Config{ExecutorMode: ModeDocker} }}).Take(context.Background())
+	sc := snap.Config.Stages[0].Roles
+	wk := snap.Config.Stages[1].Roles
+	if !sc[0].Host || sc[1].Host || wk[0].Host {
+		t.Fatalf("docker-mode host flags: %+v %+v", sc, wk)
+	}
+}
+
 type recentState struct {
 	fakeState
 	jobs []state.Job
