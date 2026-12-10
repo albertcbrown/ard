@@ -28,6 +28,8 @@ type Model struct {
 	help           bool
 	expand         bool // view 1: the selected issue's detail panel is expanded
 	view           int  // active view, 1..5
+	calmSel        int  // selected item of the calm view
+	calmOpen       bool // calm view card expanded
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
@@ -126,6 +128,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
+		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()
 	case approveDoneMsg:
