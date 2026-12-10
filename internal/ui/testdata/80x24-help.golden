@@ -2,7 +2,8 @@
 ║ Keys act on the selected issue. Anything that changes GitHub asks first. Ard ║
 ║                                                                       v0.1.2 ║
 ║ Navigate                                                                     ║
-║   j/k  down/up      move selection                                           ║
+║   j/k  down/up      move selection (view 5: the Do next card)                ║
+║   enter / esc       view 5: expand / collapse the Do next card               ║
 ║   esc               close help                                               ║
 ║                                                                              ║
 ║ Views                                                                        ║
@@ -20,5 +21,4 @@
 ║   q                 quit (asks)                                              ║
 ║   ctrl+c            stop now                                                 ║
 ║                                                                              ║
-║ dry-run: the pause file and slot override still apply locally; they are loc… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -175,7 +175,12 @@ func Render(m Model) string {
 	default:
 		rows = frameTop(m, w)
 		bodyH := h - 3
-		body := renderBody(m, bodyH)
+		var body []string
+		if m.view == 5 && m.confirmApprove == nil {
+			body = renderCalm(m, w, bodyH)
+		} else {
+			body = renderBody(m, bodyH)
+		}
 		if len(body) > bodyH {
 			body = body[:bodyH]
 		}
@@ -201,7 +206,8 @@ var helpText = []string{
 	"Keys act on the selected issue. Anything that changes GitHub asks first.",
 	"",
 	"Navigate",
-	"  j/k  down/up      move selection",
+	"  j/k  down/up      move selection (view 5: the Do next card)",
+	"  enter / esc       view 5: expand / collapse the Do next card",
 	"  esc               close help",
 	"",
 	"Views",

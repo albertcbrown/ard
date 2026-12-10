@@ -2,7 +2,8 @@
 ║ Keys act on the selected issue. Anything that changes GitHub asks first.                                         Ard ║
 ║                                                                                                               v0.1.2 ║
 ║ Navigate                                                                                                             ║
-║   j/k  down/up      move selection                                                                                   ║
+║   j/k  down/up      move selection (view 5: the Do next card)                                                        ║
+║   enter / esc       view 5: expand / collapse the Do next card                                                       ║
 ║   esc               close help                                                                                       ║
 ║                                                                                                                      ║
 ║ Views                                                                                                                ║
@@ -34,7 +35,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                       ║
-║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

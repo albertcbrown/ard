@@ -27,6 +27,9 @@ type Model struct {
 	selected       int
 	help           bool
 	view           int  // active view, 1..5
+	calmSel        int  // selected item of the calm view
+	calmOpen       bool // calm view card expanded
+	ascii          bool // draw ASCII instead of ambiguous-width glyphs
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
@@ -88,7 +91,7 @@ var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashbo
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
-	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3}
+	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: !utf8Locale()}
 }
 
 func (m Model) tick() tea.Cmd {
@@ -117,6 +120,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
+		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		return m, m.tick()
 	case approveDoneMsg:
 		if msg.err != nil {

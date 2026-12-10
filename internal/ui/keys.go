@@ -87,8 +87,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "-", "_":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
 	case "a":
-		if m.approve != nil && m.selected >= 0 && m.selected < len(m.snap.Issues) {
-			n := m.snap.Issues[m.selected].Issue
+		if n := m.selectedIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
 				if q.Issue == n && n > 0 {
 					q := q
@@ -105,18 +104,43 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "k", "up":
 		m.move(-1)
 	case "o":
-		if m.selected >= 0 && m.selected < len(m.snap.Issues) && m.open != nil {
-			if n := m.snap.Issues[m.selected].Issue; n > 0 {
-				_ = m.open(IssueURL(m.Repo, n))
-			}
+		if n := m.selectedIssue(); n > 0 && m.open != nil {
+			_ = m.open(IssueURL(m.Repo, n))
 		}
+	case "enter":
+		if m.view == 5 {
+			m.calmOpen = !m.calmOpen
+		}
+	case "esc":
+		m.calmOpen = false
 	case "q":
 		m.confirmQuit = true
 	}
 	return m, nil
 }
 
+// selectedIssue is the issue the keys act on: the Do next card's item in view
+// 5, the selected row of the issue list otherwise. 0 means none.
+func (m Model) selectedIssue() int {
+	if m.view == 5 {
+		items := calmItems(m.snap)
+		if len(items) == 0 {
+			return 0
+		}
+		return items[m.calmSelected(len(items))].Issue
+	}
+	if m.selected >= 0 && m.selected < len(m.snap.Issues) {
+		return m.snap.Issues[m.selected].Issue
+	}
+	return 0
+}
+
 func (m *Model) move(d int) {
+	if m.view == 5 {
+		n := len(calmItems(m.snap))
+		m.calmSel = min(max(m.calmSel+d, 0), max(n-1, 0))
+		return
+	}
 	n := len(m.snap.Issues)
 	if n == 0 {
 		m.selected = 0

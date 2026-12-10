@@ -1,0 +1,45 @@
+ard serve  o/r  [5 Dashboard]                                                                                                                                Ard
+ok  2026-12-10 02:28:04Z  today $0.00                                                                                                                     v0.1.2
+                                                                                                                                                                
+                              ● ard is working on 2 job(s)                                                                                                      
+                                 Jobs are running; nothing else needs you right now.                                                                            
+                                 triage in 0:52 · workers in 1:25                                                                                               
+                                                                                                                                                                
+                              ╭─ Do next ────────────────────────────────────────────────────────────────────────────────────────╮                              
+                              │ ! #56  kimi agent adapter                                                                        │                              
+                              │   The diff guard held the worker.                                                                │                              
+                              │   → land the change, then remove ard:needs-human                                                 │                              
+                              │     enter: full reason   o: open                                                                 │                              
+                              ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                              
+                                                                                                                                                                
+                              Also waiting on you                                                                                                               
+                              ! #240   limits notices: review job failed (turn cap)   → fix and re-label                                                        
+                              ? #659   flaky lock test: plan ready, not approved   → add ard:approved                                                           
+                                                                                                                                                                
+                              Waiting on others                                                                                                                 
+                              ~ PR #662  merger: checks_pending                                                                                                 
+                                                                                                                                                                
+                              Running 2/3   ● ● ○                                                                                                               
+                                ● #414 worker:engineer 5m00s                                                                                                    
+                                ● scan scan:lint 1m00s                                                                                                          
+                                                                                                                                                                
+                              Next ticks                                                                                                                        
+                                triage in 0:52 · workers in 1:25                                                                                                
+                              This session                                                                                                                      
+                                $1.03                                                                                                                           
+                                                                                                                                                                
+                              Quiet: the full detail is in the other views (1-4).                                                                               
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                     
