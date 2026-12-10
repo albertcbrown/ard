@@ -76,6 +76,12 @@ type deps struct {
 // builder constructs deps for repo. stateDir is where a dry-run ledger goes.
 type builder func(ctx context.Context, e *cli.Env, repo github.Repo, stateDir string) (deps, error)
 
+// Seams for tests: whether the UI is drawn (a test has no terminal) and the UI runner.
+var (
+	uiWantedFn = uiWanted
+	runUI      = runWithUI
+)
+
 // gitBin is the git binary the version check runs; empty means "git". Tests override it.
 var gitBin = ""
 
@@ -171,7 +177,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 
 	// The command center draws on the terminal, so while it runs every log
 	// line goes to serve.log instead (#414).
-	useUI, err := uiWanted(uiMode, os.Stdin, e.Stdout, os.Getenv)
+	useUI, err := uiWantedFn(uiMode, os.Stdin, e.Stdout, os.Getenv)
 	if err != nil {
 		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
 	}
@@ -179,9 +185,11 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		baseLog = e.Log.Handler()
 		errOut  = e.Stderr
 		logPath string
+		lf      *capFile
 	)
 	if useUI {
-		lf, path, err := openServeLog(home, repo)
+		var path string
+		lf, path, err = openServeLog(home, repo)
 		if err != nil {
 			return fmt.Errorf("ard serve: open serve log: %w", err)
 		}
@@ -192,6 +200,25 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		}
 		baseLog, errOut, logPath = fl.Handler(), lf, path
 		defer func() { fmt.Fprintln(e.Stderr, "logs:", path) }()
+	}
+
+	// The ring keeps the newest log records for the command center; the tee
+	// passes every record to the existing handler unchanged. It exists before
+	// build so the GitHub client, effect layer and redactor log through it.
+	events := snapshot.NewRing(snapshotEvents)
+	log := slog.New(snapshot.NewTee(baseLog, events, nil))
+	if useUI {
+		// Components built with a nil logger fall back to slog.Default; keep
+		// that off the terminal too. Deferred after the logs: line, so it
+		// runs before it and the line reaches the real stderr.
+		old := slog.Default()
+		slog.SetDefault(log)
+		defer slog.SetDefault(old)
+		restore, err := redirectStderr(lf)
+		if err != nil {
+			return fmt.Errorf("ard serve: redirect stderr: %w", err)
+		}
+		defer restore()
 	}
 
 	stateDir, err := state.Dir(filepath.Join(home, ".ard"), repo.String(), e.DryRun)
@@ -206,7 +233,11 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	scanners := scannerdb.NewRegistry(stateDir, scannerdb.Options{})
 	defer scanners.Close()
 
-	d, err := build(ctx, e, repo, stateDir)
+	// build sees an Env whose logger and stderr are the serve ones, so nothing
+	// it builds writes over the UI.
+	be := *e
+	be.Log, be.Stderr = log, errOut
+	d, err := build(ctx, &be, repo, stateDir)
 	if err != nil {
 		return err
 	}
@@ -214,10 +245,6 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		defer d.Close()
 	}
 
-	// The ring keeps the newest log records for the command center; the tee
-	// passes every record to the existing handler unchanged.
-	events := snapshot.NewRing(snapshotEvents)
-	log := slog.New(snapshot.NewTee(baseLog, events, nil))
 	// The controller's own bare clone: every config fetch, committer lane and
 	// executor worktree uses it, never the operator's checkout (#113).
 	clone, err := openClone(ctx, gitx.New(""), home, repo, d.RemoteURL, d.Token, log)
@@ -397,7 +424,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 	log.Info("serve.start", "repo", repo.String(), "dry_run", e.DryRun, "identity", identityOf(ctx, d.Reader), "pause_file", pausePath, "config_sha", startSHA)
 	if useUI {
-		return runWithUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), repo.String(), logPath, version, os.Stdin, e.Stdout)
+		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
 }
