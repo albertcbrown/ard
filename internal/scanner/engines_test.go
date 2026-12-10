@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -59,5 +60,24 @@ func TestEngines(t *testing.T) {
 				t.Errorf("exec %d, agent %d calls", ex.calls, agentCalls)
 			}
 		})
+	}
+}
+
+func TestUnavailableScan(t *testing.T) {
+	cfg := &config.Resolved{}
+	got, err := Unavailable{Err: ErrExecutorUnsupported}.Scan(context.Background(), cfg, llmRole("arch"), time.Time{})
+	if !errors.Is(err, ErrExecutorUnsupported) {
+		t.Fatalf("err = %v, want ErrExecutorUnsupported", err)
+	}
+	if !reflect.DeepEqual(got, ScanResult{}) {
+		t.Errorf("result = %+v, want zero", got)
+	}
+	if _, err := (Unavailable{}).Scan(context.Background(), cfg, llmRole("arch"), time.Time{}); err != nil {
+		t.Errorf("nil Err: err = %v, want nil", err)
+	}
+	// Through the router: an LLM role runs on the unavailable Agent.
+	e := Engines{Agent: Unavailable{Err: ErrExecutorUnsupported}}
+	if _, err := e.Scan(context.Background(), cfg, llmRole("arch"), time.Time{}); !errors.Is(err, ErrExecutorUnsupported) {
+		t.Errorf("Engines.Scan err = %v, want ErrExecutorUnsupported", err)
 	}
 }

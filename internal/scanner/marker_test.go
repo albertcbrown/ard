@@ -352,3 +352,18 @@ func TestDetailBlockHostile(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineCode(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{"abc", "`abc`"},
+		{"a`b", "`a'b`"},
+		{"a\nb\r\nc\td\re", "`a b c d e`"},
+		{"<!-- x", "`&lt;!-- x`"},
+		{"x -->", "`x --&gt;`"},
+		{"", "``"},
+	} {
+		if got := InlineCode(tt.in); got != tt.want {
+			t.Errorf("InlineCode(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
