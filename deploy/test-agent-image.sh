@@ -128,6 +128,20 @@ out="$(pod sh -c 'mkdir -p "$HOME" && printf "module m\n\ngo 1.21\n" >go.mod && 
 if [ "$out" = "built" ]; then pass "go builds on a read-only root (GOPATH, GOCACHE on writable mounts)"
 else fail "go builds on a read-only root (GOPATH, GOCACHE on writable mounts)" "got: $out"; fi
 
+# kimi's config template (#56): copied into a writable KIMI_CODE_HOME as the adapter does, it loads one provider
+# that reads its key from KIMI_API_KEY. The prompt runs with no key, so it fails before any network call.
+kimi_home='mkdir -p "$HOME" && export KIMI_CODE_HOME="$HOME/.kimi-code" && mkdir -p "$KIMI_CODE_HOME" && cp /usr/local/share/ard/kimi/config.toml "$KIMI_CODE_HOME/"'
+out="$(pod sh -c "$kimi_home"' && kimi provider list' 2>&1)"
+case "$out" in
+  *"kimi  type=kimi  models=1"*"Default model: kimi-for-coding"*) pass "kimi loads the image's config template" ;;
+  *) fail "kimi loads the image's config template" "got: $out" ;;
+esac
+out="$(pod sh -c "$kimi_home"' && unset KIMI_API_KEY && kimi -p hi --output-format stream-json </dev/null' 2>&1)"
+case "$out" in
+  *'api_key_env = "KIMI_API_KEY"'*) pass "kimi's config reads its key from KIMI_API_KEY" ;;
+  *) fail "kimi's config reads its key from KIMI_API_KEY" "got: $out" ;;
+esac
+
 # ---- no secrets in the image ----------------------------------------------------------------------------------------
 (cd "$ROOT" && go build -o "$work/imagescan" ./deploy/imagescan) || { echo "ERROR: cannot build imagescan" >&2; exit 2; }
 scan() { # image -> imagescan's exit code; findings in $work/scan.out
