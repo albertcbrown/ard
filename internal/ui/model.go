@@ -23,6 +23,8 @@ type Model struct {
 	open func(url string) error
 	// approve runs the approval and returns a status line. It may block.
 	approve func(n int) (string, error)
+	// runNow forces a scanner or wakes a loop now; kind is "scanner" or "loop".
+	runNow func(kind, name string) (string, error)
 	// hold adds (release false) or removes (release true) a hold label:
 	// ard:needs-human or ard:hold.
 	hold func(n int, label string, release bool) (string, error)
@@ -56,6 +58,7 @@ type Model struct {
 	toast          string
 	toastUntil     time.Time
 	confirmApprove *snapshot.QueueItem
+	confirmRunNow  *runNowPrompt
 	confirmHold    *holdPrompt
 	status         string // result of the last approval, shown in the footer
 }
@@ -95,6 +98,20 @@ type approveDoneMsg struct {
 // WithApprove enables the approve key; fn runs the operator's approval.
 func (m Model) WithApprove(fn func(n int) (string, error)) Model {
 	m.approve = fn
+	return m
+}
+
+// runNowPrompt is the pending "run scanner now" confirmation.
+type runNowPrompt struct{ Name string }
+
+type runNowDoneMsg struct {
+	kind, name, line string
+	err              error
+}
+
+// WithRunNow enables the n key; fn forces a scanner or wakes a loop.
+func (m Model) WithRunNow(fn func(kind, name string) (string, error)) Model {
+	m.runNow = fn
 	return m
 }
 
@@ -164,6 +181,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()
+	case runNowDoneMsg:
+		if msg.err != nil {
+			m.setToast(fmt.Sprintf("run %s %s failed: %s", msg.kind, Clean(msg.name), Clean(msg.err.Error())))
+		} else {
+			m.setToast(Clean(msg.line))
+		}
 	case approveDoneMsg:
 		if msg.err != nil {
 			m.status = fmt.Sprintf("approve #%d failed: %s", msg.n, Clean(msg.err.Error()))

@@ -41,14 +41,16 @@ type Snapshot struct {
 	Running     []RunningJob
 	Pause       []PauseView
 	Ticks       []TickView
-	Limits      LimitsView
-	Issues      []IssueView
-	Queue       []QueueItem // issues waiting for a human to add ard:approved
-	Spend       SpendView
-	Queued      []QueuedETAView // slot-waiting work with its estimated finish
-	Paused      []PausedETA     // limit blocks and reached caps with their resume time
-	Events      []Event
-	Errors      []string
+	// Scanners are the configured scanner roles with their schedule.
+	Scanners []ScannerView
+	Limits   LimitsView
+	Issues   []IssueView
+	Queue    []QueueItem // issues waiting for a human to add ard:approved
+	Spend    SpendView
+	Queued   []QueuedETAView // slot-waiting work with its estimated finish
+	Paused   []PausedETA     // limit blocks and reached caps with their resume time
+	Events   []Event
+	Errors   []string
 
 	// Open are the open issues from the loops' last searches, with their
 	// blocking reason; OpenAsOf stamps the cache. Titles are raw.
@@ -122,6 +124,15 @@ type TickView struct {
 	NextAt     time.Time // timer deadline; zero while a tick runs
 	Backoff    bool      // the wait is an error backoff
 	Active     bool      // a tick is running
+}
+
+// ScannerView is one scanner role's schedule. LastRun and NextDue are zero
+// when the scanner never ran or no last-run source is wired.
+type ScannerView struct {
+	Name    string
+	Every   time.Duration
+	LastRun time.Time
+	NextDue time.Time
 }
 
 // LimitsView holds the usage-limit readings and active blocks.
@@ -261,7 +272,9 @@ type Sources struct {
 	SessionStart time.Time
 	// Title returns an issue's title, or "" (optional).
 	Title func(issue int) string
-	Now   func() time.Time
+	// ScannerLast returns when a scanner last started a run (optional).
+	ScannerLast func(ctx context.Context, name string) (time.Time, bool)
+	Now         func() time.Time
 }
 
 // Taker takes snapshots. It is safe for concurrent use.
@@ -321,6 +334,17 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		snap.Pause = pauseViews(t.s.Control.PauseStates())
 		for _, k := range t.s.Control.Ticks() {
 			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err, NextAt: k.NextAt, Backoff: k.Backoff, Active: k.Active})
+		}
+	}
+	if cfg != nil {
+		for _, r := range cfg.RolesOf(config.KindScanner) {
+			v := ScannerView{Name: r.Name, Every: r.Every}
+			if t.s.ScannerLast != nil {
+				if last, ok := t.s.ScannerLast(ctx, r.Name); ok {
+					v.LastRun, v.NextDue = last, last.Add(r.Every)
+				}
+			}
+			snap.Scanners = append(snap.Scanners, v)
 		}
 	}
 	if t.s.Limits != nil {

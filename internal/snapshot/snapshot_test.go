@@ -414,3 +414,26 @@ func TestQueueFromSource(t *testing.T) {
 		t.Fatalf("Queue = %+v without a source", s.Queue)
 	}
 }
+
+func TestScannerViews(t *testing.T) {
+	c := &config.Resolved{Roles: []config.Role{
+		{Kind: config.KindScanner, Name: "cve", Every: 6 * time.Hour},
+		{Kind: config.KindScanner, Name: "fresh", Every: time.Hour},
+	}}
+	last := now.Add(-time.Hour)
+	src := func(_ context.Context, name string) (time.Time, bool) { return last, name == "cve" }
+	snap := taker(Sources{State: &fakeState{}, Config: func() *config.Resolved { return c }, ScannerLast: src}).Take(context.Background())
+	if len(snap.Scanners) != 2 {
+		t.Fatalf("scanners %v", snap.Scanners)
+	}
+	if v := snap.Scanners[0]; v.Name != "cve" || !v.LastRun.Equal(last) || !v.NextDue.Equal(last.Add(6*time.Hour)) {
+		t.Errorf("cve %+v", v)
+	}
+	if v := snap.Scanners[1]; !v.LastRun.IsZero() || !v.NextDue.IsZero() {
+		t.Errorf("never-run scanner %+v", v)
+	}
+	snap = taker(Sources{State: &fakeState{}, Config: func() *config.Resolved { return c }}).Take(context.Background())
+	if len(snap.Scanners) != 2 || !snap.Scanners[0].LastRun.IsZero() {
+		t.Errorf("without a source: %+v", snap.Scanners)
+	}
+}

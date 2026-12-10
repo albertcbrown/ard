@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
@@ -40,6 +41,57 @@ type Loop struct {
 	// Warn; later ones log at Debug. Only Tick touches it, and ticks of one
 	// loop never overlap.
 	warned map[string]bool
+
+	// mu guards force and cfg: Force runs on the UI goroutine, Tick on the
+	// controller's.
+	mu sync.Mutex
+	// force holds the scanners to run on the next tick even when not due.
+	force map[string]bool
+	// cfg is the config of the latest tick, which Force checks names against.
+	cfg *config.Resolved
+}
+
+// Force marks a scanner to run on the next tick even when it is not due. The
+// mark is consumed by that tick, whatever the outcome; the pause, limits,
+// engine readiness and max_open gates still apply to the run.
+func (l *Loop) Force(name string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.builtinNamed(name) {
+		l.setForce(name)
+		return nil
+	}
+	if l.cfg == nil {
+		return errors.New("no scanner config loaded yet")
+	}
+	for _, r := range l.cfg.RolesOf(config.KindScanner) {
+		if r.Name != name {
+			continue
+		}
+		if err := notReady(l.p.Engine, r); err != nil {
+			return fmt.Errorf("scanner %q is not ready: %s", name, skipReason(err))
+		}
+		l.setForce(name)
+		return nil
+	}
+	return fmt.Errorf("unknown scanner %q", name)
+}
+
+func (l *Loop) setForce(name string) {
+	if l.force == nil {
+		l.force = map[string]bool{}
+	}
+	l.force[name] = true
+}
+
+// takeForced returns the forced names and clears the set; it also records cfg.
+func (l *Loop) takeForced(cfg *config.Resolved) map[string]bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.cfg = cfg
+	f := l.force
+	l.force = nil
+	return f
 }
 
 var (
@@ -83,6 +135,7 @@ func (l *Loop) builtinNamed(name string) bool {
 
 type dueScanner struct {
 	due     time.Time // zero when it never ran
+	forced  bool      // run now whatever due says
 	role    config.Role
 	builtin Builtin
 }
@@ -103,6 +156,7 @@ func (d dueScanner) name() string {
 func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	cfg := env.Cfg
 	now := l.p.now()
+	forced := l.takeForced(cfg)
 	var due []dueScanner
 	consider := func(c dueScanner, every time.Duration) error {
 		store, err := l.p.Stores(ctx, c.name())
@@ -116,10 +170,11 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 			return fmt.Errorf("scanner %s: last run: %w", c.name(), err)
 		default:
 			c.due = last.StartedAt.Add(every)
-			if c.due.After(now) {
+			if c.due.After(now) && !forced[c.name()] {
 				return nil
 			}
 		}
+		c.forced = forced[c.name()]
 		due = append(due, c)
 		return nil
 	}
@@ -142,8 +197,16 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 			errs = append(errs, err)
 		}
 	}
-	sort.SliceStable(due, func(i, j int) bool { return due[i].due.Before(due[j].due) })
+	sort.SliceStable(due, func(i, j int) bool {
+		if due[i].forced != due[j].forced {
+			return due[i].forced
+		}
+		return due[i].due.Before(due[j].due)
+	})
 	for _, d := range due {
+		if d.forced {
+			env.Log.Info("scanner.forced", "scanner", d.name())
+		}
 		outcome, err := l.run(ctx, env, cfg, d, now)
 		if err != nil {
 			errs = append(errs, err)
@@ -178,7 +241,7 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	p := *l.p // per-tick copy so the run logs under the loop's tick tag
 	p.Log = env.Log
 	since := d.due
-	if since.IsZero() {
+	if since.IsZero() || since.After(now) {
 		since = now
 	}
 	res, err := p.Run(ctx, cfg, d.role, since)
