@@ -1,0 +1,45 @@
+ard › o/r › #1  needs human                                                                                      esc back  j/k next/prev blocked issue  (1 of 5)
+! BLOCKED  needs-human · 02:28:04Z                                                                                                                              
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
+┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ ard:needs-human                                              │
+┃ Held      close-out done failed gave up: the tests need a database                           ┃│ ard:approved                                                 │
+┃ Needs     The worker asked for a human.                                                      ┃└──────────────────────────────────────────────────────────────┘
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┌─ Timeline ───────────────────────────────────────────────────┐
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐│ worker:engineer attempt 1 failed: gave up  $1.23             │
+│ ┊ close-out done: failed                                                                     │└──────────────────────────────────────────────────────────────┘
+│ ┊ gave up: the tests need a database                                                         │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
+│ ┊ ard gave up and needs a person                                                             ││ job                    result   cost                         │
+│                                                                                              ││ worker:engineer #1     failed   $1.23                        │
+│ Written by ard.                                                                              ││ lifetime $1.23 (total) · this session (all issues) $2.50     │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗                                                                
+║ 1  answer on the issue, then remove ard:needs-human                                          ║                                                                
+║ 2  ard picks it up at its next tick.                                                         ║                                                                
+║                                                                                              ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                                ║                                                                
+╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
+┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
+│ issue https://github.com/o/r/issues/1   (o opens it)                                         │                                                                
+└──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+esc back  j/k next blocked  o open  ? help  q quit                                                                                                              

@@ -35,7 +35,9 @@ type Model struct {
 	env            func(string) string // locale lookup; nil means os.Getenv
 	ascii          bool                // locale is not UTF-8: draw view 3 with ASCII glyphs
 	tab            int                 // detail tab of view 3
-	focusDetail    bool                // enter pressed in view 3
+	detail         bool                // full-screen issue detail is open
+	detailIssue    int                 // issue shown in the detail
+	back           struct{ view, selected int }
 
 	ctl            Controls
 	now            func() time.Time
