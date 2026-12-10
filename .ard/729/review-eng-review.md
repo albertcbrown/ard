@@ -3,16 +3,13 @@ role: eng-review
 status: done
 attempt: 1
 verdict: approve
-findings:
-  - file: "internal/snapshot/config.go"
-    line: 124
-    severity: info
-    message: |
-      Host mode is inferred from the sticky host-warning flag when Info is absent. This is only a fallback, and the real wiring always supplies Info, so it is harmless.
 ---
-The change removes `host-untrusted` from NeedsYou and exposes it as `snap.Config`. It adds the `c` config screen and a non-blinking `host` header badge, and it keeps the credential fields to names only. It follows the issue, builds, and its tests pass.
+The change adds the read-only `c` config screen and a `host` header badge, and moves the host warning out of Needs you. It follows the issue, builds, and its tests pass. Credentials appear by name only, and a test checks this. No blocking problems found.
 
 ## Checks
 - `go build ./...` succeeded.
-- `make lint` reported nothing on the changed files. `go vet` printed only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a file the change did not touch.
-- `go test ./internal/snapshot ./internal/ui ./internal/servecmd -cover` passed. Coverage was 93.9% for snapshot, 93.4% for ui and 82.5% for servecmd. I did not examine line-level diff coverage.
+- `make lint` runs `go vet ./...`. It printed only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, which the change did not touch. Nothing was reported on the changed files.
+- `go test ./internal/snapshot ./internal/ui ./internal/servecmd -cover` passed, with coverage of 93.9%, 93.4% and 81.8%. I did not examine line-level diff coverage.
+
+## Previous findings
+- `internal/snapshot/config.go` (info: host mode inferred from the sticky flag when Info is absent): no longer applicable. It needed no action, and the real wiring always supplies Info.
