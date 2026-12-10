@@ -30,6 +30,9 @@ type Model struct {
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
+	tlSel          int                 // view 4: selected Not-workable item
+	tlWhy          bool                // view 4: explanation line open
+	env            func(string) string // locale lookup; nil means os.Getenv
 
 	ctl            Controls
 	now            func() time.Time
@@ -117,6 +120,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
+		m.tlMove(0)
 		return m, m.tick()
 	case approveDoneMsg:
 		if msg.err != nil {
