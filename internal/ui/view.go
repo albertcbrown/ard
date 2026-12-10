@@ -175,7 +175,12 @@ func Render(m Model) string {
 	default:
 		rows = frameTop(m, w)
 		bodyH := h - 3
-		body := renderBody(m, bodyH)
+		var body []string
+		if m.view == 1 && m.confirmApprove == nil {
+			body = renderDashboard(m, bodyH)
+		} else {
+			body = renderBody(m, bodyH)
+		}
 		if len(body) > bodyH {
 			body = body[:bodyH]
 		}

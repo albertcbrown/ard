@@ -87,8 +87,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "-", "_":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
 	case "a":
-		if m.approve != nil && m.selected >= 0 && m.selected < len(m.snap.Issues) {
-			n := m.snap.Issues[m.selected].Issue
+		if nums := m.issueNumbers(); m.approve != nil && m.selected >= 0 && m.selected < len(nums) {
+			n := nums[m.selected]
 			for _, q := range m.snap.Queue {
 				if q.Issue == n && n > 0 {
 					q := q
@@ -105,11 +105,17 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "k", "up":
 		m.move(-1)
 	case "o":
-		if m.selected >= 0 && m.selected < len(m.snap.Issues) && m.open != nil {
-			if n := m.snap.Issues[m.selected].Issue; n > 0 {
+		if nums := m.issueNumbers(); m.selected >= 0 && m.selected < len(nums) && m.open != nil {
+			if n := nums[m.selected]; n > 0 {
 				_ = m.open(IssueURL(m.Repo, n))
 			}
 		}
+	case "enter":
+		if m.view == 1 && len(m.issueNumbers()) > 0 {
+			m.detail = true
+		}
+	case "esc":
+		m.detail = false
 	case "q":
 		m.confirmQuit = true
 	}
@@ -117,7 +123,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 func (m *Model) move(d int) {
-	n := len(m.snap.Issues)
+	n := len(m.issueNumbers())
 	if n == 0 {
 		m.selected = 0
 		return

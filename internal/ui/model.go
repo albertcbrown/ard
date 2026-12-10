@@ -26,6 +26,8 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
+	detail         bool // view 1: the selected issue's detail panel is expanded
+	ascii          bool // draw ASCII glyphs only (locale is not UTF-8)
 	view           int  // active view, 1..5
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
@@ -84,11 +86,11 @@ type snapMsg snapshot.Snapshot
 const RefreshEvery = time.Second
 
 // viewNames are the names of views 1..5.
-var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashboard"}
+var viewNames = [5]string{"Dashboard", "Pods", "Master-detail", "Timeline", "Calm"}
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
-	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3}
+	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: asciiOnly()}
 }
 
 func (m Model) tick() tea.Cmd {
