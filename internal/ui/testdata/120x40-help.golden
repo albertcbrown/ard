@@ -1,0 +1,40 @@
+╔═ Help · ard serve command center ════════════════════════════════════════════════════════════════ esc or ? to close ═╗
+║ Keys act on the selected issue. Anything that changes GitHub asks first.                                         Ard ║
+║                                                                                                               v0.1.2 ║
+║ Navigate                                                                                                             ║
+║   j/k  down/up      move selection                                                                                   ║
+║   esc               close help                                                                                       ║
+║                                                                                                                      ║
+║ Views                                                                                                                ║
+║   1-5               switch to view 1-5                                                                               ║
+║   tab / shift+tab   next / previous view                                                                             ║
+║                                                                                                                      ║
+║ Act on the selected issue                                                                                            ║
+║   a                 approve: add ard:approved (asks y/N)                                                             ║
+║   o                 open the issue in the browser                                                                    ║
+║                                                                                                                      ║
+║ Controller                                                                                                           ║
+║   p                 pause / unpause (pause file, asks before unpausing)                                              ║
+║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills                      ║
+║   r  ctrl+l         wipe and redraw the whole screen                                                                 ║
+║   q                 quit (asks)                                                                                      ║
+║   ctrl+c            stop now                                                                                         ║
+║                                                                                                                      ║
+║ dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.          ║
+║                                                                                                                      ║
+║ Blocking reasons                                                                                                     ║
+║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
+║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
+║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
+║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
+║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
+║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
+║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
+║ not-approved: not approved yet -> add ard:approved                                                                   ║
+║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
+║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
+║ reviews-pending: reviews are pending -> wait for the reviewers                                                       ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

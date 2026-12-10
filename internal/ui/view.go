@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
-	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -42,37 +43,226 @@ func usd(p *float64) string {
 	return fmt.Sprintf("$%.2f", *p)
 }
 
-// Render draws the model into a string of height lines, each at most width
-// cells wide. It is pure: the clock comes from the snapshot. Every string that
-// came from outside the process goes through Clean or Trunc.
+// runningHeading is the Running section title: used/max of the slot pool.
+func runningHeading(p snapshot.PoolView) string {
+	if p.Max <= 0 {
+		return "Running -/-"
+	}
+	h := fmt.Sprintf("Running %d/%d", p.Used, p.Max)
+	if p.Override {
+		h += fmt.Sprintf(" (config %d)", p.ConfigMax)
+	}
+	if p.Used > p.Max {
+		h += " draining"
+	}
+	return h
+}
+
+// fit makes line exactly w cells wide: line breaks and control bytes are
+// removed, SGR styling is kept, the rest is cut with an ellipsis and padded.
+func fit(line string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	line = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			return ' '
+		case r == 0x1b:
+			return r
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || isBidi(r) || r == utf8.RuneError:
+			return -1
+		}
+		return r
+	}, line)
+	line = ansi.Truncate(line, w, "…")
+	if n := ansi.StringWidth(line); n < w {
+		line += strings.Repeat(" ", w-n)
+	}
+	return line
+}
+
+// joinEnds puts right at the right edge of a w-wide row, when it fits.
+func joinEnds(left, right string, w int) string {
+	gap := w - ansi.StringWidth(left) - ansi.StringWidth(right)
+	if right == "" || gap < 1 {
+		return left
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
+func healthWord(s snapshot.Snapshot) string {
+	switch {
+	case len(s.Pause) > 0:
+		return "paused"
+	case len(s.Limits.Blocks) > 0:
+		return "limited"
+	}
+	return "ok"
+}
+
+// brandRows are the Ard brand and the version under it; hidden below 80 columns.
+func brandRows(m Model, w int) (string, string) {
+	if w < 80 {
+		return "", ""
+	}
+	ver := ""
+	if m.version != "" {
+		ver = dimStyle.Render("v" + strings.TrimPrefix(Clean(m.version), "v"))
+	}
+	return titleStyle.Render("Ard"), ver
+}
+
+// frameTop is the two header rows shared by every view.
+func frameTop(m Model, w int) []string {
+	s := m.snap
+	brand, ver := brandRows(m, w)
+	v := m.view
+	if v < 1 || v > 5 {
+		v = 3
+	}
+	l1 := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, viewNames[v-1])
+	today := fmt.Sprintf("today $%.2f", s.Spend.RepoUSD)
+	if s.Spend.RepoCap > 0 {
+		today += fmt.Sprintf("/$%.2f", s.Spend.RepoCap)
+	}
+	l2 := fmt.Sprintf("%s  %s  %s", healthWord(s), s.TakenAt.UTC().Format("2006-01-02 15:04:05Z"), today)
+	var lim []string
+	for _, x := range s.Limits.Windows {
+		lim = append(lim, fmt.Sprintf("%s %.0f%%", Clean(x.Window), x.Utilization*100))
+	}
+	if len(lim) > 0 {
+		l2 += "  limits " + strings.Join(lim, " ")
+	}
+	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
+}
+
+func (m Model) footer() string {
+	footer := "1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+	if m.toast != "" {
+		footer = Clean(m.toast)
+	}
+	if m.status != "" {
+		footer = m.status
+	}
+	if m.confirmUnpause {
+		footer = "unpause? y/enter"
+	}
+	if m.confirmQuit {
+		footer = "quit? y/n"
+	}
+	if m.confirmApprove != nil {
+		footer = "y approve  any other key cancels"
+	}
+	return Clean(footer)
+}
+
+// Render draws the model into exactly height rows, each exactly width cells
+// wide, joined by \n. It is pure: the clock comes from the snapshot. It
+// draws nothing before the first WindowSizeMsg. Every string that came from
+// outside the process goes through Clean or Trunc, and fit is the last step.
 func Render(m Model) string {
 	w, h := m.width, m.height
-	if w < minWidth || h < minHeight {
-		return "terminal too small"
+	if !m.sized || w <= 0 || h <= 0 {
+		return ""
 	}
-	s := m.snap
+	var rows []string
+	switch {
+	case w < minWidth || h < minHeight:
+		rows = []string{"terminal too small"}
+	case m.help:
+		rows = renderHelp(m)
+	default:
+		rows = frameTop(m, w)
+		bodyH := h - 3
+		body := renderBody(m, bodyH)
+		if len(body) > bodyH {
+			body = body[:bodyH]
+		}
+		rows = append(rows, body...)
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, dimStyle.Render(m.footer()))
+	}
+	if len(rows) > h {
+		rows = rows[:h]
+	}
+	for len(rows) < h {
+		rows = append(rows, "")
+	}
+	for i, r := range rows {
+		rows[i] = fit(r, w)
+	}
+	return strings.Join(rows, "\n")
+}
+
+var helpText = []string{
+	"Keys act on the selected issue. Anything that changes GitHub asks first.",
+	"",
+	"Navigate",
+	"  j/k  down/up      move selection",
+	"  esc               close help",
+	"",
+	"Views",
+	"  1-5               switch to view 1-5",
+	"  tab / shift+tab   next / previous view",
+	"",
+	"Act on the selected issue",
+	"  a                 approve: add ard:approved (asks y/N)",
+	"  o                 open the issue in the browser",
+	"",
+	"Controller",
+	"  p                 pause / unpause (pause file, asks before unpausing)",
+	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
+	"  r  ctrl+l         wipe and redraw the whole screen",
+	"  q                 quit (asks)",
+	"  ctrl+c            stop now",
+	"",
+	"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.",
+}
+
+// renderHelp is the full-screen help, bordered like a frame.
+func renderHelp(m Model) []string {
+	w, h := m.width, m.height
+	title := "╔═ Help · ard serve command center "
+	closeMsg := " esc or ? to close ═╗"
+	fill := w - ansi.StringWidth(title) - ansi.StringWidth(closeMsg)
+	top := title + closeMsg
+	if fill > 0 {
+		top = title + strings.Repeat("═", fill) + closeMsg
+	}
+	brand, ver := brandRows(m, w)
+	text0 := append(append([]string{}, helpText...), "", "Blocking reasons")
+	for _, g := range snapshot.Glossary {
+		text0 = append(text0, g.Code+": "+g.Text+" -> "+g.Clear)
+	}
+	rows := []string{top}
+	for i := 0; i < h-2; i++ {
+		text := ""
+		if i < len(text0) {
+			text = text0[i]
+		}
+		inner := w - 4
+		switch {
+		case i == 0:
+			text = joinEnds(text, brand, inner)
+		case i == 1:
+			text = joinEnds(text, ver, inner)
+		}
+		rows = append(rows, "║ "+fit(text, inner)+" ║")
+	}
+	return append(rows, "╚"+strings.Repeat("═", max(w-2, 0))+"╝")
+}
+
+// renderBody is today's screen body, shared by all five views until their
+// own issues land. It may return more rows than bodyH; Render cuts them.
+func renderBody(m Model, bodyH int) []string {
+	w, s := m.width, m.snap
 	var lines []string
 	add := func(l string) { lines = append(lines, Trunc(l, w)) }
 	section := func(t string) { lines = append(lines, headStyle.Render(Trunc(t, w))) }
 
-	add(titleStyle.Render("ard serve") + "  " + Clean(m.Repo))
-	hdr := fmt.Sprintf("%s  pool %d/%d  spend $%.2f", s.TakenAt.UTC().Format("2006-01-02 15:04:05Z"), s.Pool.Used, s.Pool.Max, s.Spend.RepoUSD)
-	if s.Pool.Override {
-		hdr = strings.Replace(hdr, fmt.Sprintf("pool %d/%d", s.Pool.Used, s.Pool.Max), fmt.Sprintf("pool %d/%d max_pods %d (config %d)", s.Pool.Used, s.Pool.Max, s.Pool.Max, s.Pool.ConfigMax), 1)
-	}
-	if s.Pool.Used > s.Pool.Max {
-		hdr += "  draining"
-	}
-	for _, p := range s.Pause {
-		if p.Reason == controller.ReasonPauseFile {
-			hdr += "  PAUSED (file)"
-			break
-		}
-	}
-	if s.Spend.RepoCap > 0 {
-		hdr += fmt.Sprintf(" of $%.2f", s.Spend.RepoCap)
-	}
-	add(hdr)
 	if m.LogPath != "" {
 		add(dimStyle.Render("logs: " + Clean(m.LogPath)))
 	}
@@ -103,7 +293,7 @@ func Render(m Model) string {
 		add(dimStyle.Render("nothing"))
 	}
 
-	section(fmt.Sprintf("Running (%d)", len(s.Running)))
+	section(fmt.Sprintf("%s (%d jobs)", runningHeading(s.Pool), len(s.Running)))
 	for _, r := range s.Running {
 		ref := "scan"
 		if r.Issue > 0 {
@@ -158,7 +348,7 @@ func Render(m Model) string {
 	}
 
 	var tail []string
-	if w >= largeWidth && h >= largeHeight {
+	if w >= largeWidth && bodyH+3 >= largeHeight {
 		tail = append(tail, headStyle.Render("Next tick"))
 		paused := map[string]bool{}
 		for _, p := range s.Pause {
@@ -181,7 +371,7 @@ func Render(m Model) string {
 		}
 	}
 
-	if w >= largeWidth && h >= largeHeight {
+	if w >= largeWidth && bodyH+3 >= largeHeight {
 		blocked := 0
 		for _, o := range s.Open {
 			if o.Block != nil {
@@ -203,17 +393,7 @@ func Render(m Model) string {
 		}
 	}
 
-	if m.help {
-		lines = append(lines, headStyle.Render("Help"),
-			"?  toggle help", "j/k, arrows  select issue", "o  open selected issue in the browser", "a  approve the selected issue (asks first)", "p  pause (pause file) / unpause (asks first)", "+ / -  raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-			"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects",
-			"q  quit (asks first)", "ctrl+c  stop now", headStyle.Render("Blocking reasons"))
-		for _, g := range snapshot.Glossary {
-			lines = append(lines, Trunc(g.Code+": "+g.Text+" -> "+g.Clear, w))
-		}
-	}
-
-	room := h - len(lines) - len(tail) - 2 // issues heading and footer
+	room := bodyH - len(lines) - len(tail) - 1 // issues heading
 	if room < 1 {
 		room = 1
 	}
@@ -240,19 +420,6 @@ func Render(m Model) string {
 	}
 	lines = append(lines, tail...)
 
-	footer := "? help  j/k select  o open  a approve  p pause  +/- slots  q quit"
-	if m.toast != "" {
-		footer = Clean(m.toast)
-	}
-	if m.status != "" {
-		footer = m.status
-	}
-	if m.confirmUnpause {
-		footer = "unpause? y/enter"
-	}
-	if m.confirmQuit {
-		footer = "quit? y/n"
-	}
 	if q := m.confirmApprove; q != nil {
 		lines = []string{
 			titleStyle.Render("Approve issue #" + fmt.Sprint(q.Issue)),
@@ -262,16 +429,8 @@ func Render(m Model) string {
 			"",
 			warnStyle.Render("Approve? [y/N]"),
 		}
-		footer = "y approve  any other key cancels"
 	}
-	if len(lines) > h-1 {
-		lines = lines[:h-1]
-	}
-	for len(lines) < h-1 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, dimStyle.Render(Trunc(footer, w)))
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 // idleTail adds the times that go with an idle reason.

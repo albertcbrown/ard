@@ -1,24 +1,24 @@
-Approve issue #2
-title: Fix the thing second line
-worker: engineer
-plan: https://github.com/o/r/blob/main/.ard/2/plan.md
-
-Approve? [y/N]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-y approve  any other key cancels
+ard serve  o/r  [3 Master-detail]                                            Ard
+paused  2026-11-25 12:00:00Z  today $3.50/$20.00  limits 5h 42%           v0.1.2
+Approve issue #2                                                                
+title: Fix the thing second line                                                
+worker: engineer                                                                
+plan: https://github.com/o/r/blob/main/.ard/2/plan.md                           
+                                                                                
+Approve? [y/N]                                                                  
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+y approve  any other key cancels                                                
