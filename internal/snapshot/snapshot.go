@@ -35,16 +35,20 @@ const (
 type Snapshot struct {
 	TakenAt time.Time
 	DayFrom time.Time // 00:00 UTC of TakenAt's day
-	Pool    PoolView
-	Running []RunningJob
-	Pause   []PauseView
-	Ticks   []TickView
-	Limits  LimitsView
-	Issues  []IssueView
-	Queue   []QueueItem // issues waiting for a human to add ard:approved
-	Spend   SpendView
-	Events  []Event
-	Errors  []string
+	// SessionFrom is when this serve session started; zero when unknown.
+	SessionFrom time.Time
+	Pool        PoolView
+	Running     []RunningJob
+	Pause       []PauseView
+	Ticks       []TickView
+	Limits      LimitsView
+	Issues      []IssueView
+	Queue       []QueueItem // issues waiting for a human to add ard:approved
+	Spend       SpendView
+	Queued      []QueuedETAView // slot-waiting work with its estimated finish
+	Paused      []PausedETA     // limit blocks and reached caps with their resume time
+	Events      []Event
+	Errors      []string
 }
 
 // PoolView is the slot pool.
@@ -74,9 +78,21 @@ type RunningJob struct {
 	Model   string        // from the role config; "" is the agent's default
 	Elapsed time.Duration // since the job was created
 	Timeout time.Duration // from the role config; 0 when unknown
-	// FinishedCostUSD is the cost of finished steps only; nil when no finished
-	// step reported a cost. The running step contributes nothing.
+	// Title is the issue title from Sources.Title; "" when unknown.
+	Title string
+	// LiveCostUSD is the cost of the steps recorded so far (RecordStepUsage
+	// updates it as each step lands); nil before the first priced step, which
+	// the UI shows as `-`, never `$0`. The running step contributes nothing
+	// until it lands.
+	LiveCostUSD *float64
+	// FinishedCostUSD is the same value as LiveCostUSD, kept until the UI
+	// slice drops it.
 	FinishedCostUSD *float64
+	// MedianDur is the median duration of the role's last 20 ended jobs;
+	// MedianOK is false with fewer than 3 samples (shown as `?`).
+	MedianDur time.Duration
+	MedianOK  bool
+	ETA       ETA // estimated end; Known is false when MedianOK is false
 }
 
 // PauseView is one active kill switch for one claiming loop.
@@ -121,6 +137,7 @@ type IssueView struct {
 	State   string // "<stage>:<role> running" or "<stage>:<role> done|failed" of the latest job
 	Jobs    int
 	CostUSD *float64 // total of all recorded steps; nil when none priced
+	Period  string   // PeriodTotal: CostUSD is the all-time total
 }
 
 // QueueItem is an issue in the approval queue: triage finished and the gate
@@ -137,19 +154,43 @@ type QueueSource interface {
 	Queue() []QueueItem
 }
 
-// SpendView is today's spend against the daily caps.
+// Periods a cost figure covers. Every figure says its period.
+const (
+	PeriodSession = "session"
+	PeriodToday   = "today"
+	PeriodTotal   = "total"
+)
+
+// SpendPeriod is spend over one period. Any is false before the first step
+// of the period was recorded (USD and Unpriced are both zero): show `-`.
+type SpendPeriod struct {
+	Period   string
+	USD      float64
+	Unpriced int
+	Any      bool
+}
+
+func spendPeriod(period string, s state.Spend) SpendPeriod {
+	return SpendPeriod{Period: period, USD: s.USD, Unpriced: s.Unpriced, Any: s.USD != 0 || s.Unpriced != 0}
+}
+
+// SpendView is spend for the session and today, against the daily caps.
 type SpendView struct {
-	RepoUSD   float64
+	RepoUSD   float64 // today; same as Today.USD
 	RepoCap   float64 // 0 when no config
-	Unpriced  int
+	Unpriced  int     // today
+	Today     SpendPeriod
+	Session   SpendPeriod // since serve start; zero value when the start is unknown
 	Roles     []RoleSpend
 	CappedNow []budget.Cap
 }
 
-// RoleSpend is one role's spend today.
+// RoleSpend is one role's spend today and in this session.
 type RoleSpend struct {
 	Stage, Role string
-	USD         float64
+	USD         float64 // today
+	Today       SpendPeriod
+	Session     SpendPeriod
 }
 
 // PoolSource is the slot pool; *pool.Pool satisfies it.
@@ -171,6 +212,7 @@ type StateSource interface {
 	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
 	IssueUsage(ctx context.Context, issue int) (map[string]state.JobUsage, error)
 	SpendSince(ctx context.Context, dayStart time.Time) (map[state.RoleKey]state.Spend, state.Spend, error)
+	RoleDurations(ctx context.Context, k state.RoleKey, limit int) ([]time.Duration, error)
 }
 
 // ControlSource is the controller; *controller.Controller satisfies it.
@@ -198,7 +240,12 @@ type Sources struct {
 	Override  func() (int, bool)
 	Ring      *Ring
 	Approvals QueueSource // may be nil
-	Now       func() time.Time
+	// SessionStart is when this serve session started (the session spend
+	// baseline); zero means unknown.
+	SessionStart time.Time
+	// Title returns an issue's title, or "" (optional).
+	Title func(issue int) string
+	Now   func() time.Time
 }
 
 // Taker takes snapshots. It is safe for concurrent use.
@@ -234,6 +281,9 @@ func (t *Taker) Invalidate(issue int) {
 func (t *Taker) Take(ctx context.Context) Snapshot {
 	now := t.s.Now().UTC()
 	snap := Snapshot{TakenAt: now, DayFrom: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	if !t.s.SessionStart.IsZero() {
+		snap.SessionFrom = t.s.SessionStart.UTC()
+	}
 	cfg := (*config.Resolved)(nil)
 	if t.s.Config != nil {
 		cfg = t.s.Config()
@@ -273,7 +323,8 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	if err != nil {
 		fail("running jobs", err)
 	}
-	snap.Running = t.runningViews(ctx, running, held, cfg, now, fail)
+	medians := t.medians(ctx, running, cfg, fail)
+	snap.Running = t.runningViews(ctx, running, held, cfg, now, medians, fail)
 
 	ended, err := t.s.State.EndedSince(ctx, snap.DayFrom)
 	if err != nil {
@@ -286,6 +337,14 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		fail("spend", err)
 	} else {
 		snap.Spend = spendView(per, repo, cfg)
+		if !snap.SessionFrom.IsZero() {
+			sper, srepo, err := t.s.State.SpendSince(ctx, snap.SessionFrom)
+			if err != nil {
+				fail("session spend", err)
+			} else {
+				addSession(&snap.Spend, sper, srepo)
+			}
+		}
 	}
 	if t.s.Caps != nil {
 		caps, _, err := t.s.Caps.Capped(ctx)
@@ -294,6 +353,8 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		}
 		snap.Spend.CappedNow = caps
 	}
+	snap.Queued = queuedViews(snap.Pool.Waiting, snap.Ticks, cfg, medians, now)
+	snap.Paused = ResumeAt(snap.Limits.Blocks, snap.Spend.CappedNow, snap.DayFrom)
 	return snap
 }
 
@@ -365,7 +426,7 @@ func limitsView(l LimitSource, now time.Time) LimitsView {
 	return v
 }
 
-func (t *Taker) runningViews(ctx context.Context, jobs []state.Job, held []pool.HeldInfo, cfg *config.Resolved, now time.Time, fail func(string, error)) []RunningJob {
+func (t *Taker) runningViews(ctx context.Context, jobs []state.Job, held []pool.HeldInfo, cfg *config.Resolved, now time.Time, medians map[state.RoleKey]median, fail func(string, error)) []RunningJob {
 	_ = held // the state record is the source of truth; held slots only drive Pool.Used
 	var out []RunningJob
 	for _, j := range jobs {
@@ -378,11 +439,18 @@ func (t *Taker) runningViews(ctx context.Context, jobs []state.Job, held []pool.
 				}
 			}
 		}
+		if t.s.Title != nil && j.Issue > 0 {
+			rj.Title = t.s.Title(j.Issue)
+		}
+		if m, ok := medians[state.RoleKey{Stage: j.Stage, Role: j.Role}]; ok {
+			rj.MedianDur, rj.MedianOK = m.d, m.ok
+		}
+		rj.ETA = RunningETA(now, rj.MedianDur, rj.MedianOK, rj.Elapsed)
 		u, err := t.s.State.JobUsage(ctx, j.ID)
 		if err != nil {
 			fail("job usage "+j.ID, err)
 		} else {
-			rj.FinishedCostUSD = u.CostUSD
+			rj.LiveCostUSD, rj.FinishedCostUSD = u.CostUSD, u.CostUSD
 		}
 		out = append(out, rj)
 	}
@@ -434,7 +502,7 @@ func (t *Taker) issueViews(ctx context.Context, running, ended []state.Job, fail
 	}
 	var out []IssueView
 	for n, a := range by {
-		v := IssueView{Issue: n, Jobs: a.jobs, State: fmt.Sprintf("%s:%s %s", a.latest.Stage, a.latest.Role, a.latest.Status)}
+		v := IssueView{Issue: n, Period: PeriodTotal, Jobs: a.jobs, State: fmt.Sprintf("%s:%s %s", a.latest.Stage, a.latest.Role, a.latest.Status)}
 		// Running jobs change cost as steps end without touching the job row,
 		// so a running job's issue is never served from the cache.
 		cacheable := a.latest.Status != state.StatusRunning
@@ -478,12 +546,12 @@ func sumCost(m map[string]state.JobUsage) *float64 {
 }
 
 func spendView(per map[state.RoleKey]state.Spend, repo state.Spend, cfg *config.Resolved) SpendView {
-	v := SpendView{RepoUSD: repo.USD, Unpriced: repo.Unpriced}
+	v := SpendView{RepoUSD: repo.USD, Unpriced: repo.Unpriced, Today: spendPeriod(PeriodToday, repo)}
 	if cfg != nil {
 		v.RepoCap = cfg.BudgetUSDPerDay
 	}
 	for k, s := range per {
-		v.Roles = append(v.Roles, RoleSpend{Stage: k.Stage, Role: k.Role, USD: s.USD})
+		v.Roles = append(v.Roles, RoleSpend{Stage: k.Stage, Role: k.Role, USD: s.USD, Today: spendPeriod(PeriodToday, s)})
 	}
 	sort.Slice(v.Roles, func(i, j int) bool {
 		if v.Roles[i].Stage != v.Roles[j].Stage {
@@ -504,4 +572,106 @@ func (t *Taker) addOverride(v *PoolView) {
 	if t.s.Override != nil {
 		_, v.Override = t.s.Override()
 	}
+}
+
+// addSession fills the session figures of v from the session's SpendSince
+// result. A role with no spend today but some this session is added.
+func addSession(v *SpendView, per map[state.RoleKey]state.Spend, repo state.Spend) {
+	v.Session = spendPeriod(PeriodSession, repo)
+	idx := map[state.RoleKey]int{}
+	for i, r := range v.Roles {
+		idx[state.RoleKey{Stage: r.Stage, Role: r.Role}] = i
+	}
+	for k, sp := range per {
+		if i, ok := idx[k]; ok {
+			v.Roles[i].Session = spendPeriod(PeriodSession, sp)
+			continue
+		}
+		v.Roles = append(v.Roles, RoleSpend{Stage: k.Stage, Role: k.Role,
+			Today: spendPeriod(PeriodToday, state.Spend{}), Session: spendPeriod(PeriodSession, sp)})
+	}
+	sort.Slice(v.Roles, func(i, j int) bool {
+		if v.Roles[i].Stage != v.Roles[j].Stage {
+			return v.Roles[i].Stage < v.Roles[j].Stage
+		}
+		return v.Roles[i].Role < v.Roles[j].Role
+	})
+}
+
+type median struct {
+	d  time.Duration
+	ok bool
+}
+
+// medians reads the duration median of every distinct (stage, role) that has
+// a running job or a configured role, once per Take, not once per job.
+func (t *Taker) medians(ctx context.Context, running []state.Job, cfg *config.Resolved, fail func(string, error)) map[state.RoleKey]median {
+	out := map[state.RoleKey]median{}
+	keys := map[state.RoleKey]bool{}
+	if cfg != nil {
+		for _, r := range cfg.Roles {
+			for _, st := range []string{"scanner", "triage", "worker", "review"} {
+				if stageMatches(r.Kind, st) {
+					keys[state.RoleKey{Stage: st, Role: r.Name}] = true
+				}
+			}
+		}
+	}
+	for _, j := range running {
+		keys[state.RoleKey{Stage: j.Stage, Role: j.Role}] = true
+	}
+	for k := range keys {
+		ds, err := t.s.State.RoleDurations(ctx, k, etaSamples)
+		if err != nil {
+			fail(fmt.Sprintf("durations %s:%s", k.Stage, k.Role), err)
+			continue
+		}
+		d, ok := Median(ds)
+		out[k] = median{d, ok}
+	}
+	return out
+}
+
+// loopOfClass maps a pool class to the loop that claims it.
+var loopOfClass = map[string]string{"review": "reviewers", "worker": "workers", "triage": "triage", "scanner": "scanners"}
+
+func loopInterval(iv config.Intervals, loop string) time.Duration {
+	switch loop {
+	case "reviewers":
+		return time.Duration(iv.Reviewers)
+	case "workers":
+		return time.Duration(iv.Workers)
+	case "triage":
+		return time.Duration(iv.Triage)
+	case "scanners":
+		return time.Duration(iv.Scanners)
+	}
+	return 0
+}
+
+// queuedViews estimates slot-waiting work: the claiming loop's next tick (its
+// last start plus its interval) plus the role's median duration.
+func queuedViews(waiting []Waiting, ticks []TickView, cfg *config.Resolved, medians map[state.RoleKey]median, now time.Time) []QueuedETAView {
+	var out []QueuedETAView
+	for _, w := range waiting {
+		if w.Reason != ReasonSlot {
+			continue
+		}
+		v := QueuedETAView{Class: w.Class, Role: w.Role, Count: w.Count}
+		if cfg != nil {
+			loop := loopOfClass[w.Class]
+			if iv := loopInterval(cfg.Intervals, loop); iv > 0 {
+				for _, tk := range ticks {
+					if tk.Loop == loop && !tk.Start.IsZero() {
+						v.NextTick = tk.Start.Add(iv)
+					}
+				}
+			}
+		}
+		m := medians[state.RoleKey{Stage: w.Class, Role: w.Role}]
+		v.Median, v.MedianOK = m.d, m.ok
+		v.ETA = QueuedETA(now, v.NextTick, v.Median, v.MedianOK)
+		out = append(out, v)
+	}
+	return out
 }

@@ -50,6 +50,7 @@ type fakeState struct {
 	err            error
 	issueCalls     atomic.Int32
 	since          time.Time
+	durs           map[state.RoleKey][]time.Duration
 }
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
@@ -75,6 +76,13 @@ func (f *fakeState) IssueUsage(_ context.Context, n int) (map[string]state.JobUs
 }
 func (f *fakeState) SpendSince(context.Context, time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
 	return f.per, f.repo, nil
+}
+func (f *fakeState) RoleDurations(_ context.Context, k state.RoleKey, limit int) ([]time.Duration, error) {
+	ds := f.durs[k]
+	if len(ds) > limit {
+		ds = ds[:limit]
+	}
+	return ds, nil
 }
 
 type fakeControl struct {

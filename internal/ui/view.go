@@ -108,11 +108,14 @@ func Render(m Model) string {
 		if r.Issue > 0 {
 			ref = fmt.Sprintf("#%d", r.Issue)
 		}
-		t := dur(r.Elapsed)
-		if r.Timeout > 0 {
-			t += "/" + dur(r.Timeout)
+		if r.PR > 0 {
+			ref += fmt.Sprintf(" PR#%d", r.PR)
 		}
-		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.FinishedCostUSD)))
+		t := dur(r.Elapsed) + "/?"
+		if r.Timeout > 0 {
+			t = dur(r.Elapsed) + "/" + dur(r.Timeout)
+		}
+		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.LiveCostUSD)))
 	}
 
 	section("Waiting")
