@@ -137,6 +137,8 @@ func frameTop(m Model, w int) []string {
 	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
 }
 
+const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+
 func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  j/k next blocked  o open  ? help  q quit"
@@ -145,7 +147,7 @@ func (m Model) footer() string {
 		}
 		return footer
 	}
-	footer := "1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+	footer := defaultFooter
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 	}
@@ -160,6 +162,9 @@ func (m Model) footer() string {
 	}
 	if m.confirmQuit {
 		footer = "quit? y/n"
+	}
+	if m.view == 2 && footer == defaultFooter {
+		footer = "1-5 views  tab  ? help  h/l stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
 	}
 	if m.confirmApprove != nil {
 		footer = "y approve  any other key cancels"
@@ -198,6 +203,8 @@ func Render(m Model) string {
 		var body []string
 		if m.view == 1 && m.confirmApprove == nil {
 			body = renderDashboard(m, bodyH)
+		} else if m.view == 2 && m.confirmApprove == nil {
+			body = renderStages(m, bodyH)
 		} else if m.view == 5 && m.confirmApprove == nil {
 			body = renderCalm(m, w, bodyH)
 		} else if m.view == 3 && m.confirmApprove == nil {
