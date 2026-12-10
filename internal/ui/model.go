@@ -83,10 +83,10 @@ type snapMsg snapshot.Snapshot
 // RefreshEvery is the redraw interval.
 const RefreshEvery = time.Second
 
-// New returns a Model. take must make no GitHub call; open may be nil.
 // viewNames are the names of views 1..5.
 var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashboard"}
 
+// New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
 	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3}
 }
