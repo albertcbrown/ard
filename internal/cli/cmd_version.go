@@ -12,8 +12,8 @@ func newVersion(app *App) *cobra.Command {
 		Short: "Print the ard version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Fprintf(cmd.OutOrStdout(), "ard %s\n", app.Version)
-			return nil
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "ard %s\n", app.Version)
+			return err
 		},
 	}
 }

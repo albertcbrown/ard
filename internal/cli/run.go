@@ -28,11 +28,12 @@ func Run(args []string, stdout, stderr io.Writer, h Handlers, version string) in
 	if err == nil {
 		return 0
 	}
+	// Writes to stderr below are last-resort reporting; there is nowhere else to report a failure.
 	var ee *ExitError
 	if errors.As(err, &ee) {
-		fmt.Fprintf(stderr, "%v\n", ee.Err)
+		_, _ = fmt.Fprintf(stderr, "%v\n", ee.Err)
 		return ee.Code
 	}
-	fmt.Fprintf(stderr, "ard: %v\nRun \"ard --help\" for usage.\n", err)
+	_, _ = fmt.Fprintf(stderr, "ard: %v\nRun \"ard --help\" for usage.\n", err)
 	return 2
 }
