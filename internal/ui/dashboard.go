@@ -178,25 +178,37 @@ func hjoin(cols ...[]string) []string {
 	return out
 }
 
-// vsplit gives h rows to the panels by weight; a panel below 3 rows is dropped.
-func vsplit(w, h int, weights []int, draw []func(h int) []string) []string {
+// splitHeights gives h rows to the panels by weight; a panel below 3 rows
+// gets 0 and is dropped. The last panel takes what is left.
+func splitHeights(h int, weights []int) []int {
 	total := 0
 	for _, w := range weights {
 		total += w
 	}
-	var out []string
+	out := make([]int, len(weights))
 	left := h
-	for i, f := range draw {
+	for i := range weights {
 		n := left
-		if i < len(draw)-1 {
+		if i < len(weights)-1 {
 			n = h * weights[i] / total
 		}
 		n = min(n, left)
 		if n < 3 {
 			continue
 		}
-		out = append(out, f(n)...)
+		out[i] = n
 		left -= n
+	}
+	return out
+}
+
+// vsplit gives h rows to the panels by weight; a panel below 3 rows is dropped.
+func vsplit(w, h int, weights []int, draw []func(h int) []string) []string {
+	var out []string
+	for i, n := range splitHeights(h, weights) {
+		if n > 0 {
+			out = append(out, draw[i](n)...)
+		}
 	}
 	for len(out) < h {
 		out = append(out, strings.Repeat(" ", w))
@@ -315,6 +327,19 @@ func detailRows(m Model, rows []dashRow, full bool) []string {
 	return out
 }
 
+// jobLine is one running job. The focused box marks its selected job.
+func jobLine(m Model, g dashGlyphs, box dashBoxID, i int, r snapshot.RunningJob) string {
+	ref := "scan"
+	if r.Issue > 0 {
+		ref = fmt.Sprintf("#%d", r.Issue)
+	}
+	line := fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD))
+	if m.focus == box && i == m.boxSelClamped(box) {
+		return selStyle.Render(ansi.Strip(g.cur + " " + line))
+	}
+	return line
+}
+
 func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	s := m.snap
 	var slots []string
@@ -327,12 +352,8 @@ func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	}
 	free := max(s.Pool.Max-s.Pool.Used, 0)
 	out := []string{fmt.Sprintf("%s  %d slots free", strings.Join(slots, " "), free)}
-	for _, r := range s.Running {
-		ref := "scan"
-		if r.Issue > 0 {
-			ref = fmt.Sprintf("#%d", r.Issue)
-		}
-		out = append(out, fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD)))
+	for i, r := range s.Running {
+		out = append(out, jobLine(m, g, boxRunning, i, r))
 	}
 	if len(s.Running) == 0 && s.Idle.Text != "" {
 		out = append(out, dimStyle.Render("nothing running: "+Trunc(s.Idle.Text, 80)))
@@ -368,15 +389,11 @@ func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	return out
 }
 
-func jobsRows(m Model) []string {
+func jobsRows(m Model, g dashGlyphs) []string {
 	s := m.snap.Spend
 	out := []string{}
-	for _, r := range m.snap.Running {
-		ref := "scan"
-		if r.Issue > 0 {
-			ref = fmt.Sprintf("#%d", r.Issue)
-		}
-		out = append(out, fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD)))
+	for i, r := range m.snap.Running {
+		out = append(out, jobLine(m, g, boxJobs, i, r))
 	}
 	if len(out) == 0 {
 		out = append(out, dimStyle.Render("no job running"))
@@ -451,13 +468,22 @@ func tickTail(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
 
 func eventRows(m Model, n, w int) []string {
 	ev := m.snap.Events
-	if len(ev) > n {
-		ev = ev[len(ev)-n:]
+	out := make([]string, 0, min(len(ev), max(n, 0)))
+	sel := -1
+	if m.focus == boxEvents {
+		sel = m.boxSelClamped(boxEvents)
 	}
-	out := make([]string, 0, len(ev))
-	for i := len(ev) - 1; i >= 0; i-- {
-		e := ev[i]
-		out = append(out, fmt.Sprintf("%s  %s %s", e.Time.UTC().Format("15:04:05"), Trunc(e.Msg, 120), Trunc(e.Attrs, 200)))
+	start := 0
+	if sel >= n {
+		start = sel - n + 1
+	}
+	for i := start; i < len(ev) && len(out) < n; i++ {
+		e := ev[len(ev)-1-i]
+		line := fmt.Sprintf("%s  %s %s", e.Time.UTC().Format("15:04:05"), Trunc(e.Msg, 120), Trunc(e.Attrs, 200))
+		if i == sel {
+			line = selStyle.Render(ansi.Strip("> " + line))
+		}
+		out = append(out, line)
 	}
 	if len(out) == 0 {
 		out = append(out, dimStyle.Render("no events yet"))
@@ -481,26 +507,26 @@ func renderDashboard(m Model, bodyH int) []string {
 	}
 	panels := struct{ issues, detail, run, jobs, limits, tick func(w, h int) []string }{}
 	panels.issues = func(pw, ph int) []string {
-		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, true)
+		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, m.focus == boxIssues)
 	}
 	panels.detail = func(pw, ph int) []string {
 		title := "Selected"
 		if len(rows) > 0 {
 			title = fmt.Sprintf("#%d %s", rows[m.clampSel(len(rows))].Issue, Trunc(rows[m.clampSel(len(rows))].Title, 40))
 		}
-		return dashBox(g, title, "enter: full detail", detailRows(m, rows, m.expand), pw, ph, false)
+		return dashBox(g, title, "enter: open", detailRows(m, rows, false), pw, ph, m.focus == boxSelected)
 	}
 	panels.run = func(pw, ph int) []string {
-		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, false)
+		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, m.focus == boxRunning)
 	}
 	panels.jobs = func(pw, ph int) []string {
-		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m), pw, ph, false)
+		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m, g), pw, ph, m.focus == boxJobs)
 	}
 	panels.limits = func(pw, ph int) []string {
-		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, false)
+		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, m.focus == boxLimits)
 	}
 	panels.tick = func(pw, ph int) []string {
-		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, false)
+		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, m.focus == boxTick)
 	}
 
 	var out []string
@@ -514,11 +540,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		topH := mainH * 11 / 18
 		botH := mainH - topH
 		lw := w * 52 / 80
-		if m.expand {
-			out = append(out, hjoin(panels.detail(lw, topH), panels.tick(w-lw, topH))...)
-		} else {
-			out = append(out, hjoin(panels.issues(lw, topH), panels.tick(w-lw, topH))...)
-		}
+		out = append(out, hjoin(panels.issues(lw, topH), panels.tick(w-lw, topH))...)
 		out = append(out, hjoin(panels.run(lw, botH), panels.limits(w-lw, botH))...)
 		out = append(out, eventRows(m, evH, w)...)
 	case w < dashWideWidth:
@@ -528,9 +550,6 @@ func renderDashboard(m Model, bodyH int) []string {
 		lw := w * 55 / 100
 		rw := w - lw
 		dh := mainH * 3 / 10
-		if m.expand {
-			dh = mainH * 6 / 10
-		}
 		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)
 		right := vsplit(rw, mainH, []int{3, 2, 2, 3}, []func(h int) []string{
 			func(h int) []string { return panels.tick(rw, h) },
@@ -539,7 +558,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(rw, h) },
 		})
 		out = append(out, hjoin(left, right)...)
-		out = append(out, dashBox(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, false)...)
+		out = append(out, dashBox(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
 	default:
 		evH := min(max(len(s.Events), 1), 7) + 2
 		evH = min(evH, bodyH/3)
@@ -548,9 +567,6 @@ func renderDashboard(m Model, bodyH int) []string {
 		mw := w * 27 / 100
 		rw := w - lw - mw
 		dh := mainH * 28 / 100
-		if m.expand {
-			dh = mainH * 60 / 100
-		}
 		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)
 		mid := vsplit(mw, mainH, []int{2, 3, 4}, []func(h int) []string{
 			func(h int) []string { return panels.run(mw, h) },
@@ -558,7 +574,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(mw, h) },
 		})
 		out = append(out, hjoin(left, mid, panels.tick(rw, mainH))...)
-		out = append(out, dashBox(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, false)...)
+		out = append(out, dashBox(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
 	}
 	for len(out) < bodyH {
 		out = append(out, "")

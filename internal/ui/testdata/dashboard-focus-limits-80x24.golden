@@ -1,0 +1,24 @@
+ard serve  o/r  [1 Dashboard]                                                Ard
+ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
+┌─ Issues · 5 open ─────────────────── j/k  enter ─┐┌─ Next tick ──────────────┐
+│▸ ● #659  running        flaky lock test …   $0.22││triage       0:52  every …│
+│  ● #643  running        lint: errcheck i…       -││ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   │
+│  ! #56   needs-human    kimi agent adapt…   $4.00││                          │
+│  ! #240  tests-failed   limits: pause/re…       -││merger       1:03  every …│
+│  + #538  done           docs: findings i…   $0.43││ ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱   │
+│                                                  ││                          │
+│                                                  ││workers      1:25  every …│
+│                                                  ││ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   │
+│                                                  ││                          │
+└──────────────────────────────────────────────────┘└──────────────────────────┘
+┌─ Running 2/3 ────────────────────── pool  + / - ─┐┏━ Budget & limits ━━━━━━━━┓
+│● ● ○  1 slots free                               │┃spend today               ┃
+│#659 worker:engineer 4m00s $0.41                  │┃ ░░░░░░░░  $1.03/$50      ┃
+│#643 review:eng-review 1m30s -                    │┃five_hour                 ┃
+│queued  worker:engineer x2                        │┃ █░░░░░░░   9%  ok        ┃
+│ETA all clear  ~?                                 │┃seven_day                 ┃
+│                                                  │┃ █░░░░░░░  11%  ok        ┃
+└──────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+02:28:04  new loop=x                                                            
+02:28:04  old issue=5                                                           
+1-5 views  tab  ? help  left/right box  j/k select  enter: nothing here  o open…

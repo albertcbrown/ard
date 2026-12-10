@@ -1,0 +1,40 @@
+ard serve  o/r  [1 Dashboard]                                                                                        Ard
+ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                   v0.1.2
+┌─ Issues · 5 open ───────────────────────────────── j/k  enter ─┐┌─ Next tick ────────────────────────────────────────┐
+│▸ ● #659  running        flaky lock test under -race       $0.22││triage       0:52  every 2m                         │
+│  ● #643  running        lint: errcheck in internal/lim…       -││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+│  ! #56   needs-human    kimi agent adapter                $4.00││                                                    │
+│  ! #240  tests-failed   limits: pause/resume notices          -││merger       1:03  every 2m                         │
+│  + #538  done           docs: findings in github/query    $0.43││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+│                                                                ││                                                    │
+│                                                                ││workers      1:25  every 3m                         │
+│                                                                │└────────────────────────────────────────────────────┘
+│                                                                │┌─ Running 2/3 ──────────────────────── pool  + / - ─┐
+│                                                                ││● ● ○  1 slots free                                 │
+│                                                                ││#659 worker:engineer 4m00s $0.41                    │
+│                                                                ││#643 review:eng-review 1m30s -                      │
+│                                                                ││queued  worker:engineer x2                          │
+│                                                                │└────────────────────────────────────────────────────┘
+│                                                                │┌─ Jobs · this session ────────────────────── $1.03 ─┐
+│                                                                ││#659 worker:engineer 4m00s $0.41                    │
+│                                                                ││#643 review:eng-review 1m30s -                      │
+│                                                                ││session  $1.03                                      │
+│                                                                ││                                                    │
+│                                                                │└────────────────────────────────────────────────────┘
+│                                                                │┌─ Budget & limits ──────────────────────────────────┐
+│                                                                ││spend today                                         │
+└────────────────────────────────────────────────────────────────┘│ █░░░░░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50            │
+┏━ #659 flaky lock test under -race ━━━━━━━━━━━━━━━ enter: open ━┓│five_hour                                           │
+┃state    running                                                ┃│ ███░░░░░░░░░░░░░░░░░░░░░░░░░   9%  ok              │
+┃why      a job is running on it                                 ┃│   resets 01:28Z                                    │
+┃cost     $0.22 lifetime                                         ┃│seven_day                                           │
+┃                                                                ┃│ ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%  ok              │
+┃                                                                ┃│   resets 10:28Z                                    │
+┃                                                                ┃│paused limit opus until 03:28Z                      │
+┃                                                                ┃│                                                    │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────────────────┘
+┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐
+│02:28:04  new loop=x                                                                                                  │
+│02:28:04  old issue=5                                                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+1-5 views  tab  ? help  left/right box  j/k select  enter open  o open  a approve  p pause  +/- slots  r redraw  q quit 

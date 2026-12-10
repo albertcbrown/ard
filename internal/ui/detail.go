@@ -26,6 +26,9 @@ func (m *Model) openDetail(n int) {
 func (m *Model) closeDetail() {
 	m.detail = false
 	m.view, m.selected = m.back.view, m.back.selected
+	if m.view == 1 {
+		m.popDash()
+	}
 	m.move(0)
 }
 
