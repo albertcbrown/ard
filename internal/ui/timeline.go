@@ -28,20 +28,13 @@ func tlLayout(w int) int {
 	return layNarrow
 }
 
-var (
-	redStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	yellowStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	blueStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	greenStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-)
-
 // tlGlyphs are the marks the view draws; some are ambiguous width, so a
 // non-UTF-8 locale gets ASCII ones.
 type tlGlyphs struct {
 	diamond, dot, ran, proj, queue, now, axis, reset, arrow, sep, to, ell string
 }
 
-func glyphs(utf8 bool) tlGlyphs {
+func tlGlyphSet(utf8 bool) tlGlyphs {
 	if utf8 {
 		return tlGlyphs{"◆", "●", "█", "▒", "░", "│", "─", "▼", "→", "·", "→", "…"}
 	}
@@ -63,7 +56,7 @@ func (m Model) glyphSet() tlGlyphs {
 	if get == nil {
 		get = os.Getenv
 	}
-	return glyphs(isUTF8(get))
+	return tlGlyphSet(isUTF8(get))
 }
 
 // tlItem is one row of the Not-workable list.

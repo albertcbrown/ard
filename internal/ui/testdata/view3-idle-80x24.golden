@@ -1,0 +1,24 @@
+ard serve  o/r  [3 Master-detail]                                            Ard
+ok  2026-12-09 02:28:04Z  today $0.00                                     v0.1.2
+┏━ Issues 6 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ enter: details ━┓
+┃   ! #56   needs-human   kimi agent adapter                                   ┃
+┃ ▸ ! #240  review failed limits: post pause/resume notices on the status issue┃
+┃   ? #659  not approved  flaky lock test under -race                          ┃
+┃   ? #660  not approved  committer: retry push on transient errors            ┃
+┃   ~ #643  waiting       lint: errcheck in internal/limits                    ┃
+┃   + #538  done                                                               ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┃
+┃ #240 The eng-review job failed before giving a verdict: the agent hit its tu…┃
+┃ do: remove the failed label to re-run the review                             ┃
+┃ cost $0.15 over 4 jobs (total) · j/k move  enter detail  [/] tab             ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Next tick ──────────────────────────────────────────────────────────────────┐
+│ triage     0:52     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱                 │
+│ merger     1:03     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱                 │
+│ scanners   now      ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱                 │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p …

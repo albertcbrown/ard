@@ -3,7 +3,9 @@
 ║                                                                                                                                                                                               v0.1.2 ║
 ║ Navigate                                                                                                                                                                                             ║
 ║   j/k  down/up      move selection                                                                                                                                                                   ║
-║   esc               close help                                                                                                                                                                       ║
+║   enter             view 3: focus the detail (narrow: full-screen detail)                                                                                                                            ║
+║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                                                                                                ║
+║   esc               close help; view 3: back to the list                                                                                                                                             ║
 ║                                                                                                                                                                                                      ║
 ║ Views                                                                                                                                                                                                ║
 ║   1-5               switch to view 1-5                                                                                                                                                               ║
@@ -34,8 +36,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
