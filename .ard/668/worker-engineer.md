@@ -3,20 +3,21 @@ role: engineer
 status: done
 attempt: 1
 ---
-Makes the dashboard explain why the system is idle or blocked: the snapshot now carries blocking reasons, an idle reason with next scan/triage times, and needs-you items, and per-loop outcomes feed them. This round merges main into the branch and resolves four conflicts.
+Adds a command-center view that explains why ard is idle and why each issue or PR is blocked, as plan.md describes. Claiming loops report their last tick (candidates, claims, skip reasons) through an optional interface, and the snapshot derives the idle reason, blocking reasons and the "needs you" list from that and from existing state, with no new GitHub calls.
 
 ## Changes
-- internal/snapshot, internal/ui, internal/controller, internal/servecmd, loops and limits: idle and blocking reasons, NeedsYou items, per-loop Outcome hooks, as in the earlier rounds.
-- Merge with main's tick-timer work: tick info now uses main's NextAt/Backoff/Active fields; the branch's own Next field is gone and idle.go and idle_test.go read NextAt.
-
-## Conflicts
-- internal/controller/controller.go: kept main's TickInfo fields and recordNext(loop, at, backoff); removed the branch's duplicate recordNext.
-- internal/controller/scheduler.go: kept main's backoff tracking, dropped the branch's extra recordNext call.
-- internal/snapshot/snapshot.go: TickView uses NextAt, Backoff, Active; the Ticks copy passes them.
-- internal/ui/view.go: kept both idleTail (branch) and countdown (main).
+- internal/controller: optional `OutcomeReporter`, `OutcomeRecorder` and `Controller.Outcomes()`.
+- internal/{worker,triage,reviewer,merger}: each loop records candidates, claims and skips and implements `Outcome()`.
+- internal/snapshot: bounded open-issues cache, blocking-reason derivation, idle-reason derivation, and the new Snapshot fields. `NeedsYou` is now sorted by code and issue and deduplicated by code and issue.
+- internal/servecmd, internal/ui: wiring, titles drawn through `Clean`, glossary in the help text.
 
 ## Testing
-go vet and go test pass for snapshot, controller, ui, servecmd and limits (including notify). gofmt is clean on the touched packages. No conflict markers remain.
+Ran `go test` on internal/worker, triage, reviewer, merger and snapshot (pass) and gofmt and go vet on the changed packages. I did not rerun `make lint` or the full `-race` suite in this round.
+
+## Review findings
+- internal/{worker,merger,reviewer,triage}/outcome_test.go: fixed. Each file now runs a Tick against the harness fakes and asserts Candidates, Claims and Skips: a claim for triage and reviewer; a claim plus one awaiting-approval skip for worker; a merge and a `checks_pending` skip for merger. There is also a before-first-tick check for each.
+- internal/snapshot/open.go: fixed. `sortNeeds` orders NeedsYou by code and issue and drops repeats, with a unit test in open_test.go.
 
 ## Open issues
-- Three earlier non-blocking review findings remain unchanged: per-loop Outcome scenario tests, NeedsYou map-order flicker, and duplicate NeedsYou items per issue.
+- Skip scenarios for triage (held, not admitted) and reviewer are not covered; only claims are.
+- The earlier lint timeout and the parse error in internal/roles/testdata are not from this change.
