@@ -5,7 +5,8 @@
 ║   j/k  down/up      move selection (1: box; 5: Do next)                                                              ║
 ║   enter             open the issue detail (view 1: the focused box's pick; 5: expand)                                ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                ║
-║   esc               close help; back to the list; collapse the card (detail: up/down job, pgup/pgdn text)            ║
+║   esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn… ║
+║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
 ║                                                                                                                      ║
 ║ Views                                                                                                                ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                    ║
@@ -36,5 +37,4 @@
 ║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ║ not-approved: not approved yet -> add ard:approved                                                                   ║
-║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

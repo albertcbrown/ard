@@ -1,0 +1,24 @@
+ard › o/r › #7 › job worker:engineer                                    esc back
+job j0                                                                          
+┏━ Job ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID        01JOBID                                                            ┃
+┃ Stage     worker:engineer                                                    ┃
+┃ Status    failed · attempt 3                                                 ┃
+┃ Start     04:00:00Z   End 04:07:00Z   Took 7m00s                             ┃
+┃ Cost      $0.42                                                              ┃
+┃ Tokens    in 100  out 200  cache write 3  cache read 4                       ┃
+┃ Failed    tests failed                                                       ┃
+┃ Branch    ard/7-x                                                            ┃
+┃ PR        https://github.com/o/r/pull/9                                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Output files ───────────────────────────────────────────────────────────────┐
+│ ▸ close-out    .ard/7/worker-engineer.md                                     │
+│   log          .ard/7/logs/worker-engineer-20261210T040000.000Z.log          │
+│   costs        .ard/7/costs/01JOBID.json                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+esc back  ↑/↓ file  enter view  ? help  q quit                                  

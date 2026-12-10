@@ -105,7 +105,7 @@ func TestRunWithUI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var stopped atomic.Bool
 	cancel()
-	err := runWithUI(ctx, func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
+	err := runWithUI(ctx, func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
 	if err != nil || !stopped.Load() {
 		t.Errorf("err %v stopped %v", err, stopped.Load())
 	}
@@ -115,7 +115,7 @@ func TestRunWithUI(t *testing.T) {
 	stopped.Store(false)
 	done := make(chan error, 1)
 	go func() {
-		done <- runWithUI(context.Background(), func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
+		done <- runWithUI(context.Background(), func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
 	}()
 	fp := <-progs
 	fp.Send(tea.Quit())

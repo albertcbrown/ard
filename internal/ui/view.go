@@ -144,6 +144,16 @@ func frameTop(m Model, w int) []string {
 const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
 
 func (m Model) footer() string {
+	if m.jobPage {
+		footer := "esc back  ↑/↓ file  enter view  ? help  q quit"
+		if m.jobView {
+			footer = "esc back  pgup/pgdn scroll  ? help  q quit"
+		}
+		if m.confirmQuit {
+			footer = "quit? y/n"
+		}
+		return footer
+	}
 	if m.detail {
 		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
 		if m.hold != nil {
@@ -226,6 +236,16 @@ func Render(m Model) string {
 		rows = renderConfig(m)
 	case m.help:
 		rows = renderHelp(m)
+	case m.jobPage:
+		bodyH := h - 3
+		rows = renderJobPage(m, bodyH)
+		if len(rows) > bodyH+2 {
+			rows = rows[:bodyH+2]
+		}
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, dimStyle.Render(m.footer()))
 	case m.detail:
 		bodyH := h - 3
 		rows = renderDetail(m, bodyH)
@@ -285,7 +305,8 @@ var helpText = []string{
 	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  esc               close help; back to the list; collapse the card (detail: up/down job, pgup/pgdn text)",
+	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
+	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
