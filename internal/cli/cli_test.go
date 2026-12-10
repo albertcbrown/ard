@@ -272,8 +272,8 @@ func TestRunHandlers(t *testing.T) {
 	t.Run("handler can write to env writers", func(t *testing.T) {
 		h := Handlers{
 			Serve: func(_ context.Context, e *Env, _ ServeOpts) error {
-				fmt.Fprint(e.Stdout, "hello stdout")
-				return nil
+				_, err := fmt.Fprint(e.Stdout, "hello stdout")
+				return err
 			},
 		}
 		var stdout, stderr strings.Builder
