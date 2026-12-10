@@ -260,3 +260,27 @@ func TestRunClosesScannerOnlyIssues(t *testing.T) {
 		}
 	}
 }
+
+func TestTick(t *testing.T) {
+	env := controller.Env{Log: quiet, Cfg: cfg()}
+	t.Run("closes eligible issue", func(t *testing.T) {
+		f, c := newEnv(t)
+		n := f.SeedIssue(old())
+		if err := c.Tick(context.Background(), env); err != nil {
+			t.Fatal(err)
+		}
+		is := closedState(t, f, n)
+		if is.State != github.StateClosed || is.StateReason != github.ReasonNotPlanned {
+			t.Errorf("state %s reason %s", is.State, is.StateReason)
+		}
+	})
+	t.Run("no bot identity", func(t *testing.T) {
+		f := fake.New(fake.WithIdentity(github.Identity{Login: "alice", Kind: github.AuthToken}), fake.WithClock(func() time.Time { return t0 }))
+		f.SeedIssue(old())
+		c := New(f, effects.NewLive(f, nil, quiet), func() time.Time { return t0 })
+		err := c.Tick(context.Background(), env)
+		if !errors.Is(err, ErrNoBotIdentity) || len(f.Writes()) != 0 {
+			t.Errorf("err %v, writes %v", err, f.Writes())
+		}
+	})
+}
