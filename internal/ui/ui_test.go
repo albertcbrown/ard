@@ -139,7 +139,7 @@ func TestGolden(t *testing.T) {
 		}
 	}
 	bm, sm := model(200, 60, fixed()), model(80, 24, fixed())
-	bm.view, sm.view = 1, 1 // the shared body
+	bm.view, sm.view = 2, 2 // the shared body
 	big, small := ansi.Strip(Render(bm)), ansi.Strip(Render(sm))
 	if !strings.Contains(big, "Recent events") || strings.Contains(small, "Recent events") {
 		t.Error("events panel must appear only on the large frame")
@@ -174,7 +174,7 @@ func TestShrinkBlanksDroppedRows(t *testing.T) {
 	s := fixed()
 	s.Issues = s.Issues[:10]
 	m := model(80, 40, s)
-	m.view = 1 // the shared body
+	m.view = 2 // the shared body
 	before := strings.Split(ansi.Strip(Render(m)), "\n")
 	m.snap.Issues = s.Issues[:3]
 	after := strings.Split(ansi.Strip(Render(m)), "\n")
