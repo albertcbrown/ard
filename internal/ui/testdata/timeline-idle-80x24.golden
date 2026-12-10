@@ -1,0 +1,24 @@
+ard serve  o/r  [4 Timeline]                                                 Ard
+ok  2026-12-09 02:34:08Z  today $0.00                                     v0.1.2
+Next ticks · now → +5 min                                                       
+triage     ────────────────────◆───────────────────────────── next in 2:05      
+Running 0/3 · pods                                                              
+1 free                     │                                            -       
+2 free                     │                                            -       
+3 free                     │                                            -       
+             -3m           now            +3m           +6m         +9m         
+             █ ran  ▒ projected  ░ queued  │ now                                
+Horizon · now → +8h                                                             
+limits: no readings                                                             
+paused work: none                                                               
+             now         +2h         +4h         +6h      +8h                   
+Not workable (0)                                                                
+nothing blocked                                                                 
+you: 0 waiting on you                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r re…
