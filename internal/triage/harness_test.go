@@ -176,6 +176,8 @@ type harness struct {
 	ledger string
 	// noCred leaves the model credential unset.
 	noCred bool
+	// wakes records the injected Wake calls as "reason:names".
+	wakes []string
 	// noPlan holds issues without a plan.md; planErr fails the check.
 	noPlan  map[int]bool
 	planErr error
@@ -248,6 +250,9 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	h.loop = New(Deps{
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin,
 		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
+		Wake: func(reason string, names ...string) {
+			h.wakes = append(h.wakes, reason+":"+strings.Join(names, ","))
+		},
 		Repo: "o/r", RepoDir: t.TempDir(), Poll: 5 * time.Millisecond, Log: quiet,
 		PlanExists: func(_ context.Context, n int) (bool, error) { return !h.noPlan[n], h.planErr },
 		MainSHA: func(context.Context) (string, error) {

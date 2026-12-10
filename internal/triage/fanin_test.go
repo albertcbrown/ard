@@ -189,6 +189,29 @@ func TestGateStartsWorker(t *testing.T) {
 	}
 }
 
+func TestGateWakesWorkersOncePerTick(t *testing.T) {
+	h := gateHarness(t, false)
+	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	h.mustTick()
+	if len(h.wakes) != 1 || h.wakes[0] != "start:workers" {
+		t.Fatalf("wakes = %v", h.wakes)
+	}
+	h.mustTick()
+	if len(h.wakes) != 1 {
+		t.Errorf("idle tick woke: %v", h.wakes)
+	}
+}
+
+func TestGateHoldDoesNotWake(t *testing.T) {
+	h := gateHarness(t, true)
+	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	h.mustTick()
+	if len(h.wakes) != 0 {
+		t.Errorf("held gate woke: %v", h.wakes)
+	}
+}
+
 func TestGateNoPlan(t *testing.T) {
 	for _, approval := range []bool{true, false} {
 		h := gateHarness(t, approval)

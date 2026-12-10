@@ -12,6 +12,7 @@ import (
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/intake"
@@ -203,6 +204,9 @@ func (t *tick) fanIn(ctx context.Context) []error {
 			errs = append(errs, err)
 		}
 	}
+	if t.started && l.d.Wake != nil {
+		l.d.Wake(controller.WakeStart, "workers")
+	}
 	return errs
 }
 
@@ -346,6 +350,7 @@ func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker str
 	}
 	t.gateEvent(ctx, n, "start", rStart, worker)
 	t.log.Info("triage.gate", "issue", n, "verdict", "start", "worker", worker)
+	t.started = true
 	return nil
 }
 
