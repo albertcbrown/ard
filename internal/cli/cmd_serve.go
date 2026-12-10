@@ -25,6 +25,7 @@ func newServe(app *App) *cobra.Command {
 				if app.Handlers.Serve == nil {
 					return notImpl(cmd.CommandPath(), "#15")
 				}
+				opts.Version = app.Version
 				return app.Handlers.Serve(ctx, e, opts)
 			})
 		},

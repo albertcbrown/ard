@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -60,7 +61,7 @@ func TestUnpauseAsksToConfirm(t *testing.T) {
 	file := snapshot.PauseView{Loop: "w", Reason: controller.ReasonPauseFile}
 	m, _ := ctlModel(f, file)
 	m = pressKey(m, "p")
-	if !m.confirmUnpause || f.pause != 0 || !strings.Contains(Render(m), "unpause?") || !strings.Contains(Render(m), "PAUSED (file)") {
+	if !m.confirmUnpause || f.pause != 0 || !strings.Contains(Render(m), "unpause?") || !strings.Contains(Render(m), "paused  ") {
 		t.Fatalf("confirm=%v pause=%d", m.confirmUnpause, f.pause)
 	}
 	m = pressKey(m, "n")
@@ -115,9 +116,12 @@ func TestNilControlsInert(t *testing.T) {
 func TestHeaderOverrideDrainingAndHelp(t *testing.T) {
 	s := snapshot.Snapshot{Pool: snapshot.PoolView{Used: 3, Max: 2, ConfigMax: 3, Override: true}}
 	m := model(120, 40, s)
+	if !strings.Contains(ansi.Strip(Render(m)), "Running 3/2 (config 3) draining") {
+		t.Error("heading missing")
+	}
 	m.help = true
 	out := Render(m)
-	for _, want := range []string{"max_pods 2 (config 3)", "draining", "dry-run: the pause file and slot override still apply locally"} {
+	for _, want := range []string{"dry-run: the pause file and slot override still apply locally"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}

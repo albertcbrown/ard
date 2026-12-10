@@ -343,6 +343,15 @@ func TestJobCommands(t *testing.T) {
 	}
 }
 
+func TestServeVersion(t *testing.T) {
+	var got ServeOpts
+	h := Handlers{Serve: func(_ context.Context, _ *Env, o ServeOpts) error { got = o; return nil }}
+	var so, se strings.Builder
+	if code := Run([]string{"serve"}, &so, &se, h, "v1.2.3"); code != 0 || got.Version != "v1.2.3" {
+		t.Fatalf("code %d version %q", code, got.Version)
+	}
+}
+
 func TestServeK8sFlags(t *testing.T) {
 	const dig = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	run := func(args ...string) (ServeOpts, int, string) {

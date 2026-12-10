@@ -34,6 +34,15 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if key == "r" || key == "ctrl+l" {
+		return m, tea.ClearScreen // redraw only: confirms and selection stay
+	}
+	if m.help {
+		if key == "?" || key == "esc" {
+			m.help = false
+		}
+		return m, nil
+	}
 	if m.confirmQuit {
 		if key == "y" || key == "enter" {
 			return m, tea.Quit
@@ -65,6 +74,12 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 	}
 	switch key {
+	case "1", "2", "3", "4", "5":
+		m.view = int(key[0] - '0')
+	case "tab":
+		m.view = m.view%5 + 1
+	case "shift+tab":
+		m.view = (m.view+3)%5 + 1
 	case "p":
 		m.pauseKey()
 	case "+", "=":

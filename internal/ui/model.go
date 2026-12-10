@@ -15,6 +15,7 @@ import (
 type Model struct {
 	Repo    string // owner/repo
 	LogPath string // shown in the header
+	version string // ard build version, shown under the brand
 
 	take func(context.Context) snapshot.Snapshot
 	open func(url string) error
@@ -25,6 +26,8 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
+	view           int  // active view, 1..5
+	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
 
@@ -81,8 +84,11 @@ type snapMsg snapshot.Snapshot
 const RefreshEvery = time.Second
 
 // New returns a Model. take must make no GitHub call; open may be nil.
-func New(repo, logPath string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
-	return Model{Repo: repo, LogPath: logPath, take: take, open: open, width: 80, height: 24}
+// viewNames are the names of views 1..5.
+var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashboard"}
+
+func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
+	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3}
 }
 
 func (m Model) tick() tea.Cmd {
@@ -101,7 +107,8 @@ func (m Model) Init() tea.Cmd { return m.fetch() }
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
+		m.width, m.height, m.sized = msg.Width, msg.Height, true
+		return m, tea.ClearScreen
 	case tickMsg:
 		if m.toast != "" && !m.clock().Before(m.toastUntil) {
 			m.toast = ""

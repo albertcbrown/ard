@@ -81,11 +81,11 @@ var gitBin = ""
 
 // Serve is the handler behind `ard serve`.
 func Serve(ctx context.Context, e *cli.Env, o cli.ServeOpts) error {
-	return serveLoops(ctx, e, buildDeps, o.Loops, o.K8s, o.UI)
+	return serveLoops(ctx, e, buildDeps, o.Loops, o.K8s, o.UI, o.Version)
 }
 
 func serve(ctx context.Context, e *cli.Env, build builder) error {
-	return serveLoops(ctx, e, build, nil, cli.K8sOpts{}, uiOff)
+	return serveLoops(ctx, e, build, nil, cli.K8sOpts{}, uiOff, "")
 }
 
 // loopNames lists the names of loops, for the serve.loops log line.
@@ -132,7 +132,7 @@ var dockerProbe = func(ctx context.Context) ([]byte, error) {
 	return exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").CombinedOutput()
 }
 
-func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []string, k8s cli.K8sOpts, uiMode string) error {
+func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []string, k8s cli.K8sOpts, uiMode, version string) error {
 	if _, err := selectLoops(nil, wantLoops); err != nil {
 		return err
 	}
@@ -397,7 +397,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 	log.Info("serve.start", "repo", repo.String(), "dry_run", e.DryRun, "identity", identityOf(ctx, d.Reader), "pause_file", pausePath, "config_sha", startSHA)
 	if useUI {
-		return runWithUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), repo.String(), logPath, os.Stdin, e.Stdout)
+		return runWithUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
 }

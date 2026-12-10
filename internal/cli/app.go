@@ -52,6 +52,8 @@ type ServeOpts struct {
 	// K8s holds the cluster settings of the Kubernetes executor (#318). They
 	// are read only when the config says executor: k8s.
 	K8s K8sOpts
+	// Version is the ard build version, shown in the command center.
+	Version string
 }
 
 // K8sOpts are the `ard serve --k8s-*` flags. Each has an ARD_K8S_* env
