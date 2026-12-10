@@ -200,8 +200,8 @@ func calmCost(s snapshot.Snapshot) string {
 	return c
 }
 
-// sideBySide joins two columns; the left is padded to lw cells.
-func sideBySide(l, r []string, lw int) []string {
+// calmSideBySide joins two columns; the left is padded to lw cells.
+func calmSideBySide(l, r []string, lw int) []string {
 	n := max(len(l), len(r))
 	out := make([]string, n)
 	for i := range out {
@@ -297,7 +297,7 @@ func renderCalm(m Model, w, bodyH int) []string {
 		lw := (w - 2*indent) / 2
 		l := append([]string{headStyle.Render("Also waiting on you")}, you...)
 		r := append([]string{headStyle.Render("Waiting on others")}, others...)
-		add(body(sideBySide(l, r, lw))...)
+		add(body(calmSideBySide(l, r, lw))...)
 		add("")
 	case narrow:
 		add(body(append(you, others...))...)
