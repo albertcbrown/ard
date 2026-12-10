@@ -6,7 +6,7 @@ paused workers: label
 limit opus until 14:00Z
 error state: boom
 Running (1)
-#414   worker:engineer 5m00s/1h00m $1.25
+#414 PR#628 worker:engineer 5m00s/1h00m $1.25
 Waiting
 worker:engineer 3 slot oldest 1m30s
 Limits
