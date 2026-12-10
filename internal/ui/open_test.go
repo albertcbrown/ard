@@ -20,7 +20,9 @@ func openSnap() snapshot.Snapshot {
 }
 
 func TestOpenIssuesTitlesCleaned(t *testing.T) {
-	out := Render(model(160, 50, openSnap()))
+	om := model(160, 50, openSnap())
+	om.view = 1 // the shared body
+	out := Render(om)
 	if strings.Contains(out, "\x1b[31m") {
 		t.Fatal("raw escape in output")
 	}
@@ -38,7 +40,9 @@ func TestIdleAndNeedsYouShown(t *testing.T) {
 		NeedsYou: []snapshot.NeedsItem{{Code: "needs-human", Issue: 4, Title: "\x1b[1mT", Text: "stuck", Clear: "remove label"},
 			{Code: "host-untrusted", Text: "no container", Clear: "set image"}},
 	}
-	plain := ansi.Strip(Render(model(80, 24, s)))
+	im := model(80, 24, s)
+	im.view = 1 // the shared body
+	plain := ansi.Strip(Render(im))
 	for _, want := range []string{"idle nothing to do (next scan 13:00Z)", "Needs you (2)", "#4", "host", "host-untrusted"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)

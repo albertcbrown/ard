@@ -33,6 +33,8 @@ type Model struct {
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
+	tab            int  // detail tab of view 3
+	focusDetail    bool // enter pressed in view 3
 
 	ctl            Controls
 	now            func() time.Time
@@ -91,7 +93,7 @@ var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashbo
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
-	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: !utf8Locale()}
+	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: asciiFromEnv()}
 }
 
 func (m Model) tick() tea.Cmd {

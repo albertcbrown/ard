@@ -46,7 +46,7 @@ type stageCol struct {
 	Cards     []stageCard
 }
 
-var markStyle = map[rune]lipgloss.Style{
+var stageMarkStyle = map[rune]lipgloss.Style{
 	'!': lipgloss.NewStyle().Foreground(lipgloss.Color("1")),
 	'?': lipgloss.NewStyle().Foreground(lipgloss.Color("3")),
 	'~': lipgloss.NewStyle().Foreground(lipgloss.Color("4")),
@@ -238,7 +238,7 @@ func (m Model) glyphMark(c rune) string {
 	if c == '●' {
 		g = glyph(m.ascii, "●", "*")
 	}
-	return markStyle[c].Render(g)
+	return stageMarkStyle[c].Render(g)
 }
 
 func (m Model) bar(p float64, n int) string {

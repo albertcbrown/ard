@@ -141,6 +141,9 @@ const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p 
 
 func (m Model) footer() string {
 	footer := defaultFooter
+	if m.view == 3 {
+		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
+	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
 	}
@@ -183,6 +186,8 @@ func Render(m Model) string {
 		var body []string
 		if m.view == 2 {
 			body = renderStages(m, bodyH)
+		} else if m.view == 3 && m.confirmApprove == nil {
+			body = renderMasterDetail(m, w, bodyH)
 		} else {
 			body = renderBody(m, bodyH)
 		}
@@ -212,7 +217,9 @@ var helpText = []string{
 	"",
 	"Navigate",
 	"  j/k  down/up      move selection",
-	"  esc               close help",
+	"  enter             view 3: focus the detail (narrow: full-screen detail)",
+	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+	"  esc               close help; view 3: back to the list",
 	"",
 	"Views",
 	"  1-5               switch to view 1-5",
