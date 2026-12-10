@@ -542,6 +542,7 @@ func (f *Fake) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]githu
 	return out, nil
 }
 
+// SearchIssues returns the issues and pull requests in the store that match the query q, sorted and ordered as o asks. A query the fake cannot parse is an error.
 func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 	unlock, err := f.beginRead("SearchIssues")
 	defer unlock()
@@ -586,6 +587,7 @@ func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) 
 	return out, nil
 }
 
+// ListComments returns the comments on issue n in creation order, skipping those created before since when since is non-zero. It fails when n is unknown or a fault is injected.
 func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error) {
 	unlock, err := f.beginRead("ListComments")
 	defer unlock()
@@ -606,6 +608,8 @@ func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]gith
 	return out, nil
 }
 
+// ListTimeline returns a copy of the timeline events recorded for issue or PR
+// n, or an error wrapping github.ErrNotFound when n does not exist.
 func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent, error) {
 	unlock, err := f.beginRead("ListTimeline")
 	defer unlock()
@@ -619,6 +623,7 @@ func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent,
 	return append([]github.TimelineEvent(nil), it.timeline...), nil
 }
 
+// ListLabels returns every seeded label, sorted by name.
 func (f *Fake) ListLabels(ctx context.Context) ([]github.Label, error) {
 	unlock, err := f.beginRead("ListLabels")
 	defer unlock()
@@ -659,6 +664,7 @@ func (f *Fake) GetPR(ctx context.Context, n int) (github.PullRequest, error) {
 	return it.copyPR(), nil
 }
 
+// ListPRs returns the seeded pull requests, oldest (lowest number) first. An empty State means open; Head and Base filter on the branch refs. MergedBy is cleared, as GitHub omits it from lists.
 func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error) {
 	unlock, err := f.beginRead("ListPRs")
 	defer unlock()
@@ -687,6 +693,7 @@ func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.Pull
 	return out, nil
 }
 
+// ListPRFiles returns a copy of the files seeded for pull request n, or an error wrapping github.ErrNotFound when n is missing or not a PR.
 func (f *Fake) ListPRFiles(ctx context.Context, n int) ([]github.PRFile, error) {
 	unlock, err := f.beginRead("ListPRFiles")
 	defer unlock()
@@ -747,6 +754,7 @@ func (f *Fake) RequiredChecks(ctx context.Context, branch string) (github.Requir
 	return r, nil
 }
 
+// ListCheckRuns returns a copy of the check runs recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun, error) {
 	unlock, err := f.beginRead("ListCheckRuns")
 	defer unlock()
@@ -756,6 +764,7 @@ func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun
 	return append([]github.CheckRun(nil), f.s.runs[sha]...), nil
 }
 
+// ListCommitStatuses returns a copy of the commit statuses recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCommitStatuses(ctx context.Context, sha string) ([]github.CommitStatus, error) {
 	unlock, err := f.beginRead("ListCommitStatuses")
 	defer unlock()
@@ -892,6 +901,7 @@ func (f *Fake) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) err
 	return nil
 }
 
+// PinIssue marks the issue n as pinned. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	unlock, err := f.begin("PinIssue", n)
 	defer unlock()
@@ -927,6 +937,7 @@ func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return nil
 }
 
+// RemoveLabel removes label from the issue or pull request n and records the removal in the timeline. A label the item does not have is not an error; an unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) RemoveLabel(ctx context.Context, n int, label string) error {
 	unlock, err := f.begin("RemoveLabel", n, label)
 	defer unlock()
@@ -1060,6 +1071,8 @@ func (f *Fake) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return nil
 }
 
+// MarkReady takes pull request n out of draft, moving a draft merge state to
+// clean. It returns an error wrapping github.ErrNotFound when n is not a PR.
 func (f *Fake) MarkReady(ctx context.Context, n int) error {
 	unlock, err := f.begin("MarkReady", n)
 	defer unlock()
@@ -1128,6 +1141,11 @@ func (f *Fake) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) 
 	return nil
 }
 
+// MergePR merges pull request n when in.SHA matches the head. It fails with
+// github.ErrConflict when the head moved, github.ErrNotMergeable when the PR
+// is closed, draft, dirty, blocked or of unknown mergeability, and
+// github.ErrNotFound when n is not a PR. Merging into main closes issues named
+// by Closes lines.
 func (f *Fake) MergePR(ctx context.Context, n int, in github.MergeInput) (github.MergeResult, error) {
 	unlock, err := f.begin("MergePR", n, in)
 	defer unlock()

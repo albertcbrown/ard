@@ -28,13 +28,13 @@ type GitleaksOptions struct {
 
 type gitleaks struct{ o GitleaksOptions }
 
+// gitleaksWaitDelay is how long Scan waits for the output pipes after the scanner was killed (exec.Cmd.WaitDelay).
+const gitleaksWaitDelay = time.Second
+
 // Gitleaks returns a Scanner that runs a gitleaks binary over the scanned
 // bytes (detect --no-git). It fails closed: a missing binary, an error exit,
 // a timeout or an unreadable report is an error. Findings carry only the
 // rule, line and column, never the matched text.
-// gitleaksWaitDelay is how long Scan waits for the output pipes after the scanner was killed (exec.Cmd.WaitDelay).
-const gitleaksWaitDelay = time.Second
-
 func Gitleaks(o GitleaksOptions) Scanner {
 	if o.Path == "" {
 		o.Path = "gitleaks"

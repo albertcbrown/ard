@@ -352,3 +352,51 @@ func TestTimeoutTransportRetriesSlowGET(t *testing.T) {
 		})
 	}
 }
+
+func TestSleepCtx(t *testing.T) {
+	live := func() (context.Context, context.CancelFunc) {
+		return context.WithCancel(context.Background())
+	}
+	cancelled := func() (context.Context, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx, cancel
+	}
+	tests := []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+		d    time.Duration
+		want error
+	}{
+		{"zero live", live, 0, nil},
+		{"negative live", live, -time.Second, nil},
+		{"zero cancelled", cancelled, 0, context.Canceled},
+		{"negative cancelled", cancelled, -time.Second, context.Canceled},
+		{"timer fires", live, time.Millisecond, nil},
+		{"positive cancelled", cancelled, time.Hour, context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := tt.ctx()
+			defer cancel()
+			if got := sleepCtx(ctx, tt.d); !errors.Is(got, tt.want) {
+				t.Fatalf("sleepCtx = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSleepCtxCancelDuringWait(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(5*time.Millisecond, cancel)
+	done := make(chan error, 1)
+	go func() { done <- sleepCtx(ctx, time.Hour) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("sleepCtx = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sleepCtx did not return after cancel")
+	}
+}

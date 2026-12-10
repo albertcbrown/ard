@@ -114,6 +114,7 @@ func (e *ScanError) Error() string {
 	return fmt.Sprintf("scan exited with status %d", e.Exit)
 }
 
+// Unwrap returns the underlying error so errors.Is and errors.As can see it.
 func (e *ScanError) Unwrap() error { return e.Err }
 
 // Run outcomes, recorded in the scanner's runs table.
