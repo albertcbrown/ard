@@ -1,0 +1,23 @@
+# ard's kimi config template (#56). The image keeps it read-only at
+# /usr/local/share/ard/kimi/config.toml; the kimi adapter copies it into the
+# job's own KIMI_CODE_HOME, which must be writable (kimi keeps sessions, logs
+# and locks there, and has no flag for another config path).
+#
+# It holds no credential. The provider reads its key from the environment
+# variable named by api_key_env; the executor passes KIMI_API_KEY by name.
+# Fields are kimi-code 2.9.1's config.toml schema (ProviderConfigSchema and the
+# [models] alias schema); re-check them when KIMI_VERSION changes.
+default_provider = "kimi"
+default_model = "kimi-for-coding"
+
+[providers.kimi]
+type = "kimi"
+base_url = "https://api.kimi.ai/coding/v1"
+api_key_env = "KIMI_API_KEY"
+
+# Limits are kimi's own catalog values for kimi-for-coding on kimi.ai.
+[models.kimi-for-coding]
+provider = "kimi"
+model = "kimi-for-coding"
+max_context_size = 1048576
+max_output_size = 32768
