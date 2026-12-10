@@ -28,5 +28,6 @@ RUN set -eu; \
 
 FROM ${GO_IMAGE}
 COPY --from=tools /out/jq /usr/local/bin/jq
-# The executor's /tmp is a noexec tmpfs; /var/tmp is writable by any --user.
-ENV TMPDIR=/var/tmp
+# The scan only writes intermediate files under mktemp -d: it needs a writable,
+# not executable, directory. Use the executor's --tmpfs /tmp; the root is
+# read-only, so /var/tmp is not writable.
