@@ -3,20 +3,25 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a `limits` notice loop that posts one pause and one resume comment per usage-limit episode on the status issue, restart-safe through `limits_notice` events plus comment markers, and a one-time warning when OAuth agent steps carry no usage reading. Per the owner's decision, CLAUDE.md is not touched; the layout line is in docs/layout.md.
+Adds a `limits` controller loop that posts one pause and one resume comment per limits episode on the status issue, plus a one-time no-signal warning. It also adds `PostOnceSince`, a `limits_notice` event kind, a persisted missed-reading counter and the episode summary. It never claims a job and is restart-safe through events plus comment markers.
 
 ## Changes
-- `internal/agentjob/job.go`: `PostOnceSince`; `PostOnce` now calls it with a zero time.
+- `internal/agentjob/job.go`: `PostOnceSince` (bounded marker scan); `PostOnce` uses it.
 - `internal/state/events.go`: `EventLimitsNotice`.
-- `internal/limits`: persisted missed-reading counter (`Missed`, `MissedCount`; `Observe` with readings resets it); `GateResult` gains `Window` and `ResetsAt`; new `summary.go` (`Summarize`, `Summary.Text`).
-- `internal/limits/notify` (new): the loop, `Claims()` false, fixed-template comments with no agent text and no `@`. Episode key is `<window>:<reset unix>` (a colon, so the marker has no `@`).
-- `internal/servecmd`: `limitsnotify.go`, registration after `budget`, `limits` in `knownLoops`, `observe.go` counts an OAuth step with no windows.
-- Docs: `docs/proposal.md` (kill switch and limits paragraph), `docs/layout.md`.
+- `internal/limits/`: missed-reading counter, `Summarize`/`Summary`, `GateResult.Window`.
+- `internal/limits/notify/`: the loop and its tests.
+- `internal/servecmd/`: `limitsnotify.go`, registration in `serve.go`, miss counting in `observe.go`, loop-count test.
+- `docs/proposal.md`, `docs/layout.md`: documentation.
 
 ## Testing
-`go test` on agentjob, limits/..., state, servecmd and the effects archtest: all pass. New tests cover `PostOnceSince`, the counter, summaries (escalation, weekly day rollover, stale readings), and the loop (one pause and resume per episode, restart, missing event or comment, escalation logging, post errors, no-signal once, hostile names, dry-run ledger, `Claims`). Loop-count and `knownLoops` tests updated. `make lint` stops at a `go vet` parse error in a testdata file under internal/roles that this change does not touch.
+`go test ./internal/agentjob ./internal/limits/... ./internal/servecmd ./internal/state` passes; `go vet` is clean. New tests: unavailable gate with an open episode, new episode while one is open, and a reason change inside an episode.
+
+## Review findings
+- `limitsnotify.go:16` (unavailable book): fixed. `Gate` has `Ready() error`; `Tick` logs and returns before touching events or comments. Tested.
+- `notify.go:149` (different episode): fixed. The open episode is closed with a resume comment, then the new pause is posted; a failed post retries both next tick. A `Reason` change inside one episode now logs `limits.escalated`; the reason is stored in the pause event. Tested.
+- `limitsnotify.go:48` (nil `WeeklyByDay`): fixed. The fallback policy fills all seven days with 101.
+- `summary.go:14` (episode format): not changed. The format is `<window>:<unix>`, deliberately: it is already used by markers, events and tests, and the plan's `@` is only a spelling. The plan should be read as `:`.
+- Also fixed a duplicated marker line in comments, because the renderers repeated the marker that `PostOnceSince` already prepends.
 
 ## Open issues
-- Inside one continuous denial an open episode is kept even if another window takes over (logged as `limits.escalated`), so there is one pause and one resume per pause.
-- If the event exists but the comment was deleted, it is not reposted (the event is the record).
-- The no-signal threshold of 3 is the plan's proposal; the comment wording needs the owner's review.
+- `make lint` reports an existing parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a testdata file this change does not touch.
