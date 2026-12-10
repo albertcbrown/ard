@@ -2,11 +2,9 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -18,30 +16,11 @@ const (
 	calmMedium = 100
 )
 
-var (
-	redStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	yellowStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	blueStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	greenStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-)
-
 // asciiGlyphs maps the ambiguous-width glyphs the calm view draws to ASCII.
 var asciiGlyphs = strings.NewReplacer(
 	"●", "*", "○", "o", "╭", "+", "╮", "+", "╰", "+", "╯", "+",
 	"│", "|", "─", "-", "▲", "^", "→", ">", "·", ".",
 )
-
-// utf8Locale reports whether the environment names a UTF-8 locale. It is
-// read once, in New.
-func utf8Locale() bool {
-	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-		if v := os.Getenv(k); v != "" {
-			v = strings.ToUpper(v)
-			return strings.Contains(v, "UTF-8") || strings.Contains(v, "UTF8")
-		}
-	}
-	return false
-}
 
 // calmMark is the status mark of a needs item: colour plus a character.
 func calmMark(code string) string {

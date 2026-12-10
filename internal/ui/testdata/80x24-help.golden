@@ -3,8 +3,9 @@
 ║                                                                       v0.1.2 ║
 ║ Navigate                                                                     ║
 ║   j/k  down/up      move selection (view 5: the Do next card)                ║
-║   enter / esc       view 5: expand / collapse the Do next card               ║
-║   esc               close help                                               ║
+║   enter             open the issue detail (view 5: expand the card)          ║
+║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
+║   esc               close help; back to the list; collapse the card          ║
 ║                                                                              ║
 ║ Views                                                                        ║
 ║   1-5               switch to view 1-5                                       ║
@@ -20,5 +21,4 @@
 ║   r  ctrl+l         wipe and redraw the whole screen                         ║
 ║   q                 quit (asks)                                              ║
 ║   ctrl+c            stop now                                                 ║
-║                                                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

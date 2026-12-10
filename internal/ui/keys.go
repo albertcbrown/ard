@@ -73,6 +73,25 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return approveDoneMsg{n: n, line: line, err: err}
 		}
 	}
+	if m.detail {
+		switch key {
+		case "esc":
+			m.closeDetail()
+		case "o":
+			if m.open != nil {
+				_ = m.open(IssueURL(m.Repo, m.detailIssue))
+			}
+		case "j", "down":
+			m.nextBlocked(1)
+		case "k", "up":
+			m.nextBlocked(-1)
+		case "?":
+			m.help = true
+		case "q":
+			m.confirmQuit = true
+		}
+		return m, nil // R, U, views and the rest are inert here
+	}
 	switch key {
 	case "1", "2", "3", "4", "5":
 		m.view = int(key[0] - '0')
@@ -110,6 +129,16 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		if m.view == 5 {
 			m.calmOpen = !m.calmOpen
+		} else {
+			m.openDetail(m.sel())
+		}
+	case "[":
+		if m.view == 3 {
+			m.tab = (m.tab + len(detailTabs) - 1) % len(detailTabs)
+		}
+	case "]":
+		if m.view == 3 {
+			m.tab = (m.tab + 1) % len(detailTabs)
 		}
 	case "esc":
 		m.calmOpen = false
@@ -129,10 +158,7 @@ func (m Model) selectedIssue() int {
 		}
 		return items[m.calmSelected(len(items))].Issue
 	}
-	if m.selected >= 0 && m.selected < len(m.snap.Issues) {
-		return m.snap.Issues[m.selected].Issue
-	}
-	return 0
+	return m.sel()
 }
 
 func (m *Model) move(d int) {
@@ -141,7 +167,7 @@ func (m *Model) move(d int) {
 		m.calmSel = min(max(m.calmSel+d, 0), max(n-1, 0))
 		return
 	}
-	n := len(m.snap.Issues)
+	n := len(m.rows())
 	if n == 0 {
 		m.selected = 0
 		return

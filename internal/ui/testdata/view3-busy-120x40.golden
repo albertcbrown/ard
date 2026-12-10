@@ -1,0 +1,40 @@
+ard serve  o/r  [3 Master-detail]                                                                                    Ard
+ok  2026-12-09 02:28:04Z  today $0.00                                                                             v0.1.2
+┏━ Issues · 6 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Running 1/3  ● ○ ○ ───────────────────────── Next tick ─┐
+┃ NEEDS YOU · blocked                                      ┃│ #643   work:engineer 1m35s $0.15                         │
+┃   ! #56   needs-human   kimi agent adapter               ┃│╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+┃ ▸ ! #240  review failed limits: post pause/resume notice…┃│ triage     0:52     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ │
+┃                                                          ┃│ merger     1:03     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ │
+┃ NEEDS YOU · approve to start  (a)                        ┃│ scanners   now      ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ │
+┃   ? #659  not approved  flaky lock test under -race      ┃│                                                          │
+┃   ? #660  not approved  committer: retry push on transie…┃│                                                          │
+┃                                                          ┃│                                                          │
+┃ WAITING · nothing for you to do                          ┃│                                                          │
+┃   ● #643  running       lint: errcheck in internal/limits┃│                                                          │
+┃                                                          ┃│                                                          │
+┃ DONE                                                     ┃│                                                          │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
+╔═ #240  limits: post pause/resume notices on the status issue ════════════════════════════════════════════════════════╗
+║ [ Why ]  Plan   Jobs   Log   Labels                                                                                  ║
+║ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ║
+║ BLOCKED   review failed                                                                                              ║
+║                                                                                                                      ║
+║ Why       The eng-review job failed before giving a verdict: the agent hit its turn cap.                             ║
+║                                                                                                                      ║
+║ You do    1. remove the failed label to re-run the review                                                            ║
+║                                                                                                                      ║
+║ ETA       -                                                                                                          ║
+║ Timeline  worker:engineer done ╌ review:eng-review failed                                                            ║
+║ Cost      $0.15 over 4 jobs (total)                                                                                  ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║ j/k move  enter detail  [/] tab                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit                  
