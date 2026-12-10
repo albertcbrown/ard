@@ -487,6 +487,7 @@ func (f *Fake) Identity(ctx context.Context) (github.Identity, error) {
 	return f.actor, nil
 }
 
+// GetIssue returns a copy of issue n. It returns an error wrapping the store lookup failure when n does not exist.
 func (f *Fake) GetIssue(ctx context.Context, n int) (github.Issue, error) {
 	unlock, err := f.beginRead("GetIssue")
 	defer unlock()
@@ -541,6 +542,7 @@ func (f *Fake) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]githu
 	return out, nil
 }
 
+// SearchIssues returns the issues and pull requests in the store that match the query q, sorted and ordered as o asks. A query the fake cannot parse is an error.
 func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 	unlock, err := f.beginRead("SearchIssues")
 	defer unlock()
@@ -585,6 +587,7 @@ func (f *Fake) SearchIssues(ctx context.Context, q string, o github.SearchOpts) 
 	return out, nil
 }
 
+// ListComments returns the comments on issue n in creation order, skipping those created before since when since is non-zero. It fails when n is unknown or a fault is injected.
 func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error) {
 	unlock, err := f.beginRead("ListComments")
 	defer unlock()
@@ -605,6 +608,8 @@ func (f *Fake) ListComments(ctx context.Context, n int, since time.Time) ([]gith
 	return out, nil
 }
 
+// ListTimeline returns a copy of the timeline events recorded for issue or PR
+// n, or an error wrapping github.ErrNotFound when n does not exist.
 func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent, error) {
 	unlock, err := f.beginRead("ListTimeline")
 	defer unlock()
@@ -618,6 +623,7 @@ func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent,
 	return append([]github.TimelineEvent(nil), it.timeline...), nil
 }
 
+// ListLabels returns every seeded label, sorted by name.
 func (f *Fake) ListLabels(ctx context.Context) ([]github.Label, error) {
 	unlock, err := f.beginRead("ListLabels")
 	defer unlock()
@@ -644,6 +650,7 @@ func (f *Fake) GetPermission(ctx context.Context, login string) (github.Permissi
 	return github.Permission{Level: "none"}, nil
 }
 
+// GetPR returns a copy of pull request n. It wraps github.ErrNotFound when n is missing or is an issue rather than a PR.
 func (f *Fake) GetPR(ctx context.Context, n int) (github.PullRequest, error) {
 	unlock, err := f.beginRead("GetPR")
 	defer unlock()
@@ -657,6 +664,7 @@ func (f *Fake) GetPR(ctx context.Context, n int) (github.PullRequest, error) {
 	return it.copyPR(), nil
 }
 
+// ListPRs returns the seeded pull requests, oldest (lowest number) first. An empty State means open; Head and Base filter on the branch refs. MergedBy is cleared, as GitHub omits it from lists.
 func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error) {
 	unlock, err := f.beginRead("ListPRs")
 	defer unlock()
@@ -685,6 +693,7 @@ func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.Pull
 	return out, nil
 }
 
+// ListPRFiles returns a copy of the files seeded for pull request n, or an error wrapping github.ErrNotFound when n is missing or not a PR.
 func (f *Fake) ListPRFiles(ctx context.Context, n int) ([]github.PRFile, error) {
 	unlock, err := f.beginRead("ListPRFiles")
 	defer unlock()
@@ -698,6 +707,9 @@ func (f *Fake) ListPRFiles(ctx context.Context, n int) ([]github.PRFile, error) 
 	return append([]github.PRFile(nil), it.files...), nil
 }
 
+// ListReviewComments returns a copy of the review comments recorded for pull
+// request n, or an error if n is unknown or not a pull request, or a fault is
+// injected.
 func (f *Fake) ListReviewComments(ctx context.Context, n int) ([]github.ReviewComment, error) {
 	unlock, err := f.beginRead("ListReviewComments")
 	defer unlock()
@@ -711,6 +723,8 @@ func (f *Fake) ListReviewComments(ctx context.Context, n int) ([]github.ReviewCo
 	return append([]github.ReviewComment(nil), it.reviews...), nil
 }
 
+// ListReviews returns a copy of the reviews recorded for pull request n, or an
+// error if n is unknown or not a pull request, or a fault is injected.
 func (f *Fake) ListReviews(ctx context.Context, n int) ([]github.Review, error) {
 	unlock, err := f.beginRead("ListReviews")
 	defer unlock()
@@ -740,6 +754,7 @@ func (f *Fake) RequiredChecks(ctx context.Context, branch string) (github.Requir
 	return r, nil
 }
 
+// ListCheckRuns returns a copy of the check runs recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun, error) {
 	unlock, err := f.beginRead("ListCheckRuns")
 	defer unlock()
@@ -749,6 +764,7 @@ func (f *Fake) ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun
 	return append([]github.CheckRun(nil), f.s.runs[sha]...), nil
 }
 
+// ListCommitStatuses returns a copy of the commit statuses recorded for commit sha, or none when there are none. It fails when a fault is injected.
 func (f *Fake) ListCommitStatuses(ctx context.Context, sha string) ([]github.CommitStatus, error) {
 	unlock, err := f.beginRead("ListCommitStatuses")
 	defer unlock()
@@ -758,6 +774,7 @@ func (f *Fake) ListCommitStatuses(ctx context.Context, sha string) ([]github.Com
 	return append([]github.CommitStatus(nil), f.s.statuses[sha]...), nil
 }
 
+// AppID returns the numeric id registered for slug in the fake's app table, or an error wrapping github.ErrNotFound when there is none.
 func (f *Fake) AppID(ctx context.Context, slug string) (int64, error) {
 	unlock, err := f.beginRead("AppID")
 	defer unlock()
@@ -771,6 +788,7 @@ func (f *Fake) AppID(ctx context.Context, slug string) (int64, error) {
 	return id, nil
 }
 
+// GetApp returns the app data set with SetApp for slug, or one built from the registered app id, and wraps github.ErrNotFound when slug is unknown.
 func (f *Fake) GetApp(ctx context.Context, slug string) (github.AppInfo, error) {
 	unlock, err := f.beginRead("GetApp")
 	defer unlock()
@@ -786,6 +804,8 @@ func (f *Fake) GetApp(ctx context.Context, slug string) (github.AppInfo, error) 
 	return github.AppInfo{}, fmt.Errorf("github: app %s: %w", slug, github.ErrNotFound)
 }
 
+// ListRulesets returns a copy of the branch rulesets set by SetRulesets, or an
+// error if a fault is injected.
 func (f *Fake) ListRulesets(ctx context.Context) ([]github.Ruleset, error) {
 	unlock, err := f.beginRead("ListRulesets")
 	defer unlock()
@@ -795,6 +815,7 @@ func (f *Fake) ListRulesets(ctx context.Context) ([]github.Ruleset, error) {
 	return append([]github.Ruleset(nil), f.s.rulesets...), nil
 }
 
+// GetMergeSettings returns the repository merge settings held by the fake.
 func (f *Fake) GetMergeSettings(ctx context.Context) (github.MergeSettings, error) {
 	unlock, err := f.beginRead("GetMergeSettings")
 	defer unlock()
@@ -816,6 +837,7 @@ func (f *Fake) GetVariable(ctx context.Context, name string) (string, bool, erro
 
 // ---- Writer ----
 
+// CreateIssue creates an issue authored by the fake actor, seeds the next number, ensures and applies each deduplicated label with a "labeled" timeline event, and returns a copy.
 func (f *Fake) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issue, error) {
 	unlock, err := f.begin("CreateIssue", in)
 	defer unlock()
@@ -832,6 +854,9 @@ func (f *Fake) CreateIssue(ctx context.Context, in github.NewIssue) (github.Issu
 	return it.copyIssue(), nil
 }
 
+// UpdateIssue applies the non-nil Title and Body of u to issue n and, when u.State is set,
+// closes the issue (reason defaults to completed) or reopens it, recording a timeline event.
+// It wraps github.ErrNotFound for an unknown issue and rejects any other state.
 func (f *Fake) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) error {
 	unlock, err := f.begin("UpdateIssue", n, u)
 	defer unlock()
@@ -876,6 +901,7 @@ func (f *Fake) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate) err
 	return nil
 }
 
+// PinIssue marks the issue n as pinned. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	unlock, err := f.begin("PinIssue", n)
 	defer unlock()
@@ -889,6 +915,7 @@ func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	return nil
 }
 
+// AddLabels adds the labels that the issue or pull request n does not already have, ignoring duplicates, and records each addition in the timeline. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	unlock, err := f.begin("AddLabels", n, labels)
 	defer unlock()
@@ -910,6 +937,7 @@ func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	return nil
 }
 
+// RemoveLabel removes label from the issue or pull request n and records the removal in the timeline. A label the item does not have is not an error; an unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) RemoveLabel(ctx context.Context, n int, label string) error {
 	unlock, err := f.begin("RemoveLabel", n, label)
 	defer unlock()
@@ -930,6 +958,7 @@ func (f *Fake) RemoveLabel(ctx context.Context, n int, label string) error {
 	return nil
 }
 
+// CreateLabel registers a label, defaulting the color to "ededed", and returns an error wrapping github.ErrConflict if the name exists.
 func (f *Fake) CreateLabel(ctx context.Context, l github.Label) error {
 	unlock, err := f.begin("CreateLabel", l)
 	defer unlock()
@@ -946,6 +975,9 @@ func (f *Fake) CreateLabel(ctx context.Context, l github.Label) error {
 	return nil
 }
 
+// UpdateLabel renames or recolours the label called name; an empty l.Name or l.Color keeps
+// the old value. A rename is applied to every issue carrying the label. It wraps
+// github.ErrNotFound if the label does not exist.
 func (f *Fake) UpdateLabel(ctx context.Context, name string, l github.Label) error {
 	unlock, err := f.begin("UpdateLabel", name, l)
 	defer unlock()
@@ -976,6 +1008,7 @@ func (f *Fake) UpdateLabel(ctx context.Context, name string, l github.Label) err
 	return nil
 }
 
+// CreateComment appends a comment with body, authored by the fake's actor, to issue n, records a "commented" timeline event and returns the comment.
 func (f *Fake) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	unlock, err := f.begin("CreateComment", n, body)
 	defer unlock()
@@ -993,6 +1026,7 @@ func (f *Fake) CreateComment(ctx context.Context, n int, body string) (github.Co
 	return c, nil
 }
 
+// CreatePR opens a pull request (a draft if requested; merge state "draft", else "clean"), requires head and base, records the head branch and returns a copy.
 func (f *Fake) CreatePR(ctx context.Context, in github.NewPR) (github.PullRequest, error) {
 	unlock, err := f.begin("CreatePR", in)
 	defer unlock()
@@ -1014,6 +1048,9 @@ func (f *Fake) CreatePR(ctx context.Context, in github.NewPR) (github.PullReques
 	return it.copyPR(), nil
 }
 
+// UpdatePR sets the title and body of pull request n from the non-nil
+// fields of u and bumps its UpdatedAt. It returns an error wrapping
+// github.ErrNotFound when n does not exist or is not a pull request.
 func (f *Fake) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	unlock, err := f.begin("UpdatePR", n, u)
 	defer unlock()
@@ -1034,6 +1071,8 @@ func (f *Fake) UpdatePR(ctx context.Context, n int, u github.PRUpdate) error {
 	return nil
 }
 
+// MarkReady takes pull request n out of draft, moving a draft merge state to
+// clean. It returns an error wrapping github.ErrNotFound when n is not a PR.
 func (f *Fake) MarkReady(ctx context.Context, n int) error {
 	unlock, err := f.begin("MarkReady", n)
 	defer unlock()
@@ -1052,6 +1091,7 @@ func (f *Fake) MarkReady(ctx context.Context, n int) error {
 	return nil
 }
 
+// CreateReview records a COMMENTED review, plus its inline comments, on pull request n and returns the review id; it wraps github.ErrNotFound when n is not a pull request.
 func (f *Fake) CreateReview(ctx context.Context, n int, in github.ReviewInput) (int64, error) {
 	unlock, err := f.begin("CreateReview", n, in)
 	defer unlock()
@@ -1077,6 +1117,9 @@ func (f *Fake) CreateReview(ctx context.Context, n int, in github.ReviewInput) (
 	return rid, nil
 }
 
+// UpdateBranch simulates merging the base branch into pull request n's head. It wraps
+// github.ErrNotFound for a non-PR, and github.ErrConflict when expectedHeadSHA is stale or
+// the merge state is dirty; on success the head SHA changes and the merge state becomes clean.
 func (f *Fake) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) error {
 	unlock, err := f.begin("UpdateBranch", n, expectedHeadSHA)
 	defer unlock()
@@ -1098,6 +1141,11 @@ func (f *Fake) UpdateBranch(ctx context.Context, n int, expectedHeadSHA string) 
 	return nil
 }
 
+// MergePR merges pull request n when in.SHA matches the head. It fails with
+// github.ErrConflict when the head moved, github.ErrNotMergeable when the PR
+// is closed, draft, dirty, blocked or of unknown mergeability, and
+// github.ErrNotFound when n is not a PR. Merging into main closes issues named
+// by Closes lines.
 func (f *Fake) MergePR(ctx context.Context, n int, in github.MergeInput) (github.MergeResult, error) {
 	unlock, err := f.begin("MergePR", n, in)
 	defer unlock()
@@ -1150,6 +1198,7 @@ func (f *Fake) closeLinked(body string) {
 	}
 }
 
+// DeleteBranch removes branch from the fake's branch set; deleting a branch that does not exist is not an error.
 func (f *Fake) DeleteBranch(ctx context.Context, branch string) error {
 	unlock, err := f.begin("DeleteBranch", branch)
 	defer unlock()

@@ -26,6 +26,7 @@ var migrationsFS embed.FS
 // cannot occur in a role name, so it never collides with a scanner file.
 const ControllerFile = "_controller.db"
 
+// ErrNotFound, ErrConflict and ErrNotRunning are the sentinel errors returned by Store methods; callers compare them with errors.Is.
 var (
 	ErrNotFound   = errors.New("not found")
 	ErrConflict   = errors.New("a running job already exists for this stage, role and issue")

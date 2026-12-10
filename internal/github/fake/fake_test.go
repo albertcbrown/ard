@@ -7,20 +7,53 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/clienttest"
 	"github.com/albertcbrown/ard/internal/github/fake"
 )
 
+func seedPR(t *testing.T, c github.Client) (int, string) {
+	f := c.(*fake.Fake)
+	n := f.SeedPR(github.PullRequest{Title: "pr", HeadRef: "feat", HeadSHA: "abc123", BaseRef: "main"})
+	return n, "abc123"
+}
+
+func TestConformanceEventualConsistency(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client { return fake.New() },
+		clienttest.WithEventualConsistency(time.Second, 10*time.Millisecond),
+		clienttest.WithPR(seedPR),
+	)
+}
+
+func TestConformanceRequiredCheck(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client {
+			f := fake.New()
+			f.SetRequiredChecks("main", github.RequiredCheck{Context: "ci"})
+			return f
+		},
+		clienttest.WithRequiredCheck("ci"),
+	)
+}
+
+func TestConformanceRulesUnavailable(t *testing.T) {
+	clienttest.Run(t,
+		func(t *testing.T) github.Client {
+			f := fake.New()
+			f.SetRulesUnavailable("main")
+			return f
+		},
+		clienttest.WithRulesUnavailable(),
+	)
+}
+
 func TestConformance(t *testing.T) {
 	clienttest.Run(t,
 		func(t *testing.T) github.Client { return fake.New() },
-		clienttest.WithPR(func(t *testing.T, c github.Client) (int, string) {
-			f := c.(*fake.Fake)
-			n := f.SeedPR(github.PullRequest{Title: "pr", HeadRef: "feat", HeadSHA: "abc123", BaseRef: "main"})
-			return n, "abc123"
-		}),
+		clienttest.WithPR(seedPR),
 		clienttest.WithPin(nil),
 		clienttest.WithTransfer(func(t *testing.T, c github.Client, n int) { c.(*fake.Fake).TransferIssue(n) }),
 	)
@@ -352,4 +385,78 @@ func TestPolicySeeders(t *testing.T) {
 	if _, err := f.ListRulesets(ctx); !errors.Is(err, github.ErrForbidden) {
 		t.Errorf("err = %v", err)
 	}
+}
+
+func TestPRFilesSetAndList(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	n := f.SeedPR(github.PullRequest{Title: "pr"})
+	got, err := f.ListPRFiles(ctx, n)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("default = %v, %v", got, err)
+	}
+	files := []github.PRFile{
+		{Path: "new.go", PreviousPath: "old.go", Status: "renamed"},
+		{Path: "a.go", Status: "modified", Additions: 3, Deletions: 1},
+	}
+	f.SetPRFiles(n, files)
+	got, err = f.ListPRFiles(ctx, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(files) {
+		t.Fatalf("got %d files", len(got))
+	}
+	for i := range files {
+		if got[i] != files[i] {
+			t.Errorf("file %d = %+v, want %+v", i, got[i], files[i])
+		}
+	}
+}
+
+func TestPRFilesAreCopied(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	n := f.SeedPR(github.PullRequest{Title: "pr"})
+	files := []github.PRFile{{Path: "a.go"}}
+	f.SetPRFiles(n, files)
+	files[0].Path = "mutated"
+	got, _ := f.ListPRFiles(ctx, n)
+	if got[0].Path != "a.go" {
+		t.Fatalf("input mutation leaked: %q", got[0].Path)
+	}
+	got[0].Path = "mutated"
+	again, _ := f.ListPRFiles(ctx, n)
+	if again[0].Path != "a.go" {
+		t.Fatalf("output mutation leaked: %q", again[0].Path)
+	}
+}
+
+func TestListPRFilesErrors(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	issue := f.SeedIssue(github.Issue{Title: "i"})
+	for name, num := range map[string]int{"unknown": 999, "issue": issue} {
+		if _, err := f.ListPRFiles(ctx, num); !errors.Is(err, github.ErrNotFound) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	pr := f.SeedPR(github.PullRequest{Title: "pr"})
+	f.FailNext("ListPRFiles", &github.HTTPError{Status: 502})
+	var he *github.HTTPError
+	if _, err := f.ListPRFiles(ctx, pr); !errors.As(err, &he) || he.Status != 502 {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := f.ListPRFiles(ctx, pr); err != nil {
+		t.Fatalf("second call: %v", err)
+	}
+}
+
+func TestSetPRFilesPanicsOnUnknown(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("want panic")
+		}
+	}()
+	fake.New().SetPRFiles(999, nil)
 }
