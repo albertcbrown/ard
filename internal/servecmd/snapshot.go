@@ -1,6 +1,8 @@
 package servecmd
 
 import (
+	"time"
+
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -41,8 +43,9 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return w.slots.Active(c.MaxPods)
 		},
-		Ring:      events,
-		Approvals: queueSource{&w.approvals},
+		Ring:         events,
+		Approvals:    queueSource{&w.approvals},
+		SessionStart: time.Now(),
 	})
 }
 

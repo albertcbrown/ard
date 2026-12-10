@@ -799,3 +799,32 @@ func collectJobs(rows *sql.Rows, what string) ([]Job, error) {
 	}
 	return out, nil
 }
+
+// RoleDurations returns how long the last limit ended jobs of a role ran
+// (ended_at minus created_at), newest first. Jobs that stopped at a usage
+// limit are left out: they did not run to completion. It is the sample for
+// the command center's ETAs.
+func (s *Store) RoleDurations(ctx context.Context, k RoleKey, limit int) ([]time.Duration, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT ended_at - created_at FROM jobs
+		WHERE stage = ? AND role = ? AND status != 'running' AND ended_at IS NOT NULL AND ended_at > 0
+		AND limit_stop = 0 ORDER BY ended_at DESC, id DESC LIMIT ?`, k.Stage, k.Role, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list durations of %s:%s: %w", k.Stage, k.Role, err)
+	}
+	defer rows.Close()
+	var out []time.Duration
+	for rows.Next() {
+		var secs int64
+		if err := rows.Scan(&secs); err != nil {
+			return nil, fmt.Errorf("scan duration of %s:%s: %w", k.Stage, k.Role, err)
+		}
+		out = append(out, time.Duration(max(0, secs))*time.Second)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list durations of %s:%s: %w", k.Stage, k.Role, err)
+	}
+	return out, nil
+}
