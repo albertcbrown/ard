@@ -148,14 +148,35 @@ func TestResolveModelCredentialsPerAdapter(t *testing.T) {
 	}
 }
 
+type fakeSrc struct{ res *config.Resolved }
+
+func (f fakeSrc) Load(context.Context) (*config.Resolved, error) { return f.res, nil }
+
 func TestLoadRejectsKimiWithoutContainer(t *testing.T) {
-	c := &cfgLoader{dockerOnly: newAgentRegistry().DockerOnlyNames()}
-	res := &config.Resolved{Executor: "local", Roles: []config.Role{{Kind: config.KindTriage, Name: "lead", Agent: "kimi"}}}
-	if err := res.HostForbiddenErr(c.agentImage, c.dockerOnly); err == nil {
-		t.Fatal("kimi without a container accepted")
-	}
-	c.agentImage = true
-	if err := res.HostForbiddenErr(c.agentImage, c.dockerOnly); err != nil {
-		t.Fatalf("with an image: %v", err)
+	role := config.Role{Kind: config.KindTriage, Name: "lead", Agent: "kimi"}
+	for _, tc := range []struct {
+		name    string
+		exec    string
+		image   bool
+		wantErr bool
+	}{
+		{"local no image", "local", false, true},
+		{"local with image", "local", true, false},
+		{"k8s", "k8s", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &cfgLoader{
+				src:        fakeSrc{&config.Resolved{Executor: tc.exec, Roles: []config.Role{role}}},
+				fx:         &captureCommenter{},
+				issue:      func() int { return 5 },
+				log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+				agentImage: tc.image,
+				dockerOnly: newAgentRegistry().DockerOnlyNames(),
+			}
+			_, err := c.Load(context.Background())
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Load err = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
 	}
 }

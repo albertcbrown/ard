@@ -10,7 +10,6 @@ import (
 
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
-	"github.com/albertcbrown/ard/internal/configsrc"
 	"github.com/albertcbrown/ard/internal/executor/local"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
@@ -29,7 +28,9 @@ type commenter interface {
 // the memory, so the same failure after a recovery is reported again. It is
 // safe for concurrent use: every loop calls it each tick.
 type cfgLoader struct {
-	src *configsrc.Source
+	src interface {
+		Load(context.Context) (*config.Resolved, error)
+	}
 	fx  commenter
 	log *slog.Logger
 	// stderr receives the host-mode warning in plain text, so it survives

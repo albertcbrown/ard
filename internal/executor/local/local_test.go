@@ -815,3 +815,19 @@ func TestPrepareRequireContainer(t *testing.T) {
 		t.Error("worktree left behind")
 	}
 }
+
+func TestPrepareRequireContainerWithImage(t *testing.T) {
+	f := newFixture(t)
+	bin, _ := fakeDocker(t)
+	f.withAgentImage(t, bin, "sha256:0123456789ab")
+	j := f.job(time.Minute)
+	j.RequireContainer = true
+	h, err := f.l.Prepare(context.Background(), j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	if h.Kind != "docker" {
+		t.Errorf("kind = %q, want docker", h.Kind)
+	}
+}

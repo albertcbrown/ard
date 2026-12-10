@@ -317,9 +317,19 @@ func (r *Resolved) HostForbidden(agentImage bool, dockerOnly func(agent string) 
 	return out
 }
 
-// HostForbiddenErr joins one error per HostForbidden role, or returns nil.
+// HostForbiddenErr joins one error per HostForbidden role, or returns nil. On
+// executor k8s it also rejects every Docker-only role (see below).
 func (r *Resolved) HostForbiddenErr(agentImage bool, dockerOnly func(agent string) bool) error {
 	var errs []error
+	if r.Executor == "k8s" && dockerOnly != nil {
+		// The k8s Secret forwarding list carries only claude's credential
+		// names, so such a role's jobs would all fail at Start. Fail early.
+		for _, role := range r.Roles {
+			if dockerOnly(role.Agent) {
+				errs = append(errs, fmt.Errorf("role %s: agent %s is not supported on executor k8s: its credential is not forwarded to job pods", role.Name, role.Agent))
+			}
+		}
+	}
 	for _, role := range r.HostForbidden(agentImage, dockerOnly) {
 		errs = append(errs, fmt.Errorf("role %s: agent %s runs only in a container: add a Dockerfile or set ARD_AGENT_IMAGE", role.Name, role.Agent))
 	}

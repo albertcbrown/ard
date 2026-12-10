@@ -1193,3 +1193,15 @@ func TestHostForbidden(t *testing.T) {
 		t.Errorf("nil predicate: %v", err)
 	}
 }
+
+func TestHostForbiddenErrK8sDockerOnly(t *testing.T) {
+	only := func(a string) bool { return a == "kimi" }
+	r := &Resolved{Executor: "k8s", Roles: []Role{{Name: "a", Agent: "kimi"}, {Name: "b", Agent: "claude"}}}
+	err := r.HostForbiddenErr(true, only)
+	if err == nil || !strings.Contains(err.Error(), "role a") || strings.Contains(err.Error(), "role b") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.HostForbidden(true, only)) != 0 {
+		t.Error("HostForbidden lists k8s roles")
+	}
+}

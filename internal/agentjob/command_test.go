@@ -150,3 +150,22 @@ func TestExecJobRequireContainer(t *testing.T) {
 		t.Error("a host-capable adapter requires a container")
 	}
 }
+
+type dockerSpy struct{ specSpy }
+
+func (*dockerSpy) Name() string     { return "dspy" }
+func (*dockerSpy) DockerOnly() bool { return true }
+
+func TestExecJobRequireContainerDockerOnly(t *testing.T) {
+	reg, err := agent.NewRegistry(&specSpy{}, &dockerSpy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Resolved{}
+	if !ExecJob(reg, cfg, config.Role{Agent: "dspy"}, executor.Job{}).RequireContainer {
+		t.Error("a Docker-only adapter does not require a container")
+	}
+	if ExecJob(nil, cfg, config.Role{Agent: "dspy"}, executor.Job{}).RequireContainer {
+		t.Error("nil registry requires a container")
+	}
+}
