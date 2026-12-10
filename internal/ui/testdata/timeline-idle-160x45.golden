@@ -1,0 +1,45 @@
+ard serve  o/r  [4 Timeline]                                                                                                                                 Ard
+ok  2026-12-09 02:34:08Z  today $0.00                                                                                                                     v0.1.2
+Next ticks · now → +10 min   W: wake all now                                                                                                                    
+triage     ───────────────────────────◆────────────────────────────────────────────────────────────────────────────────────────────────────── next in 2:05      
+Running 0/3 · pods                                                                                                                                              
+1 free                                              │                                                                                                   -       
+2 free                                              │                                                                                                   -       
+3 free                                              │                                                                                                   -       
+                   -5m                              now                              +5m                              +10m                         +15m         
+                   █ ran  ▒ projected  ░ queued  │ now                                                                                                          
+Horizon · now → +8h                                                                                                                                             
+limits: no readings                                                                                                                                             
+paused work: none                                                                                                                                               
+                   now                           +2h                            +4h                           +6h                         +8h                   
+Jobs (0)                                                                         Not workable (0)   ! blocked  ? approval  ~ waiting  ● running  + done         
+no jobs running                                                                  nothing blocked                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                     

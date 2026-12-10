@@ -34,9 +34,12 @@ type Model struct {
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
-	tab            int  // detail tab of view 3
-	detail         bool // full-screen issue detail is open
-	detailIssue    int  // issue shown in the detail
+	tlSel          int                 // view 4: selected Not-workable item
+	tlWhy          bool                // view 4: explanation line open
+	env            func(string) string // locale lookup; nil means os.Getenv
+	tab            int                 // detail tab of view 3
+	detail         bool                // full-screen issue detail is open
+	detailIssue    int                 // issue shown in the detail
 	back           struct{ view, selected int }
 
 	ctl            Controls
@@ -126,6 +129,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
 		m.clampStage(buildStages(m.snap))
+		m.tlMove(0)
 		return m, m.tick()
 	case approveDoneMsg:
 		if msg.err != nil {

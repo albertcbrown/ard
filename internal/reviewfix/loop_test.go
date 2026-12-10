@@ -310,25 +310,36 @@ func TestLandingReviewNoCodeStillCaps(t *testing.T) {
 }
 
 func TestMergeIncludesSecondParentOnMain(t *testing.T) {
+	merge := map[string][]string{"m": {"h1", "x2"}}
+	onTop := map[string][]string{"c": {"m"}, "m": {"h1", "x2"}}
 	for name, tc := range map[string]struct {
 		notOnMain bool
 		fetchErr  error
+		noAnc     bool
+		changed   []string
+		parentsOf map[string][]string
 		base      string
+		head      string
 		want      bool
 		wantErr   bool
 	}{
-		"second parent on main":     {want: true, base: "h1"},
-		"second parent not on main": {notOnMain: true, base: "h1"},
-		"fetch error":               {fetchErr: errors.New("boom"), base: "h1", wantErr: true},
-		"head is base":              {base: "m"},
+		"second parent on main":      {want: true, base: "h1", head: "m", parentsOf: merge},
+		"second parent not on main":  {notOnMain: true, base: "h1", head: "m", parentsOf: merge},
+		"fetch error":                {fetchErr: errors.New("boom"), base: "h1", head: "m", parentsOf: merge, wantErr: true},
+		"head is base":               {base: "m", head: "m", parentsOf: merge},
+		"merge then ard-only commit": {want: true, base: "h1", head: "c", parentsOf: onTop},
+		"merge then code commit":     {changed: []string{"internal/x.go"}, base: "h1", head: "c", parentsOf: onTop},
+		"no merge": {base: "h1", head: "c",
+			parentsOf: map[string][]string{"c": {"b"}, "b": {"h1"}}},
+		"not on main then close-out":    {notOnMain: true, base: "h1", head: "c", parentsOf: onTop},
+		"merge not descended from base": {noAnc: true, base: "h1", head: "c", parentsOf: onTop},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, 3, false)
-			h.git.ancestor, h.git.parents = true, []string{"h1", "x2"}
+			h.git.ancestor, h.git.parentsOf, h.git.changed = !tc.noAnc, tc.parentsOf, tc.changed
 			h.git.notOnMain, h.git.fetchErr = tc.notOnMain, tc.fetchErr
 			tk := &tick{l: h.loop}
-			head := "m"
-			got, err := tk.mergeIncludes(t.Context(), tc.base, head)
+			got, err := tk.mergeIncludes(t.Context(), tc.base, tc.head, 710)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Fatalf("got %v, %v; want %v, err %v", got, err, tc.want, tc.wantErr)
 			}

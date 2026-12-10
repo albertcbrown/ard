@@ -355,7 +355,7 @@ func (m Model) colBox(cols [stageCount]stageCol, i, w, h int) []string {
 	return m.box(title, lines, w, h, i == m.stage)
 }
 
-func sideBySide(boxes ...[]string) []string {
+func stageRow(boxes ...[]string) []string {
 	var out []string
 	for r := 0; len(boxes) > 0 && r < len(boxes[0]); r++ {
 		var b strings.Builder
@@ -384,7 +384,7 @@ func renderStages(m Model, bodyH int) []string {
 			}
 			boxes = append(boxes, m.colBox(cols, i, cw, bodyH))
 		}
-		return sideBySide(boxes...)
+		return stageRow(boxes...)
 	case w >= 100:
 		band := bodyH / 3
 		var out []string
@@ -394,7 +394,7 @@ func renderStages(m Model, bodyH int) []string {
 				h = bodyH - 2*band
 			}
 			lw := w / 2
-			out = append(out, sideBySide(m.colBox(cols, i, lw, h), m.colBox(cols, i+1, w-lw, h))...)
+			out = append(out, stageRow(m.colBox(cols, i, lw, h), m.colBox(cols, i+1, w-lw, h))...)
 		}
 		return out
 	}
