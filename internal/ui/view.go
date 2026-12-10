@@ -196,7 +196,9 @@ func Render(m Model) string {
 		rows = frameTop(m, w)
 		bodyH := h - 3
 		var body []string
-		if m.view == 5 && m.confirmApprove == nil {
+		if m.view == 1 && m.confirmApprove == nil {
+			body = renderDashboard(m, bodyH)
+		} else if m.view == 5 && m.confirmApprove == nil {
 			body = renderCalm(m, w, bodyH)
 		} else if m.view == 3 && m.confirmApprove == nil {
 			body = renderMasterDetail(m, w, bodyH)
