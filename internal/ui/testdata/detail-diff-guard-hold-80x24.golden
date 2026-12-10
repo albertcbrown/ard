@@ -1,0 +1,24 @@
+ard › o/r › #2  diff guard hold  esc back  j/k next/prev blocked issue  (2 of 5)
+! BLOCKED  diff-guard · 02:28:04Z                                               
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Rule      diff-guard: the diff guard held the change                         ┃
+┃ Held      close-out done held diff guard: protected path deploy/             ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ 1  split the change or raise the role's diff_max_lines                       ║
+║ 2  ard picks it up at its next tick.                                         ║
+║                                                                              ║
+║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+┌─ What ard said ──────────────────────────────────────────────────────────────┐
+│ ┊ close-out done: held                                                       │
+│ ┊ diff guard: protected path deploy/                                         │
+│ ┊ the diff guard held the change                                             │
+│                                                                              │
+│ Written by ard.                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Labels ─────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
+esc back  j/k next blocked  o open  ? help  q quit                              

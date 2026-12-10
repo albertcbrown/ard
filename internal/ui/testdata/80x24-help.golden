@@ -3,7 +3,7 @@
 ║                                                                       v0.1.2 ║
 ║ Navigate                                                                     ║
 ║   j/k  down/up      move selection                                           ║
-║   enter             view 3: focus the detail (narrow: full-screen detail)    ║
+║   enter             open the full-screen issue detail; esc goes back         ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
 ║   esc               close help; view 3: back to the list                     ║
 ║                                                                              ║
