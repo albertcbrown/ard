@@ -1,24 +1,24 @@
-ard serve  o/r
-0001-01-01 00:00:00Z  pool 0/0  spend $0.00
-logs: /home/u/.ard/logs/o/r/serve.log
-Needs you
-nothing
-Running (0)
-Waiting
-nothing
-Limits
-no readings
-Issues
-none today
-
-
-
-
-
-
-
-
-
-
-
-? help  j/k select  o open  a approve  p pause  +/- slots  q quit
+ard serve  o/r  [3 Master-detail]                                            Ard
+ok  0001-01-01 00:00:00Z  today $0.00                                     v0.1.2
+logs: /home/u/.ard/logs/o/r/serve.log                                           
+Needs you                                                                       
+nothing                                                                         
+Running -/- (0 jobs)                                                            
+Waiting                                                                         
+nothing                                                                         
+Limits                                                                          
+no readings                                                                     
+Issues                                                                          
+none today                                                                      
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r re…
