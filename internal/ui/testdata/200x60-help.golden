@@ -5,7 +5,8 @@
 ║   j/k  down/up      move selection (1: box; 5: Do next)                                                                                                                                              ║
 ║   enter             open the issue detail (view 1: the focused box's pick; 5: expand)                                                                                                                ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                                                                                                ║
-║   esc               close help; back to the list; collapse the card (detail: up/down job, pgup/pgdn text)                                                                                            ║
+║   esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)                                                                            ║
+║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only                                                                             ║
 ║                                                                                                                                                                                                      ║
 ║ Views                                                                                                                                                                                                ║
 ║   1-5               switch to view 1-5                                                                                                                                                               ║
@@ -39,7 +40,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║

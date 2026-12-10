@@ -55,6 +55,21 @@ type Model struct {
 	detailJob      int                 // selected job in the detail, newest first
 	back           struct{ view, selected int }
 
+	jobs          JobSource // job page data; nil keeps enter inert
+	jobPage       bool      // the job page is open
+	jobView       bool      // a file of the job is open
+	jobID         string
+	jobFile       int // selected output file
+	jobScroll     int // first visible line of the file view
+	jobFacts      *JobFacts
+	jobFiles      []JobFile
+	jobErr        string
+	jobLoaded     bool
+	jobText       []string // raw lines of the open file; cleaned when drawn
+	jobTextErr    string
+	jobTextOK     bool
+	jobTextLoaded bool
+
 	ctl            Controls
 	now            func() time.Time
 	toast          string
@@ -183,6 +198,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()
+	case jobLoadedMsg:
+		m.onJobLoaded(msg)
+	case fileLoadedMsg:
+		m.onFileLoaded(msg)
 	case runNowDoneMsg:
 		if msg.err != nil {
 			m.setToast(fmt.Sprintf("run %s %s failed: %s", msg.kind, Clean(msg.name), Clean(msg.err.Error())))

@@ -6,6 +6,7 @@
 ║   enter             open the issue detail (view 1: the focused box's pick; … ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
 ║   esc               close help; back to the list; collapse the card (detail… ║
+║   job page          up/down file, enter view the file (read-only), esc back… ║
 ║                                                                              ║
 ║ Views                                                                        ║
 ║   1-5               switch to view 1-5                                       ║
@@ -20,5 +21,4 @@
 ║                                                                              ║
 ║ Controller                                                                   ║
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
-║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
