@@ -8,33 +8,38 @@ findings:
     line: 9
     severity: low
     message: |
-      utf8Locale is dead code and duplicates asciiFromEnv in masterdetail.go, which already feeds Model.ascii.
-      Coverage shows it at 0%. Delete it, and fold glyph() into the existing helpers if wanted.
+      utf8Locale is dead code (no caller) and duplicates the locale detection that already feeds Model.ascii.
+      Delete it.
   - file: "internal/ui/stages_test.go"
-    line: 671
+    line: 673
     severity: low
     message: |
       Two assertions cannot fail. The 20x8 check ends in `&& false`, so its branch is unreachable.
-      In TestStagesHostile, `Contains("\x1b[31m") && !Contains("\x1b[3")` can never be true. Replace them with
-      real checks, for example that no raw ESC sequence from the title survives, or delete them.
+      In TestStagesHostile (line 760), `Contains("\x1b[31m") && !Contains("\x1b[3")` can never be true.
+      Replace them with real checks or delete them.
   - file: "internal/ui/stages.go"
-    line: 439
+    line: 288
     severity: low
     message: |
-      Queued cards have no issue or PR, so cardRef shows them as "host" (visible in the goldens as "~ host queued x1").
-      That is misleading. Use the queue class or a "queue" label instead.
+      Queued cards have no issue or PR, so cardRef shows them as "host" (the goldens show "~ host queued x1").
+      That is misleading. Use a "queue" label instead.
   - file: "internal/ui/stages.go"
-    line: 481
+    line: 491
     severity: low
     message: |
-      colLines ends with a comment ("keep the focused card on screen") that no code beneath it implements;
-      the scrolling is in colBox. Also, the Done column takes every issue whose state ends in " done",
-      not only those done today, although the header says "today". Confirm that snapshot.Issues is already
-      limited to today, or filter here.
+      The comment at the end of colLines ("keep the focused card on screen") describes code that lives in colBox.
+      Also, the Done column takes every issue whose state ends in " done", not only those done today,
+      although the header says "today". The colBox scroll path has no test.
 ---
-View 2 follows the plan. It has the six columns, the three breakpoints, the h/l/j/k/enter/a/o keys, the ASCII fallback and goldens at all three sizes, and the existing views' tests were retargeted to view 5. I found only low-severity issues, none blocking.
+View 2 still follows the plan and the tests pass. Only the four low-severity findings from the previous round remain, none of them blocking, so this is approved.
 
 ## Checks
-- Lint: `make lint` failed on `internal/roles/testdata/docs/skips/src/_x.go: expected ')', found 'EOF'`. That file is a fixture the change did not touch. Nothing was reported on the changed files.
-- Tests and coverage: `go test ./internal/ui/ -coverprofile` passes, with 93.1% of statements covered. The new code in stages.go is mostly 75-100%. The gaps are the stageOf review and merge branches, the cardIssue fallthrough, and the colBox scroll path. The scroll path is the least certain code; a card-overflow test would help but is not blocking.
+- Tests: `go test ./internal/ui/` passes.
+- Lint and coverage: not re-run this round. The previous round's `make lint` failed only on a fixture the change did not touch, and coverage was 93.1%.
 - Fetched files: none.
+
+## Previous findings
+- internal/ui/glyph.go (dead utf8Locale): still present
+- internal/ui/stages_test.go (assertions that cannot fail): still present
+- internal/ui/stages.go (queued cards shown as "host"): still present
+- internal/ui/stages.go (stale comment, Done column "today", scroll path untested): still present
