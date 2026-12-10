@@ -149,11 +149,11 @@ func TestAsciiOnlyLocale(t *testing.T) {
 	t.Setenv("LC_ALL", "")
 	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "C")
-	if !asciiOnly() {
+	if !asciiFromEnv() {
 		t.Error("LANG=C must be ASCII")
 	}
 	t.Setenv("LANG", "en_US.UTF-8")
-	if asciiOnly() {
+	if asciiFromEnv() {
 		t.Error("UTF-8 must not be ASCII")
 	}
 }

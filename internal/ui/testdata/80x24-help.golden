@@ -3,7 +3,9 @@
 ║                                                                       v0.1.2 ║
 ║ Navigate                                                                     ║
 ║   j/k  down/up      move selection                                           ║
-║   esc               close help                                               ║
+║   enter             view 3: focus the detail (narrow: full-screen detail)    ║
+║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
+║   esc               close help; view 3: back to the list                     ║
 ║                                                                              ║
 ║ Views                                                                        ║
 ║   1-5               switch to view 1-5                                       ║
@@ -19,6 +21,4 @@
 ║   r  ctrl+l         wipe and redraw the whole screen                         ║
 ║   q                 quit (asks)                                              ║
 ║   ctrl+c            stop now                                                 ║
-║                                                                              ║
-║ dry-run: the pause file and slot override still apply locally; they are loc… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

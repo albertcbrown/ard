@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -19,37 +18,18 @@ const (
 	dashStackWidth = 100
 )
 
-var (
-	redStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	greenStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	yellowStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	blueStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-)
-
-// asciiOnly reports whether the locale is not UTF-8, so ambiguous-width
-// glyphs must be drawn in ASCII. New reads it once; Render stays pure.
-func asciiOnly() bool {
-	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-		if v := os.Getenv(k); v != "" {
-			v = strings.ToUpper(v)
-			return !strings.Contains(v, "UTF-8") && !strings.Contains(v, "UTF8")
-		}
-	}
-	return true
-}
-
-// glyphs is the drawing set of the dashboard.
-type glyphs struct {
+// dashGlyphs is the drawing set of the dashboard.
+type dashGlyphs struct {
 	run, free, cur, fill, empty, bfill, bempty string
 	tl, tr, bl, br, h, v                       string // light box
 	htl, htr, hbl, hbr, hh, hv                 string // heavy box
 }
 
-func glyphSet(ascii bool) glyphs {
+func glyphSet(ascii bool) dashGlyphs {
 	if ascii {
-		return glyphs{"*", "o", ">", "#", "-", "=", "-", "+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "=", "|"}
+		return dashGlyphs{"*", "o", ">", "#", "-", "=", "-", "+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "=", "|"}
 	}
-	return glyphs{"●", "○", "▸", "▰", "▱", "█", "░", "┌", "┐", "└", "┘", "─", "│", "┏", "┓", "┗", "┛", "━", "┃"}
+	return dashGlyphs{"●", "○", "▸", "▰", "▱", "█", "░", "┌", "┐", "└", "┘", "─", "│", "┏", "┓", "┗", "┛", "━", "┃"}
 }
 
 type markKind int
@@ -74,7 +54,7 @@ type dashRow struct {
 
 // markFor is the glyph and style of a kind. The glyph differs per kind, so
 // colour is never the only signal.
-func markFor(k markKind, g glyphs) (string, lipgloss.Style) {
+func markFor(k markKind, g dashGlyphs) (string, lipgloss.Style) {
 	switch k {
 	case kRunning:
 		return g.run, greenStyle
@@ -147,7 +127,7 @@ func (m Model) issueNumbers() []int {
 }
 
 // box draws a bordered panel of exactly w x h cells.
-func box(g glyphs, title, right string, rows []string, w, h int, heavy bool) []string {
+func dashBox(g dashGlyphs, title, right string, rows []string, w, h int, heavy bool) []string {
 	out := make([]string, h)
 	if w < 4 || h < 2 {
 		for i := range out {
@@ -224,7 +204,7 @@ func vsplit(w, h int, weights []int, draw []func(h int) []string) []string {
 	return out
 }
 
-func bar(frac float64, w int, full, empty string) string {
+func dashBar(frac float64, w int, full, empty string) string {
 	if w <= 0 {
 		return ""
 	}
@@ -234,15 +214,15 @@ func bar(frac float64, w int, full, empty string) string {
 }
 
 // tickBar is a loop's countdown bar: it fills as the next tick approaches.
-func tickBar(g glyphs, t snapshot.TickView, now time.Time, w int) string {
+func tickBar(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
 	if t.Active || t.NextAt.IsZero() || t.End.IsZero() || t.NextAt.Before(t.End) {
-		return bar(0, w, g.fill, g.empty)
+		return dashBar(0, w, g.fill, g.empty)
 	}
 	span := t.NextAt.Sub(t.End)
 	if span <= 0 || !t.NextAt.After(now) {
-		return bar(1, w, g.fill, g.empty)
+		return dashBar(1, w, g.fill, g.empty)
 	}
-	return bar(float64(now.Sub(t.End))/float64(span), w, g.fill, g.empty)
+	return dashBar(float64(now.Sub(t.End))/float64(span), w, g.fill, g.empty)
 }
 
 func tickText(t snapshot.TickView, paused bool, now time.Time) string {
@@ -279,7 +259,7 @@ func (m Model) clampSel(n int) int {
 	return max(0, min(m.selected, n-1))
 }
 
-func issuesRows(m Model, g glyphs, rows []dashRow, w, h int) []string {
+func issuesRows(m Model, g dashGlyphs, rows []dashRow, w, h int) []string {
 	var out []string
 	sel := m.clampSel(len(rows))
 	if len(rows) == 0 {
@@ -335,7 +315,7 @@ func detailRows(m Model, rows []dashRow, full bool) []string {
 	return out
 }
 
-func runningRows(m Model, g glyphs, now time.Time) []string {
+func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	s := m.snap
 	var slots []string
 	for i := 0; i < s.Pool.Max; i++ {
@@ -414,7 +394,7 @@ func jobsRows(m Model) []string {
 	return out
 }
 
-func limitRows(m Model, g glyphs, w int, short bool) []string {
+func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
 	s := m.snap
 	bw := max(min(w-18, 28), 4)
 	var out []string
@@ -427,9 +407,9 @@ func limitRows(m Model, g glyphs, w int, short bool) []string {
 		today += fmt.Sprintf("/$%.0f", s.Spend.RepoCap)
 		frac = s.Spend.Today.USD / s.Spend.RepoCap
 	}
-	out = append(out, "spend today", " "+bar(frac, bw, g.bfill, g.bempty)+"  "+today)
+	out = append(out, "spend today", " "+dashBar(frac, bw, g.bfill, g.bempty)+"  "+today)
 	for _, x := range s.Limits.Windows {
-		out = append(out, Trunc(x.Window, 10), fmt.Sprintf(" %s %3.0f%%  %s", bar(x.Utilization, bw, g.bfill, g.bempty), x.Utilization*100, Trunc(x.Status, 10)))
+		out = append(out, Trunc(x.Window, 10), fmt.Sprintf(" %s %3.0f%%  %s", dashBar(x.Utilization, bw, g.bfill, g.bempty), x.Utilization*100, Trunc(x.Status, 10)))
 		if !short {
 			out = append(out, "   resets "+x.ResetsAt.UTC().Format("15:04Z"))
 		}
@@ -447,7 +427,7 @@ func limitRows(m Model, g glyphs, w int, short bool) []string {
 	return out
 }
 
-func tickRows(m Model, g glyphs, w int) []string {
+func tickRows(m Model, g dashGlyphs, w int) []string {
 	s := m.snap
 	paused := map[string]bool{}
 	for _, p := range s.Pause {
@@ -465,7 +445,7 @@ func tickRows(m Model, g glyphs, w int) []string {
 	return out
 }
 
-func tickTail(g glyphs, t snapshot.TickView, now time.Time, w int) string {
+func tickTail(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
 	return tickBar(g, t, now, w)
 }
 
@@ -501,26 +481,26 @@ func renderDashboard(m Model, bodyH int) []string {
 	}
 	panels := struct{ issues, detail, run, jobs, limits, tick func(w, h int) []string }{}
 	panels.issues = func(pw, ph int) []string {
-		return box(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, true)
+		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, true)
 	}
 	panels.detail = func(pw, ph int) []string {
 		title := "Selected"
 		if len(rows) > 0 {
 			title = fmt.Sprintf("#%d %s", rows[m.clampSel(len(rows))].Issue, Trunc(rows[m.clampSel(len(rows))].Title, 40))
 		}
-		return box(g, title, "enter: full detail", detailRows(m, rows, m.detail), pw, ph, false)
+		return dashBox(g, title, "enter: full detail", detailRows(m, rows, m.detail), pw, ph, false)
 	}
 	panels.run = func(pw, ph int) []string {
-		return box(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, false)
+		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, false)
 	}
 	panels.jobs = func(pw, ph int) []string {
-		return box(g, "Jobs · this session", sessCost, jobsRows(m), pw, ph, false)
+		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m), pw, ph, false)
 	}
 	panels.limits = func(pw, ph int) []string {
-		return box(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, false)
+		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, false)
 	}
 	panels.tick = func(pw, ph int) []string {
-		return box(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, false)
+		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, false)
 	}
 
 	var out []string
@@ -559,7 +539,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(rw, h) },
 		})
 		out = append(out, hjoin(left, right)...)
-		out = append(out, box(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, false)...)
+		out = append(out, dashBox(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, false)...)
 	default:
 		evH := min(max(len(s.Events), 1), 7) + 2
 		evH = min(evH, bodyH/3)
@@ -578,7 +558,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(mw, h) },
 		})
 		out = append(out, hjoin(left, mid, panels.tick(rw, mainH))...)
-		out = append(out, box(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, false)...)
+		out = append(out, dashBox(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, false)...)
 	}
 	for len(out) < bodyH {
 		out = append(out, "")

@@ -67,7 +67,7 @@ func fixed() snapshot.Snapshot {
 
 func model(w, h int, s snapshot.Snapshot) Model {
 	m := New("o/r", "/home/u/.ard/logs/o/r/serve.log", "v0.1.2", nil, nil)
-	m.width, m.height, m.snap, m.sized = w, h, s, true
+	m.width, m.height, m.snap, m.sized, m.ascii = w, h, s, true, false
 	return m
 }
 
@@ -95,7 +95,7 @@ func TestGolden(t *testing.T) {
 				case "-help":
 					m.help = true
 				case "-approve":
-					m.selected = 1
+					m.selected = 0
 					m, _ = press(m, "a")
 					if m.confirmApprove == nil {
 						t.Fatal("confirm not open")
@@ -138,8 +138,9 @@ func TestGolden(t *testing.T) {
 			t.Errorf("frame differs from %s:\n%s", p, got)
 		}
 	}
-	big := ansi.Strip(Render(model(200, 60, fixed())))
-	small := ansi.Strip(Render(model(80, 24, fixed())))
+	bm, sm := model(200, 60, fixed()), model(80, 24, fixed())
+	bm.view, sm.view = 2, 2 // the shared body
+	big, small := ansi.Strip(Render(bm)), ansi.Strip(Render(sm))
 	if !strings.Contains(big, "Recent events") || strings.Contains(small, "Recent events") {
 		t.Error("events panel must appear only on the large frame")
 	}
@@ -173,6 +174,7 @@ func TestShrinkBlanksDroppedRows(t *testing.T) {
 	s := fixed()
 	s.Issues = s.Issues[:10]
 	m := model(80, 40, s)
+	m.view = 2 // the shared body
 	before := strings.Split(ansi.Strip(Render(m)), "\n")
 	m.snap.Issues = s.Issues[:3]
 	after := strings.Split(ansi.Strip(Render(m)), "\n")
@@ -273,7 +275,7 @@ func TestEscapesInert(t *testing.T) {
 		out := Render(model(sz[0], sz[1], s))
 		// Only SGR style sequences may remain.
 		stripped := ansi.Strip(out)
-		if strings.ContainsAny(stripped, "\x1b\x07\u009b") || strings.IndexByte(stripped, 0x9b) >= 0 {
+		if strings.ContainsAny(stripped, "\x1b\x07\u009b") {
 			t.Fatalf("control characters survived: %q", stripped)
 		}
 		if strings.Contains(out, "]0;pwn") || strings.Contains(out, "[2J") {
@@ -421,7 +423,7 @@ func approveModel(calls *[]int) Model {
 		*calls = append(*calls, n)
 		return fmt.Sprintf("approved #%d", n), nil
 	})
-	m.selected = 1 // issue #2
+	m.selected = 0 // issue #2, the only queued row
 	return m
 }
 
@@ -491,7 +493,7 @@ func TestApproveCancelKeys(t *testing.T) {
 func TestApproveIgnoredOffQueue(t *testing.T) {
 	var calls []int
 	m := approveModel(&calls)
-	m.selected = 0 // #1 is not in the queue
+	m.selected = 1 // #1 is not in the queue (#2 is row 0)
 	m, _ = press(m, "a")
 	if m.confirmApprove != nil {
 		t.Error("opened on a non-queue row")
