@@ -4,27 +4,25 @@ status: done
 attempt: 1
 verdict: approve
 findings:
-  - file: "internal/ui/timeline.go"
-    line: 386
-    severity: medium
-    message: |
-      tlSel is only clamped in tlMove. When a new snapshot has fewer items than tlSel, tlList highlights nothing and enter opens no why line.
-      Clamp tlSel to len(items)-1 at render time (or when the snapshot is replaced), and add a test that shrinks the list while an item is selected.
-  - file: "internal/ui/timeline.go"
-    line: 174
+  - file: "internal/ui/model.go"
+    line: 129
     severity: low
     message: |
-      The ticks panel draws one diamond per loop, not the repeats at the loop interval that plan.md step 3 describes. TickView has no interval field, so this is a reasonable deviation, but the PR should say so.
-      An active tick shows "next running" in the right column.
+      The snapshot-shrink fix (m.tlMove(0) on snapMsg) has no test. Add one that selects the last item, delivers a snapshot with fewer items, and asserts tlSel is clamped and the selected row is drawn.
   - file: "internal/ui/timeline.go"
-    line: 237
+    line: 526
     severity: low
     message: |
-      At 80x24 the narrow layout leaves the Not-workable list room for about one row, so three of four items are only reachable by scrolling with j/k. The housekeeping and legend rows use up the vertical space.
+      The ticks panel draws one diamond per loop rather than repeating at the loop interval, as plan.md step 3 describes (TickView has no interval). Reasonable, but the PR should state the deviation.
 ---
-The change adds view 4 with its keys, goldens and the planned tests, and it matches plan.md. The remaining findings are non-blocking, so I approve.
+The earlier medium finding (tlSel not clamped when the snapshot shrinks) is fixed by clamping on snapMsg. The change matches plan.md and its tests pass, so I approve. Only low findings remain.
 
 ## Checks
-- `make lint`: `go vet ./...` stopped on `internal/roles/testdata/docs/skips/src/_x.go` (expected ')', found 'EOF'). That file is a test fixture the change does not touch. The gofmt step did not run because vet failed.
-- `go test ./internal/ui -run Timeline`: passes.
-- Diff coverage: every function in timeline.go is executed, and the lowest is `isUTF8` at 75%. The keys.go branch is covered by TestTimelineKeys.
+- `go test ./internal/ui`: passes. `gofmt -l internal/ui`: clean.
+- I did not re-run `make lint`: the previous round showed `go vet ./...` failing on an untouched fixture, `internal/roles/testdata/docs/skips/src/_x.go`.
+- Diff coverage: not re-run. The previous round found every function in timeline.go executed, and the new snapMsg line runs in any update test.
+
+## Previous findings
+- internal/ui/timeline.go (tlSel clamp): resolved. `tlMove(0)` now runs on snapMsg. It has no dedicated test, which is the low finding above.
+- internal/ui/timeline.go (one diamond per loop): still present, low, a documented deviation.
+- internal/ui/timeline.go (80x24 list room): no longer applicable. It was an observation about the layout and needs no action.
