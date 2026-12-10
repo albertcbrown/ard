@@ -340,7 +340,7 @@ func (t *tick) landing(ctx context.Context, pr github.PullRequest, is github.Iss
 		// A conflict round lands when the head is a merge that includes the
 		// round's head. A merge-only resolution changes no code against
 		// that head, so the no-code check does not apply.
-		applied, err := t.mergeIncludes(ctx, R.Head, pr.HeadSHA)
+		applied, err := t.mergeIncludes(ctx, R.Head, pr.HeadSHA, n)
 		if err != nil {
 			return fmt.Errorf("pr %d: check merge: %w", pr.Number, err)
 		}
@@ -384,27 +384,66 @@ func (t *tick) landing(ctx context.Context, pr github.PullRequest, is github.Iss
 	return t.l.appendRound(ctx, n, Round{N: R.N, Phase: PhaseApplied, Reason: R.Reason, PR: pr.Number, Head: pr.HeadSHA, Worker: worker, Roles: requested})
 }
 
-// mergeIncludes reports whether head is a merge commit that has base as an
-// ancestor and is not base itself.
-func (t *tick) mergeIncludes(ctx context.Context, base, head string) (bool, error) {
+// mergeIncludes reports whether the first-parent path from head back to base
+// holds a merge commit that has base as an ancestor and whose second parent
+// is on main. The head itself may sit on top of that merge, but only with
+// commits that touch nothing outside .ard/<issue>/ (ard's own close-out
+// commits); a later code commit leaves the conflict round unresolved.
+func (t *tick) mergeIncludes(ctx context.Context, base, head string, issue int) (bool, error) {
 	if base == head {
 		return false, nil
 	}
 	d := t.l.d
-	ps, err := d.Git.Parents(ctx, d.RepoDir, head)
-	if err != nil || len(ps) < 2 {
-		return false, err
+	fetched := false
+	cur := head
+	for range maxMergeWalk {
+		if cur == base {
+			return false, nil
+		}
+		ps, err := d.Git.Parents(ctx, d.RepoDir, cur)
+		if err != nil {
+			return false, fmt.Errorf("parents of %s: %w", cur, err)
+		}
+		if len(ps) == 0 {
+			return false, nil
+		}
+		if len(ps) >= 2 {
+			ok, err := d.Git.IsAncestor(ctx, d.RepoDir, base, cur)
+			if err != nil {
+				return false, fmt.Errorf("ancestor check: %w", err)
+			}
+			if ok {
+				// The second parent must be a commit of main: a merge of
+				// anything else does not resolve a conflict with main.
+				if !fetched {
+					if err := d.Git.FetchRef(ctx, d.RepoDir, d.RemoteURL, "+refs/heads/main:"+mainCheckRef, d.Token); err != nil {
+						return false, fmt.Errorf("fetch main: %w", err)
+					}
+					fetched = true
+				}
+				onMain, err := d.Git.IsAncestor(ctx, d.RepoDir, ps[1], mainCheckRef)
+				if err != nil {
+					return false, fmt.Errorf("main ancestor check: %w", err)
+				}
+				if onMain {
+					if cur == head {
+						return true, nil
+					}
+					paths, err := d.Git.CodeChanged(ctx, d.RepoDir, cur, head, fmt.Sprintf(".ard/%d/", issue))
+					if err != nil {
+						return false, fmt.Errorf("changes after merge: %w", err)
+					}
+					return len(paths) == 0, nil
+				}
+			}
+		}
+		cur = ps[0]
 	}
-	if ok, err := d.Git.IsAncestor(ctx, d.RepoDir, base, head); err != nil || !ok {
-		return false, err
-	}
-	// The second parent must be a commit of main: a merge of anything else
-	// does not resolve a conflict with main.
-	if err := d.Git.FetchRef(ctx, d.RepoDir, d.RemoteURL, "+refs/heads/main:"+mainCheckRef, d.Token); err != nil {
-		return false, fmt.Errorf("fetch main: %w", err)
-	}
-	return d.Git.IsAncestor(ctx, d.RepoDir, ps[1], mainCheckRef)
+	return false, nil
 }
+
+// maxMergeWalk caps how many first-parent steps mergeIncludes takes.
+const maxMergeWalk = 64
 
 // mainCheckRef is where the loop keeps the fetched tip of main in RepoDir.
 const mainCheckRef = "refs/ard/reviewfix-main"
