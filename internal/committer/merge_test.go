@@ -79,7 +79,15 @@ func TestCommitCodeMergeParent(t *testing.T) {
 func TestCommitCodeMergeParentNotMainTip(t *testing.T) {
 	m := newMergeEnv(t)
 	r := m.req(m.own(t))
-	r.MergeParent = m.base // an older main commit
+	// a commit on another branch is not an ancestor of main
+	gittest.Run(t, m.clone, "checkout", "-q", "-b", "side", m.base)
+	if err := os.WriteFile(filepath.Join(m.clone, "side.txt"), []byte("s\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, m.clone, "add", "-A")
+	gittest.Run(t, m.clone, "commit", "-q", "-m", "side")
+	r.MergeParent = strings.TrimSpace(gittest.Run(t, m.clone, "rev-parse", "HEAD"))
+	gittest.Run(t, m.clone, "checkout", "-q", "main")
 	if _, err := m.b.CommitCode(context.Background(), brName, r); !errors.Is(err, ErrMergeParent) {
 		t.Fatalf("err = %v, want ErrMergeParent", err)
 	}
@@ -160,15 +168,56 @@ func TestCommitCodeMergeOverMaxFiles(t *testing.T) {
 	}
 }
 
-func TestCommitCodeMergeMainMovedAfterFetch(t *testing.T) {
-	m := newMergeEnv(t)
-	if err := os.WriteFile(filepath.Join(m.clone, "c.txt"), []byte("c\n"), 0o644); err != nil {
+func (m *mergeEnv) advanceMain(t *testing.T, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(m.clone, name), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gittest.Run(t, m.clone, "add", "-A")
 	gittest.Run(t, m.clone, "commit", "-q", "-m", "main moves again")
 	gittest.Run(t, m.clone, "push", "-q", "origin", "main")
-	if _, err := m.b.CommitCode(context.Background(), brName, m.req(m.own(t))); !errors.Is(err, ErrMergeParent) {
+}
+
+func TestCommitCodeMergeMainAdvancedClean(t *testing.T) {
+	m := newMergeEnv(t)
+	m.advanceMain(t, "c.txt", "c\n")
+	newTip := m.head(t, "main")
+	if _, err := m.b.CommitCode(context.Background(), brName, m.req(m.own(t))); err != nil {
+		t.Fatal(err)
+	}
+	ps := strings.Fields(gittest.Run(t, m.bare, "rev-list", "--parents", "-n1", brName))
+	if len(ps) != 3 || ps[1] != m.branchTip || ps[2] != newTip {
+		t.Fatalf("parents %v, want [%s %s]", ps[1:], m.branchTip, newTip)
+	}
+	tree := m.tree(t, brName)
+	for _, f := range []string{"\tnew.go", "\tb.txt", "\tc.txt"} {
+		if !strings.Contains(tree, f) {
+			t.Errorf("tree lacks %s:\n%s", f, tree)
+		}
+	}
+}
+
+func TestCommitCodeMergeMainAdvancedConflict(t *testing.T) {
+	m := newMergeEnv(t)
+	m.advanceMain(t, "new.go", "package y\n")
+	newTip := m.head(t, "main")
+	_, err := m.b.CommitCode(context.Background(), brName, m.req(m.own(t)))
+	if !errors.Is(err, ErrMainMoved) || !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrMainMoved", err)
+	}
+	if !strings.Contains(err.Error(), m.mainTip[:12]) || !strings.Contains(err.Error(), newTip[:12]) {
+		t.Errorf("message lacks both commits: %v", err)
+	}
+	if m.head(t, brName) != m.branchTip {
+		t.Fatal("branch moved")
+	}
+}
+
+func TestCommitCodeMergeMainAdvancedUnknownParent(t *testing.T) {
+	m := newMergeEnv(t)
+	r := m.req(m.own(t))
+	r.MergeParent = strings.Repeat("a", 40)
+	if _, err := m.b.CommitCode(context.Background(), brName, r); !errors.Is(err, ErrMergeParent) {
 		t.Fatalf("err = %v, want ErrMergeParent", err)
 	}
 }
