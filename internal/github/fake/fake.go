@@ -478,6 +478,7 @@ func sortedItems(m map[int]*item) []*item {
 
 // ---- Reader ----
 
+// Identity returns the fake's configured actor, or the injected read error.
 func (f *Fake) Identity(ctx context.Context) (github.Identity, error) {
 	unlock, err := f.beginRead("Identity")
 	defer unlock()
@@ -638,6 +639,7 @@ func (f *Fake) ListLabels(ctx context.Context) ([]github.Label, error) {
 	return out, nil
 }
 
+// GetPermission returns the permission recorded for login, or Level "none" when none was set.
 func (f *Fake) GetPermission(ctx context.Context, login string) (github.Permission, error) {
 	unlock, err := f.beginRead("GetPermission")
 	defer unlock()
@@ -825,6 +827,7 @@ func (f *Fake) GetMergeSettings(ctx context.Context) (github.MergeSettings, erro
 	return f.s.merge, nil
 }
 
+// GetVariable returns the value of the named repository variable and whether it exists.
 func (f *Fake) GetVariable(ctx context.Context, name string) (string, bool, error) {
 	unlock, err := f.beginRead("GetVariable")
 	defer unlock()
