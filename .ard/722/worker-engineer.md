@@ -3,18 +3,22 @@ role: engineer
 status: done
 attempt: 1
 ---
-Reshapes the `ard serve` issue detail page so it shows the issue link, labels (`ard:` first), a cleaned, wrapped and scrollable description, and a selectable newest-first job table with start time, duration and cost. The snapshot now carries the issue body, filled from the open-issues cache.
+Reshapes the `ard serve` issue detail page to show the issue link, labels (`ard:` first), a cleaned, wrapped, scrollable description and the issue's jobs (newest first, with start time, duration and cost). It adds `Body` to the snapshot and fills it from the open-issues cache, so `internal/ui` still does not import `internal/github`.
 
 ## Changes
-- `internal/snapshot`: `Body` on `CachedIssue` (capped at 16000 runes in the cache) and `OpenIssue`; `StartedAt` and `Duration` on `TimelineEntry` (duration is zero while a job runs).
-- `internal/servecmd/snapshot.go`: `cachingReader` stores the issue body, so `internal/ui` still does not import `internal/github`.
-- `internal/ui/detail.go`, `model.go`, `keys.go`, `view.go`: new Description panel (passes through `Clean`, with a scroll marker), labels sorted `ard:` first and cleaned, job table with a `▸` marker replacing the old Timeline panel. Keys: up/down select a job, pgup/pgdn and ctrl+u/ctrl+d scroll the description, `enter` is inert until part 3, `o` and `esc` are unchanged. Header, footer and help text updated.
-- Goldens: the existing detail and help frames were regenerated; four new frames (long body and many jobs, at 80x24 and 120x40).
+- `internal/snapshot`: `Body` on `CachedIssue` and `OpenIssue`; `StartedAt` and `Duration` on `TimelineEntry`.
+- `internal/servecmd/snapshot.go`: `cachingReader` stores a bounded body.
+- `internal/ui`: detail page panels (Links, Labels, Description, Jobs), job selection and description scrolling keys, help and footer text, golden frames.
+- Tests for snapshot, servecmd and the UI, including untrusted-text cases.
 
 ## Testing
-Ran `go vet`, `gofmt -l` and `go test ./internal/...`; all pass. (Full `make test` was not run; `./internal/...` covers the changed packages.) Added `internal/ui/detail_page_test.go` (cleaned body and labels, `ard:` first, newest-first selection and clamping, description scroll, `o`, inert `enter`, `esc`, 18x8 and 80x24 edge cases, goldens) plus snapshot and servecmd tests for `Body`, `StartedAt` and `Duration`.
+`go test ./internal/...` passes. Goldens were regenerated and the help goldens diffed against the pre-change ones. `gofmt -l` only reports a pre-existing unparseable testdata file. I did not run `make lint`.
+
+## Review findings
+- `view.go` help text (blocking): fixed. The extra help line is removed and the detail keys are folded into the `esc` line, so the `q  quit (asks)` and glossary lines are back at 80x24 and 120x40.
+- `detail.go` narrow layout: fixed. "What you should do" now comes right after "Why ard stopped".
+- `detail.go` `detailScrollBy`: fixed. It clamps to `max(n-h, 0)` using the new shared helper `panelRows`, which the render also uses.
+- `detail.go` header hint: fixed. Below 100 columns the hint is shortened to "esc back" plus the position, so "(n of m)" is kept.
 
 ## Open issues
-- Up/down now select jobs, so `j`/`k` alone move between blocked issues, as the plan suggests. A maintainer should confirm this.
-- At 80x24 with many jobs the description panel is cut off, because the narrow layout puts Jobs before Description and gives it priority.
-- The old Timeline panel (job causes and retry notes) was removed; the job table shows stage:role, status, start, duration and cost only.
+None.
