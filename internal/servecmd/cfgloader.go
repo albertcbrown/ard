@@ -37,6 +37,8 @@ type cfgLoader struct {
 	stderr io.Writer
 	// agentImage: ARD_AGENT_IMAGE is set, so no role runs on the host.
 	agentImage bool
+	// dockerOnly reports adapters that must run in a container; nil = none.
+	dockerOnly func(agent string) bool
 	issue      func() int // the status issue number; <= 0 when unknown or synthetic
 	// paths replaces the controller host's paths in the error text posted to
 	// the status issue. nil = post a fixed message, never the error.
@@ -53,6 +55,10 @@ type cfgLoader struct {
 func (c *cfgLoader) Load(ctx context.Context) (*config.Resolved, error) {
 	res, err := c.src.Load(ctx)
 	if err != nil {
+		c.report(ctx, err)
+		return nil, err
+	}
+	if err := res.HostForbiddenErr(c.agentImage, c.dockerOnly); err != nil {
 		c.report(ctx, err)
 		return nil, err
 	}

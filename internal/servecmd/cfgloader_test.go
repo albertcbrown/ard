@@ -122,3 +122,40 @@ func TestWarnHostAgentImage(t *testing.T) {
 		t.Errorf("warned with an agent image: %q %q", logs.String(), errs.String())
 	}
 }
+
+func TestResolveModelCredentialsPerAdapter(t *testing.T) {
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	val := strings.Repeat("k", 24)
+	env := map[string]string{"ANTHROPIC_API_KEY": val}
+	set, err := resolveModelCredentials(log, func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.For("claude").IsZero() || !set.For("kimi").IsZero() {
+		t.Fatalf("set = %v", set)
+	}
+	if strings.Contains(logs.String(), "kimi") || strings.Contains(logs.String(), val) {
+		t.Errorf("claude-only config logged kimi or a value: %s", logs.String())
+	}
+	env["KIMI_API_KEY"] = val + "kimi"
+	set, err = resolveModelCredentials(log, func(k string) string { return env[k] })
+	if err != nil || set.For("kimi").Name != "KIMI_API_KEY" {
+		t.Fatalf("set = %v, err = %v", set, err)
+	}
+	if strings.Contains(logs.String(), val+"kimi") {
+		t.Error("value logged")
+	}
+}
+
+func TestLoadRejectsKimiWithoutContainer(t *testing.T) {
+	c := &cfgLoader{dockerOnly: newAgentRegistry().DockerOnlyNames()}
+	res := &config.Resolved{Executor: "local", Roles: []config.Role{{Kind: config.KindTriage, Name: "lead", Agent: "kimi"}}}
+	if err := res.HostForbiddenErr(c.agentImage, c.dockerOnly); err == nil {
+		t.Fatal("kimi without a container accepted")
+	}
+	c.agentImage = true
+	if err := res.HostForbiddenErr(c.agentImage, c.dockerOnly); err != nil {
+		t.Fatalf("with an image: %v", err)
+	}
+}

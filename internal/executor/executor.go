@@ -63,6 +63,10 @@ type Job struct {
 	// scanner); only valid with Stage "scanner". The zero value means it
 	// does, so a builder that forgets the field gets the host-mode warning.
 	TrustedInput bool
+	// RequireContainer: the job's agent runs only in a container (kimi). A
+	// local executor that would run it on the host fails Prepare with
+	// ErrContainerRequired.
+	RequireContainer bool
 	// History: the job may read the repository's full git history, read-only
 	// (Docker only; host mode does not enforce it),
 	// at Paths.History (and $ARD_HISTORY). Only valid with Stage "scanner".

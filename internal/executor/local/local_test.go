@@ -803,3 +803,15 @@ func TestNoOutputNoArdOut(t *testing.T) {
 		t.Errorf("out dir made without Output: %v", err)
 	}
 }
+
+func TestPrepareRequireContainer(t *testing.T) {
+	f := newFixture(t)
+	j := f.job(time.Minute)
+	j.RequireContainer = true
+	if _, err := f.l.Prepare(context.Background(), j); !errors.Is(err, executor.ErrContainerRequired) {
+		t.Fatalf("err = %v, want ErrContainerRequired", err)
+	}
+	if _, err := os.Stat(mustWT(t, f.l, j)); !os.IsNotExist(err) {
+		t.Error("worktree left behind")
+	}
+}

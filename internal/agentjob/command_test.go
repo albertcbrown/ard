@@ -28,7 +28,7 @@ func TestScannerCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Resolved{MaxBudgetUSD: 5}
-	cred := modelauth.Credential{Name: "K", Auth: agent.AuthOAuthToken}
+	cred := modelauth.Set{"spy": {Name: "K", Auth: agent.AuthOAuthToken}}
 	view := executor.Paths{Work: "/work", Role: "/role", ConfigDir: "/ard-config", Sidecar: "/sidecar", Out: "/out"}
 	base := agent.Spec{Stage: agent.StageScanner, Role: "arch", PromptFile: "/role/prompt.txt", OutputFile: "/out/findings.jsonl",
 		ReadDirs: []string{"/sidecar"}, ConfigDir: "/ard-config", Model: "claude-opus-4-5", MaxBudgetUSD: 2, Auth: agent.AuthOAuthToken}
@@ -68,7 +68,7 @@ func TestScannerCommand(t *testing.T) {
 			if !reflect.DeepEqual(spy.got, want) {
 				t.Errorf("spec:\n got %+v\nwant %+v", spy.got, want)
 			}
-			if c.Path != "x" || !reflect.DeepEqual(c.Env, cred.Env()) {
+			if c.Path != "x" || !reflect.DeepEqual(c.Env, cred.For("spy").Env()) {
 				t.Errorf("command %+v", c)
 			}
 		})
@@ -99,7 +99,7 @@ func TestAgentCommandWorkerRoles(t *testing.T) {
 	cfg := &config.Resolved{MaxBudgetUSD: 1, Roles: []config.Role{
 		mk(config.KindTriage, "lead", true), mk(config.KindWorker, "docs", false), mk(config.KindWorker, "engineer", true),
 	}}
-	cred := modelauth.Credential{Name: "K", Auth: agent.AuthAPIKey}
+	cred := modelauth.Set{"spy": {Name: "K", Auth: agent.AuthAPIKey}}
 	want := []agent.WorkerNetwork{{Role: "docs", Network: false}, {Role: "engineer", Network: true}}
 	for stage, exp := range map[string][]agent.WorkerNetwork{
 		agent.StageTriage: want, agent.StageWorker: nil, agent.StageReview: nil,
@@ -116,5 +116,37 @@ func TestAgentCommandWorkerRoles(t *testing.T) {
 	cfg.Roles = cfg.Roles[:1]
 	if _, err := AgentCommand(reg, cfg, cfg.Roles[0], agent.StageTriage, 1, 0, nil, executor.Handle{}, cred); err != nil || len(spy.got.WorkerRoles) != 0 {
 		t.Errorf("err=%v roles=%v", err, spy.got.WorkerRoles)
+	}
+}
+
+func TestAgentCommandCredentialPerAdapter(t *testing.T) {
+	spy := &specSpy{}
+	reg, err := agent.NewRegistry(spy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Resolved{MaxBudgetUSD: 1}
+	role := config.Role{Kind: config.KindWorker, Name: "w", Agent: "spy"}
+	// Another adapter's credential does not serve this role.
+	other := modelauth.Set{"claude": {Name: "K", Auth: agent.AuthAPIKey}}
+	_, err = AgentCommand(reg, cfg, role, agent.StageWorker, 1, 0, nil, executor.Handle{}, other)
+	if !errors.Is(err, agent.ErrInvalidSpec) || !errors.Is(err, modelauth.ErrNoCredential) {
+		t.Fatalf("err = %v", err)
+	}
+	// The adapter asking for a variable that is not its own credential is refused.
+	wrong := modelauth.Set{"spy": {Name: "OTHER", Auth: agent.AuthAPIKey}}
+	if _, err = AgentCommand(reg, cfg, role, agent.StageWorker, 1, 0, nil, executor.Handle{}, wrong); !errors.Is(err, agent.ErrInvalidSpec) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestExecJobRequireContainer(t *testing.T) {
+	reg, err := agent.NewRegistry(&specSpy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Resolved{}
+	if ExecJob(reg, cfg, config.Role{Agent: "spy"}, executor.Job{}).RequireContainer {
+		t.Error("a host-capable adapter requires a container")
 	}
 }

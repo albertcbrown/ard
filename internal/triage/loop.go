@@ -87,10 +87,10 @@ type Deps struct {
 	Pool     func() Offerer // called at tick time: the pool does not exist when loops are built
 	Agents   *agent.Registry
 	Parse    reaper.ParseFunc
-	Model    modelauth.Credential // zero = none set
-	Repo     string               // "owner/name"
-	RepoDir  string               // absolute path of the clone worktrees are cut from
-	Poll     time.Duration        // Status poll interval; default 2s
+	Model    modelauth.Set // per adapter; empty = none set
+	Repo     string        // "owner/name"
+	RepoDir  string        // absolute path of the clone worktrees are cut from
+	Poll     time.Duration // Status poll interval; default 2s
 	Now      func() time.Time
 	Log      *slog.Logger
 	// PlanExists reports whether .ard/<issue>/plan.md exists on main. The
@@ -184,7 +184,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 		return nil
 	}
 	dry := l.dry()
-	if _, err := l.d.Model.Require(); err != nil && !dry {
+	if err := l.d.Model.RequireAny(); err != nil && !dry {
 		l.mu.Lock()
 		first := !l.noCredOK
 		l.noCredOK = true

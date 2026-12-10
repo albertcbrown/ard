@@ -10,6 +10,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agent/claude"
+	"github.com/albertcbrown/ard/internal/agent/kimi"
 	"github.com/albertcbrown/ard/internal/cli"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/executor"
@@ -50,6 +53,9 @@ func Check(ctx context.Context, e *cli.Env, o cli.ConfigCheckOpts) error {
 		}
 	}
 	if res != nil {
+		if reg, rerr := agent.NewRegistry(claude.New(claude.Options{}), kimi.New(kimi.Options{})); rerr == nil {
+			loadErr = errors.Join(loadErr, res.HostForbiddenErr(agentImage != "", reg.DockerOnlyNames()))
+		}
 		if ie := intakeErr(res); ie != nil {
 			loadErr = errors.Join(loadErr, ie)
 		}

@@ -28,8 +28,8 @@ type Options struct {
 	// role's own Dockerfile wins. "" = such jobs run on the host as before.
 	AgentImage string
 	PathEnv    string   // PATH for host jobs; default the controller's PATH
-	AllowEnv   []string // model-key names; default ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN
-	AllowFixed []string // names allowed in Command.Fixed; default CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS
+	AllowEnv   []string // model-key names; default ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, KIMI_API_KEY
+	AllowFixed []string // names allowed in Command.Fixed; default CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, KIMI_CODE_HOME, KIMI_LOOP_MAX_STEPS_PER_TURN
 	// ConfigDirEnv is the Fixed name whose value must equal View.ConfigDir,
 	// the job's own config dir. Default CLAUDE_CONFIG_DIR.
 	ConfigDirEnv string
@@ -108,10 +108,10 @@ func New(o Options) (*Local, error) {
 		o.PathEnv = defaultPath()
 	}
 	if o.AllowEnv == nil {
-		o.AllowEnv = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+		o.AllowEnv = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "KIMI_API_KEY"}
 	}
 	if o.AllowFixed == nil {
-		o.AllowFixed = []string{"CLAUDE_CONFIG_DIR", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"}
+		o.AllowFixed = []string{"CLAUDE_CONFIG_DIR", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "KIMI_CODE_HOME", "KIMI_LOOP_MAX_STEPS_PER_TURN"}
 	}
 	if o.ConfigDirEnv == "" {
 		o.ConfigDirEnv = "CLAUDE_CONFIG_DIR"
@@ -173,6 +173,9 @@ func (l *Local) Prepare(ctx context.Context, j executor.Job) (h executor.Handle,
 	useDocker := j.Dockerfile != ""
 	if !useDocker && l.agentImage != "" && !j.TrustedInput {
 		useDocker = true
+	}
+	if j.RequireContainer && !useDocker {
+		return h, fmt.Errorf("%w: role %s: set a role Dockerfile or ARD_AGENT_IMAGE", executor.ErrContainerRequired, j.Role)
 	}
 	if useDocker {
 		h.Kind = "docker"

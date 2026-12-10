@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/albertcbrown/ard/internal/agent"
-	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/gitx"
@@ -27,10 +25,7 @@ func triageLoop(w *wiring) controller.Loop {
 		w.Log.Error("triage.unavailable", "error", err)
 		return nil
 	}
-	reg, err := agent.NewRegistry(claude.New(claude.Options{}))
-	if err != nil {
-		panic(err) // a duplicate adapter name is a programming error
-	}
+	reg := newAgentRegistry()
 	return triage.New(triage.Deps{
 		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin,

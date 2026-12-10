@@ -247,7 +247,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	}
 	h.loop = New(Deps{
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin,
-		Pool: func() Offerer { return h.pool }, Agents: reg, Model: cred,
+		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Repo: "o/r", RepoDir: t.TempDir(), Poll: 5 * time.Millisecond, Log: quiet,
 		PlanExists: func(_ context.Context, n int) (bool, error) { return !h.noPlan[n], h.planErr },
 		MainSHA: func(context.Context) (string, error) {

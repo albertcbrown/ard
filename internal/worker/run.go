@@ -392,6 +392,7 @@ func (jb *job) execJob(id, ref string, timeout time.Duration) executor.Job {
 	if !role.Network {
 		ej.Network = executor.NetworkAdvisory
 	}
+	ej.RequireContainer = jb.l.d.Agents != nil && jb.l.d.Agents.DockerOnlyNames()(role.Agent)
 	return ej
 }
 

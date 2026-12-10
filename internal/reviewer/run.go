@@ -165,7 +165,7 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 		untrusted = append(untrusted, apath)
 		rc.HasAid, rc.AidFailed, rc.Injected = true, aid.reason(), aid.Blocking
 	}
-	ej := agentjob.ExecJob(cfg, role, executor.Job{
+	ej := agentjob.ExecJob(d.Agents, cfg, role, executor.Job{
 		ID: sj.ID, Repo: d.Repo.String(), Issue: n, Stage: stageReview, Role: role.Name,
 		RepoDir: d.RepoDir, Ref: p.tip, Inputs: inputs,
 		Scrub: []string{agent.RoleFilePath(n, stageReview, role.Name)},

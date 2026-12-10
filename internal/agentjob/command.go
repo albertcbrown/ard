@@ -12,13 +12,14 @@ import (
 )
 
 // Command maps an agent invocation to an executor command. It is pure. The
-// adapter must ask for exactly the credential the controller holds.
+// adapter must ask for exactly one credential and it must be cred: a job
+// receives only its own adapter's credential.
 func Command(ac agent.Command, cred modelauth.Credential) (executor.Command, error) {
 	if len(ac.Argv) == 0 {
 		return executor.Command{}, fmt.Errorf("agent command has no argv: %w", agent.ErrInvalidSpec)
 	}
 	if len(ac.PassEnv) != 1 || cred.IsZero() || ac.PassEnv[0] != cred.Name {
-		return executor.Command{}, fmt.Errorf("agent wants a credential other than the one set: %w", agent.ErrInvalidSpec)
+		return executor.Command{}, fmt.Errorf("agent wants a credential other than the one set for it: %w", agent.ErrInvalidSpec)
 	}
 	fixed := make([]string, 0, len(ac.Env))
 	for k, v := range ac.Env {
@@ -34,7 +35,11 @@ func Command(ac agent.Command, cred modelauth.Credential) (executor.Command, err
 // model and the budget (the role's, else cfg's, unless budget is positive: the
 // worker passes what is left of its job budget). The adapter never reads the
 // prompt or the untrusted files; they are paths only.
-func AgentCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, stage string, n int, budget float64, untrusted []string, h executor.Handle, cred modelauth.Credential) (executor.Command, error) {
+func AgentCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, stage string, n int, budget float64, untrusted []string, h executor.Handle, creds modelauth.Set) (executor.Command, error) {
+	cred, err := credFor(creds, role)
+	if err != nil {
+		return executor.Command{}, err
+	}
 	a, err := reg.Get(role.Agent)
 	if err != nil {
 		return executor.Command{}, err
@@ -69,9 +74,13 @@ const ScannerFindingsFile = "findings.jsonl"
 // per-job config dir, the role's model and its max_budget_usd (else cfg's).
 // It fails (wrapping agent.ErrInvalidSpec) when h.View.Out is "": the job
 // was prepared without Output.
-func ScannerCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, h executor.Handle, cred modelauth.Credential) (executor.Command, error) {
+func ScannerCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, h executor.Handle, creds modelauth.Set) (executor.Command, error) {
 	if h.View.Out == "" {
 		return executor.Command{}, fmt.Errorf("scanner %s: job has no output dir: %w", role.Name, agent.ErrInvalidSpec)
+	}
+	cred, err := credFor(creds, role)
+	if err != nil {
+		return executor.Command{}, err
 	}
 	a, err := reg.Get(role.Agent)
 	if err != nil {
@@ -92,6 +101,17 @@ func ScannerCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role,
 	return Command(ac, cred)
 }
 
+// credFor is the role's adapter's credential; an adapter with none in the set
+// fails the job (the error wraps agent.ErrInvalidSpec and
+// modelauth.ErrNoCredential).
+func credFor(creds modelauth.Set, role config.Role) (modelauth.Credential, error) {
+	c := creds.For(role.Agent)
+	if c.IsZero() {
+		return modelauth.Credential{}, fmt.Errorf("role %s: no model credential for agent %q: %w: %w", role.Name, role.Agent, agent.ErrInvalidSpec, modelauth.ErrNoCredential)
+	}
+	return c, nil
+}
+
 // jobBudget is budget when positive, else the role's max_budget_usd, else
 // cfg's.
 func jobBudget(cfg *config.Resolved, role config.Role, budget float64) float64 {
@@ -105,8 +125,12 @@ func jobBudget(cfg *config.Resolved, role config.Role, budget float64) float64 {
 }
 
 // ExecJob fills the role-derived fields of an executor job: RoleDir,
-// Dockerfile and Sidecar from cfg and Timeout from the role.
-func ExecJob(cfg *config.Resolved, role config.Role, j executor.Job) executor.Job {
+// Dockerfile and Sidecar from cfg, Timeout from the role and RequireContainer
+// when reg says the role's adapter is Docker-only (reg may be nil).
+func ExecJob(reg *agent.Registry, cfg *config.Resolved, role config.Role, j executor.Job) executor.Job {
+	if reg != nil && reg.DockerOnlyNames()(role.Agent) {
+		j.RequireContainer = true
+	}
 	j.RoleDir = filepath.Join(cfg.Repo, filepath.FromSlash(role.Dir))
 	j.RoleSource = executor.RoleSource{SHA: cfg.SHA, Path: role.Dir}
 	j.Timeout = role.Timeout

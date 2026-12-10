@@ -4,8 +4,6 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/albertcbrown/ard/internal/agent"
-	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/executor"
@@ -50,14 +48,11 @@ func scannerLoop(w *wiring) controller.Loop {
 func scannerEngines(w *wiring, deps scanner.ExecDeps) scanner.Engines {
 	e := scanner.Engines{Exec: scanner.NewExecEngine(deps)}
 	switch {
-	case w.Model.IsZero():
+	case w.Model.RequireAny() != nil:
 	default:
-		reg, err := agent.NewRegistry(claude.New(claude.Options{}))
-		if err != nil {
-			panic(err) // a duplicate adapter name is a programming error
-		}
+		reg := newAgentRegistry()
 		e.Agent = scanner.NewAgentEngine(scanner.AgentDeps{
-			ExecDeps: deps, Agents: reg, Cred: w.Model, Usage: w.Store,
+			ExecDeps: deps, Agents: reg, Creds: w.Model, Usage: w.Store,
 			Limits: func() scanner.LimitRecorder {
 				b, err := w.limitsBook(context.Background())
 				if err != nil || b == nil {

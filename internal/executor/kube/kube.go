@@ -243,7 +243,7 @@ func (e *Executor) Start(ctx context.Context, h executor.Handle, c executor.Comm
 		return h, err
 	}
 	for _, kv := range c.Fixed {
-		if n, v, _ := strings.Cut(kv, "="); e.o.ConfigDirEnv != "" && n == e.o.ConfigDirEnv && v != jobpod.AgentConfig {
+		if n, v, _ := strings.Cut(kv, "="); (e.o.ConfigDirEnv != "" && n == e.o.ConfigDirEnv || n == "KIMI_CODE_HOME") && v != jobpod.AgentConfig {
 			return h, fmt.Errorf("%w: %s must be %s", executor.ErrForbiddenEnv, n, jobpod.AgentConfig)
 		}
 	}
