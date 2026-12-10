@@ -44,6 +44,10 @@ const (
 	// has day (the UTC day covered, 2006-01-02), jobs, failures, spend_usd and
 	// unpriced. It is also the marker that stops a second digest for that day.
 	EventDigest = "digest"
+	// EventLimitsNotice: the limits loop posted a status-issue notice; data has
+	// phase ("pause", "resume" or "no_signal"), episode and, for pause and
+	// resume, window. It is the restart marker that stops a second notice.
+	EventLimitsNotice = "limits_notice"
 	// EventPRWatch: the prwatch loop acted on a PR; data has pr, head and
 	// transition ("closed_unmerged", "pending_timeout", "draft_red"). It is the
 	// marker that stops a second action for the same (pr, head, transition).
