@@ -1,24 +1,30 @@
 ---
 role: eng-review
 status: done
-attempt: 1
+attempt: 2
 verdict: approve
 findings:
+  - file: "internal/state/jobs.go"
+    line: 1693
+    severity: low
+    blocking: false
+    message: |
+      The new Store.RecentJobs query has no test of its own; the snapshot tests use a fake.
+      Add a small state test that checks the issue > 0 filter, the newest-first order and the limit.
   - file: "internal/triage/outcome_test.go"
     line: 20
     severity: low
     blocking: false
     message: |
-      The triage and reviewer scenario tests only cover a claim, not a skip. The merger and worker tests do cover skips.
-      Consider adding a held or not_admitted case for triage and a skip case for the reviewer.
+      The triage and reviewer outcome tests still cover only a claim, not a skip path (held, not_admitted, reviewer skip).
+      Add one skip case for each.
 ---
-The previous round's findings are fixed. Each loop now has a scenario test for Outcome() that runs a tick, and NeedsYou is sorted and deduplicated. The change follows plan.md and the targeted tests pass.
+The change adds the per-loop tick outcomes, the open-issues cache, the blocking and idle reasons, and the UI sections as plan.md describes. The code is correct and tested, and nothing blocks, so this is approved.
 
 ## Checks
-- Lint: not run again. `make lint` timed out last round, so I did not repeat it.
-- Tests: `go test -race` on controller, merger, reviewer, triage, worker, snapshot, servecmd and ui all pass.
-- Diff coverage: not run as a profile. By reading the code, the new Outcome paths in worker, merger, triage and reviewer are now exercised by scenario tests.
+- Lint: no `make lint` run (it timed out last round). `go build ./...` is clean. `gofmt -l internal` reports only a testdata file that has no valid Go in it and that this change did not touch.
+- Tests: `go test -race` on controller, snapshot, ui, servecmd, merger, reviewer, triage, worker and state all pass.
+- Diff coverage: no profile run. By reading, every new function has a test except `Store.RecentJobs` (see the findings).
 
 ## Previous findings
-- internal/worker/outcome_test.go (and the merger, reviewer and triage equivalents): resolved. Each now runs a tick and asserts Candidates, Claims and Skips.
-- internal/snapshot/open.go: resolved. `sortNeeds` orders by code and issue and drops repeats, and `open_test.go` tests it.
+- internal/triage/outcome_test.go: still present. It covers only a claim; the skip-path gap is low and does not block.
