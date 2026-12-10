@@ -20,11 +20,18 @@ type prLister interface {
 // the issue only. Release removes it from the issue and from its open ard PR.
 // Other hold labels are never touched. Every write goes through the effect
 // layer, so a dry-run only logs it.
-func holdFn(fx effects.Effects, gh prLister, wake func(reason string, names ...string)) func(n int, release bool) (string, error) {
-	return func(n int, release bool) (string, error) {
+func holdFn(fx effects.Effects, gh prLister, wake func(reason string, names ...string)) func(n int, label string, release bool) (string, error) {
+	return func(n int, label string, release bool) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), approveTimeout)
 		defer cancel()
 		dry := fx.DryRun()
+		switch label {
+		case labels.Hold:
+			return holdIssueOnly(ctx, fx, wake, n, release)
+		case labels.NeedsHuman:
+		default:
+			return "", fmt.Errorf("unsupported hold label %q", label)
+		}
 		if !release {
 			if err := fx.AddLabels(ctx, n, labels.NeedsHuman); err != nil {
 				return "", fmt.Errorf("add %s to #%d: %w", labels.NeedsHuman, n, err)
@@ -66,4 +73,29 @@ func holdFn(fx effects.Effects, gh prLister, wake func(reason string, names ...s
 		}
 		return fmt.Sprintf("%s #%d%s", prefix, n, suffix), nil
 	}
+}
+
+// holdIssueOnly toggles ard:hold on the issue. No PR is touched: every stage
+// reads the hold from the issue.
+func holdIssueOnly(ctx context.Context, fx effects.Effects, wake func(reason string, names ...string), n int, release bool) (string, error) {
+	dry := fx.DryRun()
+	if !release {
+		if err := fx.AddLabels(ctx, n, labels.Hold); err != nil {
+			return "", fmt.Errorf("add %s to #%d: %w", labels.Hold, n, err)
+		}
+		if dry {
+			return fmt.Sprintf("dry-run: would hold #%d", n), nil
+		}
+		return fmt.Sprintf("held #%d", n), nil
+	}
+	if err := fx.RemoveLabel(ctx, n, labels.Hold); err != nil {
+		return "", fmt.Errorf("remove %s from #%d: %w", labels.Hold, n, err)
+	}
+	if dry {
+		return fmt.Sprintf("dry-run: would release hold on #%d", n), nil
+	}
+	if wake != nil {
+		wake("ui-hold", "triage")
+	}
+	return fmt.Sprintf("released hold on #%d", n), nil
 }
