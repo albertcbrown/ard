@@ -48,7 +48,7 @@ func fixed() snapshot.Snapshot {
 	s := snapshot.Snapshot{
 		TakenAt: t0,
 		Pool:    snapshot.PoolView{Used: 2, Max: 4, Waiting: []snapshot.Waiting{{Class: "worker", Role: "engineer", Reason: snapshot.ReasonSlot, Count: 3, Oldest: 90 * time.Second}}},
-		Running: []snapshot.RunningJob{{JobID: "j1", Issue: 414, Stage: "worker", Role: "engineer", Elapsed: 5 * time.Minute, Timeout: time.Hour, FinishedCostUSD: &f}},
+		Running: []snapshot.RunningJob{{JobID: "j1", Issue: 414, PR: 628, Stage: "worker", Role: "engineer", Elapsed: 5 * time.Minute, Timeout: time.Hour, LiveCostUSD: &f}},
 		Pause:   []snapshot.PauseView{{Loop: "workers", Reason: controller.ReasonLabel}},
 		Ticks:   []snapshot.TickView{{Loop: "triage", Count: 7, End: t0, NextAt: t0.Add(3*time.Minute + 12*time.Second)}},
 		Limits: snapshot.LimitsView{
