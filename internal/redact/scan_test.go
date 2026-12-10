@@ -114,6 +114,12 @@ func TestScannerGenericAssignmentFalsePositives(t *testing.T) {
 		"EnvAPI" + "Key = \"ANTHROPIC_" + "API_KEY\"",
 		"token: CLAUDE_CODE_" + "OAUTH_TOKEN",
 		"SECRET_NAME = \"GITHUB_APP_" + "PRIVATE_KEY\"",
+		"token: tokenCountForRequest",
+		"secret = newSecretStoreName",
+		"auth: authorizationHeader",
+		"Token: refreshTokenValue2",
+		"token: tok3nCountValue",
+		"secret = " + "example" + "Value" + "Abc123xy",
 	} {
 		if f := scanString(t, in); len(f) != 0 {
 			t.Errorf("%q: unexpected findings %v", in, f)
@@ -127,6 +133,12 @@ func TestScannerGenericAssignmentTruePositives(t *testing.T) {
 		"token: \"" + randStr(14, 32) + "\"",
 		"password = \"" + randStr(15, 24) + "." + randStr(16, 24) + "\"",
 		"secret=" + randStr(17, 40) + "." + randStr(18, 40),
+		"API_" + "KEY=sk3j4h5k6l7m8n9b0v1c2x3z",
+		"token: a8F3kL9qZ2xV7mN4pR6t",
+		"secret = " + randStr(19, 16),
+		"password: " + randStr(20, 31),
+		"auth=" + randStr(21, 32),
+		"token: aBcDeFgHiJkLmNoPqRsT",
 	} {
 		found := false
 		for _, f := range scanString(t, in) {

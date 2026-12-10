@@ -38,11 +38,15 @@ var rules = []rule{
 	{id: "jwt", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,1000}\.eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,1000}`), kw: kws("eyJ")},
 	{id: "gcp-api-key", re: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`), kw: kws("AIza")},
 	{id: "stripe-live", re: regexp.MustCompile(`\b[rs]k_live_[A-Za-z0-9]{20,250}`), kw: kws("_live_")},
-	// generic-assignment skips unquoted values that are a Go selector or
-	// short identifier (u.Tokens) or all digits (token counts). Quoted values
-	// are judged by entropy, so the rule stays fail-closed, except that any
-	// value that is an upper-case snake-case environment variable name is
-	// skipped.
+	// generic-assignment skips, for unquoted values only: Go selector chains
+	// whose segments are at most 24 bytes (u.Tokens), all-digit values (token
+	// counts), and bare identifiers under 32 bytes that look like code (see
+	// codeLike: at most two digits, all trailing, and at most four word
+	// segments of three or more letters). It also skips placeholders, values
+	// with entropy under 3.5 and upper-case snake-case environment variable
+	// names. It does not skip quoted values (judged by entropy), bare
+	// identifiers with interior digits or many case humps (random keys such as
+	// sk3j4h5k6l7m8n9b0v1c2x3z), or bare identifiers of 32 bytes or more.
 	{id: "generic-assignment", generic: true,
 		re: regexp.MustCompile(`(?i)(?:api[_-]?key|secret|token|passw(?:or)?d|auth)["']?\s{0,16}[:=]\s{0,16}(["']?)([A-Za-z0-9_\-+/=.]{16,250})`)},
 }
@@ -86,17 +90,58 @@ func envName(v []byte) bool {
 var codeRefRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`)
 
 // codeRef reports whether v is an unquoted Go selector chain whose segments
-// are each at most 24 bytes, or a bare identifier shorter than 32 bytes.
+// are each at most 24 bytes, or a bare identifier shorter than 32 bytes that
+// is codeLike.
 func codeRef(v []byte) bool {
 	if !codeRefRE.Match(v) {
 		return false
 	}
 	if bytes.IndexByte(v, '.') < 0 {
-		return len(v) < 32
+		return len(v) < 32 && codeLike(v)
 	}
 	for _, seg := range bytes.Split(v, []byte(".")) {
 		if len(seg) > 24 {
 			return false
+		}
+	}
+	return true
+}
+
+// codeLike reports whether the bare identifier v reads like a code name rather
+// than a random key: at most two digits, all in one trailing run, and at most
+// four word segments (split on '_' and lower-to-upper case humps), each at
+// least three bytes except a one-letter leading prefix.
+func codeLike(v []byte) bool {
+	end := len(v)
+	for end > 0 && v[end-1] >= '0' && v[end-1] <= '9' {
+		end--
+	}
+	if len(v)-end > 2 || end == 0 {
+		return false
+	}
+	w := v[:end]
+	var segs [][]byte
+	for _, part := range bytes.Split(w, []byte("_")) {
+		start := 0
+		for i := 1; i < len(part); i++ {
+			if part[i-1] >= 'a' && part[i-1] <= 'z' && part[i] >= 'A' && part[i] <= 'Z' {
+				segs = append(segs, part[start:i])
+				start = i
+			}
+		}
+		segs = append(segs, part[start:])
+	}
+	if len(segs) > 4 {
+		return false
+	}
+	for i, s := range segs {
+		if len(s) < 3 && !(i == 0 && len(s) == 1) {
+			return false
+		}
+		for _, c := range s {
+			if c >= '0' && c <= '9' {
+				return false
+			}
 		}
 	}
 	return true
