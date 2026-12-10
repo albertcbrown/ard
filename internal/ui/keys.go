@@ -93,6 +93,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return holdDoneMsg{n: n, label: label, release: release, line: line, err: err}
 		}
 	}
+	if m.jobPage {
+		return m.jobKey(key)
+	}
 	if m.detail {
 		switch key {
 		case "h":
@@ -118,7 +121,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		case "pgup", "ctrl+u":
 			m.detailScrollBy(-5)
 		case "enter":
-			// Inert until part 3 (open a job) lands.
+			return m, m.openJob()
 		case "?":
 			m.help = true
 		case "q":

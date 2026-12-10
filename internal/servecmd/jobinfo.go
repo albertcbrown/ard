@@ -1,0 +1,243 @@
+package servecmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/albertcbrown/ard/internal/state"
+	"github.com/albertcbrown/ard/internal/ui"
+)
+
+// maxJobFile caps a file the job page reads; invariant 7 caps committed logs
+// at the same size.
+const maxJobFile = 1 << 20
+
+// logWindow is how far a log's timestamp may be from the job's start.
+const logWindow = 10 * time.Minute
+
+// jobStore is the slice of state.Store the job page reads.
+type jobStore interface {
+	Job(ctx context.Context, id string) (state.Job, error)
+	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
+}
+
+// jobGit is the read-only slice of gitx the job page uses, on the
+// controller's own bare clone.
+type jobGit interface {
+	RevParse(ctx context.Context, dir, ref string) (string, error)
+	ListTree(ctx context.Context, dir, rev, prefix string) ([]string, error)
+	FileAt(ctx context.Context, dir, rev, path string, maxBytes int64) ([]byte, bool, error)
+}
+
+// jobRefs are the clone refs searched for committed files, in order. The seed
+// ref is only set at startup, the merge and janitor refs are refreshed by the
+// loops, so the first that holds a file wins.
+var jobRefs = []string{mergeRefName, janitorRef, seedRef}
+
+const mergeRefName = "refs/ard/merge/main"
+
+// jobInfoSource implements ui.JobSource. It reads the state DB and committed
+// blobs of the controller clone; it never reads a host log and never runs the
+// redactor, so only the committed, redacted copy of a log can be shown.
+type jobInfoSource struct {
+	store jobStore
+	git   jobGit
+	clone string
+}
+
+func newJobInfoSource(store jobStore, git jobGit, clone string) *jobInfoSource {
+	return &jobInfoSource{store: store, git: git, clone: clone}
+}
+
+var logTimeRE = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(?:\.[0-9]{3})?Z$`)
+
+// committedPathRE is the only shape of path File reads.
+var committedPathRE = regexp.MustCompile(`^\.ard/[0-9]+/(?:[a-z0-9][a-z0-9-]*\.md|logs/[a-z0-9][A-Za-z0-9.-]*\.log|costs/[A-Za-z0-9]+\.json)$`)
+
+func (s *jobInfoSource) Job(ctx context.Context, id string) (ui.JobFacts, []ui.JobFile, error) {
+	j, err := s.store.Job(ctx, id)
+	if err != nil {
+		return ui.JobFacts{}, nil, fmt.Errorf("load job: %w", err)
+	}
+	u, err := s.store.JobUsage(ctx, id)
+	if err != nil {
+		return ui.JobFacts{}, nil, fmt.Errorf("load job usage: %w", err)
+	}
+	f := ui.JobFacts{ID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status), Attempt: j.Attempt,
+		Start: j.CreatedAt, End: j.EndedAt, CostUSD: j.CostUSD, FailReason: j.FailReason, Branch: j.Branch, PR: j.PR}
+	if f.CostUSD == nil {
+		f.CostUSD = u.CostUSD
+	}
+	if t := u.Tokens; t != nil {
+		f.Tokens = &ui.JobTokens{Input: t.Input, Output: t.Output, CacheWrite: t.CacheWrite, CacheRead: t.CacheRead}
+	}
+	if !j.EndedAt.IsZero() && !j.CreatedAt.IsZero() {
+		f.Duration = j.EndedAt.Sub(j.CreatedAt)
+	}
+	files, err := s.files(ctx, j)
+	if err != nil {
+		return f, nil, err
+	}
+	return f, files, nil
+}
+
+// refs returns the refs of the clone that resolve.
+func (s *jobInfoSource) refs(ctx context.Context) []string {
+	var out []string
+	for _, r := range jobRefs {
+		if _, err := s.git.RevParse(ctx, s.clone, r); err == nil {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// has reports whether path is committed at any ref.
+func (s *jobInfoSource) has(ctx context.Context, refs []string, p string) (bool, error) {
+	for _, r := range refs {
+		names, err := s.git.ListTree(ctx, s.clone, r, p)
+		if err != nil {
+			return false, err
+		}
+		if len(names) == 1 && names[0] == p {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *jobInfoSource) files(ctx context.Context, j state.Job) ([]ui.JobFile, error) {
+	if j.Issue <= 0 {
+		return nil, nil
+	}
+	refs := s.refs(ctx)
+	closeout := fmt.Sprintf(".ard/%d/%s-%s.md", j.Issue, j.Stage, j.Role)
+	costs := fmt.Sprintf(".ard/%d/costs/%s.json", j.Issue, j.ID)
+	out := []ui.JobFile{{Label: "close-out", Path: closeout}, {Label: "log"}, {Label: "costs", Path: costs}}
+	var err error
+	if out[0].Present, err = s.has(ctx, refs, closeout); err != nil {
+		return nil, fmt.Errorf("list close-out: %w", err)
+	}
+	if out[2].Present, err = s.has(ctx, refs, costs); err != nil {
+		return nil, fmt.Errorf("list costs record: %w", err)
+	}
+	logPath, err := s.findLog(ctx, refs, j)
+	if err != nil {
+		return nil, fmt.Errorf("list logs: %w", err)
+	}
+	out[1].Path, out[1].Present = logPath, logPath != ""
+	if logPath == "" {
+		out[1].Note = ui.NoRedactedCopy
+	}
+	for i := range out {
+		if !out[i].Present && out[i].Note == "" {
+			out[i].Note = "not committed yet"
+		}
+	}
+	return out, nil
+}
+
+// findLog picks the committed log of the job: the one named
+// <stage>-<role>-<timestamp>.log whose timestamp is nearest the job's start
+// within logWindow. A tie gives none.
+func (s *jobInfoSource) findLog(ctx context.Context, refs []string, j state.Job) (string, error) {
+	prefix := fmt.Sprintf(".ard/%d/logs/", j.Issue)
+	head := j.Stage + "-" + j.Role + "-"
+	best, bestD, tie := "", time.Duration(0), false
+	seen := map[string]bool{}
+	for _, r := range refs {
+		names, err := s.git.ListTree(ctx, s.clone, r, prefix)
+		if err != nil {
+			return "", err
+		}
+		for _, p := range names {
+			base, ok := strings.CutPrefix(p, prefix)
+			if !ok || seen[p] || !strings.HasPrefix(base, head) || !strings.HasSuffix(base, ".log") {
+				continue
+			}
+			seen[p] = true
+			ts := strings.TrimSuffix(strings.TrimPrefix(base, head), ".log")
+			if !logTimeRE.MatchString(ts) || !committedPathRE.MatchString(p) {
+				continue
+			}
+			t, err := parseLogTime(ts)
+			if err != nil || j.CreatedAt.IsZero() {
+				continue
+			}
+			d := t.Sub(j.CreatedAt)
+			if d < 0 {
+				d = -d
+			}
+			if d > logWindow {
+				continue
+			}
+			switch {
+			case best == "" || d < bestD:
+				best, bestD, tie = p, d, false
+			case d == bestD:
+				tie = true
+			}
+		}
+	}
+	if tie {
+		return "", nil
+	}
+	return best, nil
+}
+
+func parseLogTime(ts string) (time.Time, error) {
+	if strings.Contains(ts, ".") {
+		return time.Parse("20060102T150405.000Z", ts)
+	}
+	return time.Parse("20060102T150405Z", ts)
+}
+
+// File returns the committed content of path, which must be one of the paths
+// Job lists for the job. ok is false when it is not committed.
+func (s *jobInfoSource) File(ctx context.Context, jobID, p string) (string, bool, error) {
+	if !committedPathRE.MatchString(p) {
+		return "", false, fmt.Errorf("file %q: not a committed job output path", p)
+	}
+	j, err := s.store.Job(ctx, jobID)
+	if err != nil {
+		return "", false, fmt.Errorf("load job: %w", err)
+	}
+	refs := s.refs(ctx)
+	listed, err := s.files(ctx, j)
+	if err != nil {
+		return "", false, err
+	}
+	allowed := false
+	for _, f := range listed {
+		if f.Path == p && f.Present {
+			allowed = true
+		}
+	}
+	if !allowed {
+		for _, f := range listed {
+			if f.Path == p {
+				return "", false, nil
+			}
+		}
+		return "", false, fmt.Errorf("file %q: not an output file of job %s", p, jobID)
+	}
+	var errs []error
+	for _, r := range refs {
+		b, ok, err := s.git.FileAt(ctx, s.clone, r, p, maxJobFile)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if ok {
+			return string(b), true, nil
+		}
+	}
+	if len(errs) > 0 {
+		return "", false, fmt.Errorf("read %s: %w", p, errors.Join(errs...))
+	}
+	return "", false, nil
+}
