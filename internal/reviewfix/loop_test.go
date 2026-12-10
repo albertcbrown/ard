@@ -1,11 +1,14 @@
 package reviewfix
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
 )
@@ -331,4 +334,67 @@ func TestMergeIncludesSecondParentOnMain(t *testing.T) {
 			}
 		})
 	}
+}
+
+var _ controller.TickTimeouter = (*Loop)(nil)
+
+func TestTickTimeout(t *testing.T) {
+	h := newHarness(t, 1, false)
+	for name, cfg := range map[string]*config.Resolved{"nil config": nil, "config": h.cfg} {
+		if got := h.loop.TickTimeout(cfg); got != 5*time.Minute {
+			t.Errorf("%s: TickTimeout = %v, want 5m", name, got)
+		}
+	}
+}
+
+func TestRequestRound(t *testing.T) {
+	req := func(s seeded, max int) Request {
+		return Request{Issue: s.issue, PR: s.pr, Head: "h1", Worker: wrk, Max: max, Reason: ReasonReview, Roles: []string{engRev}}
+	}
+	t.Run("starts a round", func(t *testing.T) {
+		h := newHarness(t, 2, false)
+		s := h.seed([]string{lblWorkerDone}, reqChanges(engRev), nil)
+		ok, err := h.loop.RequestRound(context.Background(), req(s, 2))
+		if err != nil || !ok {
+			t.Fatalf("RequestRound = %v, %v; want true, nil", ok, err)
+		}
+		if got := h.phases(s.issue); got != "requested" {
+			t.Errorf("phases = %q, want requested", got)
+		}
+		if h.has(s.issue, lblWorkerDone) {
+			t.Error("worker done label still on the issue")
+		}
+	})
+	t.Run("at the cap", func(t *testing.T) {
+		h := newHarness(t, 1, false)
+		s := h.seed([]string{lblWorkerDone}, reqChanges(engRev), nil)
+		if ok, err := h.loop.RequestRound(context.Background(), req(s, 1)); err != nil || !ok {
+			t.Fatalf("first RequestRound = %v, %v; want true, nil", ok, err)
+		}
+		ok, err := h.loop.RequestRound(context.Background(), req(s, 1))
+		if err != nil || ok {
+			t.Fatalf("second RequestRound = %v, %v; want false, nil", ok, err)
+		}
+		if got := h.phases(s.issue); got != "requested,capped" {
+			t.Errorf("phases = %q, want requested,capped", got)
+		}
+		if !h.has(s.issue, labels.NeedsHuman) {
+			t.Error("needs-human label missing")
+		}
+		if got := h.comments(s.issue); got != 1 {
+			t.Errorf("comments = %d, want 1", got)
+		}
+	})
+	t.Run("label removal fails", func(t *testing.T) {
+		h := newHarness(t, 2, false)
+		s := h.seed([]string{lblWorkerDone}, reqChanges(engRev), nil)
+		h.gh.FailNext("RemoveLabel", errors.New("boom"))
+		ok, err := h.loop.RequestRound(context.Background(), req(s, 2))
+		if err == nil || !ok {
+			t.Fatalf("RequestRound = %v, %v; want true, error", ok, err)
+		}
+		if got := h.phases(s.issue); got != "requested" {
+			t.Errorf("phases = %q, want requested recorded", got)
+		}
+	})
 }
