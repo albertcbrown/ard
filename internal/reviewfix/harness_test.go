@@ -38,6 +38,8 @@ type stubGit struct {
 	head     string
 	ancestor bool
 	parents  []string
+	// parentsOf answers Parents per rev when set; unknown revs have none.
+	parentsOf map[string][]string
 
 	notOnMain bool  // IsAncestor(x, mainCheckRef) answers false
 	fetchErr  error // FetchRef answer
@@ -62,7 +64,10 @@ func (g *stubGit) IsAncestor(_ context.Context, _, _, of string) (bool, error) {
 	}
 	return g.ancestor, nil
 }
-func (g *stubGit) Parents(context.Context, string, string) ([]string, error) {
+func (g *stubGit) Parents(_ context.Context, _, rev string) ([]string, error) {
+	if g.parentsOf != nil {
+		return g.parentsOf[rev], nil
+	}
 	return g.parents, nil
 }
 
