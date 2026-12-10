@@ -113,7 +113,7 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 		finish(executor.Handle{}, executor.Status{}, agent.Result{}, transient(closeout.CauseNoProcess, "could not start the job", false))
 		return
 	}
-	ej := agentjob.ExecJob(cfg, role, executor.Job{
+	ej := agentjob.ExecJob(d.Agents, cfg, role, executor.Job{
 		ID: job.ID, Repo: d.Repo, Issue: n, Stage: stageTriage, Role: role.Name,
 		RepoDir: d.RepoDir, Ref: cfg.SHA,
 		Inputs: inputs, Scrub: []string{agent.RoleFilePath(n, stageTriage, role.Name)},

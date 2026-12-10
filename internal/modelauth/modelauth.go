@@ -53,7 +53,7 @@ func (c Credential) IsZero() bool { return c.Name == "" }
 // selected. Callers use it where a job needs a credential.
 func (c Credential) Require() (Credential, error) {
 	if c.IsZero() {
-		return Credential{}, fmt.Errorf("%w: set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY", ErrNoCredential)
+		return Credential{}, fmt.Errorf("%w: set the adapter's credential variable", ErrNoCredential)
 	}
 	return c, nil
 }
@@ -118,3 +118,41 @@ func (c Credential) GoString() string { return c.String() }
 
 // LogValue shows the name only.
 func (c Credential) LogValue() slog.Value { return slog.StringValue(c.String()) }
+
+// Set holds one credential per adapter name. Roles on different adapters get
+// different credentials; a job receives only its own adapter's. A nil Set is
+// empty.
+type Set map[string]Credential
+
+// For returns the adapter's credential, the zero Credential when none is set.
+func (s Set) For(adapter string) Credential { return s[adapter] }
+
+// Require returns the adapter's credential or ErrNoCredential naming the
+// adapter and the variable names to set (never a value).
+func (s Set) Require(adapter string, vars ...string) (Credential, error) {
+	c := s[adapter]
+	if c.IsZero() {
+		return Credential{}, fmt.Errorf("%w for agent %q: set %s", ErrNoCredential, adapter, strings.Join(vars, " or "))
+	}
+	return c, nil
+}
+
+// RequireAny returns ErrNoCredential when the set holds no credential at all.
+func (s Set) RequireAny() error {
+	for _, c := range s {
+		if !c.IsZero() {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: set an agent credential variable", ErrNoCredential)
+}
+
+// AddTo registers every member's value with the redactor's secret set.
+func (s Set) AddTo(r *redact.Secrets) error {
+	for _, c := range s {
+		if err := c.AddTo(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}

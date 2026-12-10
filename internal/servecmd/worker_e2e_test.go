@@ -77,7 +77,9 @@ func newWorkerE2E(t *testing.T, script string) *workerE2E {
 	gh := fake.New(fake.WithIdentity(github.Identity{Login: "ard[bot]", ID: 4242, Kind: github.AuthApp}))
 	w.Reader, w.Effects = gh, effects.NewLive(gh, gitx.New(""), w.Log)
 	w.Root, w.RemoteURL = clone, "file://"+bare
-	w.Model, err = modelauth.Resolve("", claude.New(claude.Options{}).CredentialEnv, os.Getenv)
+	var cred modelauth.Credential
+	cred, err = modelauth.Resolve("", claude.New(claude.Options{}).CredentialEnv, os.Getenv)
+	w.Model = modelauth.Set{"claude": cred}
 	if err != nil {
 		t.Fatal(err)
 	}

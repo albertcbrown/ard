@@ -209,6 +209,22 @@ func (r *Registry) Get(name string) (Adapter, error) {
 	return a, nil
 }
 
+// DockerOnly reports whether a runs only in a container. An adapter opts in
+// with a DockerOnly() bool method; adapters without it may run on the host.
+func DockerOnly(a Adapter) bool {
+	d, ok := a.(interface{ DockerOnly() bool })
+	return ok && d.DockerOnly()
+}
+
+// DockerOnlyNames returns a predicate over adapter names: true for a
+// registered adapter that is DockerOnly. Unknown names are false.
+func (r *Registry) DockerOnlyNames() func(string) bool {
+	return func(name string) bool {
+		a, ok := r.m[name]
+		return ok && DockerOnly(a)
+	}
+}
+
 var (
 	roleRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	untrustedRE = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)

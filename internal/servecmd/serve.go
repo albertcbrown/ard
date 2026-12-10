@@ -21,7 +21,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/agent/claude"
+	"github.com/albertcbrown/ard/internal/agent/kimi"
 	"github.com/albertcbrown/ard/internal/budget"
 	"github.com/albertcbrown/ard/internal/cli"
 	"github.com/albertcbrown/ard/internal/closeout"
@@ -68,7 +70,7 @@ type deps struct {
 	// Model is the credential agent jobs receive. The zero value means none
 	// is set: deterministic scanners run, and a job that needs one fails
 	// through Model.Require.
-	Model modelauth.Credential
+	Model modelauth.Set
 	// Auth is the GitHub credential; the k8s executor mints scoped read
 	// tokens from it. nil in tests that do not need one.
 	Auth github.Auth
@@ -309,7 +311,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if perr != nil {
 		log.Error("serve.config_error_paths", "error", perr)
 	}
-	loader := &cfgLoader{paths: paths, src: src, fx: d.Effects, log: log, stderr: errOut, agentImage: agentImage != "", issue: func() int { return int(w.statusIssue.Load()) }}
+	loader := &cfgLoader{paths: paths, src: src, fx: d.Effects, log: log, stderr: errOut, agentImage: agentImage != "", dockerOnly: newAgentRegistry().DockerOnlyNames(), issue: func() int { return int(w.statusIssue.Load()) }}
 
 	// An origin/main whose config cannot be loaded does not abort startup:
 	// serve starts paused, tells the status issue, and retries every tick.
@@ -455,7 +457,7 @@ type wiring struct {
 	RemoteURL string
 	Token     gitx.TokenFunc
 	Scanners  *scannerdb.Registry
-	Model     modelauth.Credential           // zero when no model credential is set; see deps.Model
+	Model     modelauth.Set                  // one credential per adapter; empty when none is set; see deps.Model
 	Paused    func(ctx context.Context) bool // nil = never paused
 	// bodyLocks serialises issue body read-modify-writes: the scanner pipeline
 	// and the costs loop share it, so they never interleave on one body.
@@ -684,7 +686,7 @@ func (w *wiring) newKubeExecutor() (jobExecutor, error) {
 		Resources: res, PreBudget: k.PreBudget, ResultGrace: k.ResultGrace,
 		Policy: executor.EnvPolicy{
 			AllowEnv:   map[string]bool{"ANTHROPIC_API_KEY": true, "CLAUDE_CODE_OAUTH_TOKEN": true},
-			AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "DISABLE_AUTOUPDATER": true, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": true},
+			AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "DISABLE_AUTOUPDATER": true, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": true, "KIMI_CODE_HOME": true, "KIMI_LOOP_MAX_STEPS_PER_TURN": true},
 		},
 		ConfigDirEnv: "CLAUDE_CONFIG_DIR", Log: w.Log,
 	})
@@ -901,17 +903,9 @@ func buildDeps(ctx context.Context, e *cli.Env, repo github.Repo, stateDir strin
 	sort.Strings(perms)
 	e.Log.Info("github.connect", "auth", string(conn.Kind), "source", src, "login", conn.Login, "repo", repo.String(),
 		"permissions", strings.Join(perms, ","), "scopes", strings.Join(conn.Scopes, ","))
-	cred, err := modelauth.Resolve(modelauth.Mode(os.Getenv(modelauth.EnvMode)), claude.New(claude.Options{}).CredentialEnv, os.Getenv)
-	var model modelauth.Credential
-	switch {
-	case errors.Is(err, modelauth.ErrNoCredential):
-		// Only agent roles need one; deterministic scanners run without.
-		e.Log.Info("serve.model_credential_unset", "hint", "agent jobs will fail until one is set", "error", err)
-	case err != nil:
+	model, err := resolveModelCredentials(e.Log, os.Getenv)
+	if err != nil {
 		return deps{}, fmt.Errorf("ard serve: model credential: %w", err)
-	default:
-		model = cred
-		e.Log.Info("serve.model_credential", "credential", cred)
 	}
 	red, err := newRedactor(auth)
 	if err != nil {
@@ -973,4 +967,37 @@ func newRedactor(auth github.Auth) (*redact.Redactor, error) {
 		_ = secrets.Add("ARD_GITHUB_TOKEN", ta.Value)
 	}
 	return redact.New(secrets, redact.Options{})
+}
+
+// resolveModelCredentials resolves one credential per adapter that has a
+// credential variable. claude honours ARD_AGENT_AUTH; kimi takes an API key.
+// A missing credential is not an error: only roles of that adapter need it.
+// claude's absence is logged as before; another adapter's is silent, so a
+// claude-only configuration logs nothing about kimi.
+func resolveModelCredentials(log *slog.Logger, getenv func(string) string) (modelauth.Set, error) {
+	set := modelauth.Set{}
+	adapters := []struct {
+		name  string
+		mode  modelauth.Mode
+		names func(agent.Auth) (string, error)
+		loud  bool
+	}{
+		{"claude", modelauth.Mode(getenv(modelauth.EnvMode)), claude.New(claude.Options{}).CredentialEnv, true},
+		{"kimi", modelauth.ModeAPIKey, kimi.New(kimi.Options{}).CredentialEnv, false},
+	}
+	for _, a := range adapters {
+		cred, err := modelauth.Resolve(a.mode, a.names, getenv)
+		switch {
+		case errors.Is(err, modelauth.ErrNoCredential):
+			if a.loud {
+				log.Info("serve.model_credential_unset", "agent", a.name, "hint", "agent jobs will fail until one is set", "error", err)
+			}
+		case err != nil:
+			return nil, fmt.Errorf("agent %s: %w", a.name, err)
+		default:
+			set[a.name] = cred
+			log.Info("serve.model_credential", "agent", a.name, "credential", cred)
+		}
+	}
+	return set, nil
 }

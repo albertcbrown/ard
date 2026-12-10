@@ -97,7 +97,7 @@ type Deps struct {
 	Pool     func() Offerer // called at tick time: the pool does not exist when loops are built
 	Agents   *agent.Registry
 	Parse    reaper.ParseFunc
-	Model    modelauth.Credential // zero = none set
+	Model    modelauth.Set // per adapter; empty = none set
 	// Secrets returns the known credential values; the aid output is redacted
 	// with it. Default: none.
 	Secrets func() *redact.Secrets
@@ -183,7 +183,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 	t := &tick{l: l, cfg: cfg, log: log, self: id.Login, dry: dry}
 	// The sweep needs no agent, so it runs before the credential check.
 	t.sweepReady(ctx)
-	if _, err := l.d.Model.Require(); err != nil && !dry {
+	if err := l.d.Model.RequireAny(); err != nil && !dry {
 		l.mu.Lock()
 		first := !l.noCred
 		l.noCred = true

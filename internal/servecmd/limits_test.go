@@ -136,7 +136,7 @@ func TestLimitStopBlocksThePool(t *testing.T) {
 
 func TestReaperPartsWireLimits(t *testing.T) {
 	w := newTestWiring(t)
-	w.Model = modelauth.Credential{Auth: agent.AuthOAuthToken, Name: "CLAUDE_CODE_OAUTH_TOKEN"}
+	w.Model = modelauth.Set{"claude": {Auth: agent.AuthOAuthToken, Name: "CLAUDE_CODE_OAUTH_TOKEN"}}
 	f, err := w.finisher()
 	if err != nil {
 		t.Fatal(err)

@@ -172,7 +172,7 @@ func newAgentFixture(t *testing.T, held ...pool.Held) *agentFixture {
 		ExecDeps: ExecDeps{Pool: func() Offerer { return f.pool }, Executor: f.ex, Jobs: f.jobs, Repo: "o/r", RepoDir: "/repo",
 			Poll: time.Millisecond, Now: func() time.Time { return time.Unix(1000, 0) },
 			Log: slog.New(slog.NewTextHandler(&f.logbuf, &slog.HandlerOptions{Level: slog.LevelDebug}))},
-		Agents: reg, Cred: oauthCred(t), Usage: f.usage,
+		Agents: reg, Creds: modelauth.Set{"fake": oauthCred(t), "claude": oauthCred(t)}, Usage: f.usage,
 		Limits: func() LimitRecorder {
 			if f.noLim {
 				return nil
@@ -375,7 +375,7 @@ func TestAgentEngineFailures(t *testing.T) {
 func TestAgentEngineStopsBeforeSpend(t *testing.T) {
 	t.Run("zero credential asks for no slot", func(t *testing.T) {
 		f := newAgentFixture(t)
-		f.deps.Cred = modelauth.Credential{}
+		f.deps.Creds = nil
 		f.deps.Pool = func() Offerer { t.Fatal("a slot was requested"); return nil }
 		eng := NewAgentEngine(f.deps)
 		if err := eng.Ready(f.role); !errors.Is(err, ErrNoCredential) {

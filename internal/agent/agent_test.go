@@ -105,3 +105,28 @@ func TestRoleFilePath(t *testing.T) {
 		}
 	}
 }
+
+type dockerOnlyFake struct{ name string }
+
+func (f dockerOnlyFake) Name() string                             { return f.name }
+func (dockerOnlyFake) DockerOnly() bool                           { return true }
+func (dockerOnlyFake) Command(agent.Spec) (agent.Command, error)  { return agent.Command{}, nil }
+func (dockerOnlyFake) Parse(io.Reader, int) (agent.Result, error) { return agent.Result{}, nil }
+
+type hostFake struct{ dockerOnlyFake }
+
+func (hostFake) DockerOnly() bool { return false }
+
+func TestRegistryDockerOnly(t *testing.T) {
+	r, err := agent.NewRegistry(dockerOnlyFake{"a"}, hostFake{dockerOnlyFake{"b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := r.DockerOnlyNames()
+	if !f("a") || f("b") || f("missing") {
+		t.Fatal("DockerOnlyNames wrong")
+	}
+	if _, err := agent.NewRegistry(dockerOnlyFake{"a"}, dockerOnlyFake{"a"}); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+}

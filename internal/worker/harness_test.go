@@ -345,7 +345,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	}
 	h.loop = New(Deps{
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin, Code: h.code, Git: gitx.New(""),
-		Pool: func() Offerer { return h.pool }, Agents: reg, Model: cred,
+		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Secrets: func() *redact.Secrets { s := redact.NewSecrets(); _ = s.Add("MODEL_KEY", tokenVal); return s },
 		Repo:    github.Repo{Owner: "o", Name: "r"}, RepoDir: clone, RemoteURL: "file://" + bare,
 		Poll: 2 * time.Millisecond, Sleep: func(context.Context, time.Duration) {}, Now: func() time.Time { return h.now }, Log: quiet,

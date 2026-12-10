@@ -12,6 +12,9 @@ var (
 	ErrForbiddenEnv   = errors.New("forbidden environment entry")
 	ErrNotPrepared    = errors.New("job not prepared")
 	ErrAlreadyStarted = errors.New("job already started")
+	// ErrContainerRequired marks a job whose agent runs only in a container
+	// that would have run on the host.
+	ErrContainerRequired = errors.New("agent requires a container")
 	// ErrClone marks a transient failure to fetch or lay out a clone (for
 	// example a sidecar): network, auth or a leftover lock. A ref that does
 	// not exist is not ErrClone; retrying it cannot help.

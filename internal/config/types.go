@@ -6,6 +6,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -294,6 +296,44 @@ func (r *Resolved) HostUntrustedWith(agentImage bool) []Role {
 		}
 	}
 	return out
+}
+
+// HostForbidden returns the roles whose agent runs only in a container
+// (dockerOnly reports it by agent name) but which the local executor would run
+// on the host: no Dockerfile and either no ARD_AGENT_IMAGE (agentImage) or a
+// role that reads no untrusted input (Prepare runs those on the host even
+// with an agent image). Canonical order. Nothing when Executor is "k8s",
+// where every job runs in a pod.
+func (r *Resolved) HostForbidden(agentImage bool, dockerOnly func(agent string) bool) []Role {
+	if r.Executor == "k8s" || dockerOnly == nil {
+		return nil
+	}
+	var out []Role
+	for _, role := range r.Roles {
+		if dockerOnly(role.Agent) && role.Dockerfile == "" && (!agentImage || !role.ReadsUntrusted()) {
+			out = append(out, role)
+		}
+	}
+	return out
+}
+
+// HostForbiddenErr joins one error per HostForbidden role, or returns nil. On
+// executor k8s it also rejects every Docker-only role (see below).
+func (r *Resolved) HostForbiddenErr(agentImage bool, dockerOnly func(agent string) bool) error {
+	var errs []error
+	if r.Executor == "k8s" && dockerOnly != nil {
+		// The k8s Secret forwarding list carries only claude's credential
+		// names, so such a role's jobs would all fail at Start. Fail early.
+		for _, role := range r.Roles {
+			if dockerOnly(role.Agent) {
+				errs = append(errs, fmt.Errorf("role %s: agent %s is not supported on executor k8s: its credential is not forwarded to job pods", role.Name, role.Agent))
+			}
+		}
+	}
+	for _, role := range r.HostForbidden(agentImage, dockerOnly) {
+		errs = append(errs, fmt.Errorf("role %s: agent %s runs only in a container: add a Dockerfile or set ARD_AGENT_IMAGE", role.Name, role.Agent))
+	}
+	return errors.Join(errs...)
 }
 
 // SidecarFor returns the sidecar the role mounts; ok is false when it has none.

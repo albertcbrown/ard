@@ -3,8 +3,6 @@ package servecmd
 import (
 	"context"
 
-	"github.com/albertcbrown/ard/internal/agent"
-	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/committer"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/gitx"
@@ -37,10 +35,7 @@ func workerLoop(w *wiring) controller.Loop {
 		w.Log.Error("worker.unavailable", "error", err)
 		return nil
 	}
-	reg, err := agent.NewRegistry(claude.New(claude.Options{}))
-	if err != nil {
-		panic(err) // a duplicate adapter name is a programming error
-	}
+	reg := newAgentRegistry()
 	return worker.New(worker.Deps{
 		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin, Code: w.branchCommitter(), Git: gitx.New(""),

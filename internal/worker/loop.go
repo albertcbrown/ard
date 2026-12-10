@@ -120,7 +120,7 @@ type Deps struct {
 	// Readings records the usage windows of each agent and fix step, never of
 	// a test step. nil records nothing.
 	Readings reaper.ReadingRecorder
-	Model    modelauth.Credential // zero = none set
+	Model    modelauth.Set // per adapter; empty = none set
 	// Secrets returns the known credential values (never nil in use); the
 	// diff guard refuses a change that contains one.
 	Secrets func() *redact.Secrets
@@ -216,7 +216,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 		return nil
 	}
 	dry := l.dry()
-	if _, err := l.d.Model.Require(); err != nil && !dry {
+	if err := l.d.Model.RequireAny(); err != nil && !dry {
 		l.mu.Lock()
 		first := !l.noCredOK
 		l.noCredOK = true

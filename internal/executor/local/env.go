@@ -40,7 +40,7 @@ func checkNetwork(h executor.Handle, c executor.Command) error {
 func (l *Local) checkConfigDir(h executor.Handle, fixed []string) error {
 	for _, kv := range fixed {
 		name, val, _ := strings.Cut(kv, "=")
-		if name == l.configDirEnv && (h.View.ConfigDir == "" || val != h.View.ConfigDir) {
+		if (name == l.configDirEnv || name == kimiConfigDirEnv) && (h.View.ConfigDir == "" || val != h.View.ConfigDir) {
 			return fmt.Errorf("%w: %s must be the job config dir", executor.ErrForbiddenEnv, name)
 		}
 	}
@@ -87,3 +87,7 @@ func (l *Local) checkConfigDir(h executor.Handle, fixed []string) error {
 func (l *Local) policy() executor.EnvPolicy {
 	return executor.EnvPolicy{AllowEnv: l.allowEnv, AllowFixed: l.allowFixed}
 }
+
+// kimiConfigDirEnv is the kimi CLI's home variable; like the claude one, a
+// Fixed entry for it must equal the job's own config dir.
+const kimiConfigDirEnv = "KIMI_CODE_HOME"
