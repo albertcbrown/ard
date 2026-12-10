@@ -5,6 +5,7 @@
 ║   j/k  down/up      move selection (view 1: left/right change box; 5: Do ne… ║
 ║   enter             open the issue detail (view 1: the focused box's pick; … ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
+║   detail page       up/down select a job; pgup/pgdn scroll the description;… ║
 ║   esc               close help; back to the list; collapse the card          ║
 ║                                                                              ║
 ║ Views                                                                        ║
@@ -20,5 +21,4 @@
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
 ║   r  ctrl+l         wipe and redraw the whole screen                         ║
-║   q                 quit (asks)                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -3,6 +3,7 @@ package snapshot
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/prgate"
@@ -129,6 +130,9 @@ type TimelineEntry struct {
 	Cause   string // the fail reason; "" for a job that did not fail
 	RetryOf string
 	CostUSD *float64
+	// StartedAt is the job creation time; Duration is zero while it runs.
+	StartedAt time.Time
+	Duration  time.Duration
 }
 
 // Closeout is ard's last close-out for an issue, from the job record.
@@ -147,7 +151,11 @@ func Timeline(jobs []state.Job) ([]TimelineEntry, Closeout) {
 	var out []TimelineEntry
 	var last state.Job
 	for _, j := range jobs {
-		out = append(out, TimelineEntry{JobID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status),
+		var d time.Duration
+		if !j.EndedAt.IsZero() && j.EndedAt.After(j.CreatedAt) {
+			d = j.EndedAt.Sub(j.CreatedAt)
+		}
+		out = append(out, TimelineEntry{StartedAt: j.CreatedAt, Duration: d, JobID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status),
 			Attempt: j.Attempt, Cause: j.FailReason, RetryOf: j.RetryOf, CostUSD: j.CostUSD})
 		if last.ID == "" || j.CreatedAt.After(last.CreatedAt) {
 			last = j

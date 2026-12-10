@@ -1,0 +1,40 @@
+ard › o/r › #7  page                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+open · not blocked · 08:00:00Z                                                                                          
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────┐
+┃ Nothing is stopping ard on this issue.                               ┃│ ard:approved  bug                            │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────┘
+┌─ What ard said ──────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────┐
+│ no close-out recorded                                                ││ line 1 of the description which is long      │
+└──────────────────────────────────────────────────────────────────────┘│ enough to wrap around at eighty columns wide │
+╔═ What you should do ═════════════════════════════════════════════════╗│ line 2 of the description which is long      │
+║ Nothing for you to do here.                                          ║│ enough to wrap around at eighty columns wide │
+╚══════════════════════════════════════════════════════════════════════╝│ line 3 of the description which is long      │
+┌─ Links ──────────────────────────────────────────────────────────────┐│ enough to wrap around at eighty columns wide │
+│ issue https://github.com/o/r/issues/7   (o opens it)                 ││ line 4 of the description which is long      │
+└──────────────────────────────────────────────────────────────────────┘│ enough to wrap around at eighty columns wide │
+                                                                        │ line 5 of the description which is long      │
+                                                                        │ enough to wrap around at eighty columns wide │
+                                                                        │ line 6 of the description which is long      │
+                                                                        │ enough to wrap around at eighty columns wide │
+                                                                        │ ↑ 0 more / ↓ 68 more                         │
+                                                                        └──────────────────────────────────────────────┘
+                                                                        ┌─ Jobs & cost ────────────────────────────────┐
+                                                                        │   stage:role      status  start took   cost  │
+                                                                        │ ▸ worker:engineer done    03:00 2m00s  $0.50 │
+                                                                        │   worker:engineer done    02:00 1m00s  $0.50 │
+                                                                        │ lifetime - · this session (all issues) -     │
+                                                                        └──────────────────────────────────────────────┘
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit                                                  

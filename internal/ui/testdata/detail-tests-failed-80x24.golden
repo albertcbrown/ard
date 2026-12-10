@@ -1,24 +1,24 @@
-ard › o/r › #4  tests failed     esc back  j/k next/prev blocked issue  (4 of 5)
+ard › o/r › #4  tests failed                                                    
 ! BLOCKED  tests-failed · 02:28:04Z                                             
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      tests-failed: the tests failed on the branch                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-╔═ What you should do ═════════════════════════════════════════════════════════╗
-║ 1  fix the tests, remove ard:tests:failed                                    ║
-║ 2  ard picks it up at its next tick.                                         ║
-║                                                                              ║
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ What ard said ──────────────────────────────────────────────────────────────┐
-│ ┊ the tests failed on the branch                                             │
-│                                                                              │
-│ Written by ard.                                                              │
+┌─ Links ──────────────────────────────────────────────────────────────────────┐
+│ issue https://github.com/o/r/issues/4   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│                                                                              │
+│ ard:tests:failed                                                             │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Timeline ───────────────────────────────────────────────────────────────────┐
-│ work                                                                         │
-│ …                                                                            │
+┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
+│   stage:role      status  start took   cost                                  │
+│ ▸ worker:engineer done    -     -      $1.23                                 │
+│ lifetime - · this session (all issues) $2.50                                 │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  j/k next blocked  o open  ? help  q quit                              
+┌─ Description ────────────────────────────────────────────────────────────────┐
+│ no description                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ 1  fix the tests, remove ard:tests:failed                                    ║
+║ …                                                                            ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

@@ -141,9 +141,9 @@ const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p 
 
 func (m Model) footer() string {
 	if m.detail {
-		footer := "esc back  j/k next blocked  o open  ? help  q quit"
+		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  j/k next blocked  o open  " + holdKeyFor(m.view) + " hold/release  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  " + holdKeyFor(m.view) + " hold/release  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -268,6 +268,7 @@ var helpText = []string{
 	"  j/k  down/up      move selection (view 1: left/right change box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+	"  detail page       up/down select a job; pgup/pgdn scroll the description; j/k next blocked issue",
 	"  esc               close help; back to the list; collapse the card",
 	"",
 	"Views",

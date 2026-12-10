@@ -1,24 +1,24 @@
-ard › o/r › #1  needs human      esc back  j/k next/prev blocked issue  (1 of 5)
+ard › o/r › #1  needs human                                                     
 ! BLOCKED  needs-human · 02:28:04Z                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      needs-human: ard gave up and needs a person                        ┃
 ┃ Held      close-out done failed gave up: the tests need a database           ┃
 ┃ Needs     The worker asked for a human.                                      ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-╔═ What you should do ═════════════════════════════════════════════════════════╗
-║ 1  answer on the issue, then remove ard:needs-human                          ║
-║ 2  ard picks it up at its next tick.                                         ║
-║                                                                              ║
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ What ard said ──────────────────────────────────────────────────────────────┐
-│ ┊ close-out done: failed                                                     │
-│ ┊ gave up: the tests need a database                                         │
-│ ┊ ard gave up and needs a person                                             │
-│                                                                              │
-│ Written by ard.                                                              │
+┌─ Links ──────────────────────────────────────────────────────────────────────┐
+│ issue https://github.com/o/r/issues/1   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│ …                                                                            │
+│ ard:needs-human  ard:approved                                                │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  j/k next blocked  o open  ? help  q quit                              
+┌─ Jobs & cost ─────────────────────────────────────── lifetime $1.23 (total) ─┐
+│   stage:role      status  start took   cost                                  │
+│ ▸ worker:engineer failed  -     -      $1.23                                 │
+│ lifetime $1.23 (total) · this session (all issues) $2.50                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Description ────────────────────────────────────────────────────────────────┐
+│ no description                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
+                                                                                
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

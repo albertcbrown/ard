@@ -1,10 +1,10 @@
-ard › o/r › #6  checks pending                                                                                   esc back  j/k next/prev blocked issue  (5 of 5)
+ard › o/r › #6  checks pending                                                                       esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (5 of 5)
 ! BLOCKED  checks-pending · 02:28:04Z                                                                                                                           
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      checks-pending: required checks have not passed                                    ┃│ ard:approved                                                 │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Timeline ───────────────────────────────────────────────────┐
-│ ┊ required checks have not passed                                                            ││ no jobs recorded                                             │
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────────────────────┐
+│ ┊ required checks have not passed                                                            ││ no description                                               │
 │                                                                                              │└──────────────────────────────────────────────────────────────┘
 │ Written by ard.                                                                              │┌─ Jobs & cost ────────────────────────────────────────────────┐
 └──────────────────────────────────────────────────────────────────────────────────────────────┘│ no jobs recorded                                             │
@@ -42,4 +42,4 @@ ard › o/r › #6  checks pending                                              
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  ? help  q quit                                                                                                              
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit                                                                                          

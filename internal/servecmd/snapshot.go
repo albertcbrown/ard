@@ -94,7 +94,7 @@ func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.Sea
 				ard = append(ard, l)
 			}
 		}
-		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Labels: ard})
+		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
 	}
 	r.cache.Add(r.now(), open...)
 	return hits, err
