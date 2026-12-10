@@ -3,9 +3,21 @@ package reviewer
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/worker"
 )
+
+func TestLoopTickTimeout(t *testing.T) {
+	l := &Loop{}
+	if got := l.TickTimeout(nil); got != 5*time.Minute {
+		t.Errorf("TickTimeout(nil) = %v, want 5m", got)
+	}
+	if got := l.TickTimeout(&config.Resolved{}); got != 5*time.Minute {
+		t.Errorf("TickTimeout(&Resolved{}) = %v, want 5m", got)
+	}
+}
 
 func TestParseWorkerBranch(t *testing.T) {
 	tests := []struct {
