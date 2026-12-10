@@ -24,7 +24,7 @@ func forceUI(t *testing.T, fn func(ctx context.Context, take func(context.Contex
 	t.Helper()
 	oldW, oldR := uiWantedFn, runUI
 	uiWantedFn = func(string, io.Reader, io.Writer, func(string) string) (bool, error) { return true, nil }
-	runUI = func(ctx context.Context, _ func(context.Context) error, take func(context.Context) snapshot.Snapshot, _ ui.Controls, _ func(int) (string, error), _, _, _ string, _ io.Reader, _ io.Writer) error {
+	runUI = func(ctx context.Context, _ func(context.Context) error, take func(context.Context) snapshot.Snapshot, _ ui.Controls, _ func(int) (string, error), _ func(int, bool) (string, error), _, _, _ string, _ io.Reader, _ io.Writer) error {
 		fn(ctx, take)
 		return nil
 	}

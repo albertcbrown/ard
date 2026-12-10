@@ -1,0 +1,116 @@
+package servecmd
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/albertcbrown/ard/internal/effects"
+	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/github/fake"
+)
+
+func labelsOf(t *testing.T, f *fake.Fake, n int) []string {
+	t.Helper()
+	is, err := f.GetIssue(t.Context(), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is.Labels
+}
+
+func holdFixture() (*fake.Fake, int, int, int) {
+	f := fake.New()
+	issue := f.SeedIssue(github.Issue{Title: "x", State: github.StateOpen, Labels: []string{"ard:needs-human", "ard:executor:failed", "ard:tests:failed", "ard:hold"}})
+	pr := f.SeedPR(github.PullRequest{Title: "p", State: github.StateOpen, HeadRef: "worker/engineer-1-thing", Labels: []string{"ard:needs-human", "ard:hold"}})
+	other := f.SeedPR(github.PullRequest{Title: "o", State: github.StateOpen, HeadRef: "worker/engineer-99-other", Labels: []string{"ard:needs-human"}})
+	return f, issue, pr, other
+}
+
+func TestHoldFnRelease(t *testing.T) {
+	f, issue, pr, other := holdFixture()
+	if issue != 1 {
+		t.Fatalf("fixture issue number %d, branch assumes 1", issue)
+	}
+	var wakes int
+	fn := holdFn(effects.NewLive(f, nil, nil), f, func(string, ...string) { wakes++ })
+	line, err := fn(issue, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "released #1 (and PR #2)"; line != want {
+		t.Fatalf("line %q, want %q", line, want)
+	}
+	if got := labelsOf(t, f, issue); slices.Contains(got, "ard:needs-human") || !slices.Contains(got, "ard:executor:failed") || !slices.Contains(got, "ard:tests:failed") || !slices.Contains(got, "ard:hold") {
+		t.Fatalf("issue labels %v", got)
+	}
+	if got := labelsOf(t, f, pr); slices.Contains(got, "ard:needs-human") || !slices.Contains(got, "ard:hold") {
+		t.Fatalf("pr labels %v", got)
+	}
+	if got := labelsOf(t, f, other); !slices.Contains(got, "ard:needs-human") {
+		t.Fatalf("other issue's PR changed: %v", got)
+	}
+	if wakes != 1 {
+		t.Fatalf("wakes %d", wakes)
+	}
+}
+
+func TestHoldFnReleaseNoPR(t *testing.T) {
+	f := fake.New()
+	n := f.SeedIssue(github.Issue{Title: "x", State: github.StateOpen, Labels: []string{"ard:needs-human"}})
+	line, err := holdFn(effects.NewLive(f, nil, nil), f, nil)(n, true)
+	if err != nil || line != "released #1" {
+		t.Fatalf("%q %v", line, err)
+	}
+}
+
+func TestHoldFnHoldIssueOnly(t *testing.T) {
+	f := fake.New()
+	n := f.SeedIssue(github.Issue{Title: "x", State: github.StateOpen})
+	pr := f.SeedPR(github.PullRequest{Title: "p", State: github.StateOpen, HeadRef: "worker/engineer-1-thing"})
+	line, err := holdFn(effects.NewLive(f, nil, nil), f, nil)(n, false)
+	if err != nil || line != "held #1" {
+		t.Fatalf("%q %v", line, err)
+	}
+	if !slices.Contains(labelsOf(t, f, n), "ard:needs-human") {
+		t.Fatal("issue not held")
+	}
+	if len(labelsOf(t, f, pr)) != 0 {
+		t.Fatal("PR was labeled")
+	}
+}
+
+func TestHoldFnDryRun(t *testing.T) {
+	for _, release := range []bool{true, false} {
+		f, issue, pr, _ := holdFixture()
+		dry, err := effects.NewDryRun(effects.DryRunOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		beforeI, beforePR := slices.Clone(labelsOf(t, f, issue)), slices.Clone(labelsOf(t, f, pr))
+		line, err := holdFn(dry, f, func(string, ...string) { t.Fatal("woke in dry-run") })(issue, release)
+		if err != nil || !strings.HasPrefix(line, "dry-run: would ") {
+			t.Fatalf("%q %v", line, err)
+		}
+		if !slices.Equal(beforeI, labelsOf(t, f, issue)) || !slices.Equal(beforePR, labelsOf(t, f, pr)) {
+			t.Fatal("dry-run changed labels")
+		}
+	}
+}
+
+type failLister struct{}
+
+func (failLister) ListPRs(_ context.Context, _ github.ListPRsOpts) ([]github.PullRequest, error) {
+	return nil, errors.New("boom")
+}
+
+func TestHoldFnListError(t *testing.T) {
+	f := fake.New()
+	n := f.SeedIssue(github.Issue{Title: "x", State: github.StateOpen, Labels: []string{"ard:needs-human"}})
+	_, err := holdFn(effects.NewLive(f, nil, nil), failLister{}, nil)(n, true)
+	if err == nil || !strings.Contains(err.Error(), "boom") || !strings.Contains(err.Error(), "#1") {
+		t.Fatalf("err %v", err)
+	}
+}
