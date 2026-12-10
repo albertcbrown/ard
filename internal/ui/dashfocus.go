@@ -99,6 +99,8 @@ func (m Model) boxLen(b dashBoxID) int {
 		return len(m.snap.Running)
 	case boxEvents:
 		return len(m.snap.Events)
+	case boxTick:
+		return len(tickItems(m.snap))
 	}
 	return 0
 }
@@ -120,7 +122,7 @@ func (m *Model) dashMove(d int) {
 	switch m.focus {
 	case boxIssues, boxSelected:
 		m.move(d)
-	case boxRunning, boxJobs, boxEvents:
+	case boxRunning, boxJobs, boxEvents, boxTick:
 		m.boxSel[m.focus] = max(0, min(m.boxSel[m.focus]+d, m.boxLen(m.focus)-1))
 	}
 }

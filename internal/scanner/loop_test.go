@@ -334,3 +334,98 @@ func TestLoopDeniedScannerDoesNotStarveOthers(t *testing.T) {
 		t.Errorf("ran %v", f.eng.ran)
 	}
 }
+
+func TestForceRunsNotDueOnce(t *testing.T) {
+	f := newLoopFixture(t, []config.Role{every("cve", 4*time.Hour)})
+	f.seedRun("cve", time.Minute)
+	f.tick() // loads the config; nothing is due
+	if len(f.eng.tried) != 0 {
+		t.Fatalf("tried %v before forcing", f.eng.tried)
+	}
+	if err := f.loop.Force("cve"); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	f.env.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	f.tick()
+	if len(f.eng.ran) != 1 {
+		t.Fatalf("ran %v, want one forced run", f.eng.ran)
+	}
+	if !strings.Contains(buf.String(), "msg=scanner.forced scanner=cve") {
+		t.Errorf("no scanner.forced event:\n%s", buf.String())
+	}
+	f.clock = f.clock.Add(time.Minute)
+	f.tick()
+	if len(f.eng.ran) != 1 {
+		t.Errorf("ran %v: the force was not consumed", f.eng.ran)
+	}
+}
+
+func TestForceDueScannerRunsOnce(t *testing.T) {
+	f := newLoopFixture(t, []config.Role{every("cve", time.Hour)})
+	f.seedRun("cve", 2*time.Hour)
+	f.tick()
+	f.eng.ran = nil
+	if err := f.loop.Force("cve"); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	if len(f.eng.ran) != 1 {
+		t.Errorf("ran %v, want one run", f.eng.ran)
+	}
+}
+
+func TestForceBuiltin(t *testing.T) {
+	b := &fakeBuiltin{name: "stale", every: 24 * time.Hour}
+	f := newLoopFixture(t, nil, b)
+	f.tick() // first run
+	f.tick()
+	if b.runs != 1 {
+		t.Fatalf("runs %d", b.runs)
+	}
+	if err := f.loop.Force("stale"); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	f.tick()
+	if b.runs != 2 {
+		t.Errorf("runs %d, want 2", b.runs)
+	}
+}
+
+func TestForceErrors(t *testing.T) {
+	f := newLoopFixture(t, []config.Role{every("cve", time.Hour), llmEvery("arch", 24*time.Hour)})
+	if err := f.loop.Force("cve"); err == nil || !strings.Contains(err.Error(), "no scanner config") {
+		t.Errorf("before the first tick: %v", err)
+	}
+	f.loop.p.Engine = Engines{Exec: f.eng}
+	f.seedRun("cve", 0)
+	f.seedRun("arch", 0)
+	f.tick()
+	if err := f.loop.Force("nope"); err == nil || !strings.Contains(err.Error(), `unknown scanner "nope"`) {
+		t.Errorf("unknown: %v", err)
+	}
+	if err := f.loop.Force("arch"); err == nil || !strings.Contains(err.Error(), `"arch" is not ready`) {
+		t.Errorf("not ready: %v", err)
+	}
+	f.tick()
+	if len(f.eng.tried) != 0 {
+		t.Errorf("a failed Force still ran %v", f.eng.tried)
+	}
+}
+
+func TestForcePausedStillHolds(t *testing.T) {
+	f := newLoopFixture(t, []config.Role{every("cve", 4*time.Hour)})
+	f.seedRun("cve", time.Minute)
+	f.tick()
+	f.loop.p.Paused = func(context.Context) bool { return true }
+	if err := f.loop.Force("cve"); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	f.loop.p.Paused = nil
+	f.tick()
+	if len(f.eng.tried) > 1 {
+		t.Errorf("tried %v: the force outlived its tick", f.eng.tried)
+	}
+}

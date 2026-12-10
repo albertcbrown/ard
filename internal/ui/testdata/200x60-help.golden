@@ -15,6 +15,7 @@
 ║   a                 approve: add ard:approved (asks y/N)                                                                                                                                             ║
 ║   h                 hold / release: toggle ard:needs-human (asks y/N); view 2 uses H                                                                                                                 ║
 ║   o                 open the issue in the browser                                                                                                                                                    ║
+║   n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)                                                                                       ║
 ║                                                                                                                                                                                                      ║
 ║ Controller                                                                                                                                                                                           ║
 ║   p                 pause / unpause (pause file, asks before unpausing)                                                                                                                              ║
@@ -37,7 +38,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║

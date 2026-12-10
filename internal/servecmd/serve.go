@@ -429,7 +429,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 	log.Info("serve.start", "repo", repo.String(), "dry_run", e.DryRun, "identity", identityOf(ctx, d.Reader), "pause_file", pausePath, "config_sha", startSHA)
 	if useUI {
-		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), repo.String(), logPath, version, os.Stdin, e.Stdout)
+		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
 }
@@ -441,6 +441,8 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 type wiring struct {
 	// approvals lists the issues the triage gate waits on; the UI's approve key reads it.
 	approvals triage.ApprovalQueue
+	// scanLoop is the scanners loop once built; the UI's run-now key forces scanners on it.
+	scanLoop atomic.Pointer[scanner.Loop]
 	// issues is the open-issues cache the loops' searches fill; the UI reads it.
 	issues *snapshot.IssueCache
 	// AgentImage is the default agent image (ARD_AGENT_IMAGE); "" = host mode for roles without a Dockerfile.

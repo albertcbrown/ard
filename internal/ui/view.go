@@ -159,7 +159,12 @@ func (m Model) footer() string {
 	}
 	if m.view == 1 {
 		open := "enter open"
-		if m.focus == boxLimits || m.focus == boxTick {
+		if m.focus == boxLimits {
+			open = "enter: nothing here"
+		}
+		if m.focus == boxTick && m.runNow != nil {
+			open = "n run now"
+		} else if m.focus == boxTick {
 			open = "enter: nothing here"
 		}
 		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
@@ -190,6 +195,9 @@ func (m Model) footer() string {
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"
+	}
+	if m.confirmRunNow != nil {
+		footer = "y run now  any other key cancels"
 	}
 	if m.confirmApprove != nil {
 		footer = "y approve  any other key cancels"
@@ -243,6 +251,9 @@ func Render(m Model) string {
 		if len(body) > bodyH {
 			body = body[:bodyH]
 		}
+		if p := m.confirmRunNow; p != nil && len(body) > 0 {
+			body[0] = runNowPromptLine(p, w)
+		}
 		rows = append(rows, body...)
 		for len(rows) < h-1 {
 			rows = append(rows, "")
@@ -278,6 +289,7 @@ var helpText = []string{
 	"  a                 approve: add ard:approved (asks y/N)",
 	"  h                 hold / release: toggle ard:needs-human (asks y/N); view 2 uses H",
 	"  o                 open the issue in the browser",
+	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
 	"Controller",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
