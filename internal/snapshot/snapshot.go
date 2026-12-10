@@ -108,6 +108,9 @@ type TickView struct {
 	Count      int
 	Start, End time.Time
 	Err        string
+	NextAt     time.Time // timer deadline; zero while a tick runs
+	Backoff    bool      // the wait is an error backoff
+	Active     bool      // a tick is running
 }
 
 // LimitsView holds the usage-limit readings and active blocks.
@@ -301,7 +304,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	if t.s.Control != nil {
 		snap.Pause = pauseViews(t.s.Control.PauseStates())
 		for _, k := range t.s.Control.Ticks() {
-			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err})
+			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err, NextAt: k.NextAt, Backoff: k.Backoff, Active: k.Active})
 		}
 	}
 	if t.s.Limits != nil {
