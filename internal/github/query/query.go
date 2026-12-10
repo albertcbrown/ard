@@ -11,6 +11,8 @@ import (
 // Type selects the is:issue / is:pr qualifier.
 type Type string
 
+// TypeAny, TypeIssue and TypePR are the values of Type: TypeAny adds no
+// is: qualifier, TypeIssue adds is:issue and TypePR adds is:pr.
 const (
 	TypeAny   Type = ""
 	TypeIssue Type = "issue"

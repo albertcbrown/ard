@@ -18,6 +18,8 @@ import (
 	"github.com/albertcbrown/ard/internal/labels"
 )
 
+// Name is the scanner's name, Interval is how often the loop runs, and Marker
+// tags the closing comment.
 const (
 	Name     = "stale"
 	Interval = 24 * time.Hour
@@ -62,12 +64,16 @@ func New(gh Reader, fx Writer, now func() time.Time) *Closer {
 	return &Closer{gh: gh, fx: fx, now: now}
 }
 
-func (c *Closer) Name() string                            { return Name }
+// Name returns the loop name, Name.
+func (c *Closer) Name() string { return Name }
+
+// Interval returns how often the loop ticks, the package constant Interval; the resolved config is not consulted.
 func (c *Closer) Interval(*config.Resolved) time.Duration { return Interval }
 
 // Claims is true so that pause stops stale closes.
 func (c *Closer) Claims() bool { return true }
 
+// Tick runs one stale-close pass using the environment's logger and resolved config.
 func (c *Closer) Tick(ctx context.Context, env controller.Env) error {
 	return c.run(ctx, env.Log, env.Cfg)
 }

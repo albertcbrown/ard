@@ -23,6 +23,9 @@ import (
 	"github.com/albertcbrown/ard/internal/labels"
 )
 
+// Name, Retention, Interval and Period configure the janitor loop: its loop
+// name, how long an issue stays closed before pruning, how often it wakes and
+// how often it works.
 const (
 	Name = "janitor"
 	// Retention is how long an issue must have been closed before its
@@ -68,7 +71,10 @@ func New(gh Reader, cm Committer, tree Tree, now func() time.Time) *Janitor {
 	return &Janitor{gh: gh, cm: cm, tree: tree, now: now}
 }
 
-func (j *Janitor) Name() string                            { return Name }
+// Name returns the loop name, Name.
+func (j *Janitor) Name() string { return Name }
+
+// Interval returns how often the loop wakes, Interval; the resolved config is not consulted.
 func (j *Janitor) Interval(*config.Resolved) time.Duration { return Interval }
 
 // Claims is true so that pause stops pruning.

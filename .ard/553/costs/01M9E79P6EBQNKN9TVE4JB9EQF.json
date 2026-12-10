@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01M9E79P6EBQNKN9TVE4JB9EQF",
+  "issue": 553,
+  "pr": 649,
+  "stage": "review",
+  "role": "eng-review",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 8,
+    "output": 875,
+    "cache_write": 3542,
+    "cache_read": 49034
+  },
+  "cost_usd": 0.0278374,
+  "steps": 1,
+  "started_at": "2026-12-09T20:18:11Z",
+  "ended_at": "2026-12-09T20:18:27Z"
+}
