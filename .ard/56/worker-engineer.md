@@ -1,20 +1,26 @@
 ---
 role: engineer
-status: needs-human
+status: done
 attempt: 1
 ---
-The plan requires the kimi credential variable to be read from the pinned 2.9.1 package, and not guessed. The package does not name a fixed one, so no code was changed.
+Adds a kimi agent adapter (Docker-only, env turn cap, no cost or token reporting) with per-adapter model credentials, as the plan describes. This round addresses the review findings: tests for the positive Docker-only paths, a Load-driven config test, and early rejection of kimi roles on k8s.
+
+## Changes
+- `internal/agent/kimi/`, `internal/agent/agent.go`, `internal/modelauth`, `internal/agentjob`, `internal/servecmd`, role loops, executors, `internal/config`, `internal/configcmd`, docs: the original change (unchanged this round except below).
+- `internal/config/types.go`: `HostForbiddenErr` also rejects Docker-only roles on executor k8s, since the Secret forwarding list lacks the kimi credential.
+- `internal/servecmd/cfgloader.go`: `src` is now a small `Load` interface so tests can fake it.
+- `docs/proposal.md`: k8s sentence updated.
+- Tests: new `internal/worker/execjob_test.go`, plus cases in `agentjob/command_test.go`, `executor/local/local_test.go`, `servecmd/cfgloader_test.go` and `config/load_test.go`.
+
+## Testing
+Ran `go test` for config, worker, agentjob, servecmd, configcmd and executor packages: all pass. gofmt clean on changed files.
+
+## Review findings
+- agentjob/command_test.go:796 (blocking): fixed: added a Docker-only adapter case for `ExecJob`, a worker `execJob` test, and a `Prepare` with agent image case (`local_test.go`).
+- servecmd/cfgloader_test.go:1382: fixed: the test now calls `cfgLoader.Load` with a fake source (local, with image, k8s).
+- servecmd/serve.go:684: fixed: kimi roles on k8s fail the config check and `Load` early; test added in config and servecmd.
+- engine_agent.go:204 (low): not changed: harmless until an adapter sets `LimitHit`; out of scope.
+- kimi/testdata/CAPTURE.md (info): not changed: fixtures stay synthetic until a real capture exists.
 
 ## Open issues
-- I fetched the 2.9.1 tarball and verified its sha512 against `KIMI_SHA512` in `deploy/agent/Dockerfile`. It matched. Nothing from it was committed.
-- Confirmed in the bundle:
-  - `-p` and `--output-format stream-json` exist.
-  - `-m/--model` exists.
-  - `--agent-file <path>` exists. It may be the way to pass a system prompt, but I did not confirm that.
-  - `KIMI_LOOP_MAX_STEPS_PER_TURN` is the env turn cap.
-  - `KIMI_CODE_HOME` is the config and data dir variable.
-- Not established:
-  - A fixed API-key variable. The CLI resolves a provider's key through `config.toml`, where the provider declares which env var holds it (`apiKeyEnv`) or an inline key. `KIMI_API_KEY` appears only as a provider-catalog default. Whether it works with no `config.toml` is unverified.
-  - The stream-json event schema, which `Parse` and the fixtures depend on. The tarball has no sample.
-- A human should decide how the container supplies the credential. Options: ship a `config.toml` in the agent image that declares `apiKeyEnv`, or confirm `KIMI_API_KEY` works without one. A real stream-json sample from #7's probe is also needed.
-- The plan is about 1,500 changed lines and touches credential allow lists across many packages. I did not start it on an unverified variable name, because a wrong name would break every kimi job.
+- `make lint` was not run; the reviewer reported a pre-existing parse error in `internal/roles/testdata/docs/skips/src/_x.go`, untouched here.

@@ -83,7 +83,7 @@ func TestRecheckAdmitted(t *testing.T) {
 func TestExecJob(t *testing.T) {
 	cfg := &config.Resolved{Repo: "/repo"}
 	role := config.Role{Name: "r", Dir: ".ard/reviewers/r", Dockerfile: ".ard/reviewers/r/Dockerfile", Timeout: 7 * time.Minute}
-	got := ExecJob(cfg, role, executor.Job{ID: "J"})
+	got := ExecJob(nil, cfg, role, executor.Job{ID: "J"})
 	if got.ID != "J" || got.RoleDir != "/repo/.ard/reviewers/r" || got.Dockerfile != "/repo/.ard/reviewers/r/Dockerfile" || got.Timeout != 7*time.Minute {
 		t.Errorf("job = %+v", got)
 	}

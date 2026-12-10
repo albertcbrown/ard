@@ -16,7 +16,7 @@ import (
 type readingObserver struct{ w *wiring }
 
 func (o readingObserver) Observe(ctx context.Context, ws []agent.Window) {
-	if o.w.Model.Auth != agent.AuthOAuthToken {
+	if o.w.Model.For("claude").Auth != agent.AuthOAuthToken {
 		return
 	}
 	b, err := o.w.limitsBook(ctx)

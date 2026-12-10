@@ -10,6 +10,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/limits"
+	"github.com/albertcbrown/ard/internal/modelauth"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -37,7 +38,7 @@ func TestReadingObserver(t *testing.T) {
 			var buf bytes.Buffer
 			w.Log = slog.New(slog.NewTextHandler(&buf, nil))
 			w.lim = nil // reopen on first use, with the buffer logger
-			w.Model.Auth = tc.auth
+			w.Model = modelauth.Set{"claude": {Auth: tc.auth, Name: "CLAUDE_CODE_OAUTH_TOKEN"}}
 			readingObserver{w}.Observe(context.Background(), tc.ws)
 			b, err := w.limitsBook(context.Background())
 			if err != nil {
@@ -62,7 +63,7 @@ func TestReadingObserverErrorIsSwallowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.lim = book
-	w.Model.Auth = agent.AuthOAuthToken
+	w.Model = modelauth.Set{"claude": {Auth: agent.AuthOAuthToken, Name: "CLAUDE_CODE_OAUTH_TOKEN"}}
 	readingObserver{w}.Observe(context.Background(), testWindows) // must not panic or return an error
 	if !strings.Contains(buf.String(), "limits.observe_failed") {
 		t.Errorf("no limits.observe_failed:\n%s", buf.String())

@@ -471,3 +471,24 @@ func testRSAKey(t *testing.T) string {
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
 }
+
+func TestCheckKimiRoleNeedsContainer(t *testing.T) {
+	cfg := "overrides: {triage/lead: {agent: kimi}}\n"
+	t.Run("no image", func(t *testing.T) {
+		t.Setenv("ARD_AGENT_IMAGE", "")
+		root := writeRepo(t, cfg)
+		e, _, _ := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))
+		err := Check(context.Background(), e, cli.ConfigCheckOpts{})
+		if err == nil || !strings.Contains(err.Error(), "role lead: agent kimi runs only in a container") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("with image", func(t *testing.T) {
+		t.Setenv("ARD_AGENT_IMAGE", "ard-agent@sha256:"+strings.Repeat("a", 64))
+		root := writeRepo(t, cfg)
+		e, _, stderr := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))
+		if err := Check(context.Background(), e, cli.ConfigCheckOpts{}); err != nil {
+			t.Fatalf("err = %v (stderr %s)", err, stderr.String())
+		}
+	})
+}

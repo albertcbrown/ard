@@ -36,7 +36,7 @@ type LimitRecorder interface {
 type AgentDeps struct {
 	ExecDeps
 	Agents *agent.Registry
-	Cred   modelauth.Credential // zero: Ready and Scan return ErrNoCredential
+	Creds  modelauth.Set        // per adapter; a role whose adapter has none gets ErrNoCredential
 	Usage  UsageRecorder        // nil: usage is not recorded
 	Limits func() LimitRecorder // lazy like Pool; nil, or a nil result, means a limit cannot be recorded
 }
@@ -73,7 +73,7 @@ func NewAgentEngine(d AgentDeps) *AgentEngine {
 // slot: ErrNoCredential when no model credential is set.
 func (x *AgentEngine) Ready(role config.Role) error {
 	switch {
-	case x.d.Cred.IsZero():
+	case x.d.Creds.For(role.Agent).IsZero():
 		return ErrNoCredential
 	case x.d.Agents == nil:
 		return errors.New("scanner: no agent registry")
@@ -102,7 +102,7 @@ func (x *AgentEngine) Scan(ctx context.Context, cfg *config.Resolved, role confi
 		role: role, sha: sha, since: since,
 		job: func(id string) executor.Job {
 			// The whole repository and the sidecar are untrusted input.
-			return agentjob.ExecJob(cfg, role, executor.Job{
+			return agentjob.ExecJob(d.Agents, cfg, role, executor.Job{
 				ID: id, Repo: d.Repo, Stage: "scanner", Role: role.Name,
 				RepoDir: d.RepoDir, Ref: sha, ReadOnly: true, Output: true, TrustedInput: false,
 			})
@@ -111,7 +111,7 @@ func (x *AgentEngine) Scan(ctx context.Context, cfg *config.Resolved, role confi
 			if h.OutDir == "" {
 				return executor.Command{}, errors.New("the executor gave the job no output dir")
 			}
-			return agentjob.ScannerCommand(d.Agents, cfg, role, h, d.Cred)
+			return agentjob.ScannerCommand(d.Agents, cfg, role, h, d.Creds)
 		},
 		finish: func(ctx context.Context, job state.Job, h executor.Handle, st executor.Status) (ScanResult, error) {
 			res := x.parse(ctx, log, role, h, st)
@@ -201,7 +201,7 @@ func (x *AgentEngine) recordUsage(ctx context.Context, log *slog.Logger, jobID s
 // the book cannot record it, the error is a plain one, so the run is recorded
 // and the scanner does not re-run into the limit at once (fail closed).
 func (x *AgentEngine) limitStop(ctx context.Context, log *slog.Logger, jobID string, res agent.Result) error {
-	cause, ok := reaper.UsageLimitClassifier(x.d.Cred.Auth)(res)
+	cause, ok := reaper.UsageLimitClassifier(x.d.Creds.For("claude").Auth)(res)
 	if !ok {
 		return nil
 	}

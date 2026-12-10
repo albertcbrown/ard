@@ -12,7 +12,7 @@ import (
 )
 
 func TestScannerEnginesWiring(t *testing.T) {
-	llm := config.Role{Kind: config.KindScanner, Name: "arch", PromptPath: ".ard/scanners/arch/prompt.txt"}
+	llm := config.Role{Kind: config.KindScanner, Name: "arch", Agent: "claude", PromptPath: ".ard/scanners/arch/prompt.txt"}
 	det := config.Role{Kind: config.KindScanner, Name: "cve", ScanPath: ".ard/scanners/cve/scan"}
 	cred := modelauth.Credential{Auth: agent.AuthOAuthToken, Name: "CLAUDE_CODE_OAUTH_TOKEN"}
 	for _, tc := range []struct {
@@ -29,7 +29,9 @@ func TestScannerEnginesWiring(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newTestWiring(t)
-			w.Model = tc.cred
+			if !tc.cred.IsZero() {
+				w.Model = modelauth.Set{"claude": tc.cred}
+			}
 			e := scannerEngines(w, scanner.ExecDeps{})
 			if e.Exec == nil {
 				t.Fatal("no exec engine")

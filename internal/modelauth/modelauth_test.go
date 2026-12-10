@@ -152,3 +152,39 @@ func TestRedactsTokenFromCommittedLog(t *testing.T) {
 		t.Fatalf("no marker:\n%s", got)
 	}
 }
+
+func TestSet(t *testing.T) {
+	key := strings.Repeat("s", 24)
+	get := func(k string) string { return map[string]string{"KIMI_API_KEY": key}[k] }
+	names := func(agent.Auth) (string, error) { return "KIMI_API_KEY", nil }
+	c, err := modelauth.Resolve(modelauth.ModeAPIKey, names, get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := modelauth.Set{"kimi": c}
+	if set.For("kimi").Name != "KIMI_API_KEY" || !set.For("claude").IsZero() {
+		t.Fatalf("For wrong: %v", set)
+	}
+	_, err = set.Require("claude", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+	if !errors.Is(err, modelauth.ErrNoCredential) || !strings.Contains(err.Error(), `"claude"`) || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := (modelauth.Set{}).RequireAny(); !errors.Is(err, modelauth.ErrNoCredential) {
+		t.Fatalf("empty RequireAny = %v", err)
+	}
+	if err := set.RequireAny(); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{fmt.Sprint(set), fmt.Sprintf("%+v %#v", set, set), c.LogValue().String()} {
+		if strings.Contains(s, key) {
+			t.Fatalf("value leaked: %s", s)
+		}
+	}
+	secrets := redact.NewSecrets()
+	if err := set.AddTo(secrets); err != nil {
+		t.Fatal(err)
+	}
+	if got := secrets.String("x " + key); strings.Contains(got, key) {
+		t.Fatalf("not registered: %s", got)
+	}
+}

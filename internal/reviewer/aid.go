@@ -96,7 +96,7 @@ func (l *Loop) runAid(ctx context.Context, cfg *config.Resolved, c candidate, p 
 			diff = f.Data
 		}
 	}
-	ej := agentjob.ExecJob(cfg, role, executor.Job{
+	ej := agentjob.ExecJob(d.Agents, cfg, role, executor.Job{
 		ID: sjID + "a", Repo: d.Repo.String(), Issue: n, Stage: stageReview, Role: role.Name,
 		RepoDir: d.RepoDir, Ref: p.tip, ReadOnly: true,
 		Inputs: []executor.File{

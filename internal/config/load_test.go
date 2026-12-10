@@ -1158,3 +1158,50 @@ func TestLoadLimitsRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestHostForbidden(t *testing.T) {
+	only := func(a string) bool { return a == "kimi" }
+	roles := []Role{
+		{Kind: KindTriage, Name: "lead", Agent: "kimi"},
+		{Kind: KindTriage, Name: "plain", Agent: "claude"},
+		{Kind: KindTriage, Name: "boxed", Agent: "kimi", Dockerfile: ".ard/triage/boxed/Dockerfile"},
+		{Kind: KindScanner, Name: "cve", Agent: "kimi", ScanPath: ".ard/scanners/cve/scan"}, // deterministic: trusted input
+	}
+	names := func(rs []Role) string {
+		var n []string
+		for _, r := range rs {
+			n = append(n, r.Name)
+		}
+		return strings.Join(n, ",")
+	}
+	r := &Resolved{Executor: "local", Roles: roles}
+	if got := names(r.HostForbidden(false, only)); got != "lead,cve" {
+		t.Errorf("no image: %q", got)
+	}
+	// With an image, an untrusted-input role runs in Docker; a trusted-input one still runs on the host.
+	if got := names(r.HostForbidden(true, only)); got != "cve" {
+		t.Errorf("image: %q", got)
+	}
+	if err := r.HostForbiddenErr(false, only); err == nil || !strings.Contains(err.Error(), "role lead: agent kimi") {
+		t.Errorf("err = %v", err)
+	}
+	r.Executor = "k8s"
+	if got := r.HostForbidden(false, only); len(got) != 0 {
+		t.Errorf("k8s: %v", got)
+	}
+	if err := r.HostForbiddenErr(false, nil); err != nil {
+		t.Errorf("nil predicate: %v", err)
+	}
+}
+
+func TestHostForbiddenErrK8sDockerOnly(t *testing.T) {
+	only := func(a string) bool { return a == "kimi" }
+	r := &Resolved{Executor: "k8s", Roles: []Role{{Name: "a", Agent: "kimi"}, {Name: "b", Agent: "claude"}}}
+	err := r.HostForbiddenErr(true, only)
+	if err == nil || !strings.Contains(err.Error(), "role a") || strings.Contains(err.Error(), "role b") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.HostForbidden(true, only)) != 0 {
+		t.Error("HostForbidden lists k8s roles")
+	}
+}

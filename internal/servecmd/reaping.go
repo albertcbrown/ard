@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
-	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
@@ -111,7 +110,7 @@ func (w *wiring) reaperParts() (*reaper.Finisher, *reaper.Reaper, error) {
 	// With no credential Auth is "": only the rate_limit_event and limit-message
 	// signals count as a usage limit.
 	w.fin = &reaper.Finisher{Closer: cl, Cleaner: ex, Store: w.Store, Start: started, Log: w.Log,
-		Classify: reaper.UsageLimitClassifier(w.Model.Auth), Limits: lazyLimits{w}, Readings: readingObserver{w}}
+		Classify: reaper.UsageLimitClassifier(w.Model.For("claude").Auth), Limits: lazyLimits{w}, Readings: readingObserver{w}}
 	w.rp = reaper.New(reaper.Deps{
 		Store: w.Store, Executor: ex, Finisher: w.fin, Closer: cl,
 		Pool:   func() reaper.Lookup { return w.Pool() },
@@ -289,10 +288,7 @@ func (w *wiring) resumeCloseouts(ctx context.Context) error {
 // parseFunc reads a job's agent result from its stdout log, with the adapter
 // its role is configured for.
 func (w *wiring) parseFunc() reaper.ParseFunc {
-	reg, err := agent.NewRegistry(claude.New(claude.Options{}))
-	if err != nil {
-		panic(err) // a duplicate adapter name is a programming error
-	}
+	reg := newAgentRegistry()
 	return func(ctx context.Context, cfg *config.Resolved, sj state.Job, h executor.Handle, exitCode int) (agent.Result, error) {
 		if cfg == nil {
 			return agent.Result{}, errors.New("no config loaded")
