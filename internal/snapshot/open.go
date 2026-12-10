@@ -33,6 +33,7 @@ type OpenIssue struct {
 	Number   int
 	Title    string // raw; the UI cleans it
 	Labels   []string
+	Body     string // raw; the UI cleans it
 	Block    *BlockReason
 	Timeline []TimelineEntry
 	Closeout Closeout
@@ -76,7 +77,7 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 
 	needsHuman := 0
 	for _, c := range cached {
-		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels}
+		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels, Body: c.Body}
 		o.Timeline, o.Closeout = Timeline(byIssue[c.Number])
 		facts := IssueFacts{Labels: c.Labels, Queued: queued[c.Number], RequireApproval: require}
 		for i := len(o.Timeline) - 1; i >= 0; i-- { // latest failure

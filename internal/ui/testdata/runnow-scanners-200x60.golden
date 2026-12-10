@@ -1,0 +1,60 @@
+ard serve  o/r  [1 Dashboard]                                                                                                                                                                        Ard
+ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                                                                                                   v0.1.2
+┌─ Issues · 4 open ─────────────────────────────────────────────────── j/k  enter ─┐┌─ Running 0/3 ──────────────────────── pool  + / - ─┐┏━ Next tick ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│▸ ! #56   needs-human    kimi agent adapter                                  $4.00││○ ○ ○  3 slots free                                 │┃triage       0:52  every 2m                                 ┃
+│  ? #659  not-approved   flaky lock test under -race                         $0.22││nothing running: no issue is approved               │┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   ┃
+│  ~ #643  checks-pending lint: errcheck in internal/limits                       -││queued  none                                        │┃                                                            ┃
+│  + #538  done           docs: findings in github/query                      $0.43││ETA all clear  n/a                                  │┃merger       1:03  every 2m                                 ┃
+│                                                                                  ││                                                    │┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃workers      1:25  every 3m                                 ┃
+│                                                                                  ││                                                    │┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  │└────────────────────────────────────────────────────┘┃scanners   due  every 2m                                    ┃
+│                                                                                  │┌─ Jobs · this session ────────────────────── $1.03 ─┐┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   ┃
+│                                                                                  ││no job running                                      │┃                                                            ┃
+│                                                                                  ││session  $1.03                                      │┃  architecture  last 5h ago  next in 19h  every 24h         ┃
+│                                                                                  ││                                                    │┃>   cve  last 7h ago  next now  every 6h                    ┃
+│                                                                                  ││                                                    │┃  fresh  last never  next now  every 4h                     ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  │└────────────────────────────────────────────────────┘┃                                                            ┃
+│                                                                                  │┌─ Budget & limits ──────────────────────────────────┐┃                                                            ┃
+│                                                                                  ││spend today                                         │┃                                                            ┃
+│                                                                                  ││ █░░░░░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50            │┃                                                            ┃
+│                                                                                  ││five_hour                                           │┃                                                            ┃
+│                                                                                  ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░   9%  ok              │┃                                                            ┃
+│                                                                                  ││   resets 01:28Z                                    │┃                                                            ┃
+│                                                                                  ││seven_day                                           │┃                                                            ┃
+│                                                                                  ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%  ok              │┃                                                            ┃
+│                                                                                  ││   resets 10:28Z                                    │┃                                                            ┃
+│                                                                                  ││paused work  none                                   │┃                                                            ┃
+└──────────────────────────────────────────────────────────────────────────────────┘│                                                    │┃                                                            ┃
+┌─ #56 kimi agent adapter ─────────────────────────────────────────── enter: open ─┐│                                                    │┃                                                            ┃
+│state    needs-human                                                              ││                                                    │┃                                                            ┃
+│why      diff guard hold: the worker diff writes deploy/chart/values.yaml         ││                                                    │┃                                                            ┃
+│you do   land the deploy/ change in your own PR                                   ││                                                    │┃                                                            ┃
+│cost     $4.00 lifetime                                                           ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+│                                                                                  ││                                                    │┃                                                            ┃
+└──────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Recent events ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── l: full log  /home/u/.ard/logs/o/r/serve.log ─┐
+│02:27:10  approvals 3 issues await ard:approved                                                                                                                                                       │
+│02:26:53  executor.host_untrusted eng-review can read a key file                                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+1-5 views  tab  ? help  c config  left/right box  j/k select  n run now  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                        

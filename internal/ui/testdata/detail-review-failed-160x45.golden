@@ -1,18 +1,18 @@
-ard › o/r › #3  review failed                                                                                    esc back  j/k next/prev blocked issue  (3 of 5)
+ard › o/r › #3  review failed                                                                        esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (3 of 5)
 ! BLOCKED  review failed · 02:28:04Z                                                                                                                            
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      review failed: The eng-review job failed before a verdict.                         ┃│ ard:review:eng-review:failed                                 │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Timeline ───────────────────────────────────────────────────┐
-│ ┊ The eng-review job failed before a verdict.                                                ││ worker:engineer attempt 1 done  $1.23                        │
-│                                                                                              ││ review:eng-review attempt 1 failed: turn cap  $1.23          │
-│ Written by ard.                                                                              │└──────────────────────────────────────────────────────────────┘
-└──────────────────────────────────────────────────────────────────────────────────────────────┘┌─ Jobs & cost ────────────────────────────────────────────────┐
-╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ job                    result   cost                         │
-║ 1  remove the failed label to re-run the review                                              ║│ worker:engineer #1     done     $1.23                        │
-║ 2  ard picks it up at its next tick.                                                         ║│ review:eng-review #1   failed   $1.23                        │
-║                                                                                              ║│ lifetime - · this session (all issues) $2.50                 │
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                                ║└──────────────────────────────────────────────────────────────┘
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────────────────────┐
+│ ┊ The eng-review job failed before a verdict.                                                ││ no description                                               │
+│                                                                                              │└──────────────────────────────────────────────────────────────┘
+│ Written by ard.                                                                              │┌─ Jobs & cost ────────────────────────────────────────────────┐
+└──────────────────────────────────────────────────────────────────────────────────────────────┘│   stage:role      status  start took   cost                  │
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ ▸ review:eng-rev… failed  -     -      $1.23                 │
+║ 1  remove the failed label to re-run the review                                              ║│   worker:engineer done    -     -      $1.23                 │
+║ 2  ard picks it up at its next tick.                                                         ║│ lifetime - · this session (all issues) $2.50                 │
+║                                                                                              ║└──────────────────────────────────────────────────────────────┘
+║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                                ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ issue https://github.com/o/r/issues/3   (o opens it)                                         │                                                                
@@ -42,4 +42,4 @@ ard › o/r › #3  review failed                                               
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  c config  ? help  q quit                                                                                                    
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit                                                                                

@@ -85,6 +85,13 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return approveDoneMsg{n: n, line: line, err: err}
 		}
 	}
+	if p := m.confirmRunNow; p != nil {
+		m.confirmRunNow = nil
+		if key != "y" || m.runNow == nil {
+			return m, nil // default No: every other key cancels
+		}
+		return m, m.runNowCmd("scanner", p.Name)
+	}
 	if it := m.confirmHold; it != nil {
 		m.confirmHold = nil
 		if key != "y" || m.hold == nil {
@@ -109,10 +116,20 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			if m.open != nil {
 				_ = m.open(IssueURL(m.Repo, m.detailIssue))
 			}
-		case "j", "down":
+		case "j":
 			m.nextBlocked(1)
-		case "k", "up":
+		case "k":
 			m.nextBlocked(-1)
+		case "down":
+			m.detailJobMove(1)
+		case "up":
+			m.detailJobMove(-1)
+		case "pgdown", "ctrl+d":
+			m.detailScrollBy(5)
+		case "pgup", "ctrl+u":
+			m.detailScrollBy(-5)
+		case "enter":
+			// Inert until part 3 (open a job) lands.
 		case "?":
 			m.help = true
 		case "c":
@@ -140,6 +157,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.tlWhy = false
 			return m, nil
 		}
+	}
+	if key == "n" && m.view == 1 && m.focus == boxTick {
+		return m, m.runNowKey()
 	}
 	if m.view == 1 && m.dashKey(key) {
 		return m, nil

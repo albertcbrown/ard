@@ -14,6 +14,8 @@ const (
 	issueTTL = time.Hour
 	// maxTitleRunes bounds a cached title. Titles are raw; the UI cleans them.
 	maxTitleRunes = 200
+	// maxBodyRunes bounds a cached body (about 16 KB of ASCII).
+	maxBodyRunes = 16000
 )
 
 // CachedIssue is an open issue as the loops' searches last saw it. Labels
@@ -22,6 +24,7 @@ type CachedIssue struct {
 	Number int
 	Title  string // raw and untrusted: the UI passes it through Clean
 	Labels []string
+	Body   string // raw and untrusted, capped at maxBodyRunes; the UI cleans it
 }
 
 type cachedEntry struct {
@@ -51,6 +54,7 @@ func (c *IssueCache) Add(now time.Time, issues ...CachedIssue) {
 			continue
 		}
 		is.Title = cut(is.Title, maxTitleRunes)
+		is.Body = cut(is.Body, maxBodyRunes)
 		is.Labels = append([]string(nil), is.Labels...)
 		c.m[is.Number] = cachedEntry{CachedIssue: is, seen: now}
 	}

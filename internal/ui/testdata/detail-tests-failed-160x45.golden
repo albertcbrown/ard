@@ -1,14 +1,14 @@
-ard › o/r › #4  tests failed                                                                                     esc back  j/k next/prev blocked issue  (4 of 5)
+ard › o/r › #4  tests failed                                                                         esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (4 of 5)
 ! BLOCKED  tests-failed · 02:28:04Z                                                                                                                             
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      tests-failed: the tests failed on the branch                                       ┃│ ard:tests:failed                                             │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Timeline ───────────────────────────────────────────────────┐
-│ ┊ the tests failed on the branch                                                             ││ worker:engineer attempt 1 done  $1.23                        │
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────────────────────┐
+│ ┊ the tests failed on the branch                                                             ││ no description                                               │
 │                                                                                              │└──────────────────────────────────────────────────────────────┘
 │ Written by ard.                                                                              │┌─ Jobs & cost ────────────────────────────────────────────────┐
-└──────────────────────────────────────────────────────────────────────────────────────────────┘│ job                    result   cost                         │
-╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ worker:engineer #1     done     $1.23                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘│   stage:role      status  start took   cost                  │
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ ▸ worker:engineer done    -     -      $1.23                 │
 ║ 1  fix the tests, remove ard:tests:failed                                                    ║│ lifetime - · this session (all issues) $2.50                 │
 ║ 2  ard picks it up at its next tick.                                                         ║└──────────────────────────────────────────────────────────────┘
 ║                                                                                              ║                                                                
@@ -42,4 +42,4 @@ ard › o/r › #4  tests failed                                                
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  c config  ? help  q quit                                                                                                    
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit                                                                                

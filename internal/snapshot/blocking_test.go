@@ -62,7 +62,7 @@ func TestGlossaryCoversEveryCode(t *testing.T) {
 func TestTimeline(t *testing.T) {
 	t0 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	jobs := []state.Job{
-		{ID: "b", Stage: "worker", Role: "engineer", Status: state.StatusDone, Attempt: 2, RetryOf: "a", CostUSD: f64(0.5), CreatedAt: t0.Add(time.Hour), CloseoutPhase: "done"},
+		{ID: "b", Stage: "worker", Role: "engineer", Status: state.StatusDone, Attempt: 2, RetryOf: "a", CostUSD: f64(0.5), CreatedAt: t0.Add(time.Hour), EndedAt: t0.Add(time.Hour + 90*time.Second), CloseoutPhase: "done"},
 		{ID: "a", Stage: "worker", Role: "engineer", Status: state.StatusFailed, Attempt: 1, FailReason: "tests failed", CreatedAt: t0},
 	}
 	tl, co := Timeline(jobs)
@@ -71,6 +71,9 @@ func TestTimeline(t *testing.T) {
 	}
 	if tl[0].Cause != "tests failed" || tl[1].RetryOf != "a" || *tl[1].CostUSD != 0.5 || tl[1].Attempt != 2 {
 		t.Fatalf("fields: %+v", tl)
+	}
+	if tl[1].Duration != 90*time.Second || !tl[1].StartedAt.Equal(t0.Add(time.Hour)) || tl[0].Duration != 0 {
+		t.Fatalf("start/duration: %+v", tl)
 	}
 	if co.JobID != "b" || co.Phase != "done" {
 		t.Fatalf("closeout: %+v", co)

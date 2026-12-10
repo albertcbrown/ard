@@ -1,17 +1,17 @@
-ard › o/r › #2  diff guard hold                                                                                  esc back  j/k next/prev blocked issue  (2 of 5)
+ard › o/r › #2  diff guard hold                                                                      esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (2 of 5)
 ! BLOCKED  diff-guard · 02:28:04Z                                                                                                                               
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      diff-guard: the diff guard held the change                                         ┃│ ard:needs-human                                              │
 ┃ Held      close-out done held diff guard: protected path deploy/                             ┃└──────────────────────────────────────────────────────────────┘
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┌─ Timeline ───────────────────────────────────────────────────┐
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐│ worker:engineer attempt 1 held: diff guard: protected path   │
-│ ┊ close-out done: held                                                                       ││ deploy/  $1.23                                               │
-│ ┊ diff guard: protected path deploy/                                                         │└──────────────────────────────────────────────────────────────┘
-│ ┊ the diff guard held the change                                                             │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
-│                                                                                              ││ job                    result   cost                         │
-│ Written by ard.                                                                              ││ worker:engineer #1     held     $1.23                        │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘│ lifetime $1.23 (total) · this session (all issues) $2.50     │
-╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗└──────────────────────────────────────────────────────────────┘
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┌─ Description ────────────────────────────────────────────────┐
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐│ no description                                               │
+│ ┊ close-out done: held                                                                       │└──────────────────────────────────────────────────────────────┘
+│ ┊ diff guard: protected path deploy/                                                         │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
+│ ┊ the diff guard held the change                                                             ││   stage:role      status  start took   cost                  │
+│                                                                                              ││ ▸ worker:engineer held    -     -      $1.23                 │
+│ Written by ard.                                                                              ││ lifetime $1.23 (total) · this session (all issues) $2.50     │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗                                                                
 ║ 1  split the change or raise the role's diff_max_lines                                       ║                                                                
 ║ 2  ard picks it up at its next tick.                                                         ║                                                                
 ║                                                                                              ║                                                                
@@ -42,4 +42,4 @@ ard › o/r › #2  diff guard hold                                             
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  c config  ? help  q quit                                                                                                    
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit                                                                                

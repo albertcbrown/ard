@@ -48,7 +48,7 @@ type Config struct {
 	MaxPodsOverride        bool
 
 	Intervals []NamedDuration
-	Scanners  []ScannerView
+	Scanners  []ScannerConfig
 	Limits    []LimitThreshold
 	Stages    []StageRoles
 }
@@ -59,8 +59,8 @@ type NamedDuration struct {
 	D    time.Duration
 }
 
-// ScannerView is one scanner's schedule.
-type ScannerView struct {
+// ScannerConfig is one scanner's schedule.
+type ScannerConfig struct {
 	Name    string
 	Every   time.Duration
 	MaxOpen int
@@ -133,7 +133,7 @@ func (t *Taker) configView(snap *Snapshot, cfg *config.Resolved, hostSeen bool) 
 			st := &c.Stages[len(c.Stages)-1]
 			st.Roles = append(st.Roles, RoleView{Name: r.Name, Agent: agent, Model: r.Model, Host: host})
 			if r.Kind == config.KindScanner {
-				c.Scanners = append(c.Scanners, ScannerView{Name: r.Name, Every: r.Every, MaxOpen: r.MaxOpen})
+				c.Scanners = append(c.Scanners, ScannerConfig{Name: r.Name, Every: r.Every, MaxOpen: r.MaxOpen})
 			}
 		}
 	}

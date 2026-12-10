@@ -19,7 +19,7 @@ func cfgSnap(host bool) snapshot.Snapshot {
 		PauseFile: "~/.ard/pause/o/r", PauseFilePresent: true,
 		MaxPods: 5, MaxPodsConfig: 3, MaxPodsOverride: true,
 		Intervals: []snapshot.NamedDuration{{Name: "scanners", D: 4 * time.Hour}, {Name: "triage", D: 15 * time.Minute}, {Name: "workers", D: 5 * time.Minute}},
-		Scanners:  []snapshot.ScannerView{{Name: "lts", Every: 24 * time.Hour, MaxOpen: 5}, {Name: "arch\x1b[31m", Every: 4 * time.Hour, MaxOpen: 3}},
+		Scanners:  []snapshot.ScannerConfig{{Name: "lts", Every: 24 * time.Hour, MaxOpen: 5}, {Name: "arch\x1b[31m", Every: 4 * time.Hour, MaxOpen: 3}},
 		Limits:    []snapshot.LimitThreshold{{Name: "stop workers (5h)", Pct: "75%"}, {Name: "stop all (5h)", Pct: "90%"}},
 		Stages: []snapshot.StageRoles{
 			{Stage: "scanner", Roles: []snapshot.RoleView{{Name: "lts", Agent: "claude", Host: true}}},

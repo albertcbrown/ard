@@ -145,9 +145,9 @@ const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a a
 
 func (m Model) footer() string {
 	if m.detail {
-		footer := "esc back  j/k next blocked  o open  c config  ? help  q quit"
+		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  j/k next blocked  o open  h needs-human  H hold  c config  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  c config  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -163,7 +163,12 @@ func (m Model) footer() string {
 	}
 	if m.view == 1 {
 		open := "enter open"
-		if m.focus == boxLimits || m.focus == boxTick {
+		if m.focus == boxLimits {
+			open = "enter: nothing here"
+		}
+		if m.focus == boxTick && m.runNow != nil {
+			open = "n run now"
+		} else if m.focus == boxTick {
 			open = "enter: nothing here"
 		}
 		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
@@ -194,6 +199,9 @@ func (m Model) footer() string {
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"
+	}
+	if m.confirmRunNow != nil {
+		footer = "y run now  any other key cancels"
 	}
 	if m.confirmApprove != nil {
 		footer = "y approve  any other key cancels"
@@ -249,6 +257,9 @@ func Render(m Model) string {
 		if len(body) > bodyH {
 			body = body[:bodyH]
 		}
+		if p := m.confirmRunNow; p != nil && len(body) > 0 {
+			body[0] = runNowPromptLine(p, w)
+		}
 		rows = append(rows, body...)
 		for len(rows) < h-1 {
 			rows = append(rows, "")
@@ -271,10 +282,10 @@ var helpText = []string{
 	"Keys act on the selected issue. Anything that changes GitHub asks first.",
 	"",
 	"Navigate",
-	"  j/k  down/up      move selection (view 1: left/right change box; 5: Do next)",
+	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  esc               close help; back to the list; collapse the card",
+	"  esc               close help; back to the list; collapse the card (detail: up/down job, pgup/pgdn text)",
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
@@ -284,6 +295,7 @@ var helpText = []string{
 	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
 	"  H                 hold: toggle ard:hold (asks y/N)",
 	"  o                 open the issue in the browser",
+	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
 	"Controller",
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",

@@ -48,9 +48,23 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return w.slots.Active(c.MaxPods)
 		},
-		Ring:         events,
-		Approvals:    queueSource{&w.approvals},
-		Issues:       w.issues,
+		Ring:      events,
+		Approvals: queueSource{&w.approvals},
+		Issues:    w.issues,
+		ScannerLast: func(ctx context.Context, name string) (time.Time, bool) {
+			if w.Scanners == nil {
+				return time.Time{}, false
+			}
+			db, err := w.Scanners.Get(ctx, name)
+			if err != nil {
+				return time.Time{}, false
+			}
+			last, err := db.LastRun(ctx)
+			if err != nil {
+				return time.Time{}, false
+			}
+			return last.StartedAt, true
+		},
 		SessionStart: time.Now(),
 	})
 }
@@ -95,7 +109,7 @@ func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.Sea
 				ard = append(ard, l)
 			}
 		}
-		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Labels: ard})
+		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
 	}
 	r.cache.Add(r.now(), open...)
 	return hits, err
