@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/labels"
 )
 
 // IssueURL is the browser URL of issue n; it is built from the integer only.
@@ -73,8 +74,22 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return approveDoneMsg{n: n, line: line, err: err}
 		}
 	}
+	if it := m.confirmHold; it != nil {
+		m.confirmHold = nil
+		if key != "y" || m.hold == nil {
+			return m, nil // default No: every other key cancels
+		}
+		n, release, run := it.Issue, it.Release, m.hold
+		m.status = fmt.Sprintf("updating #%d...", n)
+		return m, func() tea.Msg {
+			line, err := run(n, release)
+			return holdDoneMsg{n: n, release: release, line: line, err: err}
+		}
+	}
 	if m.detail {
 		switch key {
+		case "h", "H":
+			m.holdKey(m.detailIssue)
 		case "esc":
 			m.closeDetail()
 		case "o":
@@ -124,6 +139,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.slotKey(func() (string, error) { return m.ctl.SlotUp() })
 	case "-", "_":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
+	case "h":
+		m.holdKey(m.selectedIssue())
 	case "a":
 		if n := m.selectedIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
@@ -171,6 +188,24 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.confirmQuit = true
 	}
 	return m, nil
+}
+
+// holdKey opens the hold or release prompt for issue n: release when the
+// issue carries ard:needs-human, hold when it does not.
+func (m *Model) holdKey(n int) {
+	if m.hold == nil || n <= 0 {
+		return
+	}
+	release := false
+	if oi := findOpen(m.snap, n); oi != nil {
+		for _, l := range oi.Labels {
+			if l == labels.NeedsHuman {
+				release = true
+			}
+		}
+	}
+	m.confirmHold = &holdPrompt{Issue: n, Release: release}
+	m.status = ""
 }
 
 // selectedIssue is the issue the keys act on: the Do next card's item in view

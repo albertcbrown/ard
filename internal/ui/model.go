@@ -21,6 +21,8 @@ type Model struct {
 	open func(url string) error
 	// approve runs the approval and returns a status line. It may block.
 	approve func(n int) (string, error)
+	// hold adds (release false) or removes (release true) ard:needs-human.
+	hold func(n int, release bool) (string, error)
 
 	snap           snapshot.Snapshot
 	width, height  int
@@ -49,6 +51,7 @@ type Model struct {
 	toast          string
 	toastUntil     time.Time
 	confirmApprove *snapshot.QueueItem
+	confirmHold    *holdPrompt
 	status         string // result of the last approval, shown in the footer
 }
 
@@ -88,6 +91,34 @@ type approveDoneMsg struct {
 func (m Model) WithApprove(fn func(n int) (string, error)) Model {
 	m.approve = fn
 	return m
+}
+
+// holdPrompt is the pending hold/release confirmation.
+type holdPrompt struct {
+	Issue   int
+	Release bool
+}
+
+type holdDoneMsg struct {
+	n       int
+	release bool
+	line    string
+	err     error
+}
+
+// WithHold enables the hold/release key; fn toggles ard:needs-human.
+func (m Model) WithHold(fn func(n int, release bool) (string, error)) Model {
+	m.hold = fn
+	return m
+}
+
+// holdKeyFor is the key that toggles the hold in view v: h, except in view 2
+// where h moves between stage columns.
+func holdKeyFor(v int) string {
+	if v == 2 {
+		return "H"
+	}
+	return "h"
 }
 
 type tickMsg struct{}
@@ -139,6 +170,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("approve #%d failed: %s", msg.n, Clean(msg.err.Error()))
 		} else {
 			m.status = Clean(msg.line)
+		}
+	case holdDoneMsg:
+		if msg.err != nil {
+			verb := "hold"
+			if msg.release {
+				verb = "release"
+			}
+			m.status = ""
+			m.setToast(fmt.Sprintf("%s #%d failed: %s", verb, msg.n, Clean(msg.err.Error())))
+		} else {
+			m.status = ""
+			m.setToast(Clean(msg.line))
 		}
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)

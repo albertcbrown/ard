@@ -142,14 +142,26 @@ const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p 
 func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  j/k next blocked  o open  ? help  q quit"
+		if m.hold != nil {
+			footer = "esc back  j/k next blocked  o open  h hold/release  ? help  q quit"
+		}
+		if m.confirmHold != nil {
+			footer = "y confirm  any other key cancels"
+		}
 		if m.confirmQuit {
 			footer = "quit? y/n"
 		}
 		return footer
 	}
 	footer := defaultFooter
+	if m.hold != nil {
+		footer = strings.Replace(footer, "a approve", "a approve  "+holdKeyFor(m.view)+" hold/release", 1)
+	}
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
+		if m.hold != nil {
+			footer = strings.Replace(footer, "a approve", "a approve  h hold/release", 1)
+		}
 	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
@@ -163,8 +175,14 @@ func (m Model) footer() string {
 	if m.confirmQuit {
 		footer = "quit? y/n"
 	}
-	if m.view == 2 && footer == defaultFooter {
+	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  j/k select") {
 		footer = "1-5 views  tab  ? help  h/l stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
+		if m.hold != nil {
+			footer = strings.Replace(footer, "a approve", "a approve  H hold/release", 1)
+		}
+	}
+	if m.confirmHold != nil {
+		footer = "y confirm  any other key cancels"
 	}
 	if m.confirmApprove != nil {
 		footer = "y approve  any other key cancels"
@@ -201,13 +219,13 @@ func Render(m Model) string {
 		rows = frameTop(m, w)
 		bodyH := h - 3
 		var body []string
-		if m.view == 1 && m.confirmApprove == nil {
+		if m.view == 1 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderDashboard(m, bodyH)
-		} else if m.view == 2 && m.confirmApprove == nil {
+		} else if m.view == 2 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderStages(m, bodyH)
-		} else if m.view == 5 && m.confirmApprove == nil {
+		} else if m.view == 5 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderCalm(m, w, bodyH)
-		} else if m.view == 3 && m.confirmApprove == nil {
+		} else if m.view == 3 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderMasterDetail(m, w, bodyH)
 		} else {
 			body = renderBody(m, bodyH)
@@ -248,6 +266,7 @@ var helpText = []string{
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",
+	"  h                 hold / release: toggle ard:needs-human (asks y/N); view 2 uses H",
 	"  o                 open the issue in the browser",
 	"",
 	"Controller",
@@ -461,6 +480,13 @@ func renderBody(m Model, bodyH int) []string {
 	}
 	lines = append(lines, tail...)
 
+	if p := m.confirmHold; p != nil {
+		text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
+		if p.Release {
+			text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
+		}
+		lines = []string{warnStyle.Render(Trunc(text, w))}
+	}
 	if q := m.confirmApprove; q != nil {
 		lines = []string{
 			titleStyle.Render("Approve issue #" + fmt.Sprint(q.Issue)),
