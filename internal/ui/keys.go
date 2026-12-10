@@ -129,8 +129,6 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if n := m.sel(); n > 0 && m.open != nil {
 			_ = m.open(IssueURL(m.Repo, n))
 		}
-	case "enter":
-		m.openDetail(m.sel())
 	case "[":
 		if m.view == 3 {
 			m.tab = (m.tab + len(detailTabs) - 1) % len(detailTabs)
@@ -139,6 +137,16 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if m.view == 3 {
 			m.tab = (m.tab + 1) % len(detailTabs)
 		}
+	case "enter":
+		if m.view == 1 {
+			if len(m.rows()) > 0 {
+				m.expand = true
+			}
+		} else {
+			m.openDetail(m.sel())
+		}
+	case "esc":
+		m.expand = false
 	case "q":
 		m.confirmQuit = true
 	}

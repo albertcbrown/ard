@@ -29,6 +29,7 @@ type Model struct {
 	stage, card    int  // view 2: focused stage column and card
 	cardWhy        bool // view 2: enter shows why for the focused card
 	ascii          bool // draw ASCII instead of ambiguous-width glyphs
+	expand         bool // view 1: the selected issue's detail panel is expanded
 	view           int  // active view, 1..5
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
@@ -91,7 +92,7 @@ type snapMsg snapshot.Snapshot
 const RefreshEvery = time.Second
 
 // viewNames are the names of views 1..5.
-var viewNames = [5]string{"Stages", "Pods", "Master-detail", "Timeline", "Dashboard"}
+var viewNames = [5]string{"Dashboard", "Pods", "Master-detail", "Timeline", "Calm"}
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
