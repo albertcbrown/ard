@@ -115,11 +115,11 @@ func TestMasterDetailKeys(t *testing.T) {
 		t.Errorf("opened %v", opened)
 	}
 	m, _ = send(m, "enter")
-	if !m.focusDetail {
-		t.Error("enter must focus the detail")
+	if !m.detail || m.detailIssue != 240 {
+		t.Error("enter must open the full-screen detail")
 	}
 	m, _ = press(m, "esc")
-	if m.focusDetail {
+	if m.detail {
 		t.Error("esc must return to the list")
 	}
 	m, _ = send(m, "]", "]")

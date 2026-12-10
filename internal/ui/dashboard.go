@@ -488,7 +488,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		if len(rows) > 0 {
 			title = fmt.Sprintf("#%d %s", rows[m.clampSel(len(rows))].Issue, Trunc(rows[m.clampSel(len(rows))].Title, 40))
 		}
-		return dashBox(g, title, "enter: full detail", detailRows(m, rows, m.detail), pw, ph, false)
+		return dashBox(g, title, "enter: full detail", detailRows(m, rows, m.expand), pw, ph, false)
 	}
 	panels.run = func(pw, ph int) []string {
 		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, false)
@@ -514,7 +514,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		topH := mainH * 11 / 18
 		botH := mainH - topH
 		lw := w * 52 / 80
-		if m.detail {
+		if m.expand {
 			out = append(out, hjoin(panels.detail(lw, topH), panels.tick(w-lw, topH))...)
 		} else {
 			out = append(out, hjoin(panels.issues(lw, topH), panels.tick(w-lw, topH))...)
@@ -528,7 +528,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		lw := w * 55 / 100
 		rw := w - lw
 		dh := mainH * 3 / 10
-		if m.detail {
+		if m.expand {
 			dh = mainH * 6 / 10
 		}
 		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)
@@ -548,7 +548,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		mw := w * 27 / 100
 		rw := w - lw - mw
 		dh := mainH * 28 / 100
-		if m.detail {
+		if m.expand {
 			dh = mainH * 60 / 100
 		}
 		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)

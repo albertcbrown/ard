@@ -559,9 +559,6 @@ func renderMasterDetail(m Model, w, bodyH int) []string {
 		top := joinCols(list, runBox(w-lw, topH))
 		return append(top, detail(w, bodyH-topH)...)
 	}
-	if m.focusDetail && ok {
-		return detail(w, bodyH)
-	}
 	tickH := 6
 	if bodyH < 16 {
 		tickH = 0

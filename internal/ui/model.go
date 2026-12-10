@@ -26,14 +26,16 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
-	detail         bool // view 1: the selected issue's detail panel is expanded
+	expand         bool // view 1: the selected issue's detail panel is expanded
 	view           int  // active view, 1..5
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
 	ascii          bool // locale is not UTF-8: draw view 3 with ASCII glyphs
 	tab            int  // detail tab of view 3
-	focusDetail    bool // enter pressed in view 3
+	detail         bool // full-screen issue detail is open
+	detailIssue    int  // issue shown in the detail
+	back           struct{ view, selected int }
 
 	ctl            Controls
 	now            func() time.Time

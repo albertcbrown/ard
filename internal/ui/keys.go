@@ -73,6 +73,25 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return approveDoneMsg{n: n, line: line, err: err}
 		}
 	}
+	if m.detail {
+		switch key {
+		case "esc":
+			m.closeDetail()
+		case "o":
+			if m.open != nil {
+				_ = m.open(IssueURL(m.Repo, m.detailIssue))
+			}
+		case "j", "down":
+			m.nextBlocked(1)
+		case "k", "up":
+			m.nextBlocked(-1)
+		case "?":
+			m.help = true
+		case "q":
+			m.confirmQuit = true
+		}
+		return m, nil // R, U, views and the rest are inert here
+	}
 	switch key {
 	case "1", "2", "3", "4", "5":
 		m.view = int(key[0] - '0')
@@ -116,15 +135,15 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.tab = (m.tab + 1) % len(detailTabs)
 		}
 	case "enter":
-		if m.view == 1 && len(m.rows()) > 0 {
-			m.detail = true
-		}
-		if m.view == 3 && len(m.rows()) > 0 {
-			m.focusDetail = true
+		if m.view == 1 {
+			if len(m.rows()) > 0 {
+				m.expand = true
+			}
+		} else {
+			m.openDetail(m.sel())
 		}
 	case "esc":
-		m.detail = false
-		m.focusDetail = false
+		m.expand = false
 	case "q":
 		m.confirmQuit = true
 	}

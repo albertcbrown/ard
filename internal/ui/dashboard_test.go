@@ -175,15 +175,15 @@ func TestDashboardKeys(t *testing.T) {
 	if m.selected != n-2 {
 		t.Errorf("k: %d", m.selected)
 	}
-	if m.detail {
+	if m.expand {
 		t.Fatal("detail open at start")
 	}
 	m, _ = press(m, "enter")
-	if !m.detail {
+	if !m.expand {
 		t.Error("enter did not open detail")
 	}
 	m, _ = press(m, "esc")
-	if m.detail {
+	if m.expand {
 		t.Error("esc did not close detail")
 	}
 	m.snap = dashIdle()
@@ -193,7 +193,7 @@ func TestDashboardKeys(t *testing.T) {
 	}
 	e := dashModel(80, 24, snapshot.Snapshot{})
 	e, _ = press(e, "enter")
-	if e.detail {
+	if e.expand {
 		t.Error("enter with no issues must be a no-op")
 	}
 	checkFrame(t, Render(e), 80, 24)
