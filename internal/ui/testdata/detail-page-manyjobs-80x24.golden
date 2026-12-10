@@ -1,8 +1,11 @@
-ard › o/r › #7  page           esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+ard › o/r › #7  page                                                    esc back
 open · not blocked · 08:00:00Z                                                  
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Nothing is stopping ard on this issue.                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ Nothing for you to do here.                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/7   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -16,9 +19,6 @@ open · not blocked · 08:00:00Z
 │   worker:engineer done    00:00 23m00s $0.50                                 │
 │   worker:engineer done    23:00 22m00s $0.50                                 │
 │   worker:engineer done    22:00 21m00s $0.50                                 │
-│   worker:engineer done    21:00 20m00s $0.50                                 │
-│   worker:engineer done    20:00 19m00s $0.50                                 │
-│ 25 jobs                                                                      │
-│ lifetime - · this session (all issues) -                                     │
+│ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

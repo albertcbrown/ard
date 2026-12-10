@@ -1,8 +1,11 @@
-ard › o/r › #7  page           esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+ard › o/r › #7  page                                                    esc back
 open · not blocked · 08:00:00Z                                                  
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Nothing is stopping ard on this issue.                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ Nothing for you to do here.                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/7   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -16,9 +19,6 @@ open · not blocked · 08:00:00Z
 │ lifetime - · this session (all issues) -                                     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Description ────────────────────────────────────────────────────────────────┐
-│ line 1 of the description which is long enough to wrap around at eighty      │
-│ columns wide line 2 of the description which is long enough to wrap around   │
-│ at eighty columns wide line 3 of the description which is long enough to     │
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

@@ -1,8 +1,14 @@
-ard › o/r › #6  checks pending                                                  
+ard › o/r › #6  checks pending                                esc back  (5 of 5)
 ! BLOCKED  checks-pending · 02:28:04Z                                           
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      checks-pending: required checks have not passed                    ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ 1  wait for the checks or fix them                                           ║
+║ 2  ard picks it up at its next tick.                                         ║
+║                                                                              ║
+║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/6   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -13,12 +19,6 @@ ard › o/r › #6  checks pending
 │ no jobs recorded                                                             │
 │ lifetime - · this session (all issues) $2.50                                 │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Description ────────────────────────────────────────────────────────────────┐
-│ no description                                                               │
-└──────────────────────────────────────────────────────────────────────────────┘
-╔═ What you should do ═════════════════════════════════════════════════════════╗
-║ 1  wait for the checks or fix them                                           ║
-║ 2  ard picks it up at its next tick.                                         ║
-║ …                                                                            ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+                                                                                
+                                                                                
 esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

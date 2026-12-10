@@ -198,8 +198,11 @@ func renderDetail(m Model, bodyH int) []string {
 			pos = fmt.Sprintf("  (%d of %d)", i+1, len(blocked))
 		}
 	}
-	l1 := joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)),
-		dimStyle.Render("esc back  ↑/↓ job  pgup/dn text  j/k next blocked"+pos), w)
+	hint := "esc back  ↑/↓ job  pgup/dn text  j/k next blocked" + pos
+	if w < 100 {
+		hint = "esc back" + pos
+	}
+	l1 := joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)), dimStyle.Render(hint), w)
 
 	var block *snapshot.BlockReason
 	var need *snapshot.NeedsItem
@@ -291,11 +294,11 @@ func renderDetail(m Model, bodyH int) []string {
 	}
 
 	// Description and jobs.
-	descH := min(max(bodyH/3, 3), 12)
+	descH := panelRows(bodyH)
 	desc := descLines(oi, descWidth(w), m.detailScroll, descH)
 	var jobs []string
 	if oi != nil && len(oi.Timeline) > 0 {
-		jobs = jobRows(oi.Timeline, m.detailJob, descWidth(w), min(max(bodyH/3, 3), 12), g.ptr)
+		jobs = jobRows(oi.Timeline, m.detailJob, descWidth(w), descH, g.ptr)
 	} else {
 		jobs = []string{dimStyle.Render("no jobs recorded")}
 	}
@@ -340,7 +343,7 @@ func renderDetail(m Model, bodyH int) []string {
 		rgt := pack([]panel{pLab, pDesc, pJobs}, rw, bodyH)
 		body = joinCols(left, rgt)
 	} else {
-		body = pack([]panel{pWhy, pLinks, pLab, pJobs, pDesc, pDo, pSaid}, w, bodyH)
+		body = pack([]panel{pWhy, pDo, pLinks, pLab, pJobs, pDesc, pSaid}, w, bodyH)
 	}
 	return append(head, body...)
 }
@@ -434,5 +437,10 @@ func (m *Model) detailJobMove(d int) {
 // detailScrollBy scrolls the description by d lines, clamped.
 func (m *Model) detailScrollBy(d int) {
 	n := len(descAll(findOpen(m.snap, m.detailIssue), descWidth(m.width)))
-	m.detailScroll = min(max(m.detailScroll+d, 0), max(n-1, 0))
+	h := panelRows(m.height - 3)
+	m.detailScroll = min(max(m.detailScroll+d, 0), max(n-h, 0))
 }
+
+// panelRows is how many description or job rows the page shows for a body of
+// bodyH rows.
+func panelRows(bodyH int) int { return min(max(bodyH/3, 3), 12) }

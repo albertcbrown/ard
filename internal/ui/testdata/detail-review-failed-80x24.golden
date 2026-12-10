@@ -1,8 +1,14 @@
-ard › o/r › #3  review failed                                                   
+ard › o/r › #3  review failed                                 esc back  (3 of 5)
 ! BLOCKED  review failed · 02:28:04Z                                            
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      review failed: The eng-review job failed before a verdict.         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ 1  remove the failed label to re-run the review                              ║
+║ 2  ard picks it up at its next tick.                                         ║
+║                                                                              ║
+║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/3   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -15,10 +21,4 @@ ard › o/r › #3  review failed
 │   worker:engineer done    -     -      $1.23                                 │
 │ lifetime - · this session (all issues) $2.50                                 │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Description ────────────────────────────────────────────────────────────────┐
-│ no description                                                               │
-└──────────────────────────────────────────────────────────────────────────────┘
-╔═ What you should do ═════════════════════════════════════════════════════════╗
-║ …                                                                            ║
-╚══════════════════════════════════════════════════════════════════════════════╝
 esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          
