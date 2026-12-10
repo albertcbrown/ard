@@ -73,6 +73,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return approveDoneMsg{n: n, line: line, err: err}
 		}
 	}
+	if m.view == 2 && m.stageKey(key) {
+		return m, nil
+	}
 	switch key {
 	case "1", "2", "3", "4", "5":
 		m.view = int(key[0] - '0')
