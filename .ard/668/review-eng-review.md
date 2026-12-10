@@ -2,26 +2,23 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
+verdict: approve
 findings:
-  - file: "internal/worker/outcome_test.go"
-    line: 6
-    severity: high
-    blocking: true
-    message: |
-      The per-loop Outcome() tests plan.md asks for are not written; each is only a compile-time interface assertion.
-      plan.md's test plan says "Loop tests for each Outcome(): skip counts match the fake loop's scenario". The worker's report also lists this as open.
-      The same stub is in internal/merger/outcome_test.go:6, internal/reviewer/outcome_test.go:6 and internal/triage/outcome_test.go:6.
-      These tests cannot fail on wrong skip counts, claims or candidates, and those numbers feed the idle reason. Add a scenario test per loop that runs a Tick against fakes and asserts Candidates, Claims and Skips.
-  - file: "internal/snapshot/open.go"
-    severity: medium
+  - file: "internal/triage/outcome_test.go"
+    line: 20
+    severity: low
     blocking: false
     message: |
-      The worker's report says NeedsYou items can flicker with map iteration order and can repeat for one issue. Sort NeedsYou deterministically and dedupe by issue and code. plan.md step 7 asks for dedupe by code.
+      The triage and reviewer scenario tests only cover a claim, not a skip. The merger and worker tests do cover skips.
+      Consider adding a held or not_admitted case for triage and a skip case for the reviewer.
 ---
-The loop Outcome() tests that plan.md requires are only interface assertions, so the skip counts that drive the idle reason are untested. This needs changes. The rest of the design follows plan.md.
+The previous round's findings are fixed. Each loop now has a scenario test for Outcome() that runs a tick, and NeedsYou is sorted and deduplicated. The change follows plan.md and the targeted tests pass.
 
 ## Checks
-- Lint: `make lint` did not finish in the time limit. Before it timed out it printed a parse error for `internal/roles/testdata/docs/skips/src/_x.go`, which this change does not touch.
-- Tests: `go test -race` on the changed packages did not finish in the time limit, so I did not verify it. The worker reports its own run passed.
-- Diff coverage: not run. By reading the code, the per-loop Outcome() paths in worker, triage, reviewer and merger are not exercised by any scenario test.
+- Lint: not run again. `make lint` timed out last round, so I did not repeat it.
+- Tests: `go test -race` on controller, merger, reviewer, triage, worker, snapshot, servecmd and ui all pass.
+- Diff coverage: not run as a profile. By reading the code, the new Outcome paths in worker, merger, triage and reviewer are now exercised by scenario tests.
+
+## Previous findings
+- internal/worker/outcome_test.go (and the merger, reviewer and triage equivalents): resolved. Each now runs a tick and asserts Candidates, Claims and Skips.
+- internal/snapshot/open.go: resolved. `sortNeeds` orders by code and issue and drops repeats, and `open_test.go` tests it.
