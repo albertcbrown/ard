@@ -28,7 +28,7 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 ┃                                                                 ┃│   resets 01:28Z                         ││                                                │
 ┃                                                                 ┃│seven_day                                ││                                                │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ ███░░░░░░░░░░░░░░░░░░░░  11%  ok        ││                                                │
-┌─ #659 flaky lock test under -race ───────── enter: full detail ─┐│   resets 10:28Z                         ││                                                │
+┌─ #659 flaky lock test under -race ──────────────── enter: open ─┐│   resets 10:28Z                         ││                                                │
 │state    running                                                 ││paused limit opus until 03:28Z           ││                                                │
 │why      a job is running on it                                  ││                                         ││                                                │
 │cost     $0.22 lifetime                                          ││                                         ││                                                │
@@ -42,4 +42,4 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 │02:27:10  approvals 3 issues await ard:approved                                                                                                               │
 │02:26:53  executor.host_untrusted eng-review can read a key file                                                                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                     
+1-5 views  tab  ? help  left/right box  j/k select  enter open  o open  a approve  p pause  +/- slots  r redraw  q quit                                         
