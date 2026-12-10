@@ -406,3 +406,13 @@ func TestErrCodesHostilePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorCodesDockerfileNoVarTmp(t *testing.T) {
+	b, err := os.ReadFile("scanners/error-codes/Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`(?m)^ENV TMPDIR=`).Match(b) {
+		t.Error("Dockerfile sets ENV TMPDIR; the executor root is read-only, use its /tmp tmpfs")
+	}
+}
