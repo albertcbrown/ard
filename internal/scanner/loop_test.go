@@ -429,3 +429,28 @@ func TestForcePausedStillHolds(t *testing.T) {
 		t.Errorf("tried %v: the force outlived its tick", f.eng.tried)
 	}
 }
+
+// A usage limit still stops a forced agent scanner, and the force is consumed.
+func TestForceLimitedStillHolds(t *testing.T) {
+	f := newLoopFixture(t, []config.Role{llmEvery("arch", 24*time.Hour)})
+	f.seedRun("arch", time.Minute)
+	f.tick()
+	f.eng.fail = map[string]error{"arch": &limitStop{err: fmt.Errorf("%w: weekly", ErrUsageLimit)}}
+	if err := f.loop.Force("arch"); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	if len(f.eng.tried) != 1 || len(f.eng.ran) != 0 {
+		t.Fatalf("tried %v, ran %v", f.eng.tried, f.eng.ran)
+	}
+	r, _ := f.lastRun("arch")
+	if !r.StartedAt.Equal(f.clock.Add(-time.Minute)) {
+		t.Errorf("the limited run was recorded: %v", r.StartedAt)
+	}
+	f.eng.fail = nil
+	f.clock = f.clock.Add(PollInterval)
+	f.tick()
+	if len(f.eng.tried) != 1 {
+		t.Errorf("tried %v: the force outlived its tick", f.eng.tried)
+	}
+}
