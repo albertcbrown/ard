@@ -23,7 +23,7 @@ Jobs (2)                                                                        
 ● running #414 PR#628 worker:engineer 4m00s $1.06                                ? approval #7 approval: Needs a plan                                           
 ● running scan scanner:cve 1m30s -                                               ! blocked #9 needs-human: Broken build                                         
                                                                                  ~ waiting #11 checks_pending: Checks running                                   
-                                                                                 ! blocked host host-untrusted: host                                            
+                                                                                 ! blocked host failed: host                                                    
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
@@ -42,4 +42,4 @@ Jobs (2)                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                     
+1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                                                           

@@ -37,4 +37,4 @@ paused  2026-11-25 12:00:00Z  today $3.50/$20.00  limits 5h 42%                 
 ║                                                                                                                      ║
 ║ j/k move  enter detail  [/] tab  a approve                                                                           ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
-1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit                  
+1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit        

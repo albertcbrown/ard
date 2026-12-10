@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/config"
+
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/state"
 )
@@ -82,25 +84,64 @@ func TestTakeOpenIssuesBlockingAndNeedsYou(t *testing.T) {
 	for _, n := range snap.NeedsYou {
 		count[n.Code]++
 	}
-	want := map[string]int{"needs-human": 1, "approval": 1, "needs-approval": 1, "host-untrusted": 1}
+	want := map[string]int{"needs-human": 1, "approval": 1, "needs-approval": 1}
 	for k, v := range want {
 		if count[k] != v {
 			t.Errorf("NeedsYou %s = %d, want %d (%+v)", k, count[k], v, snap.NeedsYou)
 		}
 	}
-	// The warning stands after it rolls out of the ring.
+	if count["host-untrusted"] != 0 || !snap.Config.HostUntrusted {
+		t.Fatalf("host warning: NeedsYou %+v, Config.HostUntrusted %v", snap.NeedsYou, snap.Config.HostUntrusted)
+	}
+	// The flag stands after the event rolls out of the ring.
 	tk := taker(Sources{Ring: ring})
 	tk.Take(context.Background())
-	ring2 := NewRing(10)
-	tk.s.Ring = ring2
-	n := 0
-	for _, it := range tk.Take(context.Background()).NeedsYou {
-		if it.Code == "host-untrusted" {
-			n++
+	tk.s.Ring = NewRing(10)
+	if !tk.Take(context.Background()).Config.HostUntrusted {
+		t.Fatal("sticky host flag lost")
+	}
+}
+
+func TestHostModeNotInNeedsYou(t *testing.T) {
+	info := func() Config {
+		return Config{ExecutorMode: ModeHost, HostReach: []string{"~/.config/gh"}, Repo: "o/r"}
+	}
+	snap := taker(Sources{Info: info, Ring: NewRing(10)}).Take(context.Background())
+	for _, n := range snap.NeedsYou {
+		if n.Code == "host-untrusted" {
+			t.Fatalf("NeedsYou has host-untrusted: %+v", snap.NeedsYou)
 		}
 	}
-	if n != 1 {
-		t.Fatalf("sticky warning shown %d times", n)
+	c := snap.Config
+	if !c.HostUntrusted || len(c.HostReach) == 0 || c.HostFix == "" || c.Repo != "o/r" {
+		t.Fatalf("Config = %+v", c)
+	}
+	info = func() Config { return Config{ExecutorMode: ModeDocker} }
+	if taker(Sources{Info: info}).Take(context.Background()).Config.HostUntrusted {
+		t.Fatal("docker mode reports host")
+	}
+}
+
+func TestConfigViewFromResolved(t *testing.T) {
+	c := &config.Resolved{MaxPods: 3, Agent: "claude", Intervals: config.Intervals{Workers: config.Duration(5 * time.Minute)},
+		Limits: config.Limits{StopWorkersPct: 75, StopAllPct: 90, WeeklyStopAllPct: 90},
+		Roles: []config.Role{
+			{Kind: config.KindScanner, Name: "sc", Every: time.Hour, MaxOpen: 5, ScanPath: "x"},
+			{Kind: config.KindWorker, Name: "eng", Model: "m1", Dockerfile: "d"},
+			{Kind: config.KindWorker, Name: "plain"},
+		}}
+	pl := fakePool{}
+	snap := taker(Sources{Config: func() *config.Resolved { return c }, Info: func() Config { return Config{ExecutorMode: ModeHost} },
+		Pool: func() PoolSource { return pl }, Override: func() (int, bool) { return 5, true }}).Take(context.Background())
+	cv := snap.Config
+	if cv.MaxPodsConfig != 3 || len(cv.Scanners) != 1 || cv.Scanners[0].MaxOpen != 5 || len(cv.Stages) != 2 {
+		t.Fatalf("Config = %+v", cv)
+	}
+	if cv.Stages[1].Roles[0].Host || !cv.Stages[1].Roles[1].Host || cv.Stages[1].Roles[0].Model != "m1" || cv.Stages[1].Roles[1].Agent != "claude" {
+		t.Fatalf("worker roles = %+v", cv.Stages[1].Roles)
+	}
+	if cv.Intervals[2].D != 5*time.Minute || cv.Limits[0].Pct != "75%" {
+		t.Fatalf("intervals/limits = %+v %+v", cv.Intervals, cv.Limits)
 	}
 }
 

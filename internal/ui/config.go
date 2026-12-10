@@ -1,0 +1,199 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/albertcbrown/ard/internal/snapshot"
+)
+
+// wrapItems lays items out after prefix, wrapping at width; continuation
+// lines are indented under the first item.
+func wrapItems(prefix string, items []string, width int) []string {
+	if len(items) == 0 {
+		return []string{prefix + "none"}
+	}
+	indent := strings.Repeat(" ", ansi.StringWidth(prefix))
+	var out []string
+	line := prefix
+	empty := true
+	for _, it := range items {
+		it = Trunc(it, max(width-len(indent), 1))
+		if !empty && ansi.StringWidth(line)+2+ansi.StringWidth(it) > width {
+			out = append(out, line)
+			line, empty = indent, true
+		}
+		if !empty {
+			line += "  "
+		}
+		line += it
+		empty = false
+	}
+	return append(out, line)
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+// configRows is the config screen's text, one entry per row, unbordered.
+// Everything from the snapshot passes through Clean (Trunc) here.
+func configRows(m Model, inner int) []string {
+	c := m.snap.Config
+	if !c.Loaded {
+		return []string{"config not loaded"}
+	}
+	var r []string
+	add := func(rows ...string) { r = append(r, rows...) }
+	section := func(name string) { add("", headStyle.Render(name)) }
+
+	rev := ""
+	if c.Revision != "" {
+		rev = " (" + Clean(c.Revision) + ")"
+	}
+	ver := "unknown"
+	if c.Version != "" {
+		ver = "v" + strings.TrimPrefix(Clean(c.Version), "v")
+	}
+	add(headStyle.Render("Instance"),
+		fmt.Sprintf("  repo %s   ard %s%s   dry-run %s", Clean(c.Repo), ver, rev, onOff(c.DryRun)),
+		"  config file "+orNone(c.ConfigPath))
+
+	section("Executor")
+	switch c.ExecutorMode {
+	case snapshot.ModeDocker:
+		img := orNone(c.AgentImage)
+		if c.AgentDigest != "" {
+			img += " @ " + Clean(c.AgentDigest)
+		}
+		add("  docker: agent image " + img)
+	case snapshot.ModeK8s:
+		add("  k8s: jobs run in pods")
+	case snapshot.ModeHost:
+		if !c.HostUntrusted {
+			add("  host: roles without a Dockerfile run as host subprocesses")
+		}
+	default:
+		add("  unknown")
+	}
+	if c.HostUntrusted {
+		add(warnStyle.Render("  WARNING: agent jobs run on this host without a container"),
+			"  a host job can reach:")
+		for _, x := range c.HostReach {
+			add("    - " + Clean(x))
+		}
+		add("  fix: " + orNone(c.HostFix) + " (ARD_AGENT_IMAGE)")
+	}
+
+	section("Model credentials")
+	inUse := orNone(c.AuthInUse)
+	add("  ARD_AGENT_AUTH " + orNone(c.AuthMode) + "   in use " + inUse + "  (names only)")
+
+	section("Pool and pause")
+	pods := fmt.Sprintf("  max_pods %d", c.MaxPodsConfig)
+	if c.MaxPodsOverride {
+		pods += fmt.Sprintf("   override %d (+/-)", c.MaxPods)
+	} else if c.MaxPods > 0 && c.MaxPods != c.MaxPodsConfig {
+		pods += fmt.Sprintf("   effective %d", c.MaxPods)
+	}
+	state := "absent"
+	if c.PauseFilePresent {
+		state = "present (paused)"
+	}
+	add(pods, "  pause file "+state+"  "+Clean(c.PauseFile))
+
+	section("Loops and scanners")
+	var iv []string
+	for _, x := range c.Intervals {
+		iv = append(iv, Clean(x.Name)+" "+cfgDur(x.D))
+	}
+	add(wrapItems("  every ", iv, inner)...)
+	var sc []string
+	for _, x := range c.Scanners {
+		sc = append(sc, fmt.Sprintf("%s %s/%d", Clean(x.Name), cfgDur(x.Every), x.MaxOpen))
+	}
+	add(wrapItems("  scanners (every/max_open) ", sc, inner)...)
+
+	section("Limits")
+	var th []string
+	for _, x := range c.Limits {
+		th = append(th, Clean(x.Name)+" "+Clean(x.Pct))
+	}
+	add(wrapItems("  thresholds ", th, inner)...)
+	var rd []string
+	for _, x := range m.snap.Limits.Windows {
+		rd = append(rd, fmt.Sprintf("%s %.0f%% %s", Clean(x.Window), x.Utilization*100, Clean(x.Status)))
+	}
+	add(wrapItems("  latest ", rd, inner)...)
+
+	section("Roles (agent/model)")
+	var host []string
+	for _, st := range c.Stages {
+		var rs []string
+		for _, x := range st.Roles {
+			s := Clean(x.Name) + " " + orNone(x.Agent)
+			if x.Model != "" {
+				s += "/" + Clean(x.Model)
+			}
+			rs = append(rs, s)
+			if x.Host {
+				host = append(host, Clean(x.Name))
+			}
+		}
+		add(wrapItems("  "+Clean(st.Stage)+": ", rs, inner)...)
+	}
+	if len(host) > 0 {
+		add(wrapItems("  run on the host (no Dockerfile): ", host, inner)...)
+	}
+	return r
+}
+
+func orNone(s string) string {
+	if s = Clean(s); s == "" {
+		return "-"
+	}
+	return s
+}
+
+func cfgDur(d time.Duration) string {
+	if d <= 0 {
+		return "-"
+	}
+	return dur(d)
+}
+
+// renderConfig is the full-screen, read-only config view, bordered like the
+// help screen. Rows beyond the height are cut with a "more" marker.
+func renderConfig(m Model) []string {
+	w, h := m.width, m.height
+	title := "╔═ Config · ard serve "
+	closeMsg := " esc or c to close ═╗"
+	top := title + closeMsg
+	if fill := w - ansi.StringWidth(title) - ansi.StringWidth(closeMsg); fill > 0 {
+		top = title + strings.Repeat("═", fill) + closeMsg
+	}
+	inner := w - 4
+	text := configRows(m, inner)
+	if avail := h - 2; len(text) > avail && avail > 2 {
+		// Rows scroll with j/k; the last row says where the window is.
+		body := avail - 1
+		top := min(m.cfgTop, len(text)-body)
+		text = append(append([]string{}, text[top:top+body]...),
+			dimStyle.Render(fmt.Sprintf("… rows %d-%d of %d  j/k scroll", top+1, top+body, len(text))))
+	}
+	rows := []string{top}
+	for i := 0; i < h-2; i++ {
+		t := ""
+		if i < len(text) {
+			t = text[i]
+		}
+		rows = append(rows, "║ "+fit(t, inner)+" ║")
+	}
+	return append(rows, "╚"+strings.Repeat("═", max(w-2, 0))+"╝")
+}

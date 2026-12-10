@@ -18,7 +18,7 @@
 ║   o                 open the issue in the browser                            ║
 ║                                                                              ║
 ║ Controller                                                                   ║
+║   c                 config screen: how this serve is set up (j/k scroll; es… ║
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
-║   r  ctrl+l         wipe and redraw the whole screen                         ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -21,4 +21,4 @@ ard › o/r › #6  checks pending   esc back  j/k next/prev blocked issue  (5 o
 │ no jobs recorded                                                             │
 └──────────────────────────────────────────────────────────────────────────────┘
                                                                                 
-esc back  j/k next blocked  o open  ? help  q quit                              
+esc back  j/k next blocked  o open  c config  ? help  q quit                    

@@ -148,9 +148,7 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	}
 	host := t.hostUntrusted
 	t.mu.Unlock()
-	if host {
-		snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "host-untrusted", Text: "agent jobs run on this host without a container", Clear: "set ARD_AGENT_IMAGE to run jobs in Docker"})
-	}
+	snap.Config = t.configView(snap, cfg, host)
 
 	snap.NeedsYou = sortNeeds(snap.NeedsYou)
 

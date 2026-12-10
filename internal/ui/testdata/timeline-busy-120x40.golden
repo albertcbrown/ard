@@ -26,7 +26,7 @@ Not workable (4)   ! blocked  ? approval  ~ waiting  ● running  + done
 ? approval #7 approval: Needs a plan                                                                                    
 ! blocked #9 needs-human: Broken build                                                                                  
 ~ waiting #11 checks_pending: Checks running                                                                            
-! blocked host host-untrusted: host                                                                                     
+! blocked host failed: host                                                                                             
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -37,4 +37,4 @@ Not workable (4)   ! blocked  ? approval  ~ waiting  ● running  + done
                                                                                                                         
                                                                                                                         
                                                                                                                         
-1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                             
+1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit                   

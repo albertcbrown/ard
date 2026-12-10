@@ -21,4 +21,4 @@ ard › o/r › #4  tests failed     esc back  j/k next/prev blocked issue  (4 o
 │ work                                                                         │
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  j/k next blocked  o open  ? help  q quit                              
+esc back  j/k next blocked  o open  c config  ? help  q quit                    

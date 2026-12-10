@@ -304,6 +304,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		AgentImage: agentImage, Log: log, Reader: &cachingReader{Reader: d.Reader, cache: issues, now: time.Now}, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
 		Repo: repo, Root: clone, Home: home, RemoteURL: d.RemoteURL, Token: d.Token, Scanners: scanners, Model: d.Model,
 		StateDir: stateDir, Started: time.Now(), K8s: k8s, Auth: d.Auth,
+		Version: version, ConfigPath: e.ConfigPath, PausePath: pausePath, DryRun: e.DryRun,
 	}
 	w.initSlots()
 	defer w.closeAll()
@@ -445,14 +446,17 @@ type wiring struct {
 	issues *snapshot.IssueCache
 	// AgentImage is the default agent image (ARD_AGENT_IMAGE); "" = host mode for roles without a Dockerfile.
 	AgentImage string
-	Log        *slog.Logger
-	Reader     github.Reader
-	Effects    effects.Effects
-	Store      *state.Store
-	MaxPods    int
-	Repo       github.Repo
-	Root       string // absolute path of the controller's own bare clone (~/.ard/repos/<owner>/<repo>.git); every committer and executor worktree is cut from it. Never the operator's checkout.
-	Home       string // the user's home directory; ~/.ard holds state, logs and worktrees
+	// Version, ConfigPath, DryRun and PausePath are shown on the command center's config screen.
+	Version, ConfigPath, PausePath string
+	DryRun                         bool
+	Log                            *slog.Logger
+	Reader                         github.Reader
+	Effects                        effects.Effects
+	Store                          *state.Store
+	MaxPods                        int
+	Repo                           github.Repo
+	Root                           string // absolute path of the controller's own bare clone (~/.ard/repos/<owner>/<repo>.git); every committer and executor worktree is cut from it. Never the operator's checkout.
+	Home                           string // the user's home directory; ~/.ard holds state, logs and worktrees
 	// RemoteURL is where main is fetched from and pushed to.
 	RemoteURL string
 	Token     gitx.TokenFunc

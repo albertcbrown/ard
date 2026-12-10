@@ -60,6 +60,9 @@ type Snapshot struct {
 	Idle Idle
 	// NeedsYou are the items only a person can clear.
 	NeedsYou []NeedsItem
+	// Config is how this serve is set up; standing facts such as host mode
+	// live here, not in NeedsYou.
+	Config Config
 }
 
 // PoolView is the slot pool.
@@ -250,6 +253,9 @@ type Sources struct {
 	Control ControlSource
 	Caps    CapSource
 	Config  func() *config.Resolved
+	// Info returns the static host facts (repo, version, executor mode and
+	// so on) for Snapshot.Config; optional. It must not return secret values.
+	Info func() Config
 	// Override reports the runtime max_pods override, if any (optional).
 	Override  func() (int, bool)
 	Ring      *Ring
@@ -270,8 +276,9 @@ type Taker struct {
 
 	mu    sync.Mutex
 	cache map[int]cachedUsage
-	// hostUntrusted is sticky: the executor.host_untrusted warning stands
-	// even after it rolls out of the event ring.
+	// hostUntrusted is sticky: that a host-mode warning was seen stands
+	// even after it rolls out of the event ring. It feeds Config.HostUntrusted
+	// when Info does not say the executor mode.
 	hostUntrusted bool
 }
 

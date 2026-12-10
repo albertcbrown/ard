@@ -18,6 +18,7 @@
 ║   o                 open the issue in the browser                                                                                                                                                    ║
 ║                                                                                                                                                                                                      ║
 ║ Controller                                                                                                                                                                                           ║
+║   c                 config screen: how this serve is set up (j/k scroll; esc or c closes it)                                                                                                         ║
 ║   p                 pause / unpause (pause file, asks before unpausing)                                                                                                                              ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills                                                                                                      ║
 ║   r  ctrl+l         wipe and redraw the whole screen                                                                                                                                                 ║
@@ -38,7 +39,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║

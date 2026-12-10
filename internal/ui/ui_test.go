@@ -237,7 +237,8 @@ func TestFrameBrandAndView(t *testing.T) {
 	if !strings.Contains(Render(m), "[3 Master-detail]") {
 		t.Error("default view is not 3")
 	}
-	for _, want := range []string{"1-5 views", "tab", "? help", "r redraw"} {
+	m = model(120, 24, fixed())
+	for _, want := range []string{"1-5 views", "tab", "? help", "c config", "r redraw"} {
 		if !strings.Contains(Render(m), want) {
 			t.Errorf("hint %q missing", want)
 		}

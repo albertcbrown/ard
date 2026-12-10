@@ -37,11 +37,11 @@ func TestIdleAndNeedsYouShown(t *testing.T) {
 	s := snapshot.Snapshot{
 		Idle: snapshot.Idle{Code: snapshot.IdleNothing, Text: "nothing to do", NextScan: time.Date(2026, 11, 25, 13, 0, 0, 0, time.UTC)},
 		NeedsYou: []snapshot.NeedsItem{{Code: "needs-human", Issue: 4, Title: "\x1b[1mT", Text: "stuck", Clear: "remove label"},
-			{Code: "host-untrusted", Text: "no container", Clear: "set image"}},
+			{Code: "failed", Text: "no container", Clear: "set image"}},
 	}
 	im := model(80, 24, s)
 	plain := ansi.Strip(sharedBody(im))
-	for _, want := range []string{"idle nothing to do (next scan 13:00Z)", "Needs you (2)", "#4", "host", "host-untrusted"} {
+	for _, want := range []string{"idle nothing to do (next scan 13:00Z)", "Needs you (2)", "#4", "host", "failed"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}
