@@ -156,6 +156,7 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 	switch st, names := prgate.EvalChecks(t.required, runs, statuses, graceOver); st {
 	case prgate.ChecksPending:
 		t.log.Info("merge.waiting_checks", "pr", n, "head", head, "checks", strings.Join(names, ","), "grace_over", graceOver)
+		t.l.out.Skip(n, "checks_pending")
 		return false
 	case prgate.ChecksRed:
 		return t.needsHuman(ctx, pr, "checks_failed", checkList(names))
@@ -248,6 +249,7 @@ func (t *tick) hasApproval(ctx context.Context, pr github.PullRequest, head, bas
 func (t *tick) needApproval(ctx context.Context, pr github.PullRequest, head string, patterns []string) {
 	d := t.l.d
 	t.log.Info("merge.needs_approval", "pr", pr.Number, "head", head, "patterns", strings.Join(patterns, ","))
+	t.l.out.Skip(pr.Number, "needs_approval")
 	var list []string
 	for _, p := range patterns {
 		list = append(list, "`"+strings.ReplaceAll(p, "`", "'")+"`")
@@ -413,6 +415,7 @@ func (t *tick) merge(ctx context.Context, pr github.PullRequest, issue int, head
 	if t.dry {
 		t.log.Info("merge.would_merge", "pr", n, "issue", issue, "head", head, "title", title)
 	} else {
+		t.l.out.Claim()
 		t.log.Info("merge.merged", "pr", n, "issue", issue, "head", head, "merge_sha", res.SHA)
 		data, _ := json.Marshal(map[string]any{"pr": n, "head": head, "merge_sha": res.SHA})
 		if err := d.Store.AppendEvent(ctx, state.Event{Kind: state.EventMerge, Issue: issue, Data: data}); err != nil {

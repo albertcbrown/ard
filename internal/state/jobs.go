@@ -800,6 +800,18 @@ func collectJobs(rows *sql.Rows, what string) ([]Job, error) {
 	return out, nil
 }
 
+// RecentJobs returns the newest limit jobs that belong to an issue (scanner
+// runs are left out), newest first. It is a read-only query for the command
+// center's per-issue timeline.
+func (s *Store) RecentJobs(ctx context.Context, limit int) ([]Job, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs
+		WHERE issue > 0 ORDER BY created_at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list recent jobs: %w", err)
+	}
+	return collectJobs(rows, "recent")
+}
+
 // RoleDurations returns how long the last limit ended jobs of a role ran
 // (ended_at minus created_at), newest first. Jobs that stopped at a usage
 // limit are left out: they did not run to completion. It is the sample for

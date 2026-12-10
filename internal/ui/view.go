@@ -233,11 +233,15 @@ func renderHelp(m Model) []string {
 		top = title + strings.Repeat("═", fill) + closeMsg
 	}
 	brand, ver := brandRows(m, w)
+	text0 := append(append([]string{}, helpText...), "", "Blocking reasons")
+	for _, g := range snapshot.Glossary {
+		text0 = append(text0, g.Code+": "+g.Text+" -> "+g.Clear)
+	}
 	rows := []string{top}
 	for i := 0; i < h-2; i++ {
 		text := ""
-		if i < len(helpText) {
-			text = helpText[i]
+		if i < len(text0) {
+			text = text0[i]
 		}
 		inner := w - 4
 		switch {
@@ -305,6 +309,24 @@ func renderBody(m Model, bodyH int) []string {
 		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.LiveCostUSD)))
 	}
 
+	if len(s.Running) == 0 && s.Idle.Code != "" {
+		add(warnStyle.Render("idle") + " " + Clean(s.Idle.Text) + idleTail(s.Idle))
+	}
+	if len(s.NeedsYou) > 0 {
+		section(fmt.Sprintf("Needs you (%d)", len(s.NeedsYou)))
+		for i, n := range s.NeedsYou {
+			if i == 4 {
+				add(dimStyle.Render(fmt.Sprintf("... %d more", len(s.NeedsYou)-i)))
+				break
+			}
+			ref := "host"
+			if n.Issue > 0 {
+				ref = fmt.Sprintf("#%d", n.Issue)
+			}
+			add(fmt.Sprintf("%-6s %s: %s", ref, Clean(n.Code), Clean(n.Title+" "+n.Text)) + " -> " + Clean(n.Clear))
+		}
+	}
+
 	section("Waiting")
 	if len(s.Pool.Waiting) == 0 {
 		add(dimStyle.Render("nothing"))
@@ -349,6 +371,28 @@ func renderBody(m Model, bodyH int) []string {
 		}
 	}
 
+	if w >= largeWidth && bodyH+3 >= largeHeight {
+		blocked := 0
+		for _, o := range s.Open {
+			if o.Block != nil {
+				blocked++
+			}
+		}
+		head := fmt.Sprintf("Open issues (%d, %d blocked", len(s.Open), blocked)
+		if !s.OpenAsOf.IsZero() {
+			head += ", as of " + s.OpenAsOf.UTC().Format("15:04:05Z")
+		}
+		tail = append(tail, headStyle.Render(head+")"))
+		shown := 0
+		for _, o := range s.Open {
+			if o.Block == nil || shown == 6 {
+				continue
+			}
+			shown++
+			tail = append(tail, Trunc(fmt.Sprintf("#%-5d %s: %s -> %s", o.Number, Clean(o.Block.Code), Clean(o.Title), Clean(o.Block.Clear)), w))
+		}
+	}
+
 	room := bodyH - len(lines) - len(tail) - 1 // issues heading
 	if room < 1 {
 		room = 1
@@ -387,6 +431,24 @@ func renderBody(m Model, bodyH int) []string {
 		}
 	}
 	return lines
+}
+
+// idleTail adds the times that go with an idle reason.
+func idleTail(i snapshot.Idle) string {
+	if i.Code != snapshot.IdleNothing {
+		return ""
+	}
+	var parts []string
+	if !i.NextScan.IsZero() {
+		parts = append(parts, "next scan "+i.NextScan.UTC().Format("15:04Z"))
+	}
+	if !i.NextTriage.IsZero() {
+		parts = append(parts, "next triage "+i.NextTriage.UTC().Format("15:04Z"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 // countdown renders when a loop next ticks. now is the snapshot time, so the

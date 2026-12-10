@@ -145,7 +145,8 @@ type Deps struct {
 
 // Loop is the worker loop. It implements controller.Loop.
 type Loop struct {
-	d Deps
+	out controller.OutcomeRecorder
+	d   Deps
 
 	mu        sync.Mutex
 	noCredOK  bool
@@ -203,7 +204,8 @@ func (l *Loop) offer(cfg *config.Resolved, cands []pool.Candidate) []pool.Decisi
 
 // Tick implements controller.Loop. Errors for one issue are logged and joined,
 // so one bad issue never stops the others.
-func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
+func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
+	defer l.out.Begin()(&tickErr)
 	cfg := env.Cfg
 	log := env.Log
 	if log == nil {
@@ -232,6 +234,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	}
 	t := &tick{l: l, cfg: cfg, log: log, self: id.Login, dry: dry}
 	cands, errs := t.candidates(ctx)
+	l.out.SetCandidates(len(cands))
 
 	if dry {
 		sort.SliceStable(cands, func(i, j int) bool {
@@ -266,6 +269,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 			continue
 		}
 		c := cands[i]
+		l.out.Claim()
 		name := fmt.Sprintf("worker:%s:%d", c.role.Name, c.issue.Number)
 		slot := d.Slot
 		if err := env.Inflight.Go(name, func(wctx context.Context) { l.run(wctx, env, cfg, c, slot) }); err != nil {
@@ -293,3 +297,6 @@ func excludedLabels(role string) []string {
 		labels.ExecutorFailed, labels.NeedsHuman, labels.Hold,
 	}
 }
+
+// Outcome implements controller.OutcomeReporter.
+func (l *Loop) Outcome() controller.TickOutcome { return l.out.Outcome() }

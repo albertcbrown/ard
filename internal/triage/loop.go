@@ -108,7 +108,8 @@ type Deps struct {
 
 // Loop is the triage loop. It implements controller.Loop.
 type Loop struct {
-	d Deps
+	out controller.OutcomeRecorder
+	d   Deps
 
 	mu       sync.Mutex
 	noLead   string // config SHA the no-lead warning was last logged for
@@ -162,7 +163,8 @@ func (l *Loop) offer(cfg *config.Resolved, cands []pool.Candidate) []pool.Decisi
 
 // Tick implements controller.Loop. Errors for one issue are logged and joined,
 // so one bad issue never stops the others.
-func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
+func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
+	defer l.out.Begin()(&tickErr)
 	cfg := env.Cfg
 	log := env.Log
 	if log == nil {
@@ -210,6 +212,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	errs = append(errs, t.fanIn(ctx)...)
 	cands, cerrs := t.candidates(ctx)
 	errs = append(errs, cerrs...)
+	l.out.SetCandidates(len(cands))
 
 	if dry {
 		// Dry-run never claims: no job row, no slot, no label.
@@ -245,6 +248,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 			continue
 		}
 		c := cands[i]
+		l.out.Claim()
 		name := fmt.Sprintf("triage:%s:%d", c.role.Name, c.issue.Number)
 		slot := d.Slot
 		if err := env.Inflight.Go(name, func(wctx context.Context) { l.run(wctx, env, cfg, c, slot) }); err != nil {
@@ -284,3 +288,6 @@ func excluded(role string) []string {
 		labels.ExecutorFailed, labels.NeedsHuman, labels.Hold,
 	}
 }
+
+// Outcome implements controller.OutcomeReporter.
+func (l *Loop) Outcome() controller.TickOutcome { return l.out.Outcome() }

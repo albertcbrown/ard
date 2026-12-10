@@ -106,7 +106,8 @@ type headSeen struct {
 
 // Loop is the merger loop. It implements controller.Loop.
 type Loop struct {
-	d Deps
+	d   Deps
+	out controller.OutcomeRecorder
 
 	mu    sync.Mutex
 	ticks uint64
@@ -174,7 +175,8 @@ func (t *tick) maxUpdates() int {
 }
 
 // Tick implements controller.Loop.
-func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
+func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
+	defer l.out.Begin()(&tickErr)
 	d := l.d
 	log := env.Log
 	if log == nil {
@@ -198,6 +200,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 		return err
 	}
 	l.forget(prs)
+	l.out.SetCandidates(len(prs))
 	if len(prs) == 0 {
 		return nil
 	}
@@ -339,9 +342,13 @@ func (t *tick) prepare(ctx context.Context) error {
 
 func (t *tick) skip(pr int, reason string) {
 	t.log.Debug("merge.skip", "pr", pr, "reason", reason)
+	t.l.out.Skip(pr, reason)
 }
 
 func (t *tick) fail(pr int, step string, err error) {
 	t.log.Warn("merge.step_failed", "pr", pr, "step", step, "error", err)
 	t.errs = append(t.errs, fmt.Errorf("merge PR %d: %s: %w", pr, step, err))
 }
+
+// Outcome implements controller.OutcomeReporter.
+func (l *Loop) Outcome() controller.TickOutcome { return l.out.Outcome() }
