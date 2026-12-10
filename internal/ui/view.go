@@ -143,7 +143,7 @@ func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  j/k next blocked  o open  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  j/k next blocked  o open  h hold/release  ? help  q quit"
+			footer = "esc back  j/k next blocked  o open  " + holdKeyFor(m.view) + " hold/release  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -208,6 +208,9 @@ func Render(m Model) string {
 	case m.detail:
 		bodyH := h - 3
 		rows = renderDetail(m, bodyH)
+		if p := m.confirmHold; p != nil && len(rows) > 0 {
+			rows[0] = holdPromptLine(p, w)
+		}
 		if len(rows) > bodyH+2 {
 			rows = rows[:bodyH+2]
 		}
@@ -481,11 +484,7 @@ func renderBody(m Model, bodyH int) []string {
 	lines = append(lines, tail...)
 
 	if p := m.confirmHold; p != nil {
-		text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
-		if p.Release {
-			text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
-		}
-		lines = []string{warnStyle.Render(Trunc(text, w))}
+		lines = []string{holdPromptLine(p, w)}
 	}
 	if q := m.confirmApprove; q != nil {
 		lines = []string{
@@ -534,4 +533,13 @@ func countdown(t snapshot.TickView, running, paused bool, now time.Time) string 
 		return fmt.Sprintf("backoff %dm", int(d.Round(time.Minute)/time.Minute))
 	}
 	return fmt.Sprintf("in %d:%02d", int(d/time.Minute), int(d%time.Minute/time.Second))
+}
+
+// holdPromptLine is the styled hold/release confirmation, cut to w cells.
+func holdPromptLine(p *holdPrompt, w int) string {
+	text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
+	if p.Release {
+		text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
+	}
+	return warnStyle.Render(Trunc(text, w))
 }

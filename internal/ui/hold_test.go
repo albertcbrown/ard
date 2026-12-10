@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -137,6 +138,11 @@ func TestHoldKeyDetail(t *testing.T) {
 	}
 	if f := m.footer(); !strings.Contains(f, "any other key cancels") {
 		t.Fatalf("footer %q", f)
+	}
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	out := Render(nm.(Model))
+	if !strings.Contains(out, "Release #7 (remove ard:needs-human from the issue and its PR)? [y/N]") {
+		t.Fatalf("drill-in prompt not drawn:\n%s", out)
 	}
 }
 
