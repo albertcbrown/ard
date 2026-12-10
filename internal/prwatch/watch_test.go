@@ -1,9 +1,11 @@
 package prwatch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -448,5 +450,52 @@ func TestLoopBasics(t *testing.T) {
 	}
 	if got := l.Interval(&config.Resolved{Intervals: config.Intervals{PRWatch: config.Duration(7 * time.Minute)}}); got != 7*time.Minute {
 		t.Errorf("configured interval = %v", got)
+	}
+	for _, c := range []*config.Resolved{nil, {}} {
+		if got := l.TickTimeout(c); got != 5*time.Minute {
+			t.Errorf("TickTimeout(%v) = %v", c, got)
+		}
+	}
+}
+
+func TestAppIDCaches(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, false)
+	h.gh.SetAppID("ci", 42)
+	h.rd.reset()
+	for i := 0; i < 2; i++ {
+		if id, err := h.loop.appID(ctx, "ci"); err != nil || id != 42 {
+			t.Fatalf("appID #%d = %d, %v", i, id, err)
+		}
+		if i == 0 {
+			h.gh.SetAppID("ci", 43) // a second read would now see 43
+		}
+	}
+	if _, err := h.loop.appID(ctx, "missing"); !errors.Is(err, github.ErrNotFound) {
+		t.Fatalf("unknown slug error = %v", err)
+	}
+	h.gh.SetAppID("missing", 9)
+	if id, err := h.loop.appID(ctx, "missing"); err != nil || id != 9 {
+		t.Fatalf("after registering, appID = %d, %v (errors must not be cached)", id, err)
+	}
+}
+
+func TestLogOnce(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		var buf bytes.Buffer
+		tk := &tick{l: New(Deps{}), dry: dry, log: slog.New(slog.NewTextHandler(&buf, nil))}
+		tk.logOnce("k", "same")
+		tk.logOnce("k", "same")
+		want := 2
+		if dry {
+			want = 1
+		}
+		if got := strings.Count(buf.String(), "msg=same"); got != want {
+			t.Errorf("dry=%v: same key logged %d times, want %d", dry, got, want)
+		}
+		tk.logOnce("other", "different")
+		if got := strings.Count(buf.String(), "msg=different"); got != 1 {
+			t.Errorf("dry=%v: distinct key logged %d times, want 1", dry, got)
+		}
 	}
 }

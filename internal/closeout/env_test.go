@@ -196,7 +196,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("st.Close: %v", err)
+		}
+	})
 	e.store = st
 	e.fstore = &flakyStore{Store: st}
 	e.secrets = redact.NewSecrets()
