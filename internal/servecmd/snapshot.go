@@ -47,9 +47,10 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return w.slots.Active(c.MaxPods)
 		},
-		Ring:      events,
-		Approvals: queueSource{&w.approvals},
-		Issues:    w.issues,
+		Ring:         events,
+		Approvals:    queueSource{&w.approvals},
+		Issues:       w.issues,
+		SessionStart: time.Now(),
 	})
 }
 
