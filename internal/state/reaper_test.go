@@ -374,3 +374,30 @@ func TestCountEndedSince(t *testing.T) {
 		t.Errorf("counts = %+v, want 1 done 1 failed (the job ending at until is excluded)", got)
 	}
 }
+
+func TestRoleDurations(t *testing.T) {
+	ctx := tctx(t)
+	s, c := newStoreClock(t, t.TempDir())
+	for i, d := range []time.Duration{time.Minute, 3 * time.Minute, 2 * time.Minute} {
+		j := claim(t, s, "eng", i+1)
+		c.add(d)
+		if err := s.Complete(ctx, j.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+		c.add(time.Second)
+	}
+	other := claim(t, s, "other", 9)
+	c.add(time.Hour)
+	if err := s.Complete(ctx, other.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	claim(t, s, "eng", 10) // still running: no sample
+	got, err := s.RoleDurations(ctx, RoleKey{Stage: "worker", Role: "eng"}, 2)
+	want := []time.Duration{2 * time.Minute, 3 * time.Minute}
+	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("RoleDurations = %v, %v; want %v (newest first, limited)", got, err, want)
+	}
+	if got, err := s.RoleDurations(ctx, RoleKey{Stage: "worker", Role: "none"}, 5); err != nil || len(got) != 0 {
+		t.Errorf("unknown role = %v, %v", got, err)
+	}
+}
