@@ -245,7 +245,11 @@ func TestInitDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("close dry-run effects: %v", err)
+		}
+	})
 	i := e.init(t, d)
 	base, err := i.Base(ctx)
 	if err != nil {
