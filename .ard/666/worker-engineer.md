@@ -3,19 +3,18 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds the shared command-center frame (title, health/clock/spend line, Ard/version brand), five switchable views (1-5, tab/shift+tab, default 3), r/ctrl+l redraw, full-screen help, a `Running used/max` heading, and fixed-size rendering that never overflows the terminal. The version is plumbed from the CLI through `ServeOpts` to `ui.New`.
+Adds the shared command-center frame, a five-view switcher (1-5, tab/shift+tab, default 3), the `r`/`ctrl+l` redraw keys, full-screen help, a `Running used/max` heading, version display and a `fit` step that makes every frame exactly h rows of at most w cells.
 
 ## Changes
-- internal/ui: model (view, version, sized), keys (view switching, redraw, help close), view (`fit`, frame, `runningHeading`, help), tests and goldens.
-- internal/cli, internal/servecmd: `Version` in `ServeOpts`; `runWithUI` and `ui.New` take the version.
-- docs/proposal.md: command-center description updated.
-
-## Conflicts
-- internal/servecmd/serve.go: main renamed the call to `runUI` (a test seam); kept that name and added this branch's `version` argument. The `runUI` fake in internal/servecmd/uiserve_test.go gained the matching `version` parameter.
+- `internal/ui`: model fields (`view`, `version`, `sized`), key handling, `fit`, frame, Running heading and help rendering, plus goldens and tests.
+- `internal/cli`, `internal/servecmd`: `ServeOpts.Version` is passed through `runWithUI` to `ui.New`.
+- `docs/proposal.md`: command-center paragraph updated.
 
 ## Testing
-`go build ./...` and `go test ./internal/ui ./internal/cli ./internal/servecmd` all pass after the merge.
+The reviewer ran `go test ./internal/ui ./internal/cli ./internal/servecmd`, which passed. This round I only moved a doc comment, and `go build ./internal/ui` and gofmt are clean. I did not rerun the full test suite.
+
+## Review findings
+- `internal/ui/model.go:86`: fixed. The `New` doc comment is back above `New`, and `viewNames` has its own comment.
 
 ## Open issues
-- `go vet`/gofmt on the whole repo trips on an untouched testdata file, internal/roles/testdata/docs/skips/src/_x.go.
-- The reviewer's low finding (the `New` doc comment sitting above `viewNames` in internal/ui/model.go) is not fixed in this round.
+None.
