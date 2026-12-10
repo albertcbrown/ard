@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Keys act on the selected issue. Anything that changes GitHub asks first. Ard ║
+║                                                                       v0.1.2 ║
+║ Navigate                                                                     ║
+║   j/k  down/up      move selection                                           ║
+║   esc               close help                                               ║
+║                                                                              ║
+║ Views                                                                        ║
+║   1-5               switch to view 1-5                                       ║
+║   tab / shift+tab   next / previous view                                     ║
+║                                                                              ║
+║ Act on the selected issue                                                    ║
+║   a                 approve: add ard:approved (asks y/N)                     ║
+║   o                 open the issue in the browser                            ║
+║                                                                              ║
+║ Controller                                                                   ║
+║   p                 pause / unpause (pause file, asks before unpausing)      ║
+║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
+║   r  ctrl+l         wipe and redraw the whole screen                         ║
+║   q                 quit (asks)                                              ║
+║   ctrl+c            stop now                                                 ║
+║                                                                              ║
+║ dry-run: the pause file and slot override still apply locally; they are loc… ║
+╚══════════════════════════════════════════════════════════════════════════════╝
