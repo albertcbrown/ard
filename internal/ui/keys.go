@@ -125,7 +125,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "-", "_":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
 	case "a":
-		if n := m.sel(); m.approve != nil && n > 0 {
+		if n := m.selectedIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
 				if q.Issue == n && n > 0 {
 					q := q
@@ -142,7 +142,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "k", "up":
 		m.move(-1)
 	case "o":
-		if n := m.sel(); n > 0 && m.open != nil {
+		if n := m.selectedIssue(); n > 0 && m.open != nil {
 			_ = m.open(IssueURL(m.Repo, n))
 		}
 	case "[":
@@ -154,22 +154,44 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.tab = (m.tab + 1) % len(detailTabs)
 		}
 	case "enter":
-		if m.view == 1 {
+		switch {
+		case m.view == 1:
 			if len(m.rows()) > 0 {
 				m.expand = true
 			}
-		} else {
+		case m.view == 5:
+			m.calmOpen = !m.calmOpen
+		default:
 			m.openDetail(m.sel())
 		}
 	case "esc":
 		m.expand = false
+		m.calmOpen = false
 	case "q":
 		m.confirmQuit = true
 	}
 	return m, nil
 }
 
+// selectedIssue is the issue the keys act on: the Do next card's item in view
+// 5, the selected row of the issue list otherwise. 0 means none.
+func (m Model) selectedIssue() int {
+	if m.view == 5 {
+		items := calmItems(m.snap)
+		if len(items) == 0 {
+			return 0
+		}
+		return items[m.calmSelected(len(items))].Issue
+	}
+	return m.sel()
+}
+
 func (m *Model) move(d int) {
+	if m.view == 5 {
+		n := len(calmItems(m.snap))
+		m.calmSel = min(max(m.calmSel+d, 0), max(n-1, 0))
+		return
+	}
 	n := len(m.rows())
 	if n == 0 {
 		m.selected = 0

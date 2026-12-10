@@ -205,6 +205,8 @@ func Render(m Model) string {
 			body = renderDashboard(m, bodyH)
 		} else if m.view == 2 && m.confirmApprove == nil {
 			body = renderStages(m, bodyH)
+		} else if m.view == 5 && m.confirmApprove == nil {
+			body = renderCalm(m, w, bodyH)
 		} else if m.view == 3 && m.confirmApprove == nil {
 			body = renderMasterDetail(m, w, bodyH)
 		} else {
@@ -235,10 +237,10 @@ var helpText = []string{
 	"Keys act on the selected issue. Anything that changes GitHub asks first.",
 	"",
 	"Navigate",
-	"  j/k  down/up      move selection",
-	"  enter             open the full-screen issue detail; esc goes back",
+	"  j/k  down/up      move selection (view 5: the Do next card)",
+	"  enter             open the issue detail (view 5: expand the card)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  esc               close help; view 3: back to the list",
+	"  esc               close help; back to the list; collapse the card",
 	"",
 	"Views",
 	"  1-5               switch to view 1-5",

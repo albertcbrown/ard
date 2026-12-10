@@ -96,18 +96,18 @@ func TestDetailGolden(t *testing.T) {
 
 func TestDetailEscRestores(t *testing.T) {
 	m := model(160, 45, detailSnap())
-	m.view, m.selected = 5, 1 // views 1 and 2 use enter themselves (#670, #671)
+	m.view, m.selected = 3, 1 // views 1, 2 and 5 use enter themselves (#670, #671, #674)
 	m.snap.Issues = append(m.snap.Issues, snapshot.IssueView{Issue: 9}, snapshot.IssueView{Issue: 10})
 	m, _ = send(m, "enter")
 	if !m.detail || m.detailIssue != 2 {
 		t.Fatalf("detail=%v issue=%d", m.detail, m.detailIssue)
 	}
 	m, _ = send(m, "3", "tab")
-	if m.view != 5 {
+	if m.view != 3 {
 		t.Error("view keys must be inert in the detail")
 	}
 	m, _ = press(m, "esc")
-	if m.detail || m.view != 5 || m.selected != 1 {
+	if m.detail || m.view != 3 || m.selected != 1 {
 		t.Errorf("detail=%v view=%d selected=%d", m.detail, m.view, m.selected)
 	}
 }

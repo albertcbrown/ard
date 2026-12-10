@@ -146,6 +146,9 @@ COPY --from=gotools /out/govulncheck /out/golangci-lint /usr/local/bin/
 # kimi is a two-line wrapper that runs the package's dist/main.mjs on node.
 COPY --from=tools /out/node /out/kimi /usr/local/bin/
 COPY --from=tools /kimi-out /usr/local/lib/kimi-code/
+# kimi's config template: no credential, only the name of the key variable
+# (KIMI_API_KEY). The kimi adapter copies it into the job's KIMI_CODE_HOME (#56).
+COPY kimi/config.toml /usr/local/share/ard/kimi/config.toml
 # HOME and TMPDIR are overridden by both executors (k8s: /job/home and /tmp;
 # local: /tmp). DISABLE_AUTOUPDATER: the root filesystem is read-only and the
 # version is pinned. GOTOOLCHAIN=local: no implicit toolchain downloads.
