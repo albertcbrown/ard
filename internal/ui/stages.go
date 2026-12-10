@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -200,9 +201,9 @@ func (m Model) cardIssue() int {
 func (m *Model) stageKey(key string) bool {
 	cols := buildStages(m.snap)
 	switch key {
-	case "h", "left":
+	case "left":
 		m.stage, m.card, m.cardWhy = max(0, m.stage-1), 0, false
-	case "l", "right":
+	case "right":
 		m.stage, m.card, m.cardWhy = min(stageCount-1, m.stage+1), 0, false
 	case "j", "down":
 		m.card++
@@ -221,8 +222,11 @@ func (m *Model) stageKey(key string) bool {
 			}
 		}
 		return true
+	case "h":
+		m.holdKey(m.cardIssue(), labels.NeedsHuman)
+		return true
 	case "H":
-		m.holdKey(m.cardIssue())
+		m.holdKey(m.cardIssue(), labels.Hold)
 		return true
 	case "o":
 		if n := m.cardIssue(); n > 0 && m.open != nil {

@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -143,7 +144,7 @@ func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  j/k next blocked  o open  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  j/k next blocked  o open  " + holdKeyFor(m.view) + " hold/release  ? help  q quit"
+			footer = "esc back  j/k next blocked  o open  h needs-human  H hold  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -155,7 +156,7 @@ func (m Model) footer() string {
 	}
 	footer := defaultFooter
 	if m.hold != nil {
-		footer = strings.Replace(footer, "a approve", "a approve  "+holdKeyFor(m.view)+" hold/release", 1)
+		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 	}
 	if m.view == 1 {
 		open := "enter open"
@@ -172,7 +173,7 @@ func (m Model) footer() string {
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h hold/release", 1)
+			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
 	}
 	if m.toast != "" {
@@ -188,9 +189,9 @@ func (m Model) footer() string {
 		footer = "quit? y/n"
 	}
 	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  j/k select") {
-		footer = "1-5 views  tab  ? help  h/l stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
+		footer = "1-5 views  tab  ? help  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
 		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  H hold/release", 1)
+			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
 	}
 	if m.confirmHold != nil {
@@ -287,7 +288,8 @@ var helpText = []string{
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",
-	"  h                 hold / release: toggle ard:needs-human (asks y/N); view 2 uses H",
+	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
+	"  H                 hold: toggle ard:hold (asks y/N)",
 	"  o                 open the issue in the browser",
 	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
@@ -559,6 +561,12 @@ func holdPromptLine(p *holdPrompt, w int) string {
 	text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
 	if p.Release {
 		text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
+	}
+	if p.Label == labels.Hold {
+		text = fmt.Sprintf("Hold #%d (add ard:hold; ard stops working on it)? [y/N]", p.Issue)
+		if p.Release {
+			text = fmt.Sprintf("Release hold on #%d (remove ard:hold)? [y/N]", p.Issue)
+		}
 	}
 	return warnStyle.Render(Trunc(text, w))
 }

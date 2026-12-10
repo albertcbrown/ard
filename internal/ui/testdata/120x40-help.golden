@@ -13,7 +13,8 @@
 ║                                                                                                                      ║
 ║ Act on the selected issue                                                                                            ║
 ║   a                 approve: add ard:approved (asks y/N)                                                             ║
-║   h                 hold / release: toggle ard:needs-human (asks y/N); view 2 uses H                                 ║
+║   h                 needs-human: toggle ard:needs-human (asks y/N)                                                   ║
+║   H                 hold: toggle ard:hold (asks y/N)                                                                 ║
 ║   o                 open the issue in the browser                                                                    ║
 ║   n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)       ║
 ║                                                                                                                      ║
@@ -36,5 +37,4 @@
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ║ not-approved: not approved yet -> add ard:approved                                                                   ║
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
-║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

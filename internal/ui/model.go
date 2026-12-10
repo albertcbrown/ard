@@ -3,10 +3,12 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -23,8 +25,9 @@ type Model struct {
 	approve func(n int) (string, error)
 	// runNow forces a scanner or wakes a loop now; kind is "scanner" or "loop".
 	runNow func(kind, name string) (string, error)
-	// hold adds (release false) or removes (release true) ard:needs-human.
-	hold func(n int, release bool) (string, error)
+	// hold adds (release false) or removes (release true) a hold label:
+	// ard:needs-human or ard:hold.
+	hold func(n int, label string, release bool) (string, error)
 
 	snap           snapshot.Snapshot
 	width, height  int
@@ -115,29 +118,22 @@ func (m Model) WithRunNow(fn func(kind, name string) (string, error)) Model {
 // holdPrompt is the pending hold/release confirmation.
 type holdPrompt struct {
 	Issue   int
+	Label   string
 	Release bool
 }
 
 type holdDoneMsg struct {
 	n       int
+	label   string
 	release bool
 	line    string
 	err     error
 }
 
-// WithHold enables the hold/release key; fn toggles ard:needs-human.
-func (m Model) WithHold(fn func(n int, release bool) (string, error)) Model {
+// WithHold enables the hold keys; fn adds or removes the given label.
+func (m Model) WithHold(fn func(n int, label string, release bool) (string, error)) Model {
 	m.hold = fn
 	return m
-}
-
-// holdKeyFor is the key that toggles the hold in view v: h, except in view 2
-// where h moves between stage columns.
-func holdKeyFor(v int) string {
-	if v == 2 {
-		return "H"
-	}
-	return "h"
 }
 
 type tickMsg struct{}
@@ -207,7 +203,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setToast(fmt.Sprintf("%s #%d failed: %s", verb, msg.n, Clean(msg.err.Error())))
 		} else {
 			m.status = ""
-			m.setToast(Clean(msg.line))
+			line := Clean(msg.line)
+			if msg.label == labels.Hold && !msg.release && !strings.HasPrefix(line, "dry-run") {
+				for _, r := range m.snap.Running {
+					if r.Issue == msg.n && r.Stage == string(labels.StageWorker) {
+						line = fmt.Sprintf("held #%d; the running worker job finishes first", msg.n)
+						break
+					}
+				}
+			}
+			m.setToast(line)
 		}
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)

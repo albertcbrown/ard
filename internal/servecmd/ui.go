@@ -26,7 +26,7 @@ var newProgram = func(m tea.Model, in io.Reader, out io.Writer) program {
 // ending (q, Ctrl-C) or ctx being canceled (SIGINT/SIGTERM) cancels the
 // controller; runWithUI returns once run has stopped, so shutdown is the same
 // graceful path as without a UI.
-func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, release bool) (string, error), runNow func(kind, name string) (string, error),
+func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, label string, release bool) (string, error), runNow func(kind, name string) (string, error),
 	repo, logPath, version string, in io.Reader, out io.Writer) error {
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
