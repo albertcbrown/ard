@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "job": "01M9GY1NH52W16SDPS83ZYWAHJ",
+  "issue": 717,
+  "stage": "triage",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 16,
+    "output": 3051,
+    "cache_write": 19500,
+    "cache_read": 146488
+  },
+  "cost_usd": 0.12319080000000002,
+  "steps": 1,
+  "started_at": "2026-12-10T21:34:14Z",
+  "ended_at": "2026-12-10T21:34:41Z"
+}
