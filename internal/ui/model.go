@@ -31,14 +31,16 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
-	stage, card    int  // view 2: focused stage column and card
-	cardWhy        bool // view 2: enter shows why for the focused card
-	ascii          bool // draw ASCII instead of ambiguous-width glyphs
-	expand         bool // view 1: the selected issue's detail panel is expanded
-	view           int  // active view, 1..5
-	calmSel        int  // selected item of the calm view
-	calmOpen       bool // calm view card expanded
-	sized          bool // a WindowSizeMsg has arrived
+	stage, card    int            // view 2: focused stage column and card
+	cardWhy        bool           // view 2: enter shows why for the focused card
+	ascii          bool           // draw ASCII instead of ambiguous-width glyphs
+	focus          dashBoxID      // view 1: the focused box
+	boxSel         [boxCount]int  // view 1: selected row of each box
+	dashNav        []dashNavEntry // view 1: focus and selections to restore on esc
+	view           int            // active view, 1..5
+	calmSel        int            // selected item of the calm view
+	calmOpen       bool           // calm view card expanded
+	sized          bool           // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
 	tlSel          int                 // view 4: selected Not-workable item
@@ -157,6 +159,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
+		m.clampBoxSel()
 		m.clampStage(buildStages(m.snap))
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)

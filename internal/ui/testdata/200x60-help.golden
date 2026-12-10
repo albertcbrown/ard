@@ -2,8 +2,8 @@
 ║ Keys act on the selected issue. Anything that changes GitHub asks first.                                                                                                                         Ard ║
 ║                                                                                                                                                                                               v0.1.2 ║
 ║ Navigate                                                                                                                                                                                             ║
-║   j/k  down/up      move selection (view 5: the Do next card)                                                                                                                                        ║
-║   enter             open the issue detail (view 5: expand the card)                                                                                                                                  ║
+║   j/k  down/up      move selection (view 1: left/right change box; 5: Do next)                                                                                                                       ║
+║   enter             open the issue detail (view 1: the focused box's pick; 5: expand)                                                                                                                ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                                                                                                ║
 ║   esc               close help; back to the list; collapse the card                                                                                                                                  ║
 ║                                                                                                                                                                                                      ║

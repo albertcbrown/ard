@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -175,16 +176,16 @@ func TestDashboardKeys(t *testing.T) {
 	if m.selected != n-2 {
 		t.Errorf("k: %d", m.selected)
 	}
-	if m.expand {
+	if m.detail {
 		t.Fatal("detail open at start")
 	}
 	m, _ = press(m, "enter")
-	if !m.expand {
-		t.Error("enter did not open detail")
+	if !m.detail || m.detailIssue != dashRows(m.snap)[n-2].Issue {
+		t.Error("enter did not open the selected issue")
 	}
 	m, _ = press(m, "esc")
-	if m.expand {
-		t.Error("esc did not close detail")
+	if m.detail || m.selected != n-2 {
+		t.Error("esc did not return with the selection")
 	}
 	m.snap = dashIdle()
 	m.move(0)
@@ -193,16 +194,10 @@ func TestDashboardKeys(t *testing.T) {
 	}
 	e := dashModel(80, 24, snapshot.Snapshot{})
 	e, _ = press(e, "enter")
-	if e.expand {
+	if e.detail {
 		t.Error("enter with no issues must be a no-op")
 	}
 	checkFrame(t, Render(e), 80, 24)
-	// expanded detail still renders exact frames
-	m, _ = press(m, "enter")
-	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
-		m.width, m.height = sz[0], sz[1]
-		checkFrame(t, Render(m), sz[0], sz[1])
-	}
 }
 
 func TestDashboardOpenUsesRows(t *testing.T) {
@@ -246,5 +241,227 @@ func TestTickBar(t *testing.T) {
 	}
 	if got := tickBar(g, tv, t0, 0); got != "" {
 		t.Errorf("zero width: %q", got)
+	}
+}
+
+func arrow(m Model, code rune) Model {
+	n, _ := m.Update(tea.KeyPressMsg{Code: code})
+	return n.(Model)
+}
+
+func evSnap() snapshot.Snapshot {
+	s := dashBusy()
+	s.Events = []snapshot.Event{
+		{Time: s.TakenAt, Msg: "old", Attrs: "issue=5"},
+		{Time: s.TakenAt, Msg: "new", Attrs: "loop=x"},
+	}
+	return s
+}
+
+func TestDashFocusOrder(t *testing.T) {
+	all := []dashBoxID{boxIssues, boxSelected, boxRunning, boxJobs, boxLimits, boxTick, boxEvents}
+	for _, w := range []int{160, 120} {
+		got := dashOrder(dashModel(w, 40, dashBusy()))
+		if len(got) != len(all) {
+			t.Errorf("width %d: %v", w, got)
+			continue
+		}
+		for i := range all {
+			if got[i] != all[i] {
+				t.Errorf("width %d: %v", w, got)
+			}
+		}
+	}
+	want := []dashBoxID{boxIssues, boxRunning, boxLimits, boxTick}
+	got := dashOrder(dashModel(80, 24, dashBusy()))
+	if len(got) != len(want) {
+		t.Fatalf("80x24: %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("80x24: %v", got)
+		}
+	}
+}
+
+// The order must match what is drawn: every listed box has its title in the
+// frame, and the boxes that are dropped have none.
+func TestDashOrderMatchesFrame(t *testing.T) {
+	titles := map[dashBoxID]string{boxIssues: "Issues ·", boxSelected: "enter: open", boxRunning: "Running", boxJobs: "Jobs · this session", boxLimits: "Budget & limits", boxTick: "Next tick", boxEvents: "Recent events"}
+	for _, sz := range [][2]int{{160, 45}, {120, 40}, {120, 14}, {160, 14}, {80, 24}} {
+		m := dashModel(sz[0], sz[1], dashBusy())
+		frame := ansi.Strip(Render(m))
+		in := map[dashBoxID]bool{}
+		for _, b := range dashOrder(m) {
+			in[b] = true
+		}
+		for b, title := range titles {
+			if strings.Contains(frame, title) != in[b] {
+				t.Errorf("%dx%d box %d (%q): drawn=%v listed=%v", sz[0], sz[1], b, title, strings.Contains(frame, title), in[b])
+			}
+		}
+	}
+}
+
+func TestDashFocusWrap(t *testing.T) {
+	m := dashModel(120, 40, dashBusy())
+	m = arrow(m, tea.KeyLeft)
+	if m.focus != boxEvents {
+		t.Errorf("left from first: %d", m.focus)
+	}
+	m = arrow(m, tea.KeyRight)
+	if m.focus != boxIssues {
+		t.Errorf("right from last: %d", m.focus)
+	}
+	m = arrow(m, tea.KeyRight)
+	if m.focus != boxSelected {
+		t.Errorf("right: %d", m.focus)
+	}
+}
+
+func TestDashFocusSkipsDropped(t *testing.T) {
+	m := dashModel(80, 24, dashBusy())
+	seen := map[dashBoxID]bool{}
+	for i := 0; i < 8; i++ {
+		m = arrow(m, tea.KeyRight)
+		seen[m.focus] = true
+	}
+	if seen[boxSelected] || seen[boxJobs] || seen[boxEvents] || !seen[boxTick] {
+		t.Errorf("80x24 visited %v", seen)
+	}
+	m = dashModel(120, 40, dashBusy())
+	m.focus = boxJobs
+	m.width = 80 // resize: Jobs is no longer drawn
+	m = arrow(m, tea.KeyRight)
+	if m.focus != boxIssues {
+		t.Errorf("snap after resize: %d", m.focus)
+	}
+}
+
+func TestDashEnterTargets(t *testing.T) {
+	s := evSnap()
+	s.Running = []snapshot.RunningJob{{Issue: 7, Stage: "s", Role: "r"}, {Issue: 0, Stage: "scan", Role: "r"}}
+	rows := dashRows(s)
+	for _, c := range []struct {
+		box   dashBoxID
+		sel   int
+		want  int
+		toast string
+	}{
+		{boxIssues, 1, rows[1].Issue, ""},
+		{boxSelected, 1, rows[1].Issue, ""},
+		{boxRunning, 0, 7, ""},
+		{boxJobs, 0, 7, ""},
+		{boxRunning, 1, 0, "no issue for this job"},
+		{boxEvents, 0, 0, "no issue in this event"}, // newest first
+		{boxEvents, 1, 5, ""},
+		{boxLimits, 0, 0, "nothing to open here"},
+		{boxTick, 0, 0, "nothing to open here"},
+	} {
+		m := dashModel(120, 40, s)
+		m.focus = c.box
+		if c.box == boxIssues || c.box == boxSelected {
+			m.selected = c.sel
+		} else {
+			m.boxSel[c.box] = c.sel
+		}
+		m, _ = press(m, "enter")
+		if c.want == 0 && m.detail || c.want > 0 && (!m.detail || m.detailIssue != c.want) {
+			t.Errorf("box %d sel %d: detail=%v issue=%d, want %d", c.box, c.sel, m.detail, m.detailIssue, c.want)
+		}
+		if c.toast != "" && m.toast != c.toast {
+			t.Errorf("box %d sel %d: toast %q, want %q", c.box, c.sel, m.toast, c.toast)
+		}
+		if c.toast != "" && !strings.Contains(m.footer(), c.toast) {
+			t.Errorf("footer lacks %q", c.toast)
+		}
+	}
+}
+
+func TestDashBoxSelection(t *testing.T) {
+	m := dashModel(120, 40, evSnap())
+	m.focus = boxEvents
+	m, _ = send(m, "j", "j", "j")
+	if m.boxSel[boxEvents] != 1 {
+		t.Errorf("events sel %d", m.boxSel[boxEvents])
+	}
+	m, _ = send(m, "k", "k")
+	if m.boxSel[boxEvents] != 0 || m.selected != 0 {
+		t.Errorf("events sel %d, issue sel %d", m.boxSel[boxEvents], m.selected)
+	}
+	m.focus = boxSelected
+	m, _ = send(m, "j")
+	if m.selected != 1 {
+		t.Errorf("selected box j moves the issue: %d", m.selected)
+	}
+}
+
+func TestDashEscRestores(t *testing.T) {
+	s := evSnap()
+	s.Running = []snapshot.RunningJob{{Issue: 7}, {Issue: 8}}
+	m := dashModel(120, 40, s)
+	m, _ = press(m, "esc") // empty stack: no-op
+	m.focus = boxJobs
+	m, _ = send(m, "j")
+	m, _ = press(m, "enter")
+	if !m.detail || m.detailIssue != 8 {
+		t.Fatalf("detail=%v issue=%d", m.detail, m.detailIssue)
+	}
+	m, _ = press(m, "esc")
+	if m.detail || m.focus != boxJobs || m.boxSel[boxJobs] != 1 || len(m.dashNav) != 0 {
+		t.Errorf("not restored: focus %d sel %d", m.focus, m.boxSel[boxJobs])
+	}
+	// the snapshot shrinks while the detail is open
+	m, _ = press(m, "enter")
+	m.snap.Running = m.snap.Running[:1]
+	m, _ = press(m, "esc")
+	if m.boxSel[boxJobs] != 0 {
+		t.Errorf("not clamped: %d", m.boxSel[boxJobs])
+	}
+}
+
+func TestDashFocusGolden(t *testing.T) {
+	for _, sz := range [][2]int{{120, 40}, {80, 24}} {
+		for b := dashBoxID(0); b < boxCount; b++ {
+			m := dashModel(sz[0], sz[1], evSnap())
+			listed := false
+			for _, x := range dashOrder(m) {
+				listed = listed || x == b
+			}
+			if !listed {
+				continue
+			}
+			m.focus = b
+			checkFrame(t, Render(m), sz[0], sz[1])
+			goldenFile(t, fmt.Sprintf("dashboard-focus-%s-%dx%d", boxNames[b], sz[0], sz[1]), Render(m))
+		}
+	}
+}
+
+func TestEventIssue(t *testing.T) {
+	for in, want := range map[string]int{"issue=12": 12, "a=1 issue=3 b=2": 3, "issue=": 0, "issue=1x": 0, "x=issue=4": 0, "issue=99999999999": 0, "": 0} {
+		if got := eventIssue(snapshot.Event{Attrs: in}); got != want {
+			t.Errorf("%q: %d, want %d", in, got, want)
+		}
+	}
+}
+
+var boxNames = [boxCount]string{"issues", "selected", "running", "jobs", "limits", "tick", "events"}
+
+func goldenFile(t *testing.T, name, out string) {
+	t.Helper()
+	got := ansi.Strip(out) + "\n"
+	p := filepath.Join("testdata", name+".golden")
+	if *update {
+		if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("frame differs from %s:\n%s", p, got)
 	}
 }

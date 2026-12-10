@@ -158,6 +158,13 @@ func (m Model) footer() string {
 	if m.hold != nil {
 		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 	}
+	if m.view == 1 {
+		open := "enter open"
+		if m.focus == boxLimits || m.focus == boxTick {
+			open = "enter: nothing here"
+		}
+		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
+	}
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 		if m.hold != nil {
@@ -259,8 +266,8 @@ var helpText = []string{
 	"Keys act on the selected issue. Anything that changes GitHub asks first.",
 	"",
 	"Navigate",
-	"  j/k  down/up      move selection (view 5: the Do next card)",
-	"  enter             open the issue detail (view 5: expand the card)",
+	"  j/k  down/up      move selection (view 1: left/right change box; 5: Do next)",
+	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 	"  esc               close help; back to the list; collapse the card",
 	"",

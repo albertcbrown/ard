@@ -128,6 +128,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if m.view == 1 && m.dashKey(key) {
+		return m, nil
+	}
 	switch key {
 	case "1", "2", "3", "4", "5":
 		m.view = int(key[0] - '0')
@@ -176,17 +179,12 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 	case "enter":
 		switch {
-		case m.view == 1:
-			if len(m.rows()) > 0 {
-				m.expand = true
-			}
 		case m.view == 5:
 			m.calmOpen = !m.calmOpen
 		default:
 			m.openDetail(m.sel())
 		}
 	case "esc":
-		m.expand = false
 		m.calmOpen = false
 	case "q":
 		m.confirmQuit = true
