@@ -427,7 +427,11 @@ func TestDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dr.Close()
+	defer func() {
+		if err := dr.Close(); err != nil {
+			t.Errorf("dr.Close: %v", err)
+		}
+	}()
 	e.d.Effects = dr
 	j := e.lead()
 	before := len(e.gh.Writes())
