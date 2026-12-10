@@ -27,14 +27,16 @@ type Model struct {
 	selected       int
 	help           bool
 	stage, card    int  // view 2: focused stage column and card
-	detail         bool // view 2: enter shows why for the focused card
+	cardWhy        bool // view 2: enter shows why for the focused card
 	ascii          bool // draw ASCII instead of ambiguous-width glyphs
 	view           int  // active view, 1..5
 	sized          bool // a WindowSizeMsg has arrived
 	confirmQuit    bool
 	confirmUnpause bool
 	tab            int  // detail tab of view 3
-	focusDetail    bool // enter pressed in view 3
+	detail         bool // full-screen issue detail is open
+	detailIssue    int  // issue shown in the detail
+	back           struct{ view, selected int }
 
 	ctl            Controls
 	now            func() time.Time

@@ -140,6 +140,13 @@ func frameTop(m Model, w int) []string {
 const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
 
 func (m Model) footer() string {
+	if m.detail {
+		footer := "esc back  j/k next blocked  o open  ? help  q quit"
+		if m.confirmQuit {
+			footer = "quit? y/n"
+		}
+		return footer
+	}
 	footer := defaultFooter
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
@@ -180,6 +187,16 @@ func Render(m Model) string {
 		rows = []string{"terminal too small"}
 	case m.help:
 		rows = renderHelp(m)
+	case m.detail:
+		bodyH := h - 3
+		rows = renderDetail(m, bodyH)
+		if len(rows) > bodyH+2 {
+			rows = rows[:bodyH+2]
+		}
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, dimStyle.Render(m.footer()))
 	default:
 		rows = frameTop(m, w)
 		bodyH := h - 3
@@ -217,7 +234,7 @@ var helpText = []string{
 	"",
 	"Navigate",
 	"  j/k  down/up      move selection",
-	"  enter             view 3: focus the detail (narrow: full-screen detail)",
+	"  enter             open the full-screen issue detail; esc goes back",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 	"  esc               close help; view 3: back to the list",
 	"",

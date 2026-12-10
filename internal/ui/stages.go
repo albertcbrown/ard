@@ -201,15 +201,15 @@ func (m *Model) stageKey(key string) bool {
 	cols := buildStages(m.snap)
 	switch key {
 	case "h", "left":
-		m.stage, m.card, m.detail = max(0, m.stage-1), 0, false
+		m.stage, m.card, m.cardWhy = max(0, m.stage-1), 0, false
 	case "l", "right":
-		m.stage, m.card, m.detail = min(stageCount-1, m.stage+1), 0, false
+		m.stage, m.card, m.cardWhy = min(stageCount-1, m.stage+1), 0, false
 	case "j", "down":
 		m.card++
 	case "k", "up":
 		m.card--
 	case "enter":
-		m.detail = !m.detail
+		m.cardWhy = !m.cardWhy
 	case "a":
 		if n := m.cardIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
@@ -329,7 +329,7 @@ func (m Model) colLines(cols [stageCount]stageCol, i, w int) []string {
 		return append(lines, "", dimStyle.Render("nothing"))
 	}
 	for j, cd := range c.Cards {
-		lines = append(lines, m.cardLines(cd, w, i == m.stage && j == m.card, m.detail)...)
+		lines = append(lines, m.cardLines(cd, w, i == m.stage && j == m.card, m.cardWhy)...)
 		lines = append(lines, "")
 	}
 	// keep the focused card on screen: skip whole lines from the top of the cards

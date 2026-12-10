@@ -125,7 +125,7 @@ func TestStagesKeys(t *testing.T) {
 		t.Fatal("enter shows no detail")
 	}
 	m, _ = send(m, "enter")
-	if m.detail {
+	if m.cardWhy {
 		t.Fatal("enter should hide")
 	}
 	m, _ = send(m, "l", "l", "l", "l", "l", "l")
@@ -175,7 +175,7 @@ func TestStagesHostile(t *testing.T) {
 	s.Open = append(s.Open, snapshot.OpenIssue{Number: 9, Title: long, Block: &snapshot.BlockReason{Code: "held", Text: long, Clear: long}})
 	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
 		m := stagesModel(sz[0], sz[1], s)
-		m.detail = true
+		m.cardWhy = true
 		out := Render(m)
 		checkFrame(t, out, sz[0], sz[1])
 		if strings.Contains(out, "\x1b[31m") && !strings.Contains(out, "\x1b[3") {
