@@ -20,6 +20,7 @@ const (
 	WakeCloseout  = "closeout"
 	WakeApproval  = "approval"
 	WakeUnblocked = "unblocked"
+	WakeStart     = "start" // the triage gate started a worker
 )
 
 // ApprovalWatch is the controller's cheap poll for human hand-offs (#406): a

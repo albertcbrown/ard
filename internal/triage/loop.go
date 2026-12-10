@@ -104,6 +104,9 @@ type Deps struct {
 	// Approvals, when set, lists the issues waiting for ard:approved so the
 	// command center can offer to approve them. nil = not tracked.
 	Approvals *ApprovalQueue
+	// Wake is the controller's WakeLoops. The gate calls it once per tick after
+	// it adds a worker label. nil does nothing.
+	Wake func(reason string, names ...string)
 }
 
 // Loop is the triage loop. It implements controller.Loop.
@@ -272,6 +275,8 @@ type tick struct {
 	mainDone bool // MainSHA was called this tick
 	mainSHA  string
 	mainErr  error
+
+	started bool // the gate added a worker label this tick
 }
 
 func (t *tick) event(ctx context.Context, issue int, action string, outcome, reason, actor string) {

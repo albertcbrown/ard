@@ -29,8 +29,8 @@ func triageLoop(w *wiring) controller.Loop {
 	return triage.New(triage.Deps{
 		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin,
-		Pool:   func() triage.Offerer { return w.Pool() },
-		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
+		Pool: func() triage.Offerer { return w.Pool() },
+		Wake: w.wakeLoops, Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Log: w.Log,
 		PlanExists: planExists(w),
 		MainSHA:    mainSHA(w), MainEntry: mainEntry(w),
