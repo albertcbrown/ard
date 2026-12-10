@@ -118,3 +118,43 @@ func TestObserveBoundsWindowTypes(t *testing.T) {
 		t.Errorf("readings = %+v", got)
 	}
 }
+
+func TestMissedCountsPersistsAndObserveResets(t *testing.T) {
+	m := &fakeMeta{}
+	c := &clock{t0}
+	b, _ := open(t, m, c)
+	ctx := context.Background()
+	_ = b.Missed(ctx)
+	_ = b.Missed(ctx)
+	if b.MissedCount() != 2 {
+		t.Fatalf("count = %d", b.MissedCount())
+	}
+	b2, _ := open(t, m, c)
+	if b2.MissedCount() != 2 {
+		t.Fatalf("reopened count = %d", b2.MissedCount())
+	}
+	if err := b2.Observe(ctx, nil); err != nil || b2.MissedCount() != 2 {
+		t.Fatalf("empty Observe must not reset: %v %d", err, b2.MissedCount())
+	}
+	_ = b2.Observe(ctx, []agent.Window{{Type: "five_hour", Utilization: 0.1}})
+	if b2.MissedCount() != 0 {
+		t.Fatalf("count after reading = %d", b2.MissedCount())
+	}
+	sets := m.setCalls
+	_ = b2.Observe(ctx, []agent.Window{{Type: "five_hour", Utilization: 0.2}})
+	if m.setCalls != sets+1 { // only the readings write; the counter was already 0
+		t.Errorf("set calls = %d, want %d", m.setCalls, sets+1)
+	}
+}
+
+func TestMissedCorruptAndPersistError(t *testing.T) {
+	m := &fakeMeta{m: map[string]string{missedKey: "x"}}
+	b, buf := open(t, m, &clock{t0})
+	if b.MissedCount() != 0 || !strings.Contains(buf.String(), "limits.corrupt") {
+		t.Errorf("count = %d log = %s", b.MissedCount(), buf)
+	}
+	m.setErr = errors.New("disk")
+	if err := b.Missed(context.Background()); err == nil || b.MissedCount() != 0 {
+		t.Errorf("err = %v count = %d", err, b.MissedCount())
+	}
+}

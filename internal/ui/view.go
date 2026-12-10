@@ -295,11 +295,14 @@ func renderBody(m Model, bodyH int) []string {
 		if r.Issue > 0 {
 			ref = fmt.Sprintf("#%d", r.Issue)
 		}
-		t := dur(r.Elapsed)
-		if r.Timeout > 0 {
-			t += "/" + dur(r.Timeout)
+		if r.PR > 0 {
+			ref += fmt.Sprintf(" PR#%d", r.PR)
 		}
-		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.FinishedCostUSD)))
+		t := dur(r.Elapsed) + "/?"
+		if r.Timeout > 0 {
+			t = dur(r.Elapsed) + "/" + dur(r.Timeout)
+		}
+		add(fmt.Sprintf("%-6s %s:%s %s %s", ref, Clean(r.Stage), Clean(r.Role), t, usd(r.LiveCostUSD)))
 	}
 
 	section("Waiting")
@@ -325,8 +328,12 @@ func renderBody(m Model, bodyH int) []string {
 	var tail []string
 	if w >= largeWidth && bodyH+3 >= largeHeight {
 		tail = append(tail, headStyle.Render("Next tick"))
+		paused := map[string]bool{}
+		for _, p := range s.Pause {
+			paused[p.Loop] = true
+		}
 		for _, t := range s.Ticks {
-			l := fmt.Sprintf("%-10s ticks %d last %s", Clean(t.Loop), t.Count, t.End.UTC().Format("15:04:05Z"))
+			l := fmt.Sprintf("%-10s ticks %d next %s", Clean(t.Loop), t.Count, countdown(t, t.Active, paused[t.Loop], s.TakenAt))
 			if t.Err != "" {
 				l += " err: " + Clean(t.Err)
 			}
@@ -380,4 +387,22 @@ func renderBody(m Model, bodyH int) []string {
 		}
 	}
 	return lines
+}
+
+// countdown renders when a loop next ticks. now is the snapshot time, so the
+// output is stable.
+func countdown(t snapshot.TickView, running, paused bool, now time.Time) string {
+	switch {
+	case running:
+		return "running"
+	case paused:
+		return "paused"
+	case t.NextAt.IsZero() || !t.NextAt.After(now):
+		return "now"
+	}
+	d := t.NextAt.Sub(now).Round(time.Second)
+	if t.Backoff {
+		return fmt.Sprintf("backoff %dm", int(d.Round(time.Minute)/time.Minute))
+	}
+	return fmt.Sprintf("in %d:%02d", int(d/time.Minute), int(d%time.Minute/time.Second))
 }

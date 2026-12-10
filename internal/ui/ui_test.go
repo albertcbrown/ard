@@ -48,9 +48,9 @@ func fixed() snapshot.Snapshot {
 	s := snapshot.Snapshot{
 		TakenAt: t0,
 		Pool:    snapshot.PoolView{Used: 2, Max: 4, Waiting: []snapshot.Waiting{{Class: "worker", Role: "engineer", Reason: snapshot.ReasonSlot, Count: 3, Oldest: 90 * time.Second}}},
-		Running: []snapshot.RunningJob{{JobID: "j1", Issue: 414, Stage: "worker", Role: "engineer", Elapsed: 5 * time.Minute, Timeout: time.Hour, FinishedCostUSD: &f}},
+		Running: []snapshot.RunningJob{{JobID: "j1", Issue: 414, PR: 628, Stage: "worker", Role: "engineer", Elapsed: 5 * time.Minute, Timeout: time.Hour, LiveCostUSD: &f}},
 		Pause:   []snapshot.PauseView{{Loop: "workers", Reason: controller.ReasonLabel}},
-		Ticks:   []snapshot.TickView{{Loop: "triage", Count: 7, End: t0}},
+		Ticks:   []snapshot.TickView{{Loop: "triage", Count: 7, End: t0, NextAt: t0.Add(3*time.Minute + 12*time.Second)}},
 		Limits: snapshot.LimitsView{
 			Windows: []snapshot.WindowView{{Window: "5h", Utilization: 0.42, Status: "allowed", ResetsAt: t0.Add(time.Hour)}},
 			Blocks:  []snapshot.BlockView{{Family: "opus", Until: t0.Add(2 * time.Hour)}},
@@ -586,5 +586,26 @@ func TestResizeClears(t *testing.T) {
 	nm, cmd := m.Update(tea.WindowSizeMsg{Width: 90, Height: 30})
 	if cmd == nil || !nm.(Model).sized {
 		t.Error("resize must clear the screen and mark the model sized")
+	}
+}
+
+func TestCountdown(t *testing.T) {
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name            string
+		tv              snapshot.TickView
+		running, paused bool
+		want            string
+	}{
+		{"running", snapshot.TickView{NextAt: now.Add(time.Minute)}, true, false, "running"},
+		{"paused", snapshot.TickView{NextAt: now.Add(time.Minute)}, false, true, "paused"},
+		{"past", snapshot.TickView{NextAt: now.Add(-time.Second)}, false, false, "now"},
+		{"zero", snapshot.TickView{}, false, false, "now"},
+		{"in", snapshot.TickView{NextAt: now.Add(3*time.Minute + 12*time.Second)}, false, false, "in 3:12"},
+		{"backoff", snapshot.TickView{NextAt: now.Add(9 * time.Minute), Backoff: true}, false, false, "backoff 9m"},
+	} {
+		if got := countdown(c.tv, c.running, c.paused, now); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }

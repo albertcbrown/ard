@@ -6,7 +6,7 @@ paused workers: label
 limit opus until 14:00Z                                                                                                                                                                                 
 error 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本…
 Running 2/4 (1 jobs)                                                                                                                                                                                    
-#414   worker:engineer 5m00s/1h00m $1.25                                                                                                                                                                
+#414 PR#628 worker:engineer 5m00s/1h00m $1.25                                                                                                                                                           
 Waiting                                                                                                                                                                                                 
 worker:engineer 3 slot oldest 1m30s                                                                                                                                                                     
 Limits                                                                                                                                                                                                  
@@ -47,7 +47,7 @@ Issues (page 1/2)
 #33    triage:engineer done  jobs 1  $1.25                                                                                                                                                              
 #34    triage:engineer done  jobs 1  $1.25                                                                                                                                                              
 Next tick                                                                                                                                                                                               
-triage     ticks 7 last 12:00:00Z                                                                                                                                                                       
+triage     ticks 7 next in 3:12                                                                                                                                                                         
 Recent events                                                                                                                                                                                           
 12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本… 
 12:00:00 INFO 日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本語🎉x日本… 

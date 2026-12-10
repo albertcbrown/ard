@@ -50,6 +50,7 @@ type fakeState struct {
 	err            error
 	issueCalls     atomic.Int32
 	since          time.Time
+	durs           map[state.RoleKey][]time.Duration
 }
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
@@ -75,6 +76,13 @@ func (f *fakeState) IssueUsage(_ context.Context, n int) (map[string]state.JobUs
 }
 func (f *fakeState) SpendSince(context.Context, time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
 	return f.per, f.repo, nil
+}
+func (f *fakeState) RoleDurations(_ context.Context, k state.RoleKey, limit int) ([]time.Duration, error) {
+	ds := f.durs[k]
+	if len(ds) > limit {
+		ds = ds[:limit]
+	}
+	return ds, nil
 }
 
 type fakeControl struct {
@@ -170,7 +178,7 @@ func TestRunningJobs(t *testing.T) {
 }
 
 func TestPauseAndTicks(t *testing.T) {
-	start, end := now.Add(-time.Second), now
+	start, end, next := now.Add(-time.Second), now, now.Add(9*time.Minute)
 	ctl := fakeControl{
 		p: map[string]controller.PauseState{
 			"worker":   {Paused: true, Reason: controller.ReasonLabel},
@@ -179,7 +187,7 @@ func TestPauseAndTicks(t *testing.T) {
 			"merger":   {Paused: true, Reason: controller.ReasonConfig},
 			"scanner":  {},
 		},
-		t: []controller.TickInfo{{Loop: "worker", Count: 4, Start: start, End: end, Err: "x"}},
+		t: []controller.TickInfo{{Loop: "worker", Count: 4, Start: start, End: end, Err: "x", NextAt: next, Backoff: true}},
 	}
 	snap := taker(Sources{Control: ctl}).Take(context.Background())
 	var got []string
@@ -190,7 +198,7 @@ func TestPauseAndTicks(t *testing.T) {
 	if strings.Join(got, ",") != want {
 		t.Errorf("pause = %v", got)
 	}
-	if len(snap.Ticks) != 1 || snap.Ticks[0] != (TickView{Loop: "worker", Count: 4, Start: start, End: end, Err: "x"}) {
+	if len(snap.Ticks) != 1 || snap.Ticks[0] != (TickView{Loop: "worker", Count: 4, Start: start, End: end, Err: "x", NextAt: next, Backoff: true}) {
 		t.Errorf("ticks = %+v", snap.Ticks)
 	}
 }
