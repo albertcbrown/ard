@@ -139,8 +139,7 @@ func TestGolden(t *testing.T) {
 		}
 	}
 	bm, sm := model(200, 60, fixed()), model(80, 24, fixed())
-	bm.view, sm.view = 2, 2 // the shared body
-	big, small := ansi.Strip(Render(bm)), ansi.Strip(Render(sm))
+	big, small := ansi.Strip(sharedBody(bm)), ansi.Strip(sharedBody(sm))
 	if !strings.Contains(big, "Recent events") || strings.Contains(small, "Recent events") {
 		t.Error("events panel must appear only on the large frame")
 	}
@@ -174,10 +173,9 @@ func TestShrinkBlanksDroppedRows(t *testing.T) {
 	s := fixed()
 	s.Issues = s.Issues[:10]
 	m := model(80, 40, s)
-	m.view = 2 // the shared body
-	before := strings.Split(ansi.Strip(Render(m)), "\n")
+	before := strings.Split(ansi.Strip(sharedBody(m)), "\n")
 	m.snap.Issues = s.Issues[:3]
-	after := strings.Split(ansi.Strip(Render(m)), "\n")
+	after := strings.Split(ansi.Strip(sharedBody(m)), "\n")
 	if len(before) != len(after) {
 		t.Fatal("height changed")
 	}
@@ -610,4 +608,22 @@ func TestCountdown(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
+}
+
+// sharedBody renders the shared body as Render frames it. No view shows it
+// any more (views 1-5 each have their own body); it remains behind the
+// approval prompt, so its content is tested through this helper.
+func sharedBody(m Model) string {
+	h := m.height - 3
+	lines := renderBody(m, h)
+	if len(lines) > h {
+		lines = lines[:h]
+	}
+	for len(lines) < h {
+		lines = append(lines, "")
+	}
+	for i := range lines {
+		lines[i] = fit(lines[i], m.width)
+	}
+	return strings.Join(lines, "\n")
 }

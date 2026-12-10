@@ -1,0 +1,40 @@
+ard serve  o/r  [2 Pods]                                                                                             Ard
+ok  2026-12-10 02:34:08Z  today $0.00                                                                             v0.1.2
+┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Waiting on you (3) ─────────────────────────────────────┐
+┃ triage in 1:30 · scanners in 1:30                        ┃│ a approve · enter why                                    │
+┃                                                          ┃│   ? #659 not approved                                    │
+┃ nothing                                                  ┃│   flaky lock test -race                                  │
+┃                                                          ┃│   engineer                                               │
+┃                                                          ┃│                                                          │
+┃                                                          ┃│   ? #660 not approved                                    │
+┃                                                          ┃│   committer: push retry                                  │
+┃                                                          ┃│   engineer                                               │
+┃                                                          ┃│                                                          │
+┃                                                          ┃│   ? #622 not approved                                    │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
+┌─ Work (1) ───────────────────────────────────────────────┐┌─ Review (2) ─────────────────────────────────────────────┐
+│ workers in 1:30                                          ││ reviewers in 1:30                                        │
+│   ● #56 running                                          ││   ● #240 running                                         │
+│   kimi agent adapter                                     ││   limits: pause/resume                                   │
+│   worker:engineer                                        ││   review:eng-review                                      │
+│   0m39s ▰▱▱▱▱▱▱▱▱▱                                       ││   ETA ?                                                  │
+│   ETA ~02:43Z  $0.09                                     ││                                                          │
+│                                                          ││   ~ host queued x1                                       │
+│                                                          ││   reviewer waiting for a slot                            │
+│                                                          ││   reviewer:eng-review                                    │
+│                                                          ││   ETA ?                                                  │
+└──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+┌─ Merge · CI (1) ─────────────────────────────────────────┐┌─ Done · today (1) ───────────────────────────────────────┐
+│ merger in 1:30                                           ││ costs in 1:30                                            │
+│   ~ PR#643 checks-pending                                ││   + #538 done                                            │
+│   held by merger                                         ││   docs: github/query                                     │
+│                                                          ││   merger:merger                                          │
+│                                                          ││   $0.43                                                  │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+└──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+1-5 views  tab  ? help  h/l stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit                 
