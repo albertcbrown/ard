@@ -16,12 +16,16 @@ import (
 type readingObserver struct{ w *wiring }
 
 func (o readingObserver) Observe(ctx context.Context, ws []agent.Window) {
-	if o.w.Model.Auth != agent.AuthOAuthToken || len(ws) == 0 {
+	if o.w.Model.Auth != agent.AuthOAuthToken {
 		return
 	}
 	b, err := o.w.limitsBook(ctx)
 	if err == nil {
-		err = b.Observe(ctx, ws)
+		if len(ws) == 0 {
+			err = b.Missed(ctx)
+		} else {
+			err = b.Observe(ctx, ws)
+		}
 	}
 	if err != nil {
 		o.w.Log.Warn("limits.observe_failed", "error", err)
