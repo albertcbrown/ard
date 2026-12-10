@@ -153,9 +153,10 @@ func (m Model) rows() []mdRow {
 	if m.view == 3 {
 		return groupRows(m.snap, mdGlyphs(m.ascii))
 	}
-	out := make([]mdRow, 0, len(m.snap.Issues))
-	for _, x := range m.snap.Issues {
-		out = append(out, mdRow{Number: x.Issue})
+	nums := m.issueNumbers()
+	out := make([]mdRow, 0, len(nums))
+	for _, n := range nums {
+		out = append(out, mdRow{Number: n})
 	}
 	return out
 }

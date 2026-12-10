@@ -21,7 +21,7 @@ func openSnap() snapshot.Snapshot {
 
 func TestOpenIssuesTitlesCleaned(t *testing.T) {
 	om := model(160, 50, openSnap())
-	om.view = 1 // the shared body
+	om.view = 2 // the shared body
 	out := Render(om)
 	if strings.Contains(out, "\x1b[31m") {
 		t.Fatal("raw escape in output")
@@ -41,7 +41,7 @@ func TestIdleAndNeedsYouShown(t *testing.T) {
 			{Code: "host-untrusted", Text: "no container", Clear: "set image"}},
 	}
 	im := model(80, 24, s)
-	im.view = 1 // the shared body
+	im.view = 2 // the shared body
 	plain := ansi.Strip(Render(im))
 	for _, want := range []string{"idle nothing to do (next scan 13:00Z)", "Needs you (2)", "#4", "host", "host-untrusted"} {
 		if !strings.Contains(plain, want) {

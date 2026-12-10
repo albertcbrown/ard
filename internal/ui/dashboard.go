@@ -1,0 +1,567 @@
+package ui
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/albertcbrown/ard/internal/snapshot"
+)
+
+// Widths at which the dashboard changes layout.
+const (
+	dashWideWidth  = 140
+	dashStackWidth = 100
+)
+
+// dashGlyphs is the drawing set of the dashboard.
+type dashGlyphs struct {
+	run, free, cur, fill, empty, bfill, bempty string
+	tl, tr, bl, br, h, v                       string // light box
+	htl, htr, hbl, hbr, hh, hv                 string // heavy box
+}
+
+func glyphSet(ascii bool) dashGlyphs {
+	if ascii {
+		return dashGlyphs{"*", "o", ">", "#", "-", "=", "-", "+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "=", "|"}
+	}
+	return dashGlyphs{"●", "○", "▸", "▰", "▱", "█", "░", "┌", "┐", "└", "┘", "─", "│", "┏", "┓", "┗", "┛", "━", "┃"}
+}
+
+type markKind int
+
+const (
+	kRunning markKind = iota
+	kBlocked
+	kNeeds
+	kWait
+	kDone
+)
+
+// dashRow is one row of the Issues panel.
+type dashRow struct {
+	Issue  int
+	Kind   markKind
+	Reason string
+	Title  string
+	Block  *snapshot.BlockReason
+	Open   snapshot.OpenIssue
+}
+
+// markFor is the glyph and style of a kind. The glyph differs per kind, so
+// colour is never the only signal.
+func markFor(k markKind, g dashGlyphs) (string, lipgloss.Style) {
+	switch k {
+	case kRunning:
+		return g.run, greenStyle
+	case kBlocked:
+		return "!", redStyle
+	case kNeeds:
+		return "?", yellowStyle
+	case kWait:
+		return "~", blueStyle
+	}
+	return "+", dimStyle
+}
+
+func kindOf(o snapshot.OpenIssue, running map[int]bool) markKind {
+	switch {
+	case running[o.Number]:
+		return kRunning
+	case o.Block == nil:
+		return kDone
+	}
+	switch o.Block.Code {
+	case snapshot.BlockNotApproved, snapshot.BlockAwaiting, snapshot.BlockNeedsApproval:
+		return kNeeds
+	case snapshot.BlockChecksPending, snapshot.BlockReviewsStale, snapshot.BlockReviewsPending:
+		return kWait
+	}
+	return kBlocked
+}
+
+// dashRows are the issues the dashboard shows: running first, then blocked,
+// needs approval, waiting and done; stable by issue number inside a group.
+func dashRows(s snapshot.Snapshot) []dashRow {
+	running := map[int]bool{}
+	for _, r := range s.Running {
+		if r.Issue > 0 {
+			running[r.Issue] = true
+		}
+	}
+	rows := make([]dashRow, 0, len(s.Open))
+	for _, o := range s.Open {
+		r := dashRow{Issue: o.Number, Kind: kindOf(o, running), Title: o.Title, Block: o.Block, Open: o}
+		switch {
+		case r.Kind == kRunning:
+			r.Reason = "running"
+		case o.Block != nil:
+			r.Reason = o.Block.Code
+		default:
+			r.Reason = "done"
+		}
+		rows = append(rows, r)
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Kind < rows[j].Kind })
+	return rows
+}
+
+// issueNumbers are the issue numbers the selection indexes: the dashboard
+// rows on view 1, the snapshot's issues of today elsewhere.
+func (m Model) issueNumbers() []int {
+	var out []int
+	if m.view == 1 {
+		for _, r := range dashRows(m.snap) {
+			out = append(out, r.Issue)
+		}
+		return out
+	}
+	for _, x := range m.snap.Issues {
+		out = append(out, x.Issue)
+	}
+	return out
+}
+
+// box draws a bordered panel of exactly w x h cells.
+func dashBox(g dashGlyphs, title, right string, rows []string, w, h int, heavy bool) []string {
+	out := make([]string, h)
+	if w < 4 || h < 2 {
+		for i := range out {
+			out[i] = strings.Repeat(" ", max(w, 0))
+		}
+		return out
+	}
+	tl, tr, bl, br, hz, vt := g.tl, g.tr, g.bl, g.br, g.h, g.v
+	if heavy {
+		tl, tr, bl, br, hz, vt = g.htl, g.htr, g.hbl, g.hbr, g.hh, g.hv
+	}
+	head := hz + " " + Clean(title) + " "
+	tail := ""
+	if right != "" {
+		tail = " " + Clean(right) + " " + hz
+	}
+	inner := w - 2
+	if ansi.StringWidth(head)+ansi.StringWidth(tail) > inner {
+		tail = ""
+	}
+	fill := inner - ansi.StringWidth(head) - ansi.StringWidth(tail)
+	top := tl + ansi.Truncate(head+strings.Repeat(hz, max(fill, 0))+tail, inner, "…") + tr
+	out[0] = fit(top, w)
+	for i := 1; i < h-1; i++ {
+		line := ""
+		if i-1 < len(rows) {
+			line = rows[i-1]
+		}
+		out[i] = vt + fit(line, w-2) + vt
+	}
+	out[h-1] = fit(bl+strings.Repeat(hz, inner)+br, w)
+	return out
+}
+
+// hjoin joins equal-height columns side by side.
+func hjoin(cols ...[]string) []string {
+	if len(cols) == 0 {
+		return nil
+	}
+	out := make([]string, len(cols[0]))
+	for _, c := range cols {
+		for i := range out {
+			if i < len(c) {
+				out[i] += c[i]
+			}
+		}
+	}
+	return out
+}
+
+// vsplit gives h rows to the panels by weight; a panel below 3 rows is dropped.
+func vsplit(w, h int, weights []int, draw []func(h int) []string) []string {
+	total := 0
+	for _, w := range weights {
+		total += w
+	}
+	var out []string
+	left := h
+	for i, f := range draw {
+		n := left
+		if i < len(draw)-1 {
+			n = h * weights[i] / total
+		}
+		n = min(n, left)
+		if n < 3 {
+			continue
+		}
+		out = append(out, f(n)...)
+		left -= n
+	}
+	for len(out) < h {
+		out = append(out, strings.Repeat(" ", w))
+	}
+	return out
+}
+
+func dashBar(frac float64, w int, full, empty string) string {
+	if w <= 0 {
+		return ""
+	}
+	frac = max(0, min(1, frac))
+	n := int(frac*float64(w) + 0.5)
+	return strings.Repeat(full, n) + strings.Repeat(empty, w-n)
+}
+
+// tickBar is a loop's countdown bar: it fills as the next tick approaches.
+func tickBar(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
+	if t.Active || t.NextAt.IsZero() || t.End.IsZero() || t.NextAt.Before(t.End) {
+		return dashBar(0, w, g.fill, g.empty)
+	}
+	span := t.NextAt.Sub(t.End)
+	if span <= 0 || !t.NextAt.After(now) {
+		return dashBar(1, w, g.fill, g.empty)
+	}
+	return dashBar(float64(now.Sub(t.End))/float64(span), w, g.fill, g.empty)
+}
+
+func tickText(t snapshot.TickView, paused bool, now time.Time) string {
+	if !t.Active && !paused && !t.NextAt.IsZero() && !t.NextAt.After(now) {
+		return yellowStyle.Render("due")
+	}
+	return strings.TrimPrefix(countdown(t, t.Active, paused, now), "in ")
+}
+
+func everyText(t snapshot.TickView) string {
+	if t.End.IsZero() || t.NextAt.IsZero() || !t.NextAt.After(t.End) {
+		return ""
+	}
+	d := t.NextAt.Sub(t.End).Round(time.Minute)
+	if d < time.Minute {
+		return "every <1m"
+	}
+	return fmt.Sprintf("every %dm", int(d/time.Minute))
+}
+
+func costOf(s snapshot.Snapshot, n int) string {
+	for _, x := range s.Issues {
+		if x.Issue == n {
+			return usd(x.CostUSD)
+		}
+	}
+	return "-"
+}
+
+func (m Model) clampSel(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return max(0, min(m.selected, n-1))
+}
+
+func issuesRows(m Model, g dashGlyphs, rows []dashRow, w, h int) []string {
+	var out []string
+	sel := m.clampSel(len(rows))
+	if len(rows) == 0 {
+		return []string{dimStyle.Render("no open issues")}
+	}
+	start := 0
+	if sel >= h {
+		start = sel - h + 1
+	}
+	for i := start; i < len(rows) && len(out) < h; i++ {
+		r := rows[i]
+		glyph, st := markFor(r.Kind, g)
+		cur := " "
+		if i == sel {
+			cur = g.cur
+		}
+		ref := fmt.Sprintf("#%d", r.Issue)
+		line := fmt.Sprintf("%s %s %-5s %-14s %s", cur, st.Render(glyph), ref, Trunc(r.Reason, 14), Trunc(r.Title, 400))
+		if w >= 50 {
+			line = joinEnds(ansi.Truncate(line, w-8, "…"), costOf(m.snap, r.Issue), w)
+		}
+		if i == sel {
+			line = selStyle.Render(ansi.Strip(line))
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// detailRows are the why / you do / cost block of the selected issue.
+func detailRows(m Model, rows []dashRow, full bool) []string {
+	if len(rows) == 0 {
+		return []string{dimStyle.Render("nothing selected")}
+	}
+	r := rows[m.clampSel(len(rows))]
+	out := []string{"state    " + Trunc(r.Reason, 60)}
+	if r.Block != nil && r.Kind != kRunning {
+		out = append(out, "why      "+Trunc(r.Block.Text, 400), "you do   "+Trunc(r.Block.Clear, 400))
+	} else if r.Kind == kRunning {
+		out = append(out, "why      a job is running on it")
+	} else {
+		out = append(out, "why      nothing blocks it")
+	}
+	out = append(out, "cost     "+costOf(m.snap, r.Issue)+" lifetime")
+	if full {
+		for _, e := range r.Open.Timeline {
+			out = append(out, fmt.Sprintf("job      %s:%s %s %s", Trunc(e.Stage, 12), Trunc(e.Role, 20), Trunc(e.Status, 12), usd(e.CostUSD)))
+		}
+		if r.Open.Closeout.Phase != "" {
+			out = append(out, "closeout "+Trunc(r.Open.Closeout.Phase+" "+r.Open.Closeout.Status+" "+r.Open.Closeout.Reason, 80))
+		}
+	}
+	return out
+}
+
+func runningRows(m Model, g dashGlyphs, now time.Time) []string {
+	s := m.snap
+	var slots []string
+	for i := 0; i < s.Pool.Max; i++ {
+		if i < s.Pool.Used {
+			slots = append(slots, greenStyle.Render(g.run))
+		} else {
+			slots = append(slots, g.free)
+		}
+	}
+	free := max(s.Pool.Max-s.Pool.Used, 0)
+	out := []string{fmt.Sprintf("%s  %d slots free", strings.Join(slots, " "), free)}
+	for _, r := range s.Running {
+		ref := "scan"
+		if r.Issue > 0 {
+			ref = fmt.Sprintf("#%d", r.Issue)
+		}
+		out = append(out, fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD)))
+	}
+	if len(s.Running) == 0 && s.Idle.Text != "" {
+		out = append(out, dimStyle.Render("nothing running: "+Trunc(s.Idle.Text, 80)))
+	}
+	if len(s.Queued) == 0 {
+		out = append(out, "queued  none")
+	}
+	var eta time.Time
+	unknown := false
+	for _, q := range s.Queued {
+		out = append(out, fmt.Sprintf("queued  %s:%s x%d", Trunc(q.Class, 12), Trunc(q.Role, 20), q.Count))
+		if q.ETA.Known && q.ETA.At.After(eta) {
+			eta = q.ETA.At
+		} else if !q.ETA.Known {
+			unknown = true
+		}
+	}
+	for _, r := range s.Running {
+		if r.ETA.Known && r.ETA.At.After(eta) {
+			eta = r.ETA.At
+		} else if !r.ETA.Known {
+			unknown = true
+		}
+	}
+	switch {
+	case len(s.Running) == 0 && len(s.Queued) == 0:
+		out = append(out, "ETA all clear  n/a")
+	case unknown || eta.IsZero():
+		out = append(out, "ETA all clear  ~?")
+	default:
+		out = append(out, "ETA all clear  ~"+eta.UTC().Format("15:04Z"))
+	}
+	return out
+}
+
+func jobsRows(m Model) []string {
+	s := m.snap.Spend
+	out := []string{}
+	for _, r := range m.snap.Running {
+		ref := "scan"
+		if r.Issue > 0 {
+			ref = fmt.Sprintf("#%d", r.Issue)
+		}
+		out = append(out, fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD)))
+	}
+	if len(out) == 0 {
+		out = append(out, dimStyle.Render("no job running"))
+	}
+	sess := "-"
+	if s.Session.Any {
+		sess = fmt.Sprintf("$%.2f", s.Session.USD)
+	}
+	out = append(out, "session  "+sess)
+	for _, r := range s.Roles {
+		if r.Session.Any {
+			out = append(out, fmt.Sprintf("  %s:%s $%.2f", Trunc(r.Stage, 12), Trunc(r.Role, 20), r.Session.USD))
+		}
+	}
+	return out
+}
+
+func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
+	s := m.snap
+	bw := max(min(w-18, 28), 4)
+	var out []string
+	today := "-"
+	if s.Spend.Today.Any {
+		today = fmt.Sprintf("$%.2f", s.Spend.Today.USD)
+	}
+	frac := 0.0
+	if s.Spend.RepoCap > 0 {
+		today += fmt.Sprintf("/$%.0f", s.Spend.RepoCap)
+		frac = s.Spend.Today.USD / s.Spend.RepoCap
+	}
+	out = append(out, "spend today", " "+dashBar(frac, bw, g.bfill, g.bempty)+"  "+today)
+	for _, x := range s.Limits.Windows {
+		out = append(out, Trunc(x.Window, 10), fmt.Sprintf(" %s %3.0f%%  %s", dashBar(x.Utilization, bw, g.bfill, g.bempty), x.Utilization*100, Trunc(x.Status, 10)))
+		if !short {
+			out = append(out, "   resets "+x.ResetsAt.UTC().Format("15:04Z"))
+		}
+	}
+	if len(s.Limits.Windows) == 0 {
+		out = append(out, dimStyle.Render("no limit readings"))
+	}
+	if len(s.Paused) == 0 {
+		out = append(out, "paused work  none")
+	}
+	for _, p := range s.Paused {
+		who := Trunc(p.Family+p.Role, 20)
+		out = append(out, fmt.Sprintf("paused %s %s until %s", Trunc(p.Kind, 8), who, p.At.UTC().Format("15:04Z")))
+	}
+	return out
+}
+
+func tickRows(m Model, g dashGlyphs, w int) []string {
+	s := m.snap
+	paused := map[string]bool{}
+	for _, p := range s.Pause {
+		paused[p.Loop] = true
+	}
+	bw := max(w-4, 4)
+	var out []string
+	for _, t := range s.Ticks {
+		l := fmt.Sprintf("%-10s %6s  %s", Trunc(t.Loop, 10), tickText(t, paused[t.Loop], s.TakenAt), everyText(t))
+		out = append(out, l, " "+tickTail(g, t, s.TakenAt, bw), "")
+	}
+	if len(out) == 0 {
+		out = append(out, dimStyle.Render("no loop has ticked yet"))
+	}
+	return out
+}
+
+func tickTail(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
+	return tickBar(g, t, now, w)
+}
+
+func eventRows(m Model, n, w int) []string {
+	ev := m.snap.Events
+	if len(ev) > n {
+		ev = ev[len(ev)-n:]
+	}
+	out := make([]string, 0, len(ev))
+	for i := len(ev) - 1; i >= 0; i-- {
+		e := ev[i]
+		out = append(out, fmt.Sprintf("%s  %s %s", e.Time.UTC().Format("15:04:05"), Trunc(e.Msg, 120), Trunc(e.Attrs, 200)))
+	}
+	if len(out) == 0 {
+		out = append(out, dimStyle.Render("no events yet"))
+	}
+	return out
+}
+
+// renderDashboard is view 1. It returns exactly bodyH rows.
+func renderDashboard(m Model, bodyH int) []string {
+	w := m.width
+	g := glyphSet(m.ascii)
+	s := m.snap
+	rows := dashRows(s)
+	now := s.TakenAt
+
+	issuesTitle := fmt.Sprintf("Issues · %d open", len(rows))
+	runTitle := runningHeading(s.Pool)
+	sessCost := "-"
+	if s.Spend.Session.Any {
+		sessCost = fmt.Sprintf("$%.2f", s.Spend.Session.USD)
+	}
+	panels := struct{ issues, detail, run, jobs, limits, tick func(w, h int) []string }{}
+	panels.issues = func(pw, ph int) []string {
+		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, true)
+	}
+	panels.detail = func(pw, ph int) []string {
+		title := "Selected"
+		if len(rows) > 0 {
+			title = fmt.Sprintf("#%d %s", rows[m.clampSel(len(rows))].Issue, Trunc(rows[m.clampSel(len(rows))].Title, 40))
+		}
+		return dashBox(g, title, "enter: full detail", detailRows(m, rows, m.expand), pw, ph, false)
+	}
+	panels.run = func(pw, ph int) []string {
+		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, false)
+	}
+	panels.jobs = func(pw, ph int) []string {
+		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m), pw, ph, false)
+	}
+	panels.limits = func(pw, ph int) []string {
+		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, false)
+	}
+	panels.tick = func(pw, ph int) []string {
+		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2), pw, ph, false)
+	}
+
+	var out []string
+	switch {
+	case w < dashStackWidth:
+		evH := 2
+		if bodyH < 16 {
+			evH = 1
+		}
+		mainH := bodyH - evH
+		topH := mainH * 11 / 18
+		botH := mainH - topH
+		lw := w * 52 / 80
+		if m.expand {
+			out = append(out, hjoin(panels.detail(lw, topH), panels.tick(w-lw, topH))...)
+		} else {
+			out = append(out, hjoin(panels.issues(lw, topH), panels.tick(w-lw, topH))...)
+		}
+		out = append(out, hjoin(panels.run(lw, botH), panels.limits(w-lw, botH))...)
+		out = append(out, eventRows(m, evH, w)...)
+	case w < dashWideWidth:
+		evH := min(max(len(s.Events), 1), 6) + 2
+		evH = min(evH, bodyH/3)
+		mainH := bodyH - evH
+		lw := w * 55 / 100
+		rw := w - lw
+		dh := mainH * 3 / 10
+		if m.expand {
+			dh = mainH * 6 / 10
+		}
+		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)
+		right := vsplit(rw, mainH, []int{3, 2, 2, 3}, []func(h int) []string{
+			func(h int) []string { return panels.tick(rw, h) },
+			func(h int) []string { return panels.run(rw, h) },
+			func(h int) []string { return panels.jobs(rw, h) },
+			func(h int) []string { return panels.limits(rw, h) },
+		})
+		out = append(out, hjoin(left, right)...)
+		out = append(out, dashBox(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, false)...)
+	default:
+		evH := min(max(len(s.Events), 1), 7) + 2
+		evH = min(evH, bodyH/3)
+		mainH := bodyH - evH
+		lw := w * 42 / 100
+		mw := w * 27 / 100
+		rw := w - lw - mw
+		dh := mainH * 28 / 100
+		if m.expand {
+			dh = mainH * 60 / 100
+		}
+		left := append(panels.issues(lw, mainH-dh), panels.detail(lw, dh)...)
+		mid := vsplit(mw, mainH, []int{2, 3, 4}, []func(h int) []string{
+			func(h int) []string { return panels.run(mw, h) },
+			func(h int) []string { return panels.jobs(mw, h) },
+			func(h int) []string { return panels.limits(mw, h) },
+		})
+		out = append(out, hjoin(left, mid, panels.tick(rw, mainH))...)
+		out = append(out, dashBox(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, false)...)
+	}
+	for len(out) < bodyH {
+		out = append(out, "")
+	}
+	return out[:bodyH]
+}
