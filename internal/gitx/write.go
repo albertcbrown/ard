@@ -162,7 +162,8 @@ func pushReason(stdout, stderr string) string {
 // classifyPush maps git's push output to ErrStaleLease, ErrNonFastForward,
 // ErrProtected or ErrTransient, or nil when it names none of them. The order
 // matters: stale and non-fast-forward win over protected, which wins over
-// transient.
+// transient. A remote rejection whose only reason is a bare "failed" counts as
+// transient; a named reason stays permanent.
 func classifyPush(out string) error {
 	switch {
 	case strings.Contains(out, "stale info"):
@@ -171,10 +172,21 @@ func classifyPush(out string) error {
 		return ErrNonFastForward
 	case strings.Contains(out, "GH006"), strings.Contains(out, "Protected branch update failed"):
 		return ErrProtected
-	case classifyTransient(out), containsAny(strings.ToLower(out), pushTransientMarkers):
+	case bareRemoteFailed(out), classifyTransient(out), containsAny(strings.ToLower(out), pushTransientMarkers):
 		return ErrTransient
 	}
 	return nil
+}
+
+// bareRemoteFailed reports whether a line ends in GitHub's generic
+// "[remote rejected] (failed)" rejection, with no named reason.
+func bareRemoteFailed(out string) bool {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasSuffix(strings.TrimSpace(line), "[remote rejected] (failed)") {
+			return true
+		}
+	}
+	return false
 }
 
 // transientMarkers are git messages (matched case-insensitively) that name a
