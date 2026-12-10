@@ -264,7 +264,7 @@ func (l *lane) create(ctx context.Context, s snap) (Result, error) {
 	if err := g.WorktreeRemove(ctx, repo, l.wt); err != nil {
 		return Result{}, err
 	}
-	if err := g.WorktreeAdd(ctx, repo, l.wt, s.base); err != nil {
+	if err := l.worktreeAdd(ctx, l.wt, s.base); err != nil {
 		return Result{}, err
 	}
 	defer func() {
