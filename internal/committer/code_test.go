@@ -113,7 +113,15 @@ type codeEnv struct {
 // newCodeEnv seeds main with a.txt, run.sh (100755) and old.txt.
 func newCodeEnv(t *testing.T, fx Effects) *codeEnv {
 	t.Helper()
-	e := newEnv(t)
+	return newCodeEnvWith(t, newEnv(t), fx)
+}
+
+func newCodeEnvWith(t *testing.T, e *env, fxs ...Effects) *codeEnv {
+	t.Helper()
+	var fx Effects
+	if len(fxs) > 0 {
+		fx = fxs[0]
+	}
 	for name, body := range map[string]string{"a.txt": "a\n", "run.sh": "#!/bin/sh\n", "old.txt": "old\n"} {
 		if err := os.WriteFile(filepath.Join(e.clone, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)

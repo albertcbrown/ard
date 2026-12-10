@@ -644,3 +644,71 @@ func TestPushKeepsAndScrubsReason(t *testing.T) {
 		t.Errorf("not scrubbed: %q", r)
 	}
 }
+
+func TestRecoverStaleWorktree(t *testing.T) {
+	ctx := context.Background()
+	g := New("")
+	// setup registers a worktree, removes its directory (unless keepDir) and
+	// writes lock (unless nil) into its lock file.
+	setup := func(t *testing.T, clone, name string, keepDir bool, lock *string) (string, string) {
+		wt := filepath.Join(t.TempDir(), name)
+		gittest.Run(t, clone, "worktree", "add", "--detach", wt, "HEAD")
+		if !keepDir {
+			if err := os.RemoveAll(wt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		common := strings.TrimSpace(gittest.Run(t, clone, "rev-parse", "--absolute-git-dir"))
+		lf := filepath.Join(common, "worktrees", name, "locked")
+		if lock != nil {
+			if err := os.WriteFile(lf, []byte(*lock), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return wt, lf
+	}
+	s := func(v string) *string { return &v }
+	for _, tc := range []struct {
+		name    string
+		keepDir bool
+		lock    *string
+		want    bool
+	}{
+		{"half-added", false, s("initializing\n"), true},
+		{"locked other reason", false, s("portable drive\n"), false},
+		{"locked no reason", false, s(""), false},
+		{"directory exists", true, s("initializing\n"), false},
+		{"unlocked missing", false, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, clone := gittest.NewRemote(t)
+			wt, lf := setup(t, clone, "lane", tc.keepDir, tc.lock)
+			other, olf := setup(t, clone, "other", false, s("initializing\n"))
+			got, err := g.RecoverStaleWorktree(ctx, clone, wt)
+			if err != nil || got != tc.want {
+				t.Fatalf("got (%v, %v), want (%v, nil)", got, err, tc.want)
+			}
+			_, lerr := os.Stat(lf)
+			if tc.want {
+				if lerr == nil {
+					t.Error("lock file still there")
+				}
+				if err := g.WorktreeAdd(ctx, clone, wt, "HEAD"); err != nil {
+					t.Errorf("add after recovery: %v", err)
+				}
+			} else if tc.lock != nil && lerr != nil {
+				t.Errorf("entry touched: %v", lerr)
+			}
+			if _, err := os.Stat(olf); err != nil {
+				t.Errorf("other lane's entry touched (%s): %v", other, err)
+			}
+		})
+	}
+	t.Run("no worktrees dir", func(t *testing.T) {
+		_, clone := gittest.NewRemote(t)
+		got, err := g.RecoverStaleWorktree(ctx, clone, filepath.Join(t.TempDir(), "x"))
+		if err != nil || got {
+			t.Fatalf("got (%v, %v)", got, err)
+		}
+	})
+}

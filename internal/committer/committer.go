@@ -85,6 +85,21 @@ type core struct {
 	log    *slog.Logger
 }
 
+// worktreeAdd adds a detached worktree at path. It first clears a half-added
+// entry left locked "initializing" by an interrupted add (see
+// gitx.RecoverStaleWorktree); a recovery failure is logged and the add then
+// reports the real git error. The add itself runs once.
+func (c *core) worktreeAdd(ctx context.Context, path, ref string) error {
+	ok, err := c.g.RecoverStaleWorktree(ctx, c.cfg.RepoDir, path)
+	switch {
+	case err != nil:
+		c.log.WarnContext(ctx, "committer.lane_recovery_failed", "path", path, "err", err)
+	case ok:
+		c.log.WarnContext(ctx, "committer.lane_recovered", "path", path, "reason", "initializing")
+	}
+	return c.g.WorktreeAdd(ctx, c.cfg.RepoDir, path, ref)
+}
+
 func newCore(cfg Config, fx Effects, g *gitx.Git, defaultSkipCI bool) (*core, error) {
 	if cfg.RepoDir == "" || cfg.WorkDir == "" || cfg.RemoteURL == "" {
 		return nil, fmt.Errorf("%w: RepoDir, WorkDir and RemoteURL are required", ErrInvalid)
@@ -598,7 +613,7 @@ func (l *lane) addWorktree(ctx context.Context) error {
 	if err := l.g.WorktreeRemove(ctx, l.cfg.RepoDir, l.wt); err != nil {
 		return err
 	}
-	return l.g.WorktreeAdd(ctx, l.cfg.RepoDir, l.wt, upstreamRef(l.branch))
+	return l.worktreeAdd(ctx, l.wt, upstreamRef(l.branch))
 }
 
 // checkParents refuses to write through a symlinked directory.
