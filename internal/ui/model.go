@@ -26,6 +26,9 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
+	stage, card    int  // view 2: focused stage column and card
+	cardWhy        bool // view 2: enter shows why for the focused card
+	ascii          bool // draw ASCII instead of ambiguous-width glyphs
 	expand         bool // view 1: the selected issue's detail panel is expanded
 	view           int  // active view, 1..5
 	calmSel        int  // selected item of the calm view
@@ -36,7 +39,6 @@ type Model struct {
 	tlSel          int                 // view 4: selected Not-workable item
 	tlWhy          bool                // view 4: explanation line open
 	env            func(string) string // locale lookup; nil means os.Getenv
-	ascii          bool                // locale is not UTF-8: draw view 3 with ASCII glyphs
 	tab            int                 // detail tab of view 3
 	detail         bool                // full-screen issue detail is open
 	detailIssue    int                 // issue shown in the detail
@@ -128,6 +130,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
+		m.clampStage(buildStages(m.snap))
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()

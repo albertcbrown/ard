@@ -92,6 +92,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
+	if m.view == 2 && m.stageKey(key) {
+		return m, nil
+	}
 	if m.view == 4 {
 		switch key {
 		case "j", "down":
