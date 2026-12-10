@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -20,6 +21,7 @@ func (m *Model) openDetail(n int) {
 	}
 	m.back.view, m.back.selected = m.view, m.selected
 	m.detail, m.detailIssue = true, n
+	m.detailScroll, m.detailJob = 0, 0
 }
 
 // closeDetail leaves the detail and restores the view and the selection.
@@ -52,6 +54,7 @@ func (m *Model) nextBlocked(d int) {
 	for i, n := range ns {
 		if n == m.detailIssue {
 			m.detailIssue = ns[(i+d+len(ns))%len(ns)]
+			m.detailScroll, m.detailJob = 0, 0
 			return
 		}
 	}
@@ -60,6 +63,7 @@ func (m *Model) nextBlocked(d int) {
 	} else {
 		m.detailIssue = ns[len(ns)-1]
 	}
+	m.detailScroll, m.detailJob = 0, 0
 }
 
 // wrapText cleans text and wraps it to w cells, each line starting with prefix.
@@ -194,8 +198,11 @@ func renderDetail(m Model, bodyH int) []string {
 			pos = fmt.Sprintf("  (%d of %d)", i+1, len(blocked))
 		}
 	}
-	l1 := joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)),
-		dimStyle.Render("esc back  j/k next/prev blocked issue"+pos), w)
+	hint := "esc back  ↑/↓ job  pgup/dn text  j/k next blocked" + pos
+	if w < 100 {
+		hint = "esc back" + pos
+	}
+	l1 := joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)), dimStyle.Render(hint), w)
 
 	var block *snapshot.BlockReason
 	var need *snapshot.NeedsItem
@@ -276,39 +283,23 @@ func renderDetail(m Model, bodyH int) []string {
 	// Labels.
 	var labs []string
 	if oi != nil {
-		for _, l := range oi.Labels {
-			labs = append(labs, Trunc(l, inner(rw)))
+		var cl []string
+		for _, l := range sortLabels(oi.Labels) {
+			cl = append(cl, Clean(l))
 		}
+		labs = wrapText(strings.Join(cl, "  "), descWidth(w), "")
 	}
 	if len(labs) == 0 {
 		labs = []string{dimStyle.Render("no labels known")}
 	}
 
-	// Timeline and jobs.
-	var tl, jobs []string
-	if oi != nil {
-		for _, t := range oi.Timeline {
-			l := fmt.Sprintf("%s attempt %d %s", jobName(t), t.Attempt, t.Status)
-			if t.Cause != "" {
-				l += ": " + t.Cause
-			}
-			if t.RetryOf != "" {
-				l += " (retry)"
-			}
-			if t.CostUSD != nil {
-				l += "  " + usd(t.CostUSD)
-			}
-			tl = append(tl, wrapText(l, inner(rw), "")...)
-		}
-		if len(oi.Timeline) > 0 {
-			jobs = append(jobs, fmt.Sprintf("%-22s %-8s %s", "job", "result", "cost"))
-		}
-		for _, t := range oi.Timeline {
-			jobs = append(jobs, fmt.Sprintf("%-22s %-8s %s", Trunc(fmt.Sprintf("%s #%d", jobName(t), t.Attempt), 22), Trunc(t.Status, 8), usd(t.CostUSD)))
-		}
-	}
-	if len(tl) == 0 {
-		tl = []string{dimStyle.Render("no jobs recorded")}
+	// Description and jobs.
+	descH := panelRows(bodyH)
+	desc := descLines(oi, descWidth(w), m.detailScroll, descH)
+	var jobs []string
+	if oi != nil && len(oi.Timeline) > 0 {
+		jobs = jobRows(oi.Timeline, m.detailJob, descWidth(w), descH, g.ptr)
+	} else {
 		jobs = []string{dimStyle.Render("no jobs recorded")}
 	}
 	life := "-"
@@ -342,17 +333,114 @@ func renderDetail(m Model, bodyH int) []string {
 	pSaid := panel{"What ard said", "", g.light, said}
 	pDo := panel{"What you should do", "", g.double, steps}
 	pLab := panel{"Labels", "", g.light, labs}
-	pTl := panel{"Timeline", "", g.light, tl}
+	pDesc := panel{"Description", "", g.light, desc}
 	pJobs := panel{"Jobs & cost", right, g.light, jobs}
 	pLinks := panel{"Links", "", g.light, links}
 
 	var body []string
 	if wide {
 		left := pack([]panel{pWhy, pSaid, pDo, pLinks}, cw, bodyH)
-		rgt := pack([]panel{pLab, pTl, pJobs}, rw, bodyH)
+		rgt := pack([]panel{pLab, pDesc, pJobs}, rw, bodyH)
 		body = joinCols(left, rgt)
 	} else {
-		body = pack([]panel{pWhy, pDo, pSaid, pLab, pTl, pJobs, pLinks}, w, bodyH)
+		body = pack([]panel{pWhy, pDo, pLinks, pLab, pJobs, pDesc, pSaid}, w, bodyH)
 	}
 	return append(head, body...)
 }
+
+// sortLabels returns the labels with the ard: ones first, otherwise in order.
+func sortLabels(ls []string) []string {
+	out := make([]string, 0, len(ls))
+	for _, l := range ls {
+		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+			out = append(out, l)
+		}
+	}
+	for _, l := range ls {
+		if !strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// descWidth is the content width of the description and jobs panels.
+func descWidth(w int) int {
+	if w >= detailWide {
+		return w - w*6/10 - 4
+	}
+	return w - 4
+}
+
+// descAll is the cleaned, wrapped description of oi.
+func descAll(oi *snapshot.OpenIssue, w int) []string {
+	if oi == nil {
+		return nil
+	}
+	return wrapText(oi.Body, w, "")
+}
+
+// descLines is a window of h lines of the description from scroll, with
+// markers for the lines above and below.
+func descLines(oi *snapshot.OpenIssue, w, scroll, h int) []string {
+	all := descAll(oi, w)
+	if len(all) == 0 {
+		return []string{dimStyle.Render("no description")}
+	}
+	scroll = min(max(scroll, 0), max(len(all)-h, 0))
+	end := min(scroll+h, len(all))
+	out := append([]string{}, all[scroll:end]...)
+	if scroll > 0 || end < len(all) {
+		out = append(out, dimStyle.Render(fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(all)-end)))
+	}
+	return out
+}
+
+// jobRows is the job table, newest first, with the selected row marked and at
+// most rows rows of jobs shown around it.
+func jobRows(tl []snapshot.TimelineEntry, sel, w, rows int, mark string) []string {
+	n := len(tl)
+	sel = min(max(sel, 0), n-1)
+	start := min(max(sel-rows+1, 0), max(n-rows, 0))
+	out := []string{fmt.Sprintf("  %-15s %-7s %-5s %-6s %s", "stage:role", "status", "start", "took", "cost")}
+	for k := start; k < min(start+rows, n); k++ {
+		t := tl[n-1-k] // newest first
+		d := "-"
+		if t.Duration > 0 {
+			d = dur(t.Duration)
+		}
+		at := "-"
+		if !t.StartedAt.IsZero() {
+			at = t.StartedAt.UTC().Format("15:04")
+		}
+		pre := "  "
+		if k == sel {
+			pre = mark + " "
+		}
+		out = append(out, Trunc(fmt.Sprintf("%s%-15s %-7s %-5s %-6s %s", pre, Trunc(Clean(jobName(t)), 15), Trunc(Clean(t.Status), 7), at, d, usd(t.CostUSD)), w))
+	}
+	if n > rows {
+		out = append(out, dimStyle.Render(fmt.Sprintf("%d jobs", n)))
+	}
+	return out
+}
+
+// detailJobMove moves the job selection by d, clamped to the issue's jobs.
+func (m *Model) detailJobMove(d int) {
+	n := 0
+	if oi := findOpen(m.snap, m.detailIssue); oi != nil {
+		n = len(oi.Timeline)
+	}
+	m.detailJob = min(max(m.detailJob+d, 0), max(n-1, 0))
+}
+
+// detailScrollBy scrolls the description by d lines, clamped.
+func (m *Model) detailScrollBy(d int) {
+	n := len(descAll(findOpen(m.snap, m.detailIssue), descWidth(m.width)))
+	h := panelRows(m.height - 3)
+	m.detailScroll = min(max(m.detailScroll+d, 0), max(n-h, 0))
+}
+
+// panelRows is how many description or job rows the page shows for a body of
+// bodyH rows.
+func panelRows(bodyH int) int { return min(max(bodyH/3, 3), 12) }

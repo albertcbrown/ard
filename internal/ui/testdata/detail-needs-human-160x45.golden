@@ -1,17 +1,17 @@
-ard › o/r › #1  needs human                                                                                      esc back  j/k next/prev blocked issue  (1 of 5)
+ard › o/r › #1  needs human                                                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (1 of 5)
 ! BLOCKED  needs-human · 02:28:04Z                                                                                                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
-┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ ard:needs-human                                              │
-┃ Held      close-out done failed gave up: the tests need a database                           ┃│ ard:approved                                                 │
-┃ Needs     The worker asked for a human.                                                      ┃└──────────────────────────────────────────────────────────────┘
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛┌─ Timeline ───────────────────────────────────────────────────┐
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐│ worker:engineer attempt 1 failed: gave up  $1.23             │
-│ ┊ close-out done: failed                                                                     │└──────────────────────────────────────────────────────────────┘
-│ ┊ gave up: the tests need a database                                                         │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
-│ ┊ ard gave up and needs a person                                                             ││ job                    result   cost                         │
-│                                                                                              ││ worker:engineer #1     failed   $1.23                        │
-│ Written by ard.                                                                              ││ lifetime $1.23 (total) · this session (all issues) $2.50     │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘
+┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ ard:needs-human  ard:approved                                │
+┃ Held      close-out done failed gave up: the tests need a database                           ┃└──────────────────────────────────────────────────────────────┘
+┃ Needs     The worker asked for a human.                                                      ┃┌─ Description ────────────────────────────────────────────────┐
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ no description                                               │
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐└──────────────────────────────────────────────────────────────┘
+│ ┊ close-out done: failed                                                                     │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
+│ ┊ gave up: the tests need a database                                                         ││   stage:role      status  start took   cost                  │
+│ ┊ ard gave up and needs a person                                                             ││ ▸ worker:engineer failed  -     -      $1.23                 │
+│                                                                                              ││ lifetime $1.23 (total) · this session (all issues) $2.50     │
+│ Written by ard.                                                                              │└──────────────────────────────────────────────────────────────┘
+└──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
 ╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗                                                                
 ║ 1  answer on the issue, then remove ard:needs-human                                          ║                                                                
 ║ 2  ard picks it up at its next tick.                                                         ║                                                                
@@ -42,4 +42,4 @@ ard › o/r › #1  needs human                                                 
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  ? help  q quit                                                                                                              
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit                                                                                          

@@ -1,4 +1,4 @@
-ard › o/r › #2  diff guard hold  esc back  j/k next/prev blocked issue  (2 of 5)
+ard › o/r › #2  diff guard hold                               esc back  (2 of 5)
 ! BLOCKED  diff-guard · 02:28:04Z                                               
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      diff-guard: the diff guard held the change                         ┃
@@ -10,15 +10,15 @@ ard › o/r › #2  diff guard hold  esc back  j/k next/prev blocked issue  (2 o
 ║                                                                              ║
 ║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ What ard said ──────────────────────────────────────────────────────────────┐
-│ ┊ close-out done: held                                                       │
-│ ┊ diff guard: protected path deploy/                                         │
-│ ┊ the diff guard held the change                                             │
-│                                                                              │
-│ Written by ard.                                                              │
+┌─ Links ──────────────────────────────────────────────────────────────────────┐
+│ issue https://github.com/o/r/issues/2   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│                                                                              │
+│ ard:needs-human                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
-                                                                                
-esc back  j/k next blocked  o open  ? help  q quit                              
+┌─ Jobs & cost ─────────────────────────────────────── lifetime $1.23 (total) ─┐
+│   stage:role      status  start took   cost                                  │
+│ ▸ worker:engineer held    -     -      $1.23                                 │
+│ lifetime $1.23 (total) · this session (all issues) $2.50                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

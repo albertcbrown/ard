@@ -142,9 +142,9 @@ const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p 
 
 func (m Model) footer() string {
 	if m.detail {
-		footer := "esc back  j/k next blocked  o open  ? help  q quit"
+		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  j/k next blocked  o open  h needs-human  H hold  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -277,10 +277,10 @@ var helpText = []string{
 	"Keys act on the selected issue. Anything that changes GitHub asks first.",
 	"",
 	"Navigate",
-	"  j/k  down/up      move selection (view 1: left/right change box; 5: Do next)",
+	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  esc               close help; back to the list; collapse the card",
+	"  esc               close help; back to the list; collapse the card (detail: up/down job, pgup/pgdn text)",
 	"",
 	"Views",
 	"  1-5               switch to view 1-5",

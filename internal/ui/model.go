@@ -51,6 +51,8 @@ type Model struct {
 	tab            int                 // detail tab of view 3
 	detail         bool                // full-screen issue detail is open
 	detailIssue    int                 // issue shown in the detail
+	detailScroll   int                 // first visible line of the description
+	detailJob      int                 // selected job in the detail, newest first
 	back           struct{ view, selected int }
 
 	ctl            Controls

@@ -1,4 +1,4 @@
-ard › o/r › #5  not approved               esc back  j/k next/prev blocked issue
+ard › o/r › #5  not approved                                            esc back
 ! BLOCKED  awaiting-approval · 02:28:04Z                                        
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      awaiting-approval: plan ready, waiting for approval                ┃
@@ -9,16 +9,16 @@ ard › o/r › #5  not approved               esc back  j/k next/prev blocked i
 ║                                                                              ║
 ║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ What ard said ──────────────────────────────────────────────────────────────┐
-│ no close-out recorded                                                        │
+┌─ Links ──────────────────────────────────────────────────────────────────────┐
+│ plan  https://example.test/plan.md                                           │
+│ issue https://github.com/o/r/issues/5   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Labels ─────────────────────────────────────────────────────────────────────┐
 │ no labels known                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Timeline ───────────────────────────────────────────────────────────────────┐
-│ no jobs recorded                                                             │
-└──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
-│ …                                                                            │
+│ no jobs recorded                                                             │
+│ lifetime - · this session (all issues) $2.50                                 │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  j/k next blocked  o open  ? help  q quit                              
+                                                                                
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

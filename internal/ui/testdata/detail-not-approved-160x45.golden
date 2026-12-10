@@ -1,10 +1,10 @@
-ard › o/r › #5  not approved                                                                                               esc back  j/k next/prev blocked issue
+ard › o/r › #5  not approved                                                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
 ! BLOCKED  awaiting-approval · 02:28:04Z                                                                                                                        
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      awaiting-approval: plan ready, waiting for approval                                ┃│ no labels known                                              │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Timeline ───────────────────────────────────────────────────┐
-│ no close-out recorded                                                                        ││ no jobs recorded                                             │
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────────────────────┐
+│ no close-out recorded                                                                        ││ no description                                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘
 ╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗┌─ Jobs & cost ────────────────────────────────────────────────┐
 ║ 1  add ard:approved                                                                          ║│ no jobs recorded                                             │
@@ -42,4 +42,4 @@ ard › o/r › #5  not approved                                                
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  j/k next blocked  o open  ? help  q quit                                                                                                              
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit                                                                                          

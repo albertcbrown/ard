@@ -1,4 +1,4 @@
-ard › o/r › #1  needs human      esc back  j/k next/prev blocked issue  (1 of 5)
+ard › o/r › #1  needs human                                   esc back  (1 of 5)
 ! BLOCKED  needs-human · 02:28:04Z                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      needs-human: ard gave up and needs a person                        ┃
@@ -11,14 +11,14 @@ ard › o/r › #1  needs human      esc back  j/k next/prev blocked issue  (1 o
 ║                                                                              ║
 ║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ What ard said ──────────────────────────────────────────────────────────────┐
-│ ┊ close-out done: failed                                                     │
-│ ┊ gave up: the tests need a database                                         │
-│ ┊ ard gave up and needs a person                                             │
-│                                                                              │
-│ Written by ard.                                                              │
+┌─ Links ──────────────────────────────────────────────────────────────────────┐
+│ issue https://github.com/o/r/issues/1   (o opens it)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Labels ─────────────────────────────────────────────────────────────────────┐
+│ ard:needs-human  ard:approved                                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Jobs & cost ─────────────────────────────────────── lifetime $1.23 (total) ─┐
+│   stage:role      status  start took   cost                                  │
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  j/k next blocked  o open  ? help  q quit                              
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          

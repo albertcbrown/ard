@@ -46,6 +46,15 @@ func TestIssueCacheTitleBoundedAndExpiry(t *testing.T) {
 	}
 }
 
+func TestIssueCacheKeepsAndBoundsBody(t *testing.T) {
+	c := NewIssueCache()
+	c.Add(now, CachedIssue{Number: 1, Body: "hello"}, CachedIssue{Number: 2, Body: strings.Repeat("y", 40000)})
+	got, _ := c.View(now)
+	if got[0].Body != "hello" || len([]rune(got[1].Body)) != maxBodyRunes {
+		t.Fatalf("bodies: %d %d", len(got[0].Body), len(got[1].Body))
+	}
+}
+
 type outControl struct {
 	fakeControl
 	o map[string]controller.TickOutcome
@@ -58,7 +67,7 @@ func TestTakeOpenIssuesBlockingAndNeedsYou(t *testing.T) {
 	cache.Add(now,
 		CachedIssue{Number: 1, Title: "held one", Labels: []string{"ard:hold"}},
 		CachedIssue{Number: 2, Title: "stuck", Labels: []string{"ard:needs-human"}},
-		CachedIssue{Number: 3, Title: "fine"})
+		CachedIssue{Number: 3, Title: "fine", Body: "details"})
 	st := &fakeState{}
 	ring := NewRing(10)
 	for i := 0; i < 2; i++ { // the warning is logged once per role; shown once
@@ -71,6 +80,9 @@ func TestTakeOpenIssuesBlockingAndNeedsYou(t *testing.T) {
 
 	if len(snap.Open) != 3 || snap.Open[0].Block == nil || snap.Open[0].Block.Code != BlockHeld || snap.Open[2].Block != nil {
 		t.Fatalf("Open = %+v", snap.Open)
+	}
+	if snap.Open[2].Body != "details" {
+		t.Fatalf("Body not copied: %+v", snap.Open[2])
 	}
 	if !snap.OpenAsOf.Equal(now) {
 		t.Fatalf("OpenAsOf = %v", snap.OpenAsOf)

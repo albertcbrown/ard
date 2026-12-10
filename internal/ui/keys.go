@@ -105,10 +105,20 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			if m.open != nil {
 				_ = m.open(IssueURL(m.Repo, m.detailIssue))
 			}
-		case "j", "down":
+		case "j":
 			m.nextBlocked(1)
-		case "k", "up":
+		case "k":
 			m.nextBlocked(-1)
+		case "down":
+			m.detailJobMove(1)
+		case "up":
+			m.detailJobMove(-1)
+		case "pgdown", "ctrl+d":
+			m.detailScrollBy(5)
+		case "pgup", "ctrl+u":
+			m.detailScrollBy(-5)
+		case "enter":
+			// Inert until part 3 (open a job) lands.
 		case "?":
 			m.help = true
 		case "q":
