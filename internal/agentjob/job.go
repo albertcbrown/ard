@@ -65,7 +65,13 @@ type CommentWriter interface {
 // PostOnce posts text with marker as its first line unless a comment already
 // starts with marker. The marker makes a replay after a crash safe.
 func PostOnce(ctx context.Context, r CommentReader, w CommentWriter, n int, marker, text string) error {
-	cs, err := r.ListComments(ctx, n, time.Time{})
+	return PostOnceSince(ctx, r, w, n, marker, text, time.Time{})
+}
+
+// PostOnceSince is PostOnce that looks only at comments newer than since, so
+// the scan stays bounded on a long-lived issue. A zero since reads them all.
+func PostOnceSince(ctx context.Context, r CommentReader, w CommentWriter, n int, marker, text string, since time.Time) error {
+	cs, err := r.ListComments(ctx, n, since)
 	if err != nil {
 		return fmt.Errorf("issue %d: list comments: %w", n, err)
 	}
