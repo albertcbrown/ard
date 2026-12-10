@@ -16,6 +16,7 @@ import (
 
 type holdCall struct {
 	n       int
+	label   string
 	release bool
 }
 
@@ -24,8 +25,8 @@ func holdModel(view int, calls *[]holdCall, labels []string) Model {
 	s.Open = []snapshot.OpenIssue{{Number: 7, Title: "Held \x1b[31mthing\x1b[0m", Labels: labels}}
 	s.Issues = []snapshot.IssueView{{Issue: 7, State: "blocked"}}
 	s.Queue = nil
-	m := model(80, 24, s).WithHold(func(n int, release bool) (string, error) {
-		*calls = append(*calls, holdCall{n, release})
+	m := model(80, 24, s).WithHold(func(n int, label string, release bool) (string, error) {
+		*calls = append(*calls, holdCall{n, label, release})
 		return fmt.Sprintf("done #%d", n), nil
 	})
 	m.view = view
@@ -46,7 +47,11 @@ func TestHoldKeyPrompts(t *testing.T) {
 		{"release in view 3", 3, []string{"ard:needs-human"}, "h", "Release #7 (remove ard:needs-human from the issue and its PR)? [y/N]", true, true},
 		{"hold in view 3", 3, nil, "h", "Hold #7 (add ard:needs-human)? [y/N]", true, false},
 		{"hold in view 1", 1, []string{"ard:approved"}, "h", "Hold #7", true, false},
-		{"H elsewhere inert", 3, nil, "H", "", false, false},
+		{"hold in view 3", 3, nil, "H", "Hold #7 (add ard:hold; ard stops working on it)? [y/N]", true, false},
+		{"release hold in view 3", 3, []string{"ard:hold"}, "H", "Release hold on #7 (remove ard:hold)? [y/N]", true, true},
+		{"hold with needs-human only", 3, []string{"ard:needs-human"}, "H", "Hold #7 (add ard:hold", true, false},
+		{"hold in view 1", 1, nil, "H", "Hold #7 (add ard:hold", true, false},
+		{"hold in view 4", 4, nil, "H", "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []holdCall
@@ -61,7 +66,7 @@ func TestHoldKeyPrompts(t *testing.T) {
 			if m.confirmHold.Release != tc.release || m.confirmHold.Issue != 7 {
 				t.Fatalf("prompt %+v", m.confirmHold)
 			}
-			if out := ansi.Strip(Render(m)); !strings.Contains(out, tc.prompt) {
+			if out := ansi.Strip(Render(m)); tc.prompt != "" && !strings.Contains(out, tc.prompt) {
 				t.Fatalf("no %q in:\n%s", tc.prompt, out)
 			}
 		})
@@ -87,7 +92,7 @@ func TestHoldKeyConfirm(t *testing.T) {
 				msg := cmd()
 				n, _ := m.Update(msg)
 				m = n.(Model)
-				if len(calls) != 1 || calls[0] != (holdCall{7, true}) {
+				if len(calls) != 1 || calls[0] != (holdCall{7, "ard:needs-human", true}) {
 					t.Fatalf("calls %v", calls)
 				}
 				if m.toast != "done #7" {
@@ -104,7 +109,7 @@ func TestHoldKeyError(t *testing.T) {
 	s := fixed()
 	s.Open = []snapshot.OpenIssue{{Number: 7, Title: "t"}}
 	s.Issues = []snapshot.IssueView{{Issue: 7}}
-	m := model(80, 24, s).WithHold(func(int, bool) (string, error) { return "", errors.New("bad\x1b[31m") })
+	m := model(80, 24, s).WithHold(func(int, string, bool) (string, error) { return "", errors.New("bad\x1b[31m") })
 	m.view, m.selected = 3, 0
 	m, _ = press(m, "h")
 	m, cmd := press(m, "y")
@@ -132,6 +137,10 @@ func TestHoldKeyDetail(t *testing.T) {
 	if !m.detail {
 		t.Fatal("detail not open")
 	}
+	hm, _ := press(m, "H")
+	if hm.confirmHold == nil || hm.confirmHold.Label != "ard:hold" || hm.confirmHold.Release {
+		t.Fatalf("H prompt %+v", hm.confirmHold)
+	}
 	m, _ = press(m, "h")
 	if m.confirmHold == nil || !m.confirmHold.Release || m.confirmHold.Issue != 7 {
 		t.Fatalf("prompt %+v", m.confirmHold)
@@ -146,22 +155,57 @@ func TestHoldKeyDetail(t *testing.T) {
 	}
 }
 
-func TestHoldKeyFor(t *testing.T) {
-	if holdKeyFor(2) != "H" || holdKeyFor(3) != "h" {
-		t.Fatal("wrong keys")
-	}
+func TestHoldFooterView2(t *testing.T) {
 	var calls []holdCall
 	m := holdModel(2, &calls, nil)
-	if f := m.footer(); !strings.Contains(f, "H hold/release") || !strings.Contains(f, "h/l stage") {
+	if f := m.footer(); !strings.Contains(f, "h needs-human  H hold") || !strings.Contains(f, "←/→ stage") || strings.Contains(f, "h/l") {
 		t.Fatalf("view 2 footer %q", f)
 	}
 }
 
+func TestHoldLabelCall(t *testing.T) {
+	var calls []holdCall
+	m, _ := press(holdModel(3, &calls, []string{"ard:hold"}), "H")
+	m, cmd := press(m, "y")
+	n, _ := m.Update(cmd())
+	m = n.(Model)
+	if len(calls) != 1 || calls[0] != (holdCall{7, "ard:hold", true}) {
+		t.Fatalf("calls %v", calls)
+	}
+}
+
+func TestHoldToastRunningJob(t *testing.T) {
+	for _, tc := range []struct {
+		stage, line, want string
+	}{
+		{"worker", "held #7", "held #7; the running worker job finishes first"},
+		{"worker", "dry-run: would hold #7", "dry-run: would hold #7"},
+		{"triage", "held #7", "held #7"},
+	} {
+		var calls []holdCall
+		m := holdModel(3, &calls, nil)
+		m.snap.Running = []snapshot.RunningJob{{Issue: 7, Stage: tc.stage}}
+		n, _ := m.Update(holdDoneMsg{n: 7, label: "ard:hold", line: tc.line})
+		if got := n.(Model).toast; got != tc.want {
+			t.Fatalf("toast %q, want %q", got, tc.want)
+		}
+	}
+	var calls []holdCall
+	n, _ := holdModel(3, &calls, nil).Update(holdDoneMsg{n: 7, label: "ard:hold", line: "held #7"})
+	if got := n.(Model).toast; got != "held #7" {
+		t.Fatalf("toast %q", got)
+	}
+}
+
 func TestHoldGolden(t *testing.T) {
-	for name, labels := range map[string][]string{"hold-release": {"ard:needs-human"}, "hold-add": nil} {
+	for name, labels := range map[string][]string{"hold-release": {"ard:needs-human"}, "hold-add": nil, "hold-label-release": {"ard:hold"}, "hold-label-add": nil} {
 		t.Run(name, func(t *testing.T) {
 			var calls []holdCall
-			m, _ := press(holdModel(3, &calls, labels), "h")
+			key := "h"
+			if strings.HasPrefix(name, "hold-label") {
+				key = "H"
+			}
+			m, _ := press(holdModel(3, &calls, labels), key)
 			for _, sz := range [][2]int{{80, 24}, {18, 8}} {
 				m.width, m.height = sz[0], sz[1]
 				out := Render(m)
@@ -203,11 +247,15 @@ func TestHoldKeyView2(t *testing.T) {
 		t.Fatalf("card issue %d", m.cardIssue())
 	}
 	h, _ := press(m, "h")
-	if h.confirmHold != nil {
-		t.Fatal("h opened the prompt in view 2")
+	if h.confirmHold == nil || h.confirmHold.Label != "ard:needs-human" || !h.confirmHold.Release || h.confirmHold.Issue != 7 {
+		t.Fatalf("h prompt %+v", h.confirmHold)
 	}
 	H, _ := press(m, "H")
-	if H.confirmHold == nil || !H.confirmHold.Release || H.confirmHold.Issue != 7 {
-		t.Fatalf("prompt %+v", H.confirmHold)
+	if H.confirmHold == nil || H.confirmHold.Label != "ard:hold" || H.confirmHold.Release || H.confirmHold.Issue != 7 {
+		t.Fatalf("H prompt %+v", H.confirmHold)
+	}
+	l, _ := press(m, "l")
+	if l.stage != m.stage || l.confirmHold != nil {
+		t.Fatal("l is not inert in view 2")
 	}
 }

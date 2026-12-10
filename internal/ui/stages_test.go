@@ -101,13 +101,13 @@ func TestStagesBreakpoints(t *testing.T) {
 
 func TestStagesKeys(t *testing.T) {
 	m := stagesModel(160, 45, busyStages())
-	m, _ = send(m, "h")
+	m, _ = send(m, "left")
 	if m.stage != 0 {
-		t.Fatalf("h clamp: %d", m.stage)
+		t.Fatalf("left clamp: %d", m.stage)
 	}
-	m, _ = send(m, "l")
+	m, _ = send(m, "right")
 	if m.stage != stYou {
-		t.Fatalf("l: %d", m.stage)
+		t.Fatalf("right: %d", m.stage)
 	}
 	m, _ = send(m, "j", "j", "j", "j", "j")
 	if m.card != 2 {
@@ -128,11 +128,11 @@ func TestStagesKeys(t *testing.T) {
 	if m.cardWhy {
 		t.Fatal("enter should hide")
 	}
-	m, _ = send(m, "l", "l", "l", "l", "l", "l")
+	m, _ = send(m, "right", "right", "right", "right", "right", "right")
 	if m.stage != stDone {
-		t.Fatalf("l clamp: %d", m.stage)
+		t.Fatalf("right clamp: %d", m.stage)
 	}
-	m, _ = send(m, "h", "tab", "2")
+	m, _ = send(m, "left", "tab", "2")
 	if m.view != 2 || m.stage != stMerge {
 		t.Fatalf("focus lost: view %d stage %d", m.view, m.stage)
 	}

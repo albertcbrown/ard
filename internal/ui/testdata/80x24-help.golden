@@ -13,12 +13,12 @@
 ║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
-║   h                 hold / release: toggle ard:needs-human (asks y/N); view… ║
+║   h                 needs-human: toggle ard:needs-human (asks y/N)           ║
+║   H                 hold: toggle ard:hold (asks y/N)                         ║
 ║   o                 open the issue in the browser                            ║
 ║                                                                              ║
 ║ Controller                                                                   ║
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering… ║
 ║   r  ctrl+l         wipe and redraw the whole screen                         ║
-║   q                 quit (asks)                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

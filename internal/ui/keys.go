@@ -79,17 +79,19 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if key != "y" || m.hold == nil {
 			return m, nil // default No: every other key cancels
 		}
-		n, release, run := it.Issue, it.Release, m.hold
+		n, label, release, run := it.Issue, it.Label, it.Release, m.hold
 		m.status = fmt.Sprintf("updating #%d...", n)
 		return m, func() tea.Msg {
-			line, err := run(n, release)
-			return holdDoneMsg{n: n, release: release, line: line, err: err}
+			line, err := run(n, label, release)
+			return holdDoneMsg{n: n, label: label, release: release, line: line, err: err}
 		}
 	}
 	if m.detail {
 		switch key {
-		case "h", "H":
-			m.holdKey(m.detailIssue)
+		case "h":
+			m.holdKey(m.detailIssue, labels.NeedsHuman)
+		case "H":
+			m.holdKey(m.detailIssue, labels.Hold)
 		case "esc":
 			m.closeDetail()
 		case "o":
@@ -140,7 +142,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "-", "_":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
 	case "h":
-		m.holdKey(m.selectedIssue())
+		m.holdKey(m.selectedIssue(), labels.NeedsHuman)
+	case "H":
+		m.holdKey(m.selectedIssue(), labels.Hold)
 	case "a":
 		if n := m.selectedIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
@@ -190,21 +194,21 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// holdKey opens the hold or release prompt for issue n: release when the
-// issue carries ard:needs-human, hold when it does not.
-func (m *Model) holdKey(n int) {
+// holdKey opens the hold or release prompt for issue n and label: release
+// when the issue carries the label, hold when it does not.
+func (m *Model) holdKey(n int, label string) {
 	if m.hold == nil || n <= 0 {
 		return
 	}
 	release := false
 	if oi := findOpen(m.snap, n); oi != nil {
 		for _, l := range oi.Labels {
-			if l == labels.NeedsHuman {
+			if l == label {
 				release = true
 			}
 		}
 	}
-	m.confirmHold = &holdPrompt{Issue: n, Release: release}
+	m.confirmHold = &holdPrompt{Issue: n, Label: label, Release: release}
 	m.status = ""
 }
 
