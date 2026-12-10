@@ -451,6 +451,18 @@ func TestPushFailures(t *testing.T) {
 	}
 }
 
+func TestPushMainMovedHolds(t *testing.T) {
+	h := newHarness(t, noTests)
+	h.issue("t")
+	h.code.err = committer.ErrMainMoved
+	h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, nil)
+	h.mustTick()
+	fc := h.only()
+	if fc.Opts.Cause.Kind == closeout.CauseNoProcess || fc.Opts.Worker == nil || !strings.Contains(fc.Opts.Worker.Hold, "new conflict round") {
+		t.Errorf("opts = %+v", fc.Opts)
+	}
+}
+
 func TestCreatePRFailure(t *testing.T) {
 	h := newHarness(t, noTests)
 	h.issue("t")

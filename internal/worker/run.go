@@ -720,6 +720,8 @@ func (jb *job) push(ctx context.Context, s step, v Verdict) (string, bool) {
 		switch {
 		case errors.Is(err, committer.ErrBranchExists):
 			kind = "branch exists"
+		case errors.Is(err, committer.ErrMainMoved):
+			kind = "main moved"
 		case errors.Is(err, committer.ErrConflict):
 			kind = "conflict"
 		case errors.Is(err, committer.ErrBranchGone):
@@ -733,6 +735,10 @@ func (jb *job) push(ctx context.Context, s step, v Verdict) (string, bool) {
 		if jb.mainTip != "" && strings.Contains(strings.ToLower(err.Error()), "workflow") {
 			// GitHub refuses a merge that brings in workflow changes when the App lacks that permission.
 			jb.finishWithPR(ctx, s, "GitHub rejected the merge with main, which changes workflow files the App may not push; a person must update the branch", closeout.Cause{})
+			return "", false
+		}
+		if errors.Is(err, committer.ErrMainMoved) {
+			jb.finishWithPR(ctx, s, "main changed files this branch also changes after the merge was prepared; a new conflict round is needed", closeout.Cause{})
 			return "", false
 		}
 		if errors.Is(err, committer.ErrTransient) {
