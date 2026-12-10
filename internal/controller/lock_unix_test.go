@@ -13,12 +13,18 @@ import (
 	"testing"
 )
 
+// helperLock keeps the helper process's lock reachable, so a GC cannot
+// finalize its *os.File and close the descriptor, which drops the flock.
+var helperLock *Leader
+
 func TestMain(m *testing.M) {
 	if p := os.Getenv("ARD_LOCK_HELPER"); p != "" {
-		if _, err := AcquireLeader(p); err != nil {
+		l, err := AcquireLeader(p)
+		if err != nil {
 			os.Stdout.WriteString("err " + err.Error() + "\n")
 			os.Exit(1)
 		}
+		helperLock = l
 		os.Stdout.WriteString("ok\n")
 		select {} // hold the lock until killed
 	}
