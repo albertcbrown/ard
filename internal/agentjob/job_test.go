@@ -132,3 +132,48 @@ func TestSaveHandle(t *testing.T) {
 	}
 	SaveHandle(context.Background(), &handles{err: errors.New("x")}, log, "J1", executor.Handle{}) // logged, not fatal
 }
+
+type sinceComments struct {
+	comments
+	since time.Time
+	err   error
+}
+
+func (c *sinceComments) ListComments(_ context.Context, _ int, since time.Time) ([]github.Comment, error) {
+	c.since = since
+	return c.cs, c.err
+}
+
+func TestPostOnceSince(t *testing.T) {
+	ctx := context.Background()
+	since := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	c := &sinceComments{}
+	for i := 0; i < 2; i++ {
+		if err := PostOnceSince(ctx, c, &c.comments, 5, "<!-- m -->", "t", since); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(c.cs) != 1 || !c.since.Equal(since) {
+		t.Errorf("comments = %+v since = %v", c.cs, c.since)
+	}
+	if err := PostOnceSince(ctx, c, &c.comments, 5, "<!-- m -->", "t", time.Time{}); err != nil || len(c.cs) != 1 || !c.since.IsZero() {
+		t.Errorf("zero since: %v %d", err, len(c.cs))
+	}
+	c.err = errors.New("boom")
+	if err := PostOnceSince(ctx, c, &c.comments, 5, "<!-- x -->", "t", since); err == nil || !strings.Contains(err.Error(), "list comments") {
+		t.Errorf("list error = %v", err)
+	}
+}
+
+type failWriter struct{}
+
+func (failWriter) CreateComment(context.Context, int, string) (github.Comment, error) {
+	return github.Comment{}, errors.New("nope")
+}
+
+func TestPostOnceSinceCreateError(t *testing.T) {
+	err := PostOnceSince(context.Background(), &comments{}, failWriter{}, 5, "<!-- m -->", "t", time.Time{})
+	if err == nil || !strings.Contains(err.Error(), "comment") {
+		t.Errorf("err = %v", err)
+	}
+}

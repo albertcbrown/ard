@@ -52,6 +52,7 @@ type Book struct {
 	mu       sync.Mutex
 	entries  map[string]entry
 	readings map[string]Reading
+	missed   int
 	meta     Meta
 	now      func() time.Time
 	log      *slog.Logger
@@ -82,6 +83,9 @@ func Open(ctx context.Context, m Meta, now func() time.Time, log *slog.Logger) (
 		}
 	}
 	if err := b.loadReadings(ctx); err != nil {
+		return nil, err
+	}
+	if err := b.loadMissed(ctx); err != nil {
 		return nil, err
 	}
 	return b, nil

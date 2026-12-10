@@ -49,6 +49,11 @@ type GateResult struct {
 	Serial bool
 	// Reason names the window and threshold that decided; empty when allowed.
 	Reason string
+	// Window is the window of the reading that decided (WindowFiveHour or
+	// WindowSevenDay); empty when allowed.
+	Window string
+	// ResetsAt is that reading's reset time; zero when unknown.
+	ResetsAt time.Time
 }
 
 // Percent normalises a utilization as the stream reports it: a value of at
@@ -90,20 +95,21 @@ func (b *Book) Gate(p Policy, tier Tier) GateResult {
 		}
 	}
 	var res GateResult
-	deny := func(until time.Time, format string, args ...any) {
+	deny := func(r *Reading, until time.Time, format string, args ...any) {
 		if !res.Deny {
 			res.Deny, res.Until, res.Reason = true, until, fmt.Sprintf(format, args...)
+			res.Window, res.ResetsAt = r.Window, r.ResetsAt
 		}
 	}
 	if five != nil {
 		u := Percent(five.Utilization)
 		switch {
 		case u >= float64(p.StopAllPct):
-			deny(five.ResetsAt, "5-hour usage %.0f%% is at the stop-all threshold %d%%", u, p.StopAllPct)
+			deny(five, five.ResetsAt, "5-hour usage %.0f%% is at the stop-all threshold %d%%", u, p.StopAllPct)
 		case u >= float64(p.StopWorkersPct):
 			res.Serial = true
 			if tier == TierWorker {
-				deny(five.ResetsAt, "5-hour usage %.0f%% is at the stop-workers threshold %d%%", u, p.StopWorkersPct)
+				deny(five, five.ResetsAt, "5-hour usage %.0f%% is at the stop-workers threshold %d%%", u, p.StopWorkersPct)
 			}
 		}
 	}
@@ -112,13 +118,13 @@ func (b *Book) Gate(p Policy, tier Tier) GateResult {
 		day := WeeklyDay(week.ResetsAt, now)
 		switch {
 		case u >= float64(p.WeeklyStopAllPct):
-			deny(week.ResetsAt, "weekly usage %.0f%% is at the stop-all threshold %d%%", u, p.WeeklyStopAllPct)
+			deny(week, week.ResetsAt, "weekly usage %.0f%% is at the stop-all threshold %d%%", u, p.WeeklyStopAllPct)
 		case tier == TierWorker && u >= float64(p.WeeklyByDay[day-1]):
 			until := week.ResetsAt
 			if !until.IsZero() && day < 7 {
 				until = until.Add(-weekLen).Add(time.Duration(day) * dayLen)
 			}
-			deny(until, "weekly usage %.0f%% is at the day-%d threshold %d%%", u, day, p.WeeklyByDay[day-1])
+			deny(week, until, "weekly usage %.0f%% is at the day-%d threshold %d%%", u, day, p.WeeklyByDay[day-1])
 		}
 	}
 	return res
