@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -89,4 +90,31 @@ func (c *capFile) Close() error {
 	err := c.f.Close()
 	c.f = nil
 	return err
+}
+
+// redirectStderr points os.Stderr at w for the UI's lifetime and returns a
+// restore func (safe to call more than once). A pipe feeds w, so w's own
+// rotation keeps working; fd 2 itself is untouched, so Go runtime panic
+// traces, which write to fd 2, still reach the terminal.
+func redirectStderr(w io.Writer) (func(), error) {
+	r, pw, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	old := os.Stderr
+	os.Stderr = pw
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = io.Copy(w, r)
+		r.Close()
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			os.Stderr = old
+			pw.Close()
+			<-done
+		})
+	}, nil
 }
