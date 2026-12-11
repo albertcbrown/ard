@@ -2,19 +2,20 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
+verdict: approve
 findings:
-  - file: "docs/proposal.md-e"
-    severity: high
-    blocking: true
+  - file: "internal/ui/stages_test.go"
+    line: 391
+    severity: low
     message: |
-      The 650-line stray backup file `docs/proposal.md-e` (a leftover of a macOS `sed -i` call) is still committed.
-      Nobody asked for it, and it duplicates the whole proposal and will drift from the real file. Delete it from the PR.
+      TestCardAlignment computes `costEnd` for W=77 and then overwrites it with an unused value, and only checks cost right edges at W=55. The W=77 branch is dead code. Drop it or assert the 1-row cost column offsets directly.
 ---
-The card layout change itself still follows the plan and its tests pass. The previous blocking finding is not fixed: the stray `docs/proposal.md-e` backup file is still in the diff, so this needs changes.
+The card layout change follows plan.md, the stray `docs/proposal.md-e` file is gone from the diff, and the new tests cover the bands, alignment, selection and cost. Approved, with one low note on a test.
 
 ## Checks
-- Tests: `go test ./internal/ui` passes. I did not re-run lint or coverage this round; the code under `internal/ui` is unchanged in substance from the previous round, where `make lint` reported nothing on the changed files and coverage was 92.6%.
+- Lint: `make lint` stops on `internal/roles/testdata/docs/skips/src/_x.go` (a parse error in a testdata file the change did not touch). It reported nothing on the changed files.
+- Tests: `go test ./internal/ui -cover` passes, coverage 92.6%.
+- Diff coverage: the new functions (`cardRows`, `colWidths`, `cardCells`, `cardLines`) are all exercised by `TestCardRows`, `TestCardSelection`, `TestCardCost`, `TestStagesBands` and the goldens.
 
 ## Previous findings
-- docs/proposal.md-e: still present
+- docs/proposal.md-e: resolved. The file is no longer in the diff.
