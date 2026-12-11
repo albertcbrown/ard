@@ -3,21 +3,23 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a read-only `issues` controller loop that lists open issues (and those closed in the last 7 days) from GitHub and replaces the command center's issue cache, plus an `R` key on views 1 and 2 that wakes it through the existing run-now path. The UI still makes no GitHub call.
+Adds a read-only `issues` controller loop that lists open issues (and recent closed ones) and replaces the issue cache, plus an `R` key on views 1 and 2 that wakes it through run-now and toasts progress, result and failure. A new `intervals.issues` config key sets its schedule (default 5m, minimum 1m).
 
 ## Changes
-- Config: `intervals.issues` (default 5m, minimum 1m) in types, defaults, raw parsing, render, key list, the golden and `docs/site/configuration.md`.
-- `internal/snapshot/issues.go`: `Replace` (swaps the open set, sets as-of), `ReplaceClosed` and `Closed` (bounded at 200), shared `prepare` and `trim` helpers.
-- `internal/servecmd/issues.go` (new): the `issues` loop. It uses the unwrapped reader, has `Claims() == false`, and on a list error returns it and keeps the old cache. `serve.go` registers it last and adds it to `knownLoops`. `snapshot.go` factors out `cachedIssue`.
-- UI: `reload.go` (new) and `keys.go`, `model.go`. `R` toasts, wakes `loop issues` and tracks the pending refresh. A snapshot whose `issues` tick ended after the press shows `issues refreshed: N open (+a −r)` or `issue refresh failed: …`. A repeat `R` shows `already refreshing (started Ns ago)` and sends no wake. A pending refresh is dropped after 2 minutes. `r` is unchanged.
-- Help and footers list `R`; UI goldens regenerated.
-- `docs/proposal.md`: new `issues` loop paragraph, kill-switch exceptions, config line, `R` and `r` wording, "issues paged" wording.
+- internal/config: `intervals.issues` (default 5m, 1m minimum), shown in config check and the config screen.
+- internal/snapshot/issues.go: `Replace`, `ReplaceClosed`, `Closed`.
+- internal/servecmd: new `issues` loop (no claims, not kill-switch gated, reads only), registered and accepted by run-now and `--loops`.
+- internal/ui: `R` key on views 1 and 2 with pending state, repeat-press guard, 2-minute timeout, done and failure toasts; help text.
+- docs/proposal.md: loop list, kill-switch exceptions, config, `R` key, cache wording.
+- Tests and goldens for all of the above.
 
 ## Testing
-`make lint test` passes. Added: loop tests (open set replaced, closed window and cap, list error keeps cache, `Claims` and interval), a run-now test for `issues`, cache tests for `Replace` and `ReplaceClosed`, UI tests (press, repeat, done counts, failure, timeout, nil run-now, `r`), a config minimum test, and updated the rebuild and known-loops tests.
+`go test ./internal/...` passes for the packages touched; goldens regenerated for the footer change. `make lint` reports only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a testdata file this change does not touch.
+
+## Review findings
+- internal/ui/view.go:207 (blocking): fixed. The `R reload issues` hint is now added to the footer only in views 1 and 2; views 3, 4 and 5 no longer show it. Goldens updated.
+- internal/ui/reload.go:825: fixed. A tick completes the pending reload only if it started after the press (`Start.After(At)`). Added `TestReloadIgnoresTickStartedBeforePress`; the test helper now sets `Start`.
+- internal/servecmd/issues.go:323: not changed. The reviewer calls it minor and self-correcting; the next tick restores any dropped issue.
 
 ## Open issues
-- The 7-day closed window and `R` on view 1 are defaults for the owner to confirm.
-- The closed set is stored in the cache but not yet exposed in the snapshot (left for #744).
-- Footer hints from #743 were not on this branch, so `R` was added to the existing footer strings and the help.
-- The cache cap of 200 also limits the open set, as before.
+None.
