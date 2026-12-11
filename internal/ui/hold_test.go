@@ -50,7 +50,7 @@ func TestHoldKeyPrompts(t *testing.T) {
 		{"hold in view 3", 3, nil, "H", "Hold #7? Adds ard:hold", true, false},
 		{"release hold in view 3", 3, []string{"ard:hold"}, "H", "Release hold on #7? [y/N]", true, true},
 		{"hold with needs-human only", 3, []string{"ard:needs-human"}, "H", "Hold #7? Adds ard:hold", true, false},
-		{"hold in view 1", 1, nil, "H", "Hold #7? Adds ard:hold", true, false},
+		{"hold in view 1", 1, []string{"ard:approved"}, "H", "Hold #7? Adds ard:hold", true, false},
 		{"hold in view 4", 4, nil, "H", "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

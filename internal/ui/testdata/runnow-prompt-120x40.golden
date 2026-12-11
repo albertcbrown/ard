@@ -4,7 +4,7 @@ Run scanner architecture now? [y/N]
 │▸ ! #56   needs-human    kimi agent adapter                $4.00│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   ┃
 │  ? #659  not-approved   flaky lock test under -race       $0.22│┃                                                    ┃
 │  ~ #643  checks-pending lint: errcheck in internal/lim…       -│┃scanners   due  every 2m                            ┃
-│  + #538  done           docs: findings in github/query    $0.43│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   ┃
+│  - #538  idle           docs: findings in github/query    $0.43│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   ┃
 │                                                                │┃                                                    ┃
 │                                                                │┃                 last   next  every                 ┃
 │                                                                │┃> architecture     5h    19h    24h                 ┃
