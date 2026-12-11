@@ -9,24 +9,26 @@ findings:
     severity: high
     blocking: true
     message: |
-      plan.md's test plan names a layout-bands test that checks the next column starts in the same place for loop and scanner rows. It was not written.
-      TestTickRowsLayout only checks that rows are at most w wide and that there are no blank lines. The shared alignment, the "every dropped" and "names shortened" bands, and the selected row keeping its columns with the "> " marker are never asserted. loopCols (dashboard.go:740) hardcodes nextW=7 and pad=nameW+7, which silently depend on scannerRow's column math. Add a test with loops and scanners where the "next" column's end offset is equal in both row kinds, at wide, every-dropped, shortened and minimum widths, and for a selected row.
+      The layout-bands test that plan.md names (the next column starts in the same place for loop and scanner rows) is still not written.
+      TestTickRowsLayout only checks that rows are at most w wide and that no row is blank. Nothing asserts shared alignment, the "every dropped" and "names shortened" bands, or that a selected row keeps its columns with the "> " marker. loopCols (dashboard.go:741) hardcodes nextW=7 and depends on scannerRow's column math. Add a test with loops and scanners that compares the end offset of the "next" column across both row kinds at wide, every-dropped, shortened and minimum widths, and for a selected row.
   - file: "internal/ui/dashboard_test.go"
     line: 247
     severity: low
-    blocking: false
     message: |
-      TestTickText does not cover the zero NextAt case ("now"), and TestTickRowsLayout only covers it through the "x" loop with no assertion on its text.
+      TestTickText does not cover the zero NextAt case ("now"). TestTickRowsLayout reaches it only through the "x" loop, with no assertion on its text.
   - file: "docs/proposal.md-e"
     severity: medium
-    blocking: false
     message: |
-      The patch deletes docs/proposal.md-e, a stray sed backup on main. The issue and plan did not ask for this. The worker disclosed it, and the file held conflict markers, so deleting it looks right. Keep it out of the PR's intent or confirm with the owner.
+      The patch deletes docs/proposal.md-e, a stray sed backup that holds conflict markers. Neither the issue nor the plan asked for this. The worker disclosed it and the deletion looks right, but the owner should confirm it.
 ---
-The change matches plan.md in the code (formatter, shared layout, render-time clock, bar removed), and tests and goldens pass. It needs changes because the plan's alignment/layout-bands test is missing, so the core shared-column behaviour is unverified.
+Still needs changes. The only commit since the previous round adds review artifacts under .ard/ and changes no code, so the missing alignment and layout-bands test from plan.md is still missing. The implementation otherwise matches plan.md, including the owner's countdown format.
 
 ## Checks
-- `go test ./internal/ui/`: passes; coverage is 92.6% of the package.
-- `make lint`: runs `go vet ./...`. It reports only a parse error in internal/roles/testdata/docs/skips/src/_x.go, a file the change did not touch. Nothing was reported on the changed files.
-- Network and checksum checks: not applicable, no fetched files.
-- I did not hand-check all 21 regenerated goldens beyond a sample.
+- Lint: not re-run, because the code is unchanged since the previous round. That run (`make lint`, which runs `go vet`) reported only a pre-existing parse error in a testdata file the change does not touch.
+- Diff coverage: not re-run for the same reason. The previous round measured 92.6% of the ui package.
+- Fetched files and checksums: not applicable.
+
+## Previous findings
+- internal/ui/dashboard_test.go (layout-bands test): still present
+- internal/ui/dashboard_test.go (TestTickText zero NextAt): still present
+- docs/proposal.md-e: still present, not blocking
