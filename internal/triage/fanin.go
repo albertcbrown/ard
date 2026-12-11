@@ -345,6 +345,9 @@ func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker str
 			return err
 		}
 	}
+	if wait, err := t.blockerGate(ctx, is); err != nil || wait {
+		return err
+	}
 	if err := l.d.Effects.AddLabels(ctx, n, labels.Request(labels.StageWorker, worker)); err != nil {
 		return fmt.Errorf("triage gate issue %d: add worker label: %w", n, err)
 	}

@@ -49,6 +49,7 @@ const (
 	TestsFailed    = "ard:tests:failed"
 	Keep           = "ard:keep"
 	Pause          = "ard:pause"
+	Waiting        = "ard:waiting" // approved but blocked by an open dependency
 )
 
 // The priority labels. Humans set them; ard never does. Unlabelled counts as
@@ -63,9 +64,9 @@ const (
 // DefaultPriority is the priority of an item with no priority label.
 const DefaultPriority = 2
 
-// Static lists the thirteen static labels in a fixed order.
+// Static lists the fourteen static labels in a fixed order.
 func Static() []string {
-	return []string{Pending, ExecutorFailed, NeedsHuman, NeedsApproval, Hold, Approved, TestsFailed, Keep, Pause, P0, P1, P2, P3}
+	return []string{Pending, ExecutorFailed, NeedsHuman, NeedsApproval, Hold, Approved, TestsFailed, Keep, Pause, Waiting, P0, P1, P2, P3}
 }
 
 // Priorities lists the priority labels, highest priority first.
