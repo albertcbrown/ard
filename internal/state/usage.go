@@ -292,3 +292,76 @@ func (s *Store) RoleWorstTokens(ctx context.Context, k RoleKey) (int64, error) {
 	}
 	return n, nil
 }
+
+// PeriodBounds is one named period for SpendPeriods: usage recorded at or
+// after From counts in it.
+type PeriodBounds struct {
+	Name string
+	From time.Time
+}
+
+// SpendPeriods sums step usage for several periods in one pass, per
+// (stage, role) and for the whole repo. Each result slice has one Spend per
+// bound, in the order of bounds. All periods are open-ended, so a step counts
+// in every period whose From is not after it.
+func (s *Store) SpendPeriods(ctx context.Context, bounds []PeriodBounds) (map[RoleKey][]Spend, []Spend, error) {
+	n := len(bounds)
+	repo := make([]Spend, n)
+	per := map[RoleKey][]Spend{}
+	if n == 0 {
+		return per, repo, nil
+	}
+	minFrom := bounds[0].From.Unix()
+	cols := make([]string, 0, 2*n)
+	args := make([]any, 0, 3*n+1)
+	for _, b := range bounds {
+		if u := b.From.Unix(); u < minFrom {
+			minFrom = u
+		}
+		cols = append(cols,
+			`COALESCE(SUM(CASE WHEN u.recorded_at >= ? THEN u.cost_usd END), 0)`,
+			`COALESCE(SUM(u.recorded_at >= ? AND u.cost_usd IS NULL), 0)`)
+		args = append(args, b.From.Unix(), b.From.Unix())
+	}
+	args = append(args, minFrom)
+	rows, err := s.db.QueryContext(ctx, `SELECT j.stage, j.role, `+strings.Join(cols, ", ")+`
+		FROM step_usage u JOIN jobs j ON j.id = u.job_id
+		WHERE u.recorded_at >= ? GROUP BY j.stage, j.role`, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("spend periods: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k RoleKey
+		sp := make([]Spend, n)
+		dest := []any{&k.Stage, &k.Role}
+		for i := range sp {
+			dest = append(dest, &sp[i].USD, &sp[i].Unpriced)
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, nil, fmt.Errorf("spend periods: %w", err)
+		}
+		per[k] = sp
+		for i := range sp {
+			repo[i].USD += sp[i].USD
+			repo[i].Unpriced += sp[i].Unpriced
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("spend periods: %w", err)
+	}
+	return per, repo, nil
+}
+
+// EarliestUsage is the time of the oldest step_usage row; ok is false when
+// there are none.
+func (s *Store) EarliestUsage(ctx context.Context) (time.Time, bool, error) {
+	var m sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MIN(recorded_at) FROM step_usage`).Scan(&m); err != nil {
+		return time.Time{}, false, fmt.Errorf("earliest usage: %w", err)
+	}
+	if !m.Valid {
+		return time.Time{}, false, nil
+	}
+	return time.Unix(m.Int64, 0).UTC(), true, nil
+}
