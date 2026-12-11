@@ -2,52 +2,40 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
+verdict: approve
 findings:
-  - file: "internal/ui/testdata/stages-200x60-busy.golden"
-    line: 1
-    severity: high
-    blocking: true
-    message: |
-      TestStagesGolden/stages-200x60-busy fails at Head: the golden still has the old header.
-      The merge of main brought in a stages golden (200x60) that the regeneration of the other goldens did not cover, so it keeps the old frame ("Ard v0.1.2  o/r  [2 Issues]" then "ok  02:34 UTC  today $0.00" is expected now, but the file differs). Run the repo's golden update for internal/ui, check the diff is only the header rows, and commit it. `go test ./internal/ui` must pass.
-  - file: "internal/hoststat/fsid_unix.go"
-    line: 1
-    severity: medium
-    blocking: false
-    message: |
-      Still present: hoststat does not build for non-unix targets. `CGO_ENABLED=0 GOOS=windows go build ./internal/hoststat` fails with `undefined: unix.Statfs_t` (fsid_unix.go has no `//go:build unix`; probe.go:47 uses unix.Statfs directly). Move the Statfs call into a unix-tagged helper with a stub returning fsid 0, or state Windows is unsupported.
   - file: "internal/hoststat/classify_test.go"
-    line: 413
+    line: 415
     severity: medium
     blocking: false
     message: |
-      Still present: only CPU hysteresis is tested. The RAM exit thresholds (87/77) and the disk exit (`down`) thresholds that plan.md lists have no test. Add table cases.
+      Only CPU hysteresis is tested; the RAM exit thresholds (87/77) and the disk exit (`down`) thresholds have no test.
+      Add table cases for MemLevels and DiskLevels `down` values and a tracker run on them.
   - file: "internal/hoststat/sampler_test.go"
     line: 56
     severity: low
     blocking: false
     message: |
-      Still present: TestRollingMean accepts either LevelOK or LevelCrit for the CPU level. Assert the intended level.
+      TestRollingMean now asserts LevelCrit; the comment explains it, so this is fine. The same-clock hold makes the test depend on the frozen clock only.
   - file: "internal/ui/header.go"
     line: 147
     severity: low
     blocking: false
     message: |
-      Still present: the meterSegment comment ends mid-sentence and mentions a `fixed` result that does not exist.
+      Check the meterSegment doc comment: it should say what it returns when no form fits and not mention a `fixed` result.
 ---
-The hoststat and header work still matches plan.md, but `go test ./internal/ui` now fails: the stages-200x60-busy golden, which came in with the merge of main, still has the old header. Regenerate it; the other earlier findings are non-blocking.
+The stages golden failure is fixed and the tests for the changed packages now pass. The hoststat and header work matches plan.md. The remaining gaps (exit-threshold tests for RAM and disk) are non-blocking, so I approve.
 
 ## Checks
-- Lint: not rerun; the previous round found `make lint` stopping on an untouched testdata fixture.
-- Tests: `go test ./internal/hoststat ./internal/snapshot ./internal/servecmd` pass; `./internal/ui` FAILS in TestStagesGolden/stages-200x60-busy.
-- Build: `CGO_ENABLED=0 GOOS=windows go build ./internal/hoststat` fails (see finding).
-- Diff coverage: not rerun; previous round measured 88.6% for hoststat.
+- Lint: not rerun this round.
+- Tests: `go test ./internal/hoststat ./internal/ui ./internal/snapshot ./internal/servecmd` all pass.
+- Build: `CGO_ENABLED=0 GOOS=windows go build ./internal/hoststat` succeeds.
+- Diff coverage: not rerun; the previous round measured 88.6% for hoststat.
 - Fetched files: none; go.sum checksums not re-verified.
 
 ## Previous findings
-- internal/hoststat/fsid_unix.go: still present
-- internal/hoststat/classify_test.go: still present
-- internal/hoststat/sampler_test.go: still present
-- internal/servecmd/serve.go (import grouping): still present (hoststat still in the first import group)
-- internal/ui/header.go: still present
+- internal/ui/testdata/stages-200x60-busy.golden: resolved (`go test ./internal/ui` passes)
+- internal/hoststat/fsid_unix.go: resolved (build tag `unix` plus an `fsid_other.go` stub; Windows build passes)
+- internal/hoststat/classify_test.go: still present (RAM and disk exit thresholds untested)
+- internal/hoststat/sampler_test.go: resolved (asserts LevelCrit)
+- internal/ui/header.go: still present (comment wording, low)
