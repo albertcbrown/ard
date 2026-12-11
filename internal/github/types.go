@@ -122,9 +122,11 @@ type Review struct {
 
 // IssueRef points at another issue or PR.
 type IssueRef struct {
-	Number int
-	IsPR   bool
-	State  State
+	Number      int
+	IsPR        bool
+	State       State
+	StateReason StateReason // BlockedBy only; "" while open
+	Repo        string      // owner/name; "" means this repository
 }
 
 // TimelineEvent is one entry of an issue timeline.

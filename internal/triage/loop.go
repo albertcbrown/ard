@@ -39,6 +39,7 @@ type Reader interface {
 	ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error)
 	ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent, error)
 	GetPermission(ctx context.Context, login string) (github.Permission, error)
+	BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error)
 }
 
 // Effects is the part of effects.Effects the loop uses.
@@ -277,6 +278,8 @@ type tick struct {
 	mainErr  error
 
 	started bool // the gate added a worker label this tick
+
+	blockers map[int][]github.IssueRef // BlockedBy results cache, per tick
 }
 
 func (t *tick) event(ctx context.Context, issue int, action string, outcome, reason, actor string) {

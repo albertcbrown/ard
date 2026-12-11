@@ -149,3 +149,42 @@ func TestApprovalWatchLoopContract(t *testing.T) {
 		t.Error("loop contract")
 	}
 }
+
+func TestApprovalWatchReleasesWaiting(t *testing.T) {
+	waiting := github.Issue{Number: 7, Labels: []string{"ard:waiting"}}
+	done := github.IssueRef{Number: 1, State: github.StateClosed, StateReason: github.ReasonCompleted}
+	cases := []struct {
+		name     string
+		blockers []github.IssueRef
+		release  bool
+		wake     string
+	}{
+		{"all-completed", []github.IssueRef{done}, true, "unblocked-deps:triage"},
+		{"one-still-open", []github.IssueRef{done, {Number: 2, State: github.StateOpen}}, false, ""},
+		{"not-planned-left-to-gate", []github.IssueRef{{Number: 3, State: github.StateClosed, StateReason: github.ReasonNotPlanned}}, false, "unblocked-deps:triage"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := &wakeRec{}
+			var released []int
+			search := func(_ context.Context, q string, _ github.SearchOpts) ([]github.Issue, error) {
+				if q == `is:open label:"ard:waiting"` {
+					return []github.Issue{waiting}, nil
+				}
+				return nil, nil
+			}
+			w := &ApprovalWatch{Search: search, Wake: rec.wake,
+				Blockers: func(context.Context, int) ([]github.IssueRef, error) { return c.blockers, nil },
+				Release:  func(_ context.Context, n int) error { released = append(released, n); return nil }}
+			if err := watchTick(t, w); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(released) == 1; got != c.release {
+				t.Errorf("released = %v, want %v", released, c.release)
+			}
+			if c.wake == "" && len(rec.got) != 0 || c.wake != "" && !reflect.DeepEqual(rec.got, []string{c.wake}) {
+				t.Errorf("wakes = %v, want %q", rec.got, c.wake)
+			}
+		})
+	}
+}
