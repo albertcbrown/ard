@@ -11,6 +11,7 @@
 ║                                                                              ║
 ║ Views                                                                        ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
+║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  … ║
 ║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
@@ -20,5 +21,4 @@
 ║   n                 view 1, Next tick box: wake the selected loop now; on a… ║
 ║                                                                              ║
 ║ Controller                                                                   ║
-║   c                 config screen: how this serve is set up (j/k scroll; es… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
