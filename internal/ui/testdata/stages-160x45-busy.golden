@@ -1,4 +1,4 @@
-ard serve  o/r  [2 Pods]                                                                                                                                     Ard
+ard serve  o/r  [2 Issues]                                                                                                                                   Ard
 ok  2026-12-10 02:34:08Z  today $0.00                                                                                                                     v0.1.2
 ┏━ Intake · triage (0) ━━━┓┌─ Waiting on you (3) ────┐┌─ Work (1) ──────────────┐┌─ Review (2) ────────────┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
 ┃ triage in 1:30 · scanne…┃│ a approve · enter open  ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
