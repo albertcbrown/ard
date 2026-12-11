@@ -1,15 +1,15 @@
 ard serve  o/r  [1 Dashboard]                                                Ard
 ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 ┌─ Issues · 4 open ─────────────────── j/k  enter ─┐┏━ Next tick ━━━━━━━━━━━━━━┓
-│▸ ! #56   needs-human    kimi agent adapt…   $4.00│┃                          ┃
-│  ? #659  not-approved   flaky lock test …   $0.22│┃workers      1:25  every …┃
-│  ~ #643  checks-pending lint: errcheck i…       -│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   ┃
-│  + #538  done           docs: findings i…   $0.43│┃                          ┃
-│                                                  │┃scanners   due  every 2m  ┃
+│▸ ! #56   needs-human    kimi agent adapt…   $4.00│┃workers      1:25  every …┃
+│  ? #659  not-approved   flaky lock test …   $0.22│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   ┃
+│  ~ #643  checks-pending lint: errcheck i…       -│┃                          ┃
+│  + #538  done           docs: findings i…   $0.43│┃scanners   due  every 2m  ┃
 │                                                  │┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   ┃
 │                                                  │┃                          ┃
-│                                                  │┃  architecture  last 5h a…┃
-│                                                  │┃>   cve  last 7h ago  nex…┃
+│                                                  │┃               last   next┃
+│                                                  │┃  architect…     5h    19h┃
+│                                                  │┃> cve            7h    now┃
 └──────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌─ Running 0/3 ────────────────────── pool  + / - ─┐┌─ Budget & limits ────────┐
 │○ ○ ○  3 slots free                               ││spend today               │

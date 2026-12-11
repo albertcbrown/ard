@@ -458,10 +458,18 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	var out []string
 	// selFirst and selLast are the lines of the selected item.
 	selFirst, selLast := 0, 0
-	for i, it := range tickItems(s) {
+	items := tickItems(s)
+	sl := newScannerLayout(s.Scanners, w)
+	for i, it := range items {
 		var lines []string
 		if it.Scanner {
-			lines = []string{scannerRow(it.Sc, s.TakenAt, w)}
+			if i == 0 || !items[i-1].Scanner {
+				out = append(out, dimStyle.Render(sl.cols("", "last", "next", "every")))
+			}
+			lines = []string{scannerRow(it.Sc, s.TakenAt, sl)}
+			if i == len(items)-1 || !items[i+1].Scanner {
+				lines = append(lines, "")
+			}
 		} else {
 			t := it.Loop
 			l := fmt.Sprintf("%-10s %6s  %s", Trunc(t.Loop, 10), tickText(t, paused[t.Loop], s.TakenAt), everyText(t))
@@ -469,7 +477,12 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 		}
 		if i == sel {
 			selFirst, selLast = len(out), len(out)+len(lines)-1
-			lines[0] = selStyle.Render(ansi.Strip("> " + lines[0]))
+			first := ansi.Strip(lines[0])
+			if it.Scanner {
+				// Scanner rows keep their columns: the marker takes the gutter.
+				first = strings.TrimPrefix(first, "  ")
+			}
+			lines[0] = selStyle.Render("> " + first)
 		}
 		out = append(out, lines...)
 	}
@@ -604,17 +617,55 @@ func renderDashboard(m Model, bodyH int) []string {
 	return out[:bodyH]
 }
 
+// scannerNameMax caps the scanner name column; longer names are cut.
+const scannerNameMax = 16
+
+// scannerLayout is the scanner table's column plan for one box width.
+type scannerLayout struct {
+	nameW int  // width of the name column
+	every bool // whether the every column fits
+	w     int  // box width
+}
+
+// newScannerLayout fits the scanner columns to w: the longest name (capped),
+// then last and next, then every when there is room. A narrow box drops every
+// first, then shortens the name column.
+func newScannerLayout(scs []snapshot.ScannerView, w int) scannerLayout {
+	n := 4
+	for _, sc := range scs {
+		n = max(n, len([]rune(Clean(sc.Name))))
+	}
+	n = min(n, scannerNameMax)
+	const col = 7 // two spaces and a five-wide value
+	l := scannerLayout{nameW: n, every: true, w: w}
+	if 2+n+3*col > w {
+		l.every = false
+		l.nameW = max(min(n, w-2-2*col), 4)
+	}
+	return l
+}
+
+// cols lays out one scanner line: a two-space gutter (the selection marker
+// goes there), the name, then right-aligned values.
+func (l scannerLayout) cols(name, last, next, every string) string {
+	line := fmt.Sprintf("  %-*s  %5s  %5s", l.nameW, Trunc(name, l.nameW), last, next)
+	if l.every {
+		line += fmt.Sprintf("  %5s", every)
+	}
+	return Trunc(line, l.w)
+}
+
 // scannerRow is one scanner under the scanners loop: name, last run, next due
-// and its every.
-func scannerRow(sc snapshot.ScannerView, now time.Time, w int) string {
+// and its every, in the columns l lays out.
+func scannerRow(sc snapshot.ScannerView, now time.Time, l scannerLayout) string {
 	last, next := "never", "now"
 	if !sc.LastRun.IsZero() {
-		last = durText(now.Sub(sc.LastRun)) + " ago"
+		last = durText(now.Sub(sc.LastRun))
 		if d := sc.NextDue.Sub(now); d > 0 {
-			next = "in " + durText(d)
+			next = durText(d)
 		}
 	}
-	return Trunc(fmt.Sprintf("  %s  last %s  next %s  every %s", Clean(sc.Name), last, next, durText(sc.Every)), w)
+	return l.cols(Clean(sc.Name), last, next, durText(sc.Every))
 }
 
 // durText is a short duration: 45s, 12m, 3h, 2d.
