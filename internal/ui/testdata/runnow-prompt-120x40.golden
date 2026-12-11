@@ -4,7 +4,7 @@ Run scanner architecture now? [y/N]
 │▸ ! #56   needs-human    kimi agent adapter                $4.00│┃  loop                  next  every                 ┃
 │  ? #659  not-approved   flaky lock test under -race       $0.22│┃  triage                 52s     2m                 ┃
 │  ~ #643  checks-pending lint: errcheck in internal/lim…       -│┃  merger               1m 3s     2m                 ┃
-│  + #538  done           docs: findings in github/query    $0.43│┃  workers             1m 25s     3m                 ┃
+│  - #538  idle           docs: findings in github/query    $0.43│┃  workers             1m 25s     3m                 ┃
 │                                                                │┃  scanners               due     1m                 ┃
 │                                                                │┃                 last   next  every                 ┃
 │                                                                │┃> architecture     5h    19h    24h                 ┃

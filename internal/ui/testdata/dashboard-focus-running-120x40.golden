@@ -5,7 +5,7 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 │  ● #643  running        lint: errcheck in internal/lim…       -││  triage             52s     2m                     │
 │  ! #56   needs-human    kimi agent adapter                $4.00││  merger           1m 3s     2m                     │
 │  ! #240  tests-failed   limits: pause/resume notices          -││  workers         1m 25s     3m                     │
-│  + #538  done           docs: findings in github/query    $0.43││  scanners           due     1m                     │
+│  - #538  idle           docs: findings in github/query    $0.43││  scanners           due     1m                     │
 │                                                                ││                                                    │
 │                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘

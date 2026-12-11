@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -34,5 +35,55 @@ func TestCachingReaderFillsCache(t *testing.T) {
 	got, asOf := cache.View(now)
 	if len(got) != 1 || got[0].Number != 1 || len(got[0].Labels) != 1 || got[0].Labels[0] != "ard:hold" || !asOf.Equal(now) || got[0].Body != "the body" {
 		t.Fatalf("cache = %+v as of %v", got, asOf)
+	}
+}
+
+type issueReader struct {
+	github.Reader
+	issue github.Issue
+	err   error
+}
+
+func (r issueReader) GetIssue(context.Context, int) (github.Issue, error) { return r.issue, r.err }
+func (r issueReader) ListIssues(context.Context, github.ListIssuesOpts) ([]github.Issue, error) {
+	return []github.Issue{r.issue}, r.err
+}
+
+func TestCachingReaderGetAndList(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	cache := snapshot.NewIssueCache()
+	cache.Add(now, snapshot.CachedIssue{Number: 7, Labels: []string{"ard:pending"}})
+	mk := func(rd issueReader) *cachingReader {
+		return &cachingReader{cache: cache, now: func() time.Time { return now }, Reader: rd}
+	}
+	ctx := context.Background()
+	open := github.Issue{Number: 7, State: github.StateOpen, Labels: []string{"ard:approved", "bug"}}
+	if _, err := mk(issueReader{issue: open}).GetIssue(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := cache.View(now)
+	if len(got) != 1 || len(got[0].Labels) != 1 || got[0].Labels[0] != "ard:approved" {
+		t.Fatalf("labels not refreshed: %+v", got)
+	}
+	closed := open
+	closed.State = github.StateClosed
+	if _, err := mk(issueReader{issue: closed, err: errors.New("boom")}).GetIssue(ctx, 7); err == nil {
+		t.Fatal("error must pass through")
+	}
+	if got, _ := cache.View(now); len(got) != 1 {
+		t.Fatalf("an error must leave the cache alone: %+v", got)
+	}
+	if _, err := mk(issueReader{issue: closed}).GetIssue(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := cache.View(now); len(got) != 0 {
+		t.Fatalf("closed issue stayed: %+v", got)
+	}
+	cache.Add(now, snapshot.CachedIssue{Number: 7})
+	if _, err := mk(issueReader{issue: closed}).ListIssues(ctx, github.ListIssuesOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := cache.View(now); len(got) != 0 {
+		t.Fatalf("closed issue stayed after ListIssues: %+v", got)
 	}
 }
