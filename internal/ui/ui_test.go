@@ -231,7 +231,11 @@ func TestFrameBrandAndView(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		m := model(100, 24, fixed())
 		m.view = i
-		if want := fmt.Sprintf("[%d %s]", i, viewNames[i-1]); !strings.Contains(Render(m), want) {
+		want := fmt.Sprintf("[%d %s]", i, viewNames[i-1])
+		if i == 2 {
+			want = "[2 Pods · ard]"
+		}
+		if !strings.Contains(Render(m), want) {
 			t.Errorf("view label %s missing", want)
 		}
 	}

@@ -9,16 +9,16 @@
 ║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, … ║
 ║   job page          up/down file, enter view the file (read-only), esc back… ║
 ║                                                                              ║
+║ View 2 (Pods): filter and search                                             ║
+║   f / F             next / previous filter: ard, workable, open, all (the h… ║
+║                     ard: open issues with an ard: label; workable: ard can … ║
+║                     open, all: open issues ard has seen (the full list and … ║
+║   /                 search by number prefix or title as you type; enter kee… ║
+║                                                                              ║
 ║ Views                                                                        ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
 ║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
 ║   h                 needs-human: toggle ard:needs-human (asks y/N)           ║
-║   H                 hold: toggle ard:hold (asks y/N)                         ║
-║   o                 open the issue in the browser                            ║
-║   n                 view 1, Next tick box: wake the selected loop now; on a… ║
-║                                                                              ║
-║ Controller                                                                   ║
-║   c                 config screen: how this serve is set up (j/k scroll; es… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

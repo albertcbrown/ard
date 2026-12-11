@@ -9,6 +9,12 @@
 ║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy o… ║
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
 ║                                                                                                                      ║
+║ View 2 (Pods): filter and search                                                                                     ║
+║   f / F             next / previous filter: ard, workable, open, all (the header shows it)                           ║
+║                     ard: open issues with an ard: label; workable: ard can pick these up (labels only, not a promis… ║
+║                     open, all: open issues ard has seen (the full list and closed issues come with #745)             ║
+║   /                 search by number prefix or title as you type; enter keeps it, esc clears it; other keys only ty… ║
+║                                                                                                                      ║
 ║ Views                                                                                                                ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                    ║
 ║                                                                                                                      ║
@@ -31,10 +37,4 @@
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
-║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
-║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
-║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
-║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
-║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
-║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

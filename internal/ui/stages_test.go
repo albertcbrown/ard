@@ -39,7 +39,7 @@ func busyStages() snapshot.Snapshot {
 	}
 	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}}
 	s.Issues = []snapshot.IssueView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2}}
-	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}}
+	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query", Labels: []string{"ard:worker:engineer:done"}}}
 	return s
 }
 

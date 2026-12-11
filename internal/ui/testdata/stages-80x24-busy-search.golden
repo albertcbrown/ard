@@ -1,0 +1,24 @@
+ard serve  o/r  [2 Pods · ard · /flaky 1]                                    Ard
+ok  2026-12-10 02:34:08Z  today $0.00                                     v0.1.2
+/ flaky▏                                                                        
+ Triage 0 › [ You 1 ] › Work 0 › Review 0 › Merge·CI 0 › Done 0                 
+ h/l switch stage                                                               
+┏━ Waiting on you (1) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ a approve · enter why                                                        ┃
+┃ > ? #659 not approved                                                        ┃
+┃   flaky lock test -race                                                      ┃
+┃   engineer                                                                   ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+type to search  enter keep  esc clear  backspace delete                         

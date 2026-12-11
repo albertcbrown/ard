@@ -39,6 +39,9 @@ type stageCard struct {
 	Cost      *float64
 	Progress  float64 // 0..1, negative when unknown or not running
 	Why       string  // shown by enter
+	Labels    []string
+	Known     bool // Labels come from the open-issue cache
+	Running   bool
 }
 
 type stageCol struct {
@@ -109,12 +112,24 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 	cols[stYou].Countdown = "a approve · enter why"
 
 	titles := map[int]string{}
+	lbls := map[int][]string{}
 	for _, o := range s.Open {
 		titles[o.Number] = o.Title
+		lbls[o.Number] = o.Labels
 	}
+	defer func() {
+		for i := range cols {
+			for j := range cols[i].Cards {
+				c := &cols[i].Cards[j]
+				if l, ok := lbls[c.Issue]; ok && c.Issue > 0 {
+					c.Labels, c.Known = l, true
+				}
+			}
+		}
+	}()
 
 	for _, r := range s.Running {
-		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Role: r.Stage + ":" + r.Role,
+		c := stageCard{Issue: r.Issue, PR: r.PR, Running: true, Mark: '●', State: "running", Title: r.Title, Role: r.Stage + ":" + r.Role,
 			Elapsed: r.Elapsed, Cost: r.LiveCostUSD, Progress: -1, ETA: etaAt(r.ETA, r.MedianOK, now)}
 		if c.Title == "" {
 			c.Title = titles[r.Issue]
@@ -186,9 +201,26 @@ func (m *Model) clampStage(cols [stageCount]stageCol) {
 	m.card = max(0, min(m.card, len(cols[m.stage].Cards)-1))
 }
 
+// reselect keeps the selection on a card after the filter or query changed:
+// the same column's first card, else the first column with a card.
+func (m *Model) reselect() {
+	cols := m.stageCols()
+	m.card, m.cardWhy = 0, false
+	m.clampStage(cols)
+	if len(cols[m.stage].Cards) > 0 {
+		return
+	}
+	for i := range cols {
+		if len(cols[i].Cards) > 0 {
+			m.stage = i
+			return
+		}
+	}
+}
+
 // cardIssue is the issue number of the focused card in view 2, or 0.
 func (m Model) cardIssue() int {
-	cols := buildStages(m.snap, m.clock())
+	cols := m.stageCols()
 	st := max(0, min(m.stage, stageCount-1))
 	if m.card >= 0 && m.card < len(cols[st].Cards) {
 		return cols[st].Cards[m.card].Issue
@@ -199,8 +231,26 @@ func (m Model) cardIssue() int {
 // stageKey handles the keys of view 2 that differ from the other views. It
 // reports whether it took the key.
 func (m *Model) stageKey(key string) bool {
-	cols := buildStages(m.snap, m.clock())
+	cols := m.stageCols()
 	switch key {
+	case "f":
+		m.filter = m.filter.next()
+		m.reselect()
+		return true
+	case "F":
+		m.filter = m.filter.prev()
+		m.reselect()
+		return true
+	case "/":
+		m.searching = true
+		return true
+	case "esc":
+		if m.search == "" {
+			return false
+		}
+		m.search = ""
+		m.reselect()
+		return true
 	case "left":
 		m.stage, m.card, m.cardWhy = max(0, m.stage-1), 0, false
 	case "right":
@@ -377,8 +427,17 @@ func stageRow(boxes ...[]string) []string {
 // renderStages draws view 2: wide at 140+ columns, two-column stack at 100,
 // the stage strip below that.
 func renderStages(m Model, bodyH int) []string {
-	cols := buildStages(m.snap, m.clock())
+	cols := m.stageCols()
 	m.clampStage(cols)
+	if m.searching {
+		line := "/ " + Clean(m.search) + glyph(m.ascii, "▏", "|")
+		bodyH = max(bodyH-1, 0)
+		return append([]string{line}, renderStageCols(m, cols, bodyH)...)
+	}
+	return renderStageCols(m, cols, bodyH)
+}
+
+func renderStageCols(m Model, cols [stageCount]stageCol, bodyH int) []string {
 	w := m.width
 	switch {
 	case w >= 140:

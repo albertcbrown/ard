@@ -9,6 +9,12 @@
 ║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)                                                                              ║
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only                                                                             ║
 ║                                                                                                                                                                                                      ║
+║ View 2 (Pods): filter and search                                                                                                                                                                     ║
+║   f / F             next / previous filter: ard, workable, open, all (the header shows it)                                                                                                           ║
+║                     ard: open issues with an ard: label; workable: ard can pick these up (labels only, not a promise)                                                                                ║
+║                     open, all: open issues ard has seen (the full list and closed issues come with #745)                                                                                             ║
+║   /                 search by number prefix or title as you type; enter keeps it, esc clears it; other keys only type                                                                                ║
+║                                                                                                                                                                                                      ║
 ║ Views                                                                                                                                                                                                ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                                                                                                    ║
 ║                                                                                                                                                                                                      ║
@@ -41,12 +47,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║

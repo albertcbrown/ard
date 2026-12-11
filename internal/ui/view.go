@@ -122,9 +122,23 @@ func frameTop(m Model, w int) []string {
 	if v < 1 || v > 5 {
 		v = 3
 	}
-	l1 := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, viewNames[v-1])
-	if s.Config.HostUntrusted {
-		l1 += "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
+	name := viewNames[v-1]
+	if v == 2 {
+		name += " · " + m.filter.String()
+	}
+	mk := func(name string) string {
+		l := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, name)
+		if s.Config.HostUntrusted {
+			l += "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
+		}
+		return l
+	}
+	l1 := mk(name)
+	if v == 2 && (m.search != "" || m.searching) {
+		full := mk(name + fmt.Sprintf(" · /%s %d", Clean(m.search), cardTotal(m.stageCols())))
+		if ansi.StringWidth(full)+ansi.StringWidth(brand)+2 <= w {
+			l1 = full // the search part is cut first when the row is too narrow
+		}
 	}
 	today := fmt.Sprintf("today $%.2f", s.Spend.RepoUSD)
 	if s.Spend.RepoCap > 0 {
@@ -178,7 +192,13 @@ func (m Model) footer() string {
 		return footer
 	}
 	footer := defaultFooter
-	if m.hold != nil {
+	if m.view == 2 {
+		footer = strings.Replace(footer, "o open", "f/F filter  / search  o open", 1)
+		if m.searching {
+			footer = "type to search  enter keep  esc clear  backspace delete"
+		}
+	}
+	if m.hold != nil && !m.searching {
 		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 	}
 	if m.view == 1 {
@@ -337,6 +357,12 @@ var helpText = []string{
 	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
+	"",
+	"View 2 (Pods): filter and search",
+	"  f / F             next / previous filter: ard, workable, open, all (the header shows it)",
+	"                    ard: open issues with an ard: label; workable: ard can pick these up (labels only, not a promise)",
+	"                    open, all: open issues ard has seen (the full list and closed issues come with #745)",
+	"  /                 search by number prefix or title as you type; enter keeps it, esc clears it; other keys only type",
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",

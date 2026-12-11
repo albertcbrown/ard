@@ -35,6 +35,10 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.searching && m.view == 2 {
+		m.searchKey(key, k.Text) // every other key is typing, never an action
+		return m, nil
+	}
 	if key == "r" || key == "ctrl+l" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}

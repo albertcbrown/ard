@@ -37,6 +37,9 @@ type Model struct {
 	cfgTop         int            // first visible row of the config view
 	stage, card    int            // view 2: focused stage column and card
 	cardWhy        bool           // view 2: enter shows why for the focused card
+	filter         stageFilter    // view 2: ard, workable, open or all
+	search         string         // view 2: the search query
+	searching      bool           // view 2: the search line is open and takes every key
 	ascii          bool           // draw ASCII instead of ambiguous-width glyphs
 	focus          dashBoxID      // view 1: the focused box
 	boxSel         [boxCount]int  // view 1: selected row of each box
@@ -218,7 +221,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
 		m.clampBoxSel()
-		m.clampStage(buildStages(m.snap, m.clock()))
+		m.clampStage(m.stageCols())
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()
