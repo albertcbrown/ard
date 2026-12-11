@@ -80,3 +80,62 @@ func TestTrackerHysteresisAndHold(t *testing.T) {
 		t.Fatal("immediate escalation")
 	}
 }
+
+func TestMemExitThresholds(t *testing.T) {
+	for _, c := range []struct {
+		v    float64
+		down Level
+	}{{91, LevelCrit}, {87, LevelCrit}, {86.9, LevelWarn}, {77, LevelWarn}, {76.9, LevelOK}} {
+		if _, down := MemLevels(c.v); down != c.down {
+			t.Errorf("mem %v down = %v want %v", c.v, down, c.down)
+		}
+	}
+	t0 := time.Unix(1000, 0)
+	var tr tracker
+	step := func(at time.Duration, v float64) Level {
+		up, down := MemLevels(v)
+		return tr.step(t0.Add(at), up, down)
+	}
+	if step(0, 95) != LevelCrit || step(20*time.Second, 88) != LevelCrit {
+		t.Fatal("88 stays red")
+	}
+	if step(21*time.Second, 86.9) != LevelWarn || step(40*time.Second, 78) != LevelWarn {
+		t.Fatal("86.9 yellow, 78 stays")
+	}
+	if step(41*time.Second, 76.9) != LevelOK {
+		t.Fatal("76.9 green")
+	}
+}
+
+func TestDiskExitThresholds(t *testing.T) {
+	g := uint64(1 << 30)
+	tb := uint64(1 << 40)
+	for _, c := range []struct {
+		free, total uint64
+		down        Level
+	}{
+		{6*g - 1, tb, LevelCrit}, {6 * g, tb, LevelWarn},
+		{21*g - 1, tb, LevelWarn}, {21 * g, tb, LevelOK},
+		{11 * g, 100 * g, LevelWarn}, // 11% clears red; under 21 GiB warn
+		{10 * g, 100 * g, LevelCrit},
+	} {
+		if _, down := DiskLevels(c.free, c.total); down != c.down {
+			t.Errorf("free %d total %d down = %v want %v", c.free, c.total, down, c.down)
+		}
+	}
+	t0 := time.Unix(1000, 0)
+	var tr tracker
+	step := func(at time.Duration, free uint64) Level {
+		up, down := DiskLevels(free, tb)
+		return tr.step(t0.Add(at), up, down)
+	}
+	if step(0, 4*g) != LevelCrit || step(20*time.Second, 5*g) != LevelCrit {
+		t.Fatal("5 GiB stays red until 6")
+	}
+	if step(21*time.Second, 6*g) != LevelWarn || step(40*time.Second, 20*g) != LevelWarn {
+		t.Fatal("6 GiB yellow, 20 stays")
+	}
+	if step(41*time.Second, 21*g) != LevelOK {
+		t.Fatal("21 GiB green")
+	}
+}
