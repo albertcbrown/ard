@@ -1,4 +1,4 @@
-package scanner
+package logtail
 
 import (
 	"os"
@@ -12,24 +12,24 @@ func TestWriteTail(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "job.log")
 
-	if err := writeTail(log); err != nil {
+	if err := Write(log); err != nil {
 		t.Fatalf("missing log: %v", err)
 	}
-	if _, err := os.Stat(log + TailSuffix); err == nil {
+	if _, err := os.Stat(log + Suffix); err == nil {
 		t.Fatal("tail written for a missing log")
 	}
 
 	if err := os.WriteFile(log, []byte("a\nb\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeTail(log); err != nil {
+	if err := Write(log); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(log + TailSuffix)
+	b, _ := os.ReadFile(log + Suffix)
 	if string(b) != "a\nb\n" {
 		t.Errorf("short log tail = %q", b)
 	}
-	if st, _ := os.Stat(log + TailSuffix); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(log + Suffix); st.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 
@@ -38,10 +38,10 @@ func TestWriteTail(t *testing.T) {
 	if err := os.WriteFile(log, []byte(big), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeTail(log); err != nil {
+	if err := Write(log); err != nil {
 		t.Fatal(err)
 	}
-	b, _ = os.ReadFile(log + TailSuffix)
+	b, _ = os.ReadFile(log + Suffix)
 	if string(b) != "last line\n" {
 		t.Errorf("windowed tail = %q", b)
 	}
@@ -56,10 +56,10 @@ func TestStartTailStopRemoves(t *testing.T) {
 	if err := os.WriteFile(log, []byte("one\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stop := startTail(t.Context(), log, 5*time.Millisecond)
+	stop := Start(t.Context(), log, 5*time.Millisecond)
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if b, err := os.ReadFile(log + TailSuffix); err == nil && string(b) == "one\n" {
+		if b, err := os.ReadFile(log + Suffix); err == nil && string(b) == "one\n" {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -69,7 +69,7 @@ func TestStartTailStopRemoves(t *testing.T) {
 	}
 	stop()
 	stop() // idempotent
-	if _, err := os.Stat(log + TailSuffix); err == nil {
+	if _, err := os.Stat(log + Suffix); err == nil {
 		t.Error("tail left after stop")
 	}
 }
