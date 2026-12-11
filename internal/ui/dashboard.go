@@ -20,16 +20,16 @@ const (
 
 // dashGlyphs is the drawing set of the dashboard.
 type dashGlyphs struct {
-	run, free, cur, fill, empty, bfill, bempty string
-	tl, tr, bl, br, h, v                       string // light box
-	htl, htr, hbl, hbr, hh, hv                 string // heavy box
+	run, free, cur, bfill, bempty string
+	tl, tr, bl, br, h, v          string // light box
+	htl, htr, hbl, hbr, hh, hv    string // heavy box
 }
 
 func glyphSet(ascii bool) dashGlyphs {
 	if ascii {
-		return dashGlyphs{"*", "o", ">", "#", "-", "=", "-", "+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "=", "|"}
+		return dashGlyphs{"*", "o", ">", "=", "-", "+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "=", "|"}
 	}
-	return dashGlyphs{"●", "○", "▸", "▰", "▱", "█", "░", "┌", "┐", "└", "┘", "─", "│", "┏", "┓", "┗", "┛", "━", "┃"}
+	return dashGlyphs{"●", "○", "▸", "█", "░", "┌", "┐", "└", "┘", "─", "│", "┏", "┓", "┗", "┛", "━", "┃"}
 }
 
 type markKind int
@@ -225,34 +225,46 @@ func dashBar(frac float64, w int, full, empty string) string {
 	return strings.Repeat(full, n) + strings.Repeat(empty, w-n)
 }
 
-// tickBar is a loop's countdown bar: it fills as the next tick approaches.
-func tickBar(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
-	if t.Active || t.NextAt.IsZero() || t.End.IsZero() || t.NextAt.Before(t.End) {
-		return dashBar(0, w, g.fill, g.empty)
-	}
-	span := t.NextAt.Sub(t.End)
-	if span <= 0 || !t.NextAt.After(now) {
-		return dashBar(1, w, g.fill, g.empty)
-	}
-	return dashBar(float64(now.Sub(t.End))/float64(span), w, g.fill, g.empty)
-}
-
 func tickText(t snapshot.TickView, paused bool, now time.Time) string {
-	if !t.Active && !paused && !t.NextAt.IsZero() && !t.NextAt.After(now) {
+	switch {
+	case t.Active:
+		return "running"
+	case paused:
+		return "paused"
+	case t.NextAt.IsZero():
+		return "now"
+	case !t.NextAt.After(now):
 		return yellowStyle.Render("due")
 	}
-	return strings.TrimPrefix(countdown(t, t.Active, paused, now), "in ")
+	return fmtCountdown(t.NextAt.Sub(now))
 }
 
-func everyText(t snapshot.TickView) string {
+// fmtCountdown is the time until a tick: 6s, 1m 4s, 2h 5m, 1d 3h. Under a
+// minute it shows seconds, under an hour minutes and seconds, under 48 hours
+// hours and minutes, else days and hours.
+func fmtCountdown(d time.Duration) string {
+	d = max(d, 0).Round(time.Second)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm %ds", int(d/time.Minute), int(d%time.Minute/time.Second))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh %dm", int(d/time.Hour), int(d%time.Hour/time.Minute))
+	}
+	return fmt.Sprintf("%dd %dh", int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour))
+}
+
+// everyShort is a loop's tick interval as a short duration: 5m, 24h.
+func everyShort(t snapshot.TickView) string {
 	if t.End.IsZero() || t.NextAt.IsZero() || !t.NextAt.After(t.End) {
 		return ""
 	}
-	d := t.NextAt.Sub(t.End).Round(time.Minute)
+	d := t.NextAt.Sub(t.End)
 	if d < time.Minute {
-		return "every <1m"
+		return "<1m"
 	}
-	return fmt.Sprintf("every %dm", int(d/time.Minute))
+	return durText(d)
 }
 
 func costOf(s snapshot.Snapshot, n int) string {
@@ -450,7 +462,7 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	for _, p := range s.Pause {
 		paused[p.Loop] = true
 	}
-	bw := max(w-4, 4)
+	now := m.clock()
 	sel := -1
 	if m.focus == boxTick {
 		sel = m.boxSelClamped(boxTick)
@@ -459,29 +471,35 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	// selFirst and selLast are the lines of the selected item.
 	selFirst, selLast := 0, 0
 	items := tickItems(s)
-	sl := newScannerLayout(s.Scanners, w)
+	var names []string
+	for _, it := range items {
+		if !it.Scanner {
+			names = append(names, it.Loop.Loop)
+		}
+	}
+	sl := newScannerLayout(s.Scanners, w, names...)
+	if len(names) > 0 {
+		out = append(out, dimStyle.Render(sl.loopCols("loop", "next", "every")))
+	}
 	for i, it := range items {
 		var lines []string
 		if it.Scanner {
 			if i == 0 || !items[i-1].Scanner {
 				out = append(out, dimStyle.Render(sl.cols("", "last", "next", "every")))
 			}
-			lines = []string{scannerRow(it.Sc, s.TakenAt, sl)}
+			lines = []string{scannerRow(it.Sc, now, sl)}
 			if i == len(items)-1 || !items[i+1].Scanner {
 				lines = append(lines, "")
 			}
 		} else {
 			t := it.Loop
-			l := fmt.Sprintf("%-10s %6s  %s", Trunc(t.Loop, 10), tickText(t, paused[t.Loop], s.TakenAt), everyText(t))
-			lines = []string{l, " " + tickTail(g, t, s.TakenAt, bw), ""}
+			lines = []string{sl.loopCols(t.Loop, tickText(t, paused[t.Loop], now), everyShort(t))}
 		}
 		if i == sel {
 			selFirst, selLast = len(out), len(out)+len(lines)-1
 			first := ansi.Strip(lines[0])
-			if it.Scanner {
-				// Scanner rows keep their columns: the marker takes the gutter.
-				first = strings.TrimPrefix(first, "  ")
-			}
+			// Rows keep their columns: the marker takes the gutter.
+			first = strings.TrimPrefix(first, "  ")
 			lines[0] = selStyle.Render("> " + first)
 		}
 		out = append(out, lines...)
@@ -495,10 +513,6 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 		out = append(out, dimStyle.Render("no loop has ticked yet"))
 	}
 	return out
-}
-
-func tickTail(g dashGlyphs, t snapshot.TickView, now time.Time, w int) string {
-	return tickBar(g, t, now, w)
 }
 
 func eventRows(m Model, n, w int) []string {
@@ -630,8 +644,11 @@ type scannerLayout struct {
 // newScannerLayout fits the scanner columns to w: the longest name (capped),
 // then last and next, then every when there is room. A narrow box drops every
 // first, then shortens the name column.
-func newScannerLayout(scs []snapshot.ScannerView, w int) scannerLayout {
+func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scannerLayout {
 	n := 4
+	for _, name := range loops {
+		n = max(n, len([]rune(Clean(name))))
+	}
 	for _, sc := range scs {
 		n = max(n, len([]rune(Clean(sc.Name))))
 	}
@@ -649,6 +666,19 @@ func newScannerLayout(scs []snapshot.ScannerView, w int) scannerLayout {
 // goes there), the name, then right-aligned values.
 func (l scannerLayout) cols(name, last, next, every string) string {
 	line := fmt.Sprintf("  %-*s  %5s  %5s", l.nameW, Trunc(name, l.nameW), last, next)
+	if l.every {
+		line += fmt.Sprintf("  %5s", every)
+	}
+	return Trunc(line, l.w)
+}
+
+// loopCols lays out one loop line in the scanner columns: the name, then next
+// right-aligned to end where the scanner next column ends, then every.
+func (l scannerLayout) loopCols(name, next, every string) string {
+	const nextW = 7
+	pad := l.nameW + 7 // the scanner last column sits here
+	nm := Trunc(Clean(name), l.nameW)
+	line := "  " + nm + strings.Repeat(" ", pad-ansi.StringWidth(nm)) + strings.Repeat(" ", max(nextW-ansi.StringWidth(next), 0)) + next
 	if l.every {
 		line += fmt.Sprintf("  %5s", every)
 	}

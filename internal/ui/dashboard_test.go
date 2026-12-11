@@ -226,21 +226,79 @@ func TestDashboardHostileAndTiny(t *testing.T) {
 	checkFrame(t, Render(dashModel(120, 40, s)), 120, 40)
 }
 
-func TestTickBar(t *testing.T) {
-	g := glyphSet(true)
+func TestFmtCountdown(t *testing.T) {
+	for _, tt := range []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "0s"}, {6 * time.Second, "6s"}, {59 * time.Second, "59s"},
+		{time.Minute, "1m 0s"}, {4*time.Minute + 5*time.Second, "4m 5s"},
+		{59*time.Minute + 59*time.Second, "59m 59s"}, {time.Hour, "1h 0m"},
+		{47*time.Hour + 59*time.Minute, "47h 59m"}, {48 * time.Hour, "2d 0h"},
+		{75 * time.Hour, "3d 3h"}, {-time.Second, "0s"},
+	} {
+		if got := fmtCountdown(tt.d); got != tt.want {
+			t.Errorf("fmtCountdown(%v) = %q, want %q", tt.d, got, tt.want)
+		}
+	}
+}
+
+func TestTickText(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	tv := snapshot.TickView{End: t0, NextAt: t0.Add(time.Minute)}
-	if got := tickBar(g, tv, t0.Add(30*time.Second), 10); got != "#####-----" {
-		t.Errorf("half: %q", got)
-	}
-	if got := tickBar(g, tv, t0.Add(2*time.Minute), 10); got != "##########" {
-		t.Errorf("due: %q", got)
-	}
 	if !strings.Contains(tickText(tv, false, t0.Add(2*time.Minute)), "due") {
 		t.Error("past due loop must say due")
 	}
-	if got := tickBar(g, tv, t0, 0); got != "" {
-		t.Errorf("zero width: %q", got)
+	if got := tickText(tv, true, t0); got != "paused" {
+		t.Errorf("paused: %q", got)
+	}
+	tv.Active = true
+	if got := tickText(tv, false, t0); got != "running" {
+		t.Errorf("running: %q", got)
+	}
+	if got := everyShort(snapshot.TickView{End: t0, NextAt: t0.Add(5 * time.Minute)}); got != "5m" {
+		t.Errorf("every: %q", got)
+	}
+}
+
+func TestTickRowsLayout(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := dashBusy()
+	s.TakenAt = t0
+	s.Ticks = nil
+	for i := 0; i < 15; i++ {
+		s.Ticks = append(s.Ticks, snapshot.TickView{Loop: fmt.Sprintf("loop-%02d-with-a-very-long-name", i), End: t0.Add(-time.Minute), NextAt: t0.Add(6*time.Second + time.Duration(i)*time.Hour)})
+	}
+	s.Ticks = append(s.Ticks, snapshot.TickView{Loop: "x"})
+	for _, w := range []int{80, 26, 20, 12, 40, 60} {
+		m := dashModel(200, 60, s)
+		for _, r := range tickRows(m, glyphSet(false), w, 100) {
+			if ansi.StringWidth(r) > w {
+				t.Errorf("w=%d row %q is %d wide", w, r, ansi.StringWidth(r))
+			}
+		}
+	}
+	// no blank line between loops
+	for _, r := range tickRows(dashModel(200, 60, s), glyphSet(false), 60, 100) {
+		if strings.TrimSpace(r) == "" {
+			t.Errorf("blank line in loop-only box")
+		}
+	}
+}
+
+func TestTickCountdownAdvances(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := dashBusy()
+	s.TakenAt = t0
+	s.Pause = nil
+	s.Ticks = []snapshot.TickView{{Loop: "workers", End: t0.Add(-time.Minute), NextAt: t0.Add(6 * time.Second)}}
+	m := dashModel(120, 40, s)
+	m.now = func() time.Time { return t0 }
+	first := ansi.Strip(strings.Join(tickRows(m, glyphSet(false), 40, 20), "\n"))
+	m.now = func() time.Time { return t0.Add(time.Second) }
+	second := ansi.Strip(strings.Join(tickRows(m, glyphSet(false), 40, 20), "\n"))
+	if !strings.Contains(first, "  6s") || !strings.Contains(second, "  5s") {
+		t.Errorf("countdown did not advance:\n%s\n---\n%s", first, second)
 	}
 }
 
