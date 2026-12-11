@@ -13,7 +13,13 @@ brew install --cask albertcbrown/tap/ard
 ard version
 ```
 
-Upgrade with `brew upgrade --cask albertcbrown/tap/ard`. `brew uninstall --cask ard` removes the binary and leaves `~/.ard/` alone. The binary is not yet signed or notarized, so the cask clears the macOS quarantine flag after install (`hooks.post.install`); see the Guardrails section of the proposal.
+Upgrade with `brew upgrade --cask albertcbrown/tap/ard`. `brew uninstall --cask ard` removes the binary and leaves `~/.ard/` alone. The binary is not yet signed or notarized, so the cask clears the macOS quarantine flag after install (the cask's `postflight_steps`); see the Guardrails section of the proposal.
+
+To check a downloaded release archive was built by ard's release workflow, verify its build provenance:
+
+```sh
+gh attestation verify ard_<version>_<os>_<arch>.tar.gz -R albertcbrown/ard
+```
 
 ## Build from source
 

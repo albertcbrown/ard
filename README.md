@@ -56,7 +56,9 @@ Upgrade with `brew upgrade --cask albertcbrown/tap/ard` (or plain `brew upgrade`
 
 The cask depends on the `git` formula. You still need the `claude` CLI and a model credential (`CLAUDE_CODE_OAUTH_TOKEN` or an API key) in the environment.
 
-The binary is not yet signed or notarized, so the cask clears the macOS quarantine flag after install (`hooks.post.install` in the cask). This is an accepted risk; see [Guardrails](docs/proposal.md#guardrails). Notarization is the follow-up.
+The binary is not yet signed or notarized, so the cask clears the macOS quarantine flag after install (the cask's `postflight_steps`). This is an accepted risk; see [Guardrails](docs/proposal.md#guardrails). Notarization is the follow-up.
+
+Each release archive has a build provenance attestation: `gh attestation verify ard_<version>_<os>_<arch>.tar.gz -R albertcbrown/ard`.
 
 Building from source still works; see Development below and [Install](docs/site/install.md).
 

@@ -21,13 +21,19 @@ archives:
   - id: ard
     formats: [tar.gz]
     name_template: "ard_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Same bytes on a rerun: the binary's mtime is the commit's, like its build.
+    builds_info:
+      mtime: "{{ .CommitDate }}"
 
 checksum:
   name_template: checksums.txt
 
 # version.yml already created the (notes-only) release; add files to it.
+# A rerun of a release that already uploaded some files replaces them instead
+# of failing on "already exists" (the archives are reproducible, see above).
 release:
   mode: keep-existing
+  replace_existing_artifacts: true
   github:
     owner: albertcbrown
     name: ard
@@ -50,9 +56,12 @@ homebrew_casks:
       ard runs agents that need the claude CLI and either CLAUDE_CODE_OAUTH_TOKEN
       or an API key in the environment.
     # Accepted risk (see docs/proposal.md): the binary is not signed or notarized
-    # yet, so Gatekeeper's quarantine flag is cleared after install.
+    # yet, so Gatekeeper's quarantine flag is cleared after install, on macOS
+    # only (the cask's postflight_steps). install_steps replaces the deprecated
+    # hooks.post.install.
     hooks:
       post:
-        install: |
-          system_command "/usr/bin/xattr",
-                         args: ["-dr", "com.apple.quarantine", "#{staged_path}/ard"]
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ard"]
+          end

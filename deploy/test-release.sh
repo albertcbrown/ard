@@ -5,9 +5,9 @@
 #   - ard binary for darwin/linux x arm64/amd64 and checksums.txt in dist/
 #   - `ard version` of the host binary prints the injected tag (dist/metadata.json)
 #   - the cask has no :no_check and only github.com/albertcbrown/ard/releases URLs
-#   - brew audit --cask runs only when brew exists; the cask is audited from
-#     a path, which brew may refuse outside a tap; that step is skipped when
-#     brew is absent and is not run in CI.
+#   - the cask's Gatekeeper step is postflight_steps, macOS only
+#   - brew audit --cask --strict runs only when brew exists, from a throwaway
+#     local tap it untaps on exit; skipped when brew is absent, not run in CI.
 # Needs goreleaser v2 and python3. Exit 0 ok, 1 a check failed, 2 tooling.
 set -euo pipefail
 
@@ -60,9 +60,24 @@ cask=dist/homebrew/Casks/ard.rb
 bad="$(grep -oE 'https?://[^" ]+' "$cask" | grep -v '^https://github.com/albertcbrown/ard/releases/' | grep -v '^https://github.com/albertcbrown/ard$' || true)"
 [ -z "$bad" ] || fail "cask has URLs outside the release: $bad"
 echo "PASS: cask has sha256 only and release URLs only"
+grep -q '^  postflight_steps do$' "$cask" || fail "cask has no postflight_steps (Gatekeeper quarantine clear)"
+grep -A1 '^  postflight_steps do$' "$cask" | grep -q '^    on_macos do$' || fail "cask postflight_steps is not limited to macOS"
+echo "PASS: cask clears quarantine in postflight_steps, macOS only"
 
+# brew refuses to audit a cask by path, so audit it from a throwaway local tap
+# (created, trusted, then untapped on exit).
 if command -v brew >/dev/null 2>&1; then
-  brew audit --cask "$cask" || fail "brew audit --cask"
+  export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1
+  tap=ard-release-check/local
+  brew untap "$tap" >/dev/null 2>&1 || true
+  brew tap-new --no-git "$tap" >/dev/null || { echo "ERROR: brew tap-new $tap" >&2; exit 2; }
+  trap 'brew untap "$tap" >/dev/null 2>&1 || true' EXIT
+  brew trust "$tap" >/dev/null 2>&1 || true # older brew has no trust; newer refuses untrusted taps
+  tapdir="$(brew --repository "$tap")"
+  mkdir -p "$tapdir/Casks"
+  cp "$cask" "$tapdir/Casks/ard.rb"
+  brew audit --cask --strict "$tap/ard" || fail "brew audit --cask --strict"
+  echo "PASS: brew audit --cask --strict"
 else
   echo "SKIP: brew not installed, cask not audited"
 fi

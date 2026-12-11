@@ -7,7 +7,8 @@
 1. A merge to `main` makes `version.yml` push the next `vX.Y.Z` tag and create a notes-only release for it.
 2. The `v*` tag push starts `release.yml`. GoReleaser builds four archives and `checksums.txt` and uploads them to that existing release (`release.mode: keep-existing`).
 3. GoReleaser then commits `Casks/ard.rb` to `albertcbrown/homebrew-tap`, using `TAP_GITHUB_TOKEN`.
-4. Check it: `brew update && brew install --cask albertcbrown/tap/ard`, then `ard version`.
+4. The job attests the build provenance of every archive in `checksums.txt`.
+5. Check it: `brew update && brew install --cask albertcbrown/tap/ard`, then `ard version`; and `gh attestation verify ard_<version>_darwin_arm64.tar.gz -R albertcbrown/ard` on a downloaded archive.
 
 The one-time setup (release App, variables, `release` environment, tag ruleset, tap and token) is below; nothing publishes until it is done and `ARD_VERSIONING` is `on`.
 
@@ -27,7 +28,7 @@ Until it exists a dry run plans nothing and a live run fails.
 ## Settings checklist
 
 - Repository variables: `ARD_BOT_LOGIN` (ard's App login, `<slug>[bot]`), `ARD_VERSIONING` (`on` for live), `RELEASE_APP_ID`, `RELEASE_BOT_NAME`, `RELEASE_BOT_EMAIL`.
-- A `release` environment holding the secret `RELEASE_APP_PRIVATE_KEY`. The release App needs contents: write only, and must not be ard's App.
+- A `release` environment holding the secret `RELEASE_APP_PRIVATE_KEY`, whose deployment refs are limited to the `main` branch and `v*` tags. The release App needs contents: write only, and must not be ard's App.
 - A tag ruleset on `v*` that only the release App may bypass.
 - For Homebrew: the secret `TAP_GITHUB_TOKEN` in the same `release` environment, and the `albertcbrown/homebrew-tap` repository (see Homebrew release).
 
@@ -63,7 +64,17 @@ The steps below set these up once. They use `ard-release` as the App's name; use
    rm ~/Downloads/ard-release.<date>.private-key.pem
    ```
 
-   Optionally restrict the environment's deployment branches and tags to `main` and `v*` (Settings → Environments → release), so only runs from those refs can read its secrets.
+6. Restrict the environment's deployment refs to the `main` branch (`version.yml`, and `release.yml` dispatched from `main`) and `v*` tags (`release.yml` on a tag push), so no other branch's workflow can read its secrets:
+
+   ```
+   gh api -X PUT repos/albertcbrown/ard/environments/release --input - <<'EOF'
+   { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+   EOF
+   gh api -X POST repos/albertcbrown/ard/environments/release/deployment-branch-policies -f name=main -f type=branch
+   gh api -X POST repos/albertcbrown/ard/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+   ```
+
+   Check it with `gh api repos/albertcbrown/ard/environments/release/deployment-branch-policies`. The same is Settings → Environments → release → Deployment branches and tags → Selected branches and tags.
 
 To rotate the key, generate a new one on the App page, run the `gh secret set` line again with it, then delete the old key on the App page.
 
@@ -135,7 +146,8 @@ To set up the tap and its token:
 5. Rotate the token before it expires: create a new one and run step 3 again, then revoke the old one.
 - On a tag push only the newest `v*` tag is released, so a backfill of many tags publishes once. To build an older tag: `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z`.
 - One release runs at a time (`concurrency: release`, never cancelled).
-- Check locally first: `make release-check` (snapshot, publishes nothing).
+- The job also attests the build provenance of every archive in `checksums.txt` (`actions/attest-build-provenance`; it needs `id-token: write` and `attestations: write`, which only this job has). Verify a download with `gh attestation verify <archive> -R albertcbrown/ard`.
+- Check locally first: `make release-check` (snapshot, publishes nothing; with `brew` installed it also runs `brew audit --cask --strict` from a throwaway local tap).
 
 ## Dry run to live
 
@@ -153,14 +165,14 @@ Label a PR `semver:minor` or `semver:major`; with neither it is a patch, and wit
 
 ### A failed release.yml run
 
-`goreleaser release --clean` rebuilds everything from the tag, and with `release.mode: keep-existing` it adds files to the existing release instead of replacing its notes, so rerunning is the normal fix.
+`goreleaser release --clean` rebuilds everything from the tag, and with `release.mode: keep-existing` it adds files to the existing release instead of replacing its notes. The archives are reproducible, and `replace_existing_artifacts: true` replaces any file an earlier attempt already uploaded, so rerunning is the normal fix.
 
 - Read the failed step. "no release for vX.Y.Z" means `version.yml` has not created the release yet; rerun `version.yml` first.
 - Rerun the failed run (`gh run rerun <run-id> -R albertcbrown/ard --failed`). If a newer tag has since been pushed, a rerun of an older tag's push run skips ("not the newest tag"); use `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z` instead.
 - A push error on the tap means `TAP_GITHUB_TOKEN` has expired or lacks contents: write on `albertcbrown/homebrew-tap`. Replace it (see Homebrew release), then rerun.
-- If the assets uploaded but the cask did not update, rerun the same way; the cask is regenerated from the tag.
+- If the assets uploaded but the cask did not update, or the attestation step failed, rerun the same way; the files are replaced with identical bytes, the cask is regenerated from the tag and the archives are attested again.
 - A bad release is never fixed by moving its tag. Fix forward with the next version.
 
 ### Gatekeeper
 
-The binary is not signed or notarized. The cask clears the quarantine flag after install, in its `hooks.post.install` stanza (an `xattr -dr com.apple.quarantine` on the installed `ard`), so macOS does not block the first run. This is an accepted risk, recorded in the Guardrails section of `docs/proposal.md`. Notarization is the follow-up; when it lands, drop the hook from `.goreleaser.yaml`.
+The binary is not signed or notarized. The cask clears the quarantine flag after install, in its `postflight_steps` stanza (an `xattr -dr com.apple.quarantine` on the installed `ard`, inside `on_macos`; `.goreleaser.yaml` `hooks.post.install_steps`), so macOS does not block the first run. This is an accepted risk, recorded in the Guardrails section of `docs/proposal.md`. Notarization is the follow-up; when it lands, drop the hook from `.goreleaser.yaml`.
