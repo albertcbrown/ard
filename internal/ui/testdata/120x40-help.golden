@@ -23,6 +23,7 @@
 ║   c                 config screen: how this serve is set up (j/k scroll; esc/c close)                                ║
 ║   p                 pause / unpause (pause file, asks before unpausing)                                              ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills                      ║
+║   R                 views 1 and 2: reload issues from GitHub (wakes the issues loop); r only redraws                 ║
 ║   r  ctrl+l         wipe and redraw the whole screen                                                                 ║
 ║   q                 quit (asks)                                                                                      ║
 ║   ctrl+c            stop now                                                                                         ║
@@ -36,5 +37,4 @@
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
 ║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
 ║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
-║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

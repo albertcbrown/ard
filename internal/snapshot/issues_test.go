@@ -206,3 +206,36 @@ func TestTakeIdleFromOutcomes(t *testing.T) {
 		t.Fatalf("Idle = %+v", snap.Idle)
 	}
 }
+
+func TestReplaceDropsMissingAndBounds(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	c := NewIssueCache()
+	c.Add(now, CachedIssue{Number: 1}, CachedIssue{Number: 2})
+	var in []CachedIssue
+	for i := 2; i < 2+IssueCacheCap+5; i++ {
+		in = append(in, CachedIssue{Number: i, Title: "t"})
+	}
+	later := now.Add(time.Minute)
+	c.Replace(later, in)
+	got, asOf := c.View(later)
+	if len(got) != IssueCacheCap || got[0].Number != 7 || !asOf.Equal(later) {
+		t.Fatalf("got %d issues from #%d as of %v", len(got), got[0].Number, asOf)
+	}
+}
+
+func TestReplaceClosedBounded(t *testing.T) {
+	c := NewIssueCache()
+	var in []CachedIssue
+	for i := 1; i <= IssueCacheCap+3; i++ {
+		in = append(in, CachedIssue{Number: i})
+	}
+	c.ReplaceClosed(in)
+	got := c.Closed()
+	if len(got) != IssueCacheCap || got[0].Number != 4 {
+		t.Fatalf("closed = %d from #%d", len(got), got[0].Number)
+	}
+	c.ReplaceClosed(nil)
+	if len(c.Closed()) != 0 {
+		t.Error("closed not replaced")
+	}
+}

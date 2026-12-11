@@ -145,6 +145,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
+	if key == "R" && (m.view == 1 || m.view == 2) {
+		return m, m.reloadKey()
+	}
 	if m.view == 2 && m.stageKey(key) {
 		return m, nil
 	}

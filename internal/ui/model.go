@@ -98,7 +98,8 @@ type Model struct {
 	confirmApprove *snapshot.QueueItem
 	confirmRunNow  *runNowPrompt
 	confirmHold    *holdPrompt
-	status         string // result of the last approval, shown in the footer
+	reload         *issueReload // pending R: reload issues from GitHub
+	status         string       // result of the last approval, shown in the footer
 }
 
 // Controls are the local actions the keys p, + and - perform. They are local
@@ -216,6 +217,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.fetch()
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
+		m.reloadCheck(m.snap)
 		m.move(0)
 		m.clampBoxSel()
 		m.clampStage(buildStages(m.snap, m.clock()))

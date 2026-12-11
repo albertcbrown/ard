@@ -141,7 +141,7 @@ func frameTop(m Model, w int) []string {
 	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
 }
 
-const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  R reload issues  r redraw  q quit"
 
 func (m Model) footer() string {
 	if m.scPage {
@@ -204,7 +204,7 @@ func (m Model) footer() string {
 		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
 	}
 	if m.view == 3 {
-		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
+		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  R reload  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
@@ -222,7 +222,7 @@ func (m Model) footer() string {
 		footer = "quit? y/n"
 	}
 	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
-		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
+		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  R reload  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
@@ -352,6 +352,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
+	"  R                 views 1 and 2: reload issues from GitHub (wakes the issues loop); r only redraws",
 	"  r  ctrl+l         wipe and redraw the whole screen",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
