@@ -246,6 +246,11 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
+		if m.cardIssue() == 0 {
+			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
+		} else {
+			footer = strings.Replace(footer, "enter detail", "enter detail  w why", 1)
+		}
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"
@@ -358,14 +363,12 @@ var helpText = []string{
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
-	"View 2 (Pods): filter and search",
-	"  f / F             next / previous filter: ard, workable, open, all (the header shows it)",
-	"                    ard: open issues with an ard: label; workable: ard can pick these up (labels only, not a promise)",
-	"                    open, all: open issues ard has seen (the full list and closed issues come with #745)",
-	"  /                 search by number prefix or title as you type; enter keeps it, esc clears it; other keys only type",
+	"View 2",
+	"  f / F  filter: ard, workable, open, all (open, all: issues ard has seen, until #745)   /  search (enter keeps, esc clears)",
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
+	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",

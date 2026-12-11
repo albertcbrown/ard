@@ -13,7 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
-// Stage columns of view 2.
+// Stage columns of view 2 (Issues).
 const (
 	stIntake = iota
 	stYou
@@ -109,7 +109,7 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 	cols[stReview].Countdown = pick("", "reviewers")
 	cols[stMerge].Countdown = pick("", "merger")
 	cols[stDone].Countdown = pick("", "costs")
-	cols[stYou].Countdown = "a approve · enter why"
+	cols[stYou].Countdown = "a approve · enter open"
 
 	titles := map[int]string{}
 	lbls := map[int][]string{}
@@ -218,6 +218,30 @@ func (m *Model) reselect() {
 	}
 }
 
+// selectCardIssue focuses the card of issue n: the current stage is searched
+// first, then every stage. When the issue is gone the stage stays and the
+// card index is clamped.
+func (m *Model) selectCardIssue(n int) {
+	cols := m.stageCols()
+	m.clampStage(cols)
+	order := []int{m.stage}
+	for st := 0; st < stageCount; st++ {
+		if st != m.stage {
+			order = append(order, st)
+		}
+	}
+	for _, st := range order {
+		for i, c := range cols[st].Cards {
+			if n > 0 && c.Issue == n {
+				m.stage, m.card, m.cardWhy = st, i, false
+				return
+			}
+		}
+	}
+	m.cardWhy = false
+	m.clampStage(cols)
+}
+
 // cardIssue is the issue number of the focused card in view 2, or 0.
 func (m Model) cardIssue() int {
 	cols := m.stageCols()
@@ -260,6 +284,11 @@ func (m *Model) stageKey(key string) bool {
 	case "k", "up":
 		m.card--
 	case "enter":
+		if n := m.cardIssue(); n > 0 {
+			m.openDetail(n)
+		}
+		return true
+	case "w":
 		m.cardWhy = !m.cardWhy
 	case "a":
 		if n := m.cardIssue(); m.approve != nil && n > 0 {
@@ -424,7 +453,7 @@ func stageRow(boxes ...[]string) []string {
 	return out
 }
 
-// renderStages draws view 2: wide at 140+ columns, two-column stack at 100,
+// renderStages draws view 2 (Issues): wide at 140+ columns, two-column stack at 100,
 // the stage strip below that.
 func renderStages(m Model, bodyH int) []string {
 	cols := m.stageCols()

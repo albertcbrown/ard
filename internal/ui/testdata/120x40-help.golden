@@ -9,14 +9,12 @@
 ║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy o… ║
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
 ║                                                                                                                      ║
-║ View 2 (Pods): filter and search                                                                                     ║
-║   f / F             next / previous filter: ard, workable, open, all (the header shows it)                           ║
-║                     ard: open issues with an ard: label; workable: ard can pick these up (labels only, not a promis… ║
-║                     open, all: open issues ard has seen (the full list and closed issues come with #745)             ║
-║   /                 search by number prefix or title as you type; enter keeps it, esc clears it; other keys only ty… ║
+║ View 2                                                                                                               ║
+║   f / F  filter: ard, workable, open, all (open, all: issues ard has seen, until #745)   /  search (enter keeps, es… ║
 ║                                                                                                                      ║
 ║ Views                                                                                                                ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                    ║
+║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm                                    ║
 ║                                                                                                                      ║
 ║ Act on the selected issue                                                                                            ║
 ║   a                 approve: add ard:approved (asks y/N)                                                             ║
@@ -37,4 +35,6 @@
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
+║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
+║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

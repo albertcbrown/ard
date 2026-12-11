@@ -172,15 +172,15 @@ func TestFilterKeysAndSelection(t *testing.T) {
 func TestStagesHeader(t *testing.T) {
 	m := stagesModel(120, 40, busyStages())
 	m.filter, m.search = fltWorkable, "flaky"
-	if got := ansi.Strip(frameTop(m, 120)[0]); !strings.Contains(got, "[2 Pods · workable · /flaky ") {
+	if got := ansi.Strip(frameTop(m, 120)[0]); !strings.Contains(got, "[2 Issues · workable · /flaky ") {
 		t.Fatalf("header: %q", got)
 	}
 	m.filter, m.search = fltArd, "flaky"
-	if got := ansi.Strip(frameTop(m, 120)[0]); !strings.Contains(got, "[2 Pods · ard · /flaky 1]") {
+	if got := ansi.Strip(frameTop(m, 120)[0]); !strings.Contains(got, "[2 Issues · ard · /flaky 1]") {
 		t.Fatalf("count: %q", got)
 	}
 	got := ansi.Strip(frameTop(m, 40)[0])
-	if !strings.Contains(got, "[2 Pods · ard]") || strings.Contains(got, "/flaky") {
+	if !strings.Contains(got, "[2 Issues · ard]") || strings.Contains(got, "/flaky") {
 		t.Fatalf("narrow header: %q", got)
 	}
 }

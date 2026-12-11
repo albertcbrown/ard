@@ -120,14 +120,19 @@ func TestStagesKeys(t *testing.T) {
 	if strings.Contains(ansi.Strip(Render(m)), "why:") {
 		t.Fatal("detail shown before enter")
 	}
-	m, _ = send(m, "enter")
+	m, _ = send(m, "w")
 	if !strings.Contains(ansi.Strip(Render(m)), "why:") {
-		t.Fatal("enter shows no detail")
+		t.Fatal("w shows no why")
+	}
+	m, _ = send(m, "w")
+	if m.cardWhy {
+		t.Fatal("w should hide")
 	}
 	m, _ = send(m, "enter")
-	if m.cardWhy {
-		t.Fatal("enter should hide")
+	if !m.detail || m.detailIssue != 659 {
+		t.Fatalf("enter: detail %v issue %d", m.detail, m.detailIssue)
 	}
+	m, _ = send(m, "esc")
 	m, _ = send(m, "right", "right", "right", "right", "right", "right")
 	if m.stage != stDone {
 		t.Fatalf("right clamp: %d", m.stage)
@@ -197,5 +202,126 @@ func TestStagesEdges(t *testing.T) {
 	}
 	if usd(nil) != "-" {
 		t.Error("nil cost")
+	}
+}
+
+func TestStagesEnterOpensDetail(t *testing.T) {
+	for st := 0; st < stageCount; st++ {
+		m := stagesModel(160, 45, busyStages())
+		cols := buildStages(m.snap, m.clock())
+		for i := range cols[st].Cards {
+			m.stage, m.card = st, i
+			want := m.cardIssue()
+			n, _ := send(m, "enter")
+			if want > 0 && (!n.detail || n.detailIssue != want) {
+				t.Errorf("stage %d card %d: detail %v issue %d want %d", st, i, n.detail, n.detailIssue, want)
+			}
+			if want == 0 {
+				if n.detail {
+					t.Errorf("stage %d card %d: no-issue card opened detail", st, i)
+				}
+				if !strings.Contains(ansi.Strip(Render(n)), "enter: nothing to open") {
+					t.Errorf("stage %d card %d: footer lacks nothing-to-open", st, i)
+				}
+			}
+		}
+	}
+}
+
+func TestStagesWhyOnW(t *testing.T) {
+	m := stagesModel(160, 45, busyStages())
+	m.stage, m.card = stYou, 0
+	m, _ = send(m, "w")
+	if !strings.Contains(ansi.Strip(Render(m)), "why:") {
+		t.Fatal("w shows no why")
+	}
+	m, _ = send(m, "w")
+	if m.cardWhy {
+		t.Fatal("w should hide")
+	}
+}
+
+func deliver(m Model, s snapshot.Snapshot) Model {
+	n, _ := m.Update(snapMsg(s))
+	return n.(Model)
+}
+
+func TestStagesEscSameCard(t *testing.T) {
+	m := stagesModel(160, 45, busyStages())
+	m.stage, m.card = stYou, 1
+	if m.cardIssue() != 660 {
+		t.Fatalf("setup: %d", m.cardIssue())
+	}
+	m, _ = send(m, "enter")
+	s := busyStages()
+	s.Queue = []snapshot.QueueItem{s.Queue[1], s.Queue[0], s.Queue[2]}
+	m = deliver(m, s)
+	m, _ = send(m, "esc")
+	if m.view != 2 || m.detail || m.stage != stYou || m.card != 0 || m.cardIssue() != 660 {
+		t.Fatalf("view %d stage %d card %d issue %d", m.view, m.stage, m.card, m.cardIssue())
+	}
+}
+
+func TestStagesEscIssueMovedStage(t *testing.T) {
+	m := stagesModel(160, 45, busyStages())
+	m.stage, m.card = stYou, 1
+	m, _ = send(m, "enter")
+	s := busyStages()
+	s.Queue = []snapshot.QueueItem{s.Queue[0], s.Queue[2]}
+	s.Running = append(s.Running, snapshot.RunningJob{JobID: "c", Issue: 660, Stage: "worker", Role: "engineer", Title: "committer: push retry"})
+	m = deliver(m, s)
+	m, _ = send(m, "esc")
+	if m.cardIssue() != 660 || m.stage == stYou {
+		t.Fatalf("stage %d card %d issue %d", m.stage, m.card, m.cardIssue())
+	}
+}
+
+func TestStagesEscBlockedJump(t *testing.T) {
+	s := busyStages()
+	b := &snapshot.BlockReason{Code: "held", Text: "t", Clear: "c"}
+	s.Open = append(s.Open,
+		snapshot.OpenIssue{Number: 660, Title: "a", Block: b, Labels: []string{"ard:pending"}},
+		snapshot.OpenIssue{Number: 622, Title: "b", Block: b, Labels: []string{"ard:pending"}})
+	m := stagesModel(160, 45, s)
+	m.stage, m.card = stYou, 1
+	if m.cardIssue() != 660 {
+		t.Fatalf("setup: %d", m.cardIssue())
+	}
+	m, _ = send(m, "enter", "j")
+	want := m.detailIssue
+	if want == 660 {
+		t.Fatal("j did not move")
+	}
+	m, _ = send(m, "esc")
+	if m.cardIssue() != want {
+		t.Fatalf("selected %d want %d", m.cardIssue(), want)
+	}
+}
+
+func TestStagesEscIssueGone(t *testing.T) {
+	m := stagesModel(160, 45, busyStages())
+	m.stage, m.card = stYou, 2
+	m, _ = send(m, "enter")
+	s := busyStages()
+	s.Queue = s.Queue[:1]
+	m = deliver(m, s)
+	m, _ = send(m, "esc")
+	if m.stage != stYou || m.card != 0 {
+		t.Fatalf("stage %d card %d", m.stage, m.card)
+	}
+}
+
+func TestStagesJobPageRoundTrip(t *testing.T) {
+	m := stagesModel(160, 45, busyStages())
+	m.stage, m.card = stYou, 1
+	m, _ = send(m, "enter")
+	m.jobPage = true // as if enter had opened a job
+	m, _ = send(m, "esc")
+	if m.jobPage || !m.detail {
+		t.Fatalf("first esc: jobPage %v detail %v", m.jobPage, m.detail)
+	}
+	m, _ = send(m, "esc")
+	if m.detail || m.view != 2 || m.cardIssue() != 660 {
+		t.Fatalf("second esc: detail %v view %d issue %d", m.detail, m.view, m.cardIssue())
 	}
 }
