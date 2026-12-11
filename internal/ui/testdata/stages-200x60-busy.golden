@@ -8,7 +8,7 @@ ok  02:34 UTC  today $0.00
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│   ? #660  not approved        -││                               ││   ~ queue  queued x1         -││                               ││                               │
 ┃                                ┃│     engineer                   ││                               ││     eng-review                ││                               ││                               │
-┃                                ┃│     committer: push retry      ││                               ││     reviewer waiting for a sl…││                               ││                               │
+┃                                ┃│     committer: push retry      ││                               ││     review waiting for a slot ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│   ? #622  not approved        -││                               ││                               ││                               ││                               │
 ┃                                ┃│     engineer                   ││                               ││                               ││                               ││                               │
