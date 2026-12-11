@@ -3,6 +3,8 @@ package kimi
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -26,6 +28,39 @@ func TestParseSuccess(t *testing.T) {
 	}
 	if r.Turns != nil || r.CostUSD != nil || r.Usage != nil || r.LimitHit != nil {
 		t.Fatalf("kimi reports none of turns, cost, usage: %+v", r)
+	}
+}
+
+// TestParseRealCapture parses a scrubbed real run of the CLI (see
+// testdata/CAPTURE.md): a Write tool call, its result and the final text.
+func TestParseRealCapture(t *testing.T) {
+	r, err := parseFile(t, "real_2.10.0_toolcall.jsonl", 0)
+	if err != nil || !r.OK || r.Summary != "done" || r.CLIVersion != "2.10.0" ||
+		r.SessionID != "session_scrubbed-0001" || r.SkippedLines != 0 {
+		t.Fatalf("r = %+v, err = %v", r, err)
+	}
+	if r.Turns != nil || r.CostUSD != nil || r.Usage != nil || r.LimitHit != nil {
+		t.Fatalf("kimi reports none of turns, cost, usage: %+v", r)
+	}
+}
+
+// TestRealCapturesScrubbed fails if a committed real capture still holds
+// something the scrub should have replaced.
+func TestRealCapturesScrubbed(t *testing.T) {
+	bad := regexp.MustCompile(`/Users/|/home/|/var/folders/|@[a-z0-9-]+\.|sk-|(?i)bearer|(?i)token|` +
+		`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-|[0-9a-fA-F]{16,}|[A-Za-z0-9+/_-]{24,}`)
+	files, err := filepath.Glob("testdata/real_*.jsonl")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no real captures: %v", err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := bad.Find(b); m != nil {
+			t.Errorf("%s: unscrubbed text %q", f, m)
+		}
 	}
 }
 
