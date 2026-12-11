@@ -283,23 +283,7 @@ func tickText(t snapshot.TickView, paused bool, now time.Time) string {
 	case !t.NextAt.After(now):
 		return yellowStyle.Render("due")
 	}
-	return fmtCountdown(t.NextAt.Sub(now))
-}
-
-// fmtCountdown is the time until a tick: 6s, 1m 4s, 2h 5m, 1d 3h. Under a
-// minute it shows seconds, under an hour minutes and seconds, under 48 hours
-// hours and minutes, else days and hours.
-func fmtCountdown(d time.Duration) string {
-	d = max(d, 0).Round(time.Second)
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d/time.Second))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm %ds", int(d/time.Minute), int(d%time.Minute/time.Second))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh %dm", int(d/time.Hour), int(d%time.Hour/time.Minute))
-	}
-	return fmt.Sprintf("%dd %dh", int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour))
+	return remaining(t.NextAt.Sub(now))
 }
 
 // everyShort is a loop's tick interval as a short duration: 5m, 24h.
@@ -686,16 +670,24 @@ func renderDashboard(m Model, bodyH int) []string {
 // scannerNameMax caps the scanner name column; longer names are cut.
 const scannerNameMax = 16
 
-// scannerLayout is the scanner table's column plan for one box width.
+// The Next tick table's column widths, shared by loop and scanner rows.
+const (
+	tickGutter = 2 // left gutter; the selection marker "> " goes here
+	tickGap    = 2 // spaces before each value column
+	tickValW   = 5 // width of a right-aligned value column (last, next, every)
+	tickCol    = tickGap + tickValW
+)
+
+// scannerLayout is the Next tick table's column plan for one box width.
 type scannerLayout struct {
 	nameW int  // width of the name column
 	every bool // whether the every column fits
 	w     int  // box width
 }
 
-// newScannerLayout fits the scanner columns to w: the longest name (capped),
-// then last and next, then every when there is room. A narrow box drops every
-// first, then shortens the name column.
+// newScannerLayout fits the columns to w: the longest loop or scanner name
+// (capped), then last and next, then every when there is room. A narrow box
+// drops every first, then shortens the name column.
 func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scannerLayout {
 	n := 4
 	for _, name := range loops {
@@ -705,36 +697,45 @@ func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scanne
 		n = max(n, len([]rune(Clean(sc.Name))))
 	}
 	n = min(n, scannerNameMax)
-	const col = 7 // two spaces and a five-wide value
 	l := scannerLayout{nameW: n, every: true, w: w}
-	if 2+n+3*col > w {
+	if tickGutter+n+3*tickCol > w {
 		l.every = false
-		l.nameW = max(min(n, w-2-2*col), 4)
+		l.nameW = max(min(n, w-tickGutter-2*tickCol), 4)
 	}
 	return l
 }
 
-// cols lays out one scanner line: a two-space gutter (the selection marker
-// goes there), the name, then right-aligned values.
-func (l scannerLayout) cols(name, last, next, every string) string {
-	line := fmt.Sprintf("  %-*s  %5s  %5s", l.nameW, Trunc(name, l.nameW), last, next)
+// name is the gutter and the name column, padded to the column width.
+func (l scannerLayout) name(name string) string {
+	nm := Trunc(Clean(name), l.nameW)
+	return strings.Repeat(" ", tickGutter) + nm + strings.Repeat(" ", max(l.nameW-ansi.StringWidth(nm), 0))
+}
+
+// rightAlign pads v on the left to width n; v may carry ANSI styling.
+func rightAlign(v string, n int) string {
+	return strings.Repeat(" ", max(n-ansi.StringWidth(v), 0)) + v
+}
+
+// withEvery adds the every column when it fits, then cuts the line to the box.
+func (l scannerLayout) withEvery(line, every string) string {
 	if l.every {
-		line += fmt.Sprintf("  %5s", every)
+		line += rightAlign(every, tickCol)
 	}
 	return Trunc(line, l.w)
 }
 
-// loopCols lays out one loop line in the scanner columns: the name, then next
-// right-aligned to end where the scanner next column ends, then every.
+// cols lays out one scanner line: the gutter, the name, then right-aligned
+// last, next and every.
+func (l scannerLayout) cols(name, last, next, every string) string {
+	return l.withEvery(l.name(name)+rightAlign(last, tickCol)+rightAlign(next, tickCol), every)
+}
+
+// loopCols lays out one loop line in the same columns. A loop has no last
+// value, so next is right-aligned across the last and next columns: it ends
+// where the scanner next column ends and may be wider than one column
+// ("59m 59s", "running").
 func (l scannerLayout) loopCols(name, next, every string) string {
-	const nextW = 7
-	pad := l.nameW + 7 // the scanner last column sits here
-	nm := Trunc(Clean(name), l.nameW)
-	line := "  " + nm + strings.Repeat(" ", pad-ansi.StringWidth(nm)) + strings.Repeat(" ", max(nextW-ansi.StringWidth(next), 0)) + next
-	if l.every {
-		line += fmt.Sprintf("  %5s", every)
-	}
-	return Trunc(line, l.w)
+	return l.withEvery(l.name(name)+rightAlign(next, 2*tickCol), every)
 }
 
 // scannerRow is one scanner under the scanners loop: name, last run, next due
