@@ -28,6 +28,7 @@ var helpText = []string{
 	"  a                 approve: add ard:approved (asks y/N)",
 	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
 	"  H                 hold: toggle ard:hold (asks y/N)",
+	"  t                 retry: clear ard:executor:failed on a failed issue (asks y/N)",
 	"  o                 open the issue in the browser",
 	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
@@ -67,6 +68,7 @@ func helpFor(view int) []helpSection {
 			"  h              needs a person: add or remove ard:needs-human",
 			"  H              hold: add or remove ard:hold (ard stops starting work on it)",
 			"  a              approve the plan (cards waiting for approval only)",
+			"  t              retry a failed issue: clear ard:executor:failed",
 		}},
 		// #744 and #745 add f/F, / and R to this group.
 		{Title: "Choose what you see", Rows: []string{

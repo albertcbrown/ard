@@ -13,6 +13,7 @@
 ║   h              needs a person: add or remove ard:needs-human               ║
 ║   H              hold: add or remove ard:hold (ard stops starting work on i… ║
 ║   a              approve the plan (cards waiting for approval only)          ║
+║   t              retry a failed issue: clear ard:executor:failed             ║
 ║ Choose what you see                                                          ║
 ║   n              wake this column's loop now                                 ║
 ║ Everywhere                                                                   ║
@@ -20,5 +21,4 @@
 ║   + / -          more / fewer job slots       r  redraw     q  quit          ║
 ║                                                                              ║
 ║ Blocking reasons                                                             ║
-║ held: held by the ard:hold label -> remove ard:hold                          ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

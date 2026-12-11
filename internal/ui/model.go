@@ -267,7 +267,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case holdDoneMsg:
 		if msg.err != nil {
 			verb := "hold"
-			if msg.release {
+			if msg.label == labels.ExecutorFailed {
+				verb = "retry"
+			} else if msg.release {
 				verb = "release"
 			}
 			m.status = ""
@@ -289,7 +291,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					line = fmt.Sprintf("#%d marked: needs a person", msg.n)
 				case msg.label == labels.NeedsHuman:
 					line = fmt.Sprintf("#%d cleared: ard can work on it again", msg.n)
-				case msg.release:
+				case msg.release && msg.label != labels.ExecutorFailed:
 					line = fmt.Sprintf("released #%d", msg.n)
 				}
 			}

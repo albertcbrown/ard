@@ -167,7 +167,7 @@ func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  c config  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  t retry  c config  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -179,7 +179,7 @@ func (m Model) footer() string {
 	}
 	footer := defaultFooter
 	if m.hold != nil {
-		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 	}
 	if m.view == 1 {
 		open := "enter open"
@@ -206,7 +206,7 @@ func (m Model) footer() string {
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 		}
 		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
 			footer = strings.Replace(footer, "[ ] tabs", "[ ] tabs  v raw  pgup/pgdn scroll  G follow", 1)
@@ -591,6 +591,9 @@ func holdPromptLine(p *holdPrompt, w int) string {
 	long := fmt.Sprintf("#%d needs a person? Adds ard:needs-human; ard stops working on it until you clear it. [y/N]", p.Issue)
 	short := fmt.Sprintf("#%d needs a person? Adds ard:needs-human. [y/N]", p.Issue)
 	switch {
+	case p.Label == labels.ExecutorFailed:
+		long = fmt.Sprintf("Retry #%d? ard clears executor-failed and the next worker tick picks it up. [y/N]", p.Issue)
+		short = fmt.Sprintf("Retry #%d? [y/N]", p.Issue)
 	case p.Label == labels.Hold && p.Release:
 		long = fmt.Sprintf("Release hold on #%d? [y/N]", p.Issue)
 		short = long

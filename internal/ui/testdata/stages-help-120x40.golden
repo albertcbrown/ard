@@ -13,6 +13,7 @@
 ║   h              needs a person: add or remove ard:needs-human                                                       ║
 ║   H              hold: add or remove ard:hold (ard stops starting work on it)                                        ║
 ║   a              approve the plan (cards waiting for approval only)                                                  ║
+║   t              retry a failed issue: clear ard:executor:failed                                                     ║
 ║ Choose what you see                                                                                                  ║
 ║   n              wake this column's loop now                                                                         ║
 ║ Everywhere                                                                                                           ║
@@ -31,7 +32,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                       ║
-║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
