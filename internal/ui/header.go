@@ -145,8 +145,7 @@ func renderMeters(ms []meter, form int, sparks bool) string {
 }
 
 // meterSegment picks the widest meter form that fits next to a left side of
-// width leftW in a w-wide row; fixed is true when the segment had to shrink
-
+// width leftW in a w-wide row.
 func meterSegment(ms []meter, leftW, w int) string {
 	if len(ms) == 0 {
 		return ""

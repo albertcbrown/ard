@@ -6,7 +6,6 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
-	"golang.org/x/sys/unix"
 )
 
 // Probe reads the machine. It is an interface so tests need no real host.
@@ -43,10 +42,5 @@ func (gopsutilProbe) Disk(ctx context.Context, path string) (uint64, uint64, uin
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	var fsid uint64
-	var st unix.Statfs_t
-	if unix.Statfs(path, &st) == nil {
-		fsid = fsidOf(st)
-	}
-	return u.Free, u.Total, fsid, nil
+	return u.Free, u.Total, fsidFor(path), nil
 }

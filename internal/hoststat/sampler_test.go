@@ -53,7 +53,7 @@ func TestRollingMean(t *testing.T) {
 		s.SampleCPUMem(context.Background())
 	}
 	v := s.Latest()
-	if v.CPU != 60 || v.CPULevel != LevelOK && v.CPULevel != LevelCrit {
+	if v.CPU != 60 || v.CPULevel != LevelCrit { // first 100 escalates; frozen clock holds it
 		t.Fatalf("cpu %v level %v", v.CPU, v.CPULevel)
 	}
 }
