@@ -18,7 +18,7 @@ const (
 	closedWindow = 7 * 24 * time.Hour
 )
 
-// issuesLoop owns the command center's issue list: each tick it lists the
+// issuesTicker owns the command center's issue list: each tick it lists the
 // open issues from GitHub and replaces the cache's open set, then lists those
 // changed within closedWindow and keeps the closed ones. It only reads, so it
 // needs no effect layer, behaves the same under --dry-run and is not gated by

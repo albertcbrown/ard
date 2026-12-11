@@ -152,6 +152,10 @@ func TestConfigViewFromResolved(t *testing.T) {
 	if cv.Stages[1].Roles[0].Host || !cv.Stages[1].Roles[1].Host || cv.Stages[1].Roles[0].Model != "m1" || cv.Stages[1].Roles[1].Agent != "claude" {
 		t.Fatalf("worker roles = %+v", cv.Stages[1].Roles)
 	}
+	last := cv.Intervals[len(cv.Intervals)-1]
+	if last.Name != "issues" {
+		t.Fatalf("last interval = %+v, want issues", last)
+	}
 	if cv.Intervals[2].D != 5*time.Minute || cv.Limits[0].Pct != "75%" {
 		t.Fatalf("intervals/limits = %+v %+v", cv.Intervals, cv.Limits)
 	}
