@@ -77,6 +77,7 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 		queued[q.Issue] = true
 	}
 	require := cfg != nil && cfg.RequireApproval
+	snap.RequireApproval = require
 
 	needsHuman := 0
 	for _, c := range cached {
