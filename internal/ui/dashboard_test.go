@@ -512,3 +512,23 @@ func TestDashRows(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardWaitingRow(t *testing.T) {
+	s := dashIdle()
+	s.Open = append(s.Open, snapshot.OpenIssue{
+		Number: 760, Title: "gated", Labels: []string{"ard:waiting"},
+		Block:    blk(snapshot.BlockWaiting, "waiting #741,#745", "close them"),
+		Blockers: []snapshot.Blocker{{Name: "#741", State: "open"}, {Name: "#745", State: "closed", Reason: "completed"}},
+	})
+	out := ansi.Strip(Render(dashModel(120, 40, s)))
+	if !strings.Contains(out, "~ #760") || !strings.Contains(out, "waiting #741") {
+		t.Errorf("waiting row missing in\n%s", out)
+	}
+	lines := ardSaid(&s.Open[len(s.Open)-1], 80)
+	joined := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"#741  open", "#745  closed (completed)"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("detail missing %q in\n%s", want, joined)
+		}
+	}
+}

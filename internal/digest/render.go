@@ -15,9 +15,12 @@ type Data struct {
 	Queue map[string]int
 	// WaitingInputs counts open issues held for human-provided inputs.
 	WaitingInputs int
-	Jobs          map[state.RoleKey]state.JobCounts
-	Spend         map[state.RoleKey]state.Spend
-	Total         state.Spend
+	// WaitingDeps counts open issues labelled ard:waiting (blocked by an open
+	// dependency).
+	WaitingDeps int
+	Jobs        map[state.RoleKey]state.JobCounts
+	Spend       map[state.RoleKey]state.Spend
+	Total       state.Spend
 }
 
 func (d Data) counts() (jobs, failed int) {
@@ -61,6 +64,10 @@ func Render(d Data) string {
 
 	if d.WaitingInputs > 0 {
 		fmt.Fprintf(&b, "\n**Waiting for inputs:** %d\n", d.WaitingInputs)
+	}
+
+	if d.WaitingDeps > 0 {
+		fmt.Fprintf(&b, "\n**Waiting on dependencies:** %d\n", d.WaitingDeps)
 	}
 
 	jobs, failed := d.counts()

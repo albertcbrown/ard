@@ -15,6 +15,9 @@ type Reader interface {
 	ListComments(ctx context.Context, n int, since time.Time) ([]Comment, error)
 	ListTimeline(ctx context.Context, n int) ([]TimelineEvent, error) // oldest first, all pages
 	ListLabels(ctx context.Context) ([]Label, error)                  // all pages
+	// BlockedBy lists the issues that block n (GitHub's native "Blocked by"
+	// dependency), all pages, with number, state and state_reason.
+	BlockedBy(ctx context.Context, n int) ([]IssueRef, error)
 	GetPermission(ctx context.Context, login string) (Permission, error)
 	GetPR(ctx context.Context, n int) (PullRequest, error)
 	ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error)

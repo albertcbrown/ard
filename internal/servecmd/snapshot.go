@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -140,4 +141,22 @@ func (r *cachingReader) cacheIssues(hits []github.Issue) {
 		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
 	}
 	r.cache.Add(r.now(), open...)
+}
+
+// BlockedBy passes through and records the blockers for the command center,
+// so the UI shows them without a GitHub call of its own.
+func (r *cachingReader) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) {
+	refs, err := r.Reader.BlockedBy(ctx, n)
+	if err == nil && r.cache != nil {
+		bs := make([]snapshot.Blocker, 0, len(refs))
+		for _, ref := range refs {
+			name := fmt.Sprintf("#%d", ref.Number)
+			if ref.Repo != "" {
+				name = fmt.Sprintf("%s#%d", ref.Repo, ref.Number)
+			}
+			bs = append(bs, snapshot.Blocker{Name: name, State: string(ref.State), Reason: string(ref.StateReason)})
+		}
+		r.cache.SetBlockers(n, bs)
+	}
+	return refs, err
 }

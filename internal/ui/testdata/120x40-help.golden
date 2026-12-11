@@ -35,6 +35,6 @@
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
 ║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
+║ waiting: waiting on issues it is blocked by -> close the blocking issues or remove the dependency                    ║
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
-║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
