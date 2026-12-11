@@ -2,7 +2,7 @@
 Where the project is heading. Owned by humans; agents read it but never edit it.
 Optional: delete this file if you do not want it. A copy that still has only these headings counts as absent.
 Keep it short: under about 150 lines.
-Last reviewed: 2026-12-01
+Last reviewed: 2026-12-10
 -->
 
 # Vision
@@ -32,7 +32,11 @@ As the repository states them ([CLAUDE.md](../CLAUDE.md) invariants, proposal Gu
 
 # Roadmap
 
-Work is tracked as GitHub issues in phase milestones, and the rule is to pick from the lowest open phase (CLAUDE.md, Workflow). [docs/TODO.md](../docs/TODO.md) lists the open issues per phase. At this review the open gates are #26 (Gate 1 soak) and #53 (Gate 3), and Phase 3's main items are the Kubernetes executor (#54), the agent image and role images (#55, #245), the kimi adapter (#56) and limits-aware scheduling (#63).
+Work is tracked as GitHub issues in phase milestones, and the rule is to pick from the lowest open phase (CLAUDE.md, Workflow). [docs/TODO.md](../docs/TODO.md) lists the open issues per phase. At this review (2026-12-10):
+
+- **Gates.** Gate 3 (#53) closed with an owner Go for Phase 3 on 2026-12-08: 20 of 20 cohort scanner issues were closed by an ard PR with only bot commits. Gate 1's dry-run soak (#26) was superseded the same day, since ard already runs live on `albertcbrown/ard`.
+- **Phase 3 items closed:** the Kubernetes executor (#54), role image builds for Kubernetes (#245), the kimi adapter (#56) and limits-aware scheduling (#63).
+- **Still open in milestones:** the dsh-tui adapter (#457) in Phase 2, the default agent and role images (#55) in Phase 3, and the Homebrew cask (#177) in Phase 5. Phase 4 has no open issues.
 
 <!-- OWNER: fill in: near-term priorities beyond phase order, if any. -->
 
