@@ -8,13 +8,13 @@ findings:
     line: 163
     severity: info
     message: |
-      The worker prompt line the issue asked for is not added. plan.md step 5 omits it on purpose, because .ard/workers/ is human-owned and rejected by CheckCodePath. A maintainer still has to add "Do not leave backup files. On macOS use `sed -i ''`, or avoid in-place sed." by hand.
+      The worker prompt line the issue asked for is not added. plan.md omits it on purpose, because .ard/workers/ is human-owned. A maintainer still has to add a line telling workers not to leave backup files and to use `sed -i ''` on macOS.
 ---
 The backup-name check sits after the Deleted early return, so deletions stay allowed. It matches plan.md and the issue, and the docs are updated. Approved.
 
 ## Checks
 - `go test ./internal/worker`: passes.
-- Lint: not re-run this round. Last round `make lint` reported only a testdata fixture the change did not touch, and the change is the same.
+- Lint: not re-run this round. The code is unchanged since the last round.
 - Diff coverage: `TestCheckBackupNames` executes `backupName` and the new `checkOne` branch. It covers rejected, deleted, near-miss, nested and `.bak`-directory paths.
 
 ## Previous findings
