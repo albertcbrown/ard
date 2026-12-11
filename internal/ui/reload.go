@@ -52,7 +52,7 @@ func (m *Model) reloadCheck(snap snapshot.Snapshot) {
 		return
 	}
 	for _, t := range snap.Ticks {
-		if t.Loop != issuesLoopName || t.Active || t.End.IsZero() || !t.End.After(p.At) {
+		if t.Loop != issuesLoopName || t.Active || t.End.IsZero() || !t.End.After(p.At) || !t.Start.After(p.At) {
 			continue
 		}
 		m.reload = nil

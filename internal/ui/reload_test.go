@@ -20,7 +20,7 @@ func reloadModel(calls *[]runCall, now *time.Time) Model {
 }
 
 func issuesTick(end time.Time, err string) []snapshot.TickView {
-	return []snapshot.TickView{{Loop: "issues", End: end, Err: err}}
+	return []snapshot.TickView{{Loop: "issues", Start: end, End: end, Err: err}}
 }
 
 func TestReloadKey(t *testing.T) {
@@ -99,5 +99,20 @@ func TestReloadInertWithoutRunNowAndRStillRedraws(t *testing.T) {
 	m = reloadModel(&calls, &now)
 	if _, cmd := press(m, "r"); cmd == nil || len(calls) != 0 {
 		t.Error("r must only redraw")
+	}
+}
+
+func TestReloadIgnoresTickStartedBeforePress(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	var calls []runCall
+	m := reloadModel(&calls, &now)
+	m.reloadKey()
+	if m.reload == nil {
+		t.Fatal("no pending reload")
+	}
+	stale := []snapshot.TickView{{Loop: "issues", Start: now.Add(-time.Second), End: now.Add(time.Second)}}
+	m.reloadCheck(snapshot.Snapshot{Ticks: stale})
+	if m.reload == nil {
+		t.Fatal("a tick that started before the press finished the reload")
 	}
 }
