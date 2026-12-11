@@ -1,6 +1,7 @@
 # Release: build ard with GoReleaser and attach the archives and checksums to
 # the notes-only release version.yml created for a v* tag, then update the
-# Homebrew cask in albertcbrown/homebrew-tap.
+# Homebrew cask in albertcbrown/homebrew-tap, then attest the archives' build
+# provenance.
 #
 # Inert until switched on: it does nothing unless the repository variable
 # ARD_VERSIONING is "on" and the release environment holds TAP_GITHUB_TOKEN
@@ -40,6 +41,8 @@ jobs:
     environment: release
     permissions:
       contents: write # upload assets to the existing release only
+      id-token: write # sign the build provenance attestation (Sigstore OIDC)
+      attestations: write # store the attestation on this repository
     env:
       ENABLED: ${{ vars.ARD_VERSIONING }}
       EVENT: ${{ github.event_name }}
@@ -111,3 +114,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ steps.decide.outputs.tag }}
+
+      # Build provenance for every archive in checksums.txt, signed through
+      # Sigstore and stored on this repository. Check a download with
+      # `gh attestation verify <archive> -R albertcbrown/ard`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.newest.outputs.run == 'true'
+        with:
+          subject-checksums: dist/checksums.txt
