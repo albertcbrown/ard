@@ -33,7 +33,7 @@ type stageCard struct {
 	Mark      rune // '!', '?', '~', '●', '+'
 	State     string
 	Title     string
-	Worker    string   // the role on the issue now, without the stage; "" when unknown
+	Worker    string   // the role on the issue now, with its stage only when that is not the column's; "" when unknown
 	Cost      *float64 // the issue's total spend, or the running job's live cost
 	Why       string   // shown by enter
 }
@@ -60,6 +60,39 @@ func stageOf(stage string) int {
 		return stReview
 	case strings.Contains(stage, "merge"):
 		return stMerge
+	}
+	return stWork
+}
+
+// stageLabel is the stage name a column stands for ("" for columns that hold
+// no single stage).
+func stageLabel(col int) string {
+	switch col {
+	case stIntake:
+		return "triage"
+	case stWork:
+		return "worker"
+	case stReview:
+		return "review"
+	case stMerge:
+		return "merge"
+	}
+	return ""
+}
+
+// cardRole is the role shown on a card in column col: the bare role when the
+// stage is the column's own, else stage:role.
+func cardRole(stage, role string, col int) string {
+	if stage == "" || role == "" || stage == stageLabel(col) {
+		return role
+	}
+	return stage + ":" + role
+}
+
+// queuedStageOf is the column a queued slot card is placed in.
+func queuedStageOf(class string) int {
+	if strings.Contains(class, "review") {
+		return stReview
 	}
 	return stWork
 }
@@ -122,22 +155,20 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 	}
 
 	for _, r := range s.Running {
-		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Worker: r.Role,
+		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title,
 			Cost: cost(r.Issue, r.LiveCostUSD)}
 		if c.Title == "" {
 			c.Title = titles[r.Issue]
 		}
 		c.Why = "running " + remaining(r.Elapsed) + " of timeout " + remaining(r.Timeout)
 		i := stageOf(r.Stage)
+		c.Worker = cardRole(r.Stage, r.Role, i)
 		cols[i].Cards = append(cols[i].Cards, c)
 	}
 	for _, q := range s.Queued {
-		i := stWork
-		if strings.Contains(q.Class, "review") {
-			i = stReview
-		}
+		i := queuedStageOf(q.Class)
 		cols[i].Cards = append(cols[i].Cards, stageCard{Mark: '~', State: fmt.Sprintf("queued x%d", q.Count), Title: q.Class + " waiting for a slot",
-			Worker: q.Role, Why: "ready, waiting for a free slot"})
+			Worker: cardRole(q.Class, q.Role, i), Why: "ready, waiting for a free slot"})
 	}
 	inQueue := map[int]bool{}
 	for _, q := range s.Queue {
