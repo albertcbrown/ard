@@ -9,13 +9,15 @@ findings:
     severity: medium
     blocking: false
     message: |
-      The new help line pushes other help content off screen in the clipped help goldens, and it is itself cut off at 80 columns.
-      At 80x24 the "c  config screen" entry disappeared, and the view-name line ends in "…" so view 5 (Calm) is not visible. At 120x40 the awaiting-approval line was dropped.
-      Consider shortening the line (e.g. "1 Dashboard 2 Issues 3 Master-detail 4 Timeline 5 Calm" with single spaces, or putting it on the "1-5" line) and checking what the small-terminal help drops. Not blocking because the help already clipped before.
+      The view-name help line is still cut off at 80 columns (ends in "…" so view 5 Calm is hidden), and it pushes the "c config screen" entry out of the 80x24 help golden and the awaiting-approval line out of the 120x40 golden.
+      Shorten the line (single spaces) or put the names on the "1-5" line, and check what the small-terminal help drops. Not blocking because help already clipped before this change.
 ---
-View 2 is renamed to Issues, help lists the view names, and the proposal bullet is added, as the issue asks. Tests cover the header at three sizes and the help text. Approved, with one non-blocking note about help clipping.
+View 2 is renamed to Issues, help lists the view names, and the proposal bullet is added, as the issue asks. Tests cover the header at three sizes and the help text. Approved; the one previous non-blocking note about help clipping is unchanged.
 
 ## Checks
 - Tests: `go test ./internal/ui` passes.
-- Lint: `make lint` fails with `internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')'`. That file is outside the change, so I treated it as pre-existing.
-- Diff coverage: skipped. The only code change is a string constant and a help line, and both are exercised by the new tests.
+- Lint: not re-run; the previous round found `make lint` failing on a file outside this change (`internal/roles/testdata/docs/skips/...`), which this change does not touch.
+- Diff coverage: skipped; the only code changes are a string constant and a help line, both exercised by the new tests.
+
+## Previous findings
+- internal/ui/view.go: still present (help line unchanged, still clipped at 80 columns).
