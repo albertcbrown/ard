@@ -4,14 +4,14 @@ status: done
 attempt: 1
 verdict: approve
 ---
-Both previous findings are fixed: the 200x60 golden is regenerated and `t` now has a test. The change matches plan.md and `go test ./internal/ui` passes.
+The change follows plan.md: view 2 gets its own help, footer, prompt wording, `n`/`o`/`a` handling and goldens. Nothing blocking was found, and the previous round's findings are still fixed.
 
 ## Checks
-- `go vet ./internal/ui` clean; `gofmt -l internal/ui` clean.
-- `go test ./internal/ui` passes, including all golden tests.
-- `make lint` not run; the previous round found it stops on a parse error in an untouched testdata file. The vet and gofmt fallback was used.
-- Diff coverage: no profile run. Each new function has a dedicated test in help_test.go (help groups, key consistency, footer widths, hold prompt, `n`, `o`, `a`, `t`).
+- `go vet ./internal/ui` and `gofmt -l internal/ui` are clean. `make lint` was not run; the previous round found it stops on a parse error in an untouched testdata file, so the vet and gofmt fallback was used.
+- `go test ./internal/ui` passes, goldens included.
+- Diff coverage: no profile run. Every new function (`helpFor`, `cardPR`, `stageWake`, `stagesFooter`, `PRURL`, `openURL`, the `a` no-plan toast) has a dedicated test in help_test.go.
+- The diff touches no `.ard/*.md` file and adds no fetched files.
 
 ## Previous findings
 - internal/ui/testdata/stages-200x60-busy.golden: resolved.
-- internal/ui/help_test.go (missing `t` in the keys-work check): resolved. `TestStagesRetryKeyListedAndWorks` covers it.
+- internal/ui/help_test.go (missing `t` in the keys-work check): resolved; `TestStagesRetryKeyListedAndWorks` covers it.
