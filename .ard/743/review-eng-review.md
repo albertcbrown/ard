@@ -2,21 +2,28 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: approve
+verdict: changes
 findings:
+  - file: "internal/ui/testdata/stages-200x60-busy.golden"
+    severity: high
+    blocking: true
+    message: |
+      The golden for 200x60 busy was not regenerated, so `TestStagesGolden/stages-200x60-busy` fails.
+      The footer and the narrow hint changed, but this golden still holds the old footer. Rerun the
+      golden update (`go test ./internal/ui -run TestStagesGolden -update`), check the diff, and commit it.
   - file: "internal/ui/help_test.go"
     line: 220
     severity: low
     message: |
-      The "every key the help names works" loop still omits `t`, which the view 2 help lists.
-      Add `t` (on a card with ard:executor:failed) so the help and the key handling cannot drift for it.
+      The "every key the help names works" list still omits `t`, which the view 2 help lists.
+      Add `t` on a card with ard:executor:failed so help and key handling cannot drift for it.
 ---
-The change matches plan.md: view 2 gets its own help, a shorter footer, open toasts for issues and PRs, `n` wake per column, the no-plan approve toast and the new hold prompt wording. The tests pass. Approved; one non-blocking test gap from the last round remains.
+The code matches plan.md, but `go test ./internal/ui` fails because the 200x60 busy golden was not updated for the new footer. That blocks approval.
 
 ## Checks
-- Lint: not re-run. The last round found `make lint` stops on a parse error in an untouched testdata file, and the diff has not changed in that respect. Nothing was reported on the changed files.
-- Tests: `go test ./internal/ui` passes, including the new goldens.
-- Diff coverage: no profile run. The new functions (`helpFor`, `helpLines`, `cardPR`, `stageWake`, `stagesFooter`, `PRURL`, `openURL`) are each exercised by the new tests.
+- Lint: not run; the earlier round found `make lint` stops on a parse error in an untouched testdata file. `go vet ./internal/ui` and `gofmt -l internal/ui` were clean.
+- Tests: `go test ./internal/ui` FAILS in `TestStagesGolden/stages-200x60-busy`. Everything else passes.
+- Diff coverage: no profile run. The new functions are each exercised by the new tests.
 
 ## Previous findings
-- internal/ui/help_test.go (missing `t` in the keys-work loop): still present, at line 220. It is low and non-blocking.
+- internal/ui/help_test.go (missing `t` in the keys-work loop): still present, at line 220. Low and non-blocking.
