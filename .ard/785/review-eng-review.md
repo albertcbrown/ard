@@ -10,9 +10,12 @@ findings:
     message: |
       The worker prompt line the issue asked for is not added. plan.md step 5 omits it on purpose, because .ard/workers/ is human-owned and rejected by CheckCodePath. A maintainer still has to add "Do not leave backup files. On macOS use `sed -i ''`, or avoid in-place sed." by hand.
 ---
-The change adds a base-name backup check after the Deleted early return, so deletions stay allowed. It covers the cases plan.md and the issue name, and the docs are updated. Approved.
+The backup-name check sits after the Deleted early return, so deletions stay allowed. It matches plan.md and the issue, and the docs are updated. Approved.
 
 ## Checks
-- `go test ./internal/worker -run TestCheck`: passes.
-- Lint: `make lint` printed only `internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')', found 'EOF'`. That file is a testdata fixture the change did not touch, so I ignored it. Nothing was reported on the changed files.
-- Diff coverage: `backupName` and the new `checkOne` branch are both executed by `TestCheckBackupNames`. That test covers rejected paths, deleted paths, near-misses, nested paths and a `.bak` directory.
+- `go test ./internal/worker`: passes.
+- Lint: not re-run this round. Last round `make lint` reported only a testdata fixture the change did not touch, and the change is the same.
+- Diff coverage: `TestCheckBackupNames` executes `backupName` and the new `checkOne` branch. It covers rejected, deleted, near-miss, nested and `.bak`-directory paths.
+
+## Previous findings
+- internal/worker/guard.go (info, prompt line not added): still present. It is intentional and needs no action from the worker.
