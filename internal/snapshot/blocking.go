@@ -23,6 +23,7 @@ const (
 	BlockReviewsStale   = "reviews-stale"
 	BlockReviewsPending = "reviews-pending"
 	BlockDiffGuard      = "diff-guard"
+	BlockWaiting        = "waiting"
 )
 
 // diffGuardPrefix starts the fail reason a worker job records when the diff
@@ -50,6 +51,7 @@ type IssueFacts struct {
 var Glossary = []BlockReason{
 	{BlockHeld, "held by the ard:hold label", "remove ard:hold"},
 	{BlockDiffGuard, "the diff guard held the change", "split the change or raise the role's diff_max_lines"},
+	{BlockWaiting, "waiting on issues it is blocked by", "close the blocking issues or remove the dependency"},
 	{BlockNeedsHuman, "ard gave up and needs a person", "read ard's last comment, fix the cause, remove ard:needs-human"},
 	{BlockExecutorFailed, "the executor failed (host or image)", "fix the executor, remove ard:executor:failed"},
 	{BlockTestsFailed, "the tests failed on the branch", "fix the tests, remove ard:tests:failed"},
@@ -85,6 +87,8 @@ func Blocking(f IssueFacts) (BlockReason, bool) {
 	switch {
 	case has(f.Labels, labels.Hold):
 		return glossary(BlockHeld), true
+	case has(f.Labels, labels.Waiting) && !has(f.Labels, labels.NeedsHuman):
+		return glossary(BlockWaiting), true
 	case has(f.Labels, labels.NeedsHuman) && strings.HasPrefix(f.FailReason, diffGuardPrefix):
 		return glossary(BlockDiffGuard), true
 	case has(f.Labels, labels.NeedsHuman):
@@ -165,4 +169,19 @@ func Timeline(jobs []state.Job) ([]TimelineEntry, Closeout) {
 		return nil, Closeout{}
 	}
 	return out, Closeout{JobID: last.ID, Phase: last.CloseoutPhase, Status: string(last.Status), Reason: last.FailReason}
+}
+
+// waitingText is the status line for an issue waiting on blockers:
+// "waiting #741,#745". Only open or unreadable blockers are listed.
+func waitingText(bs []Blocker) string {
+	var names []string
+	for _, b := range bs {
+		if b.State != "closed" {
+			names = append(names, b.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "waiting on dependencies"
+	}
+	return "waiting " + strings.Join(names, ",")
 }
