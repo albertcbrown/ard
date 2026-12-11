@@ -1,0 +1,418 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Log states a ScannerSource reports for one run.
+const (
+	LogRunning  = "running"  // Content is the host-local, unredacted tail of the running scan
+	LogRedacted = "redacted" // Content is the redacted, secret-scanned log of a finished run
+	LogWithheld = "withheld" // the log exists but is not marked redacted
+	LogExpired  = "expired"  // the log is gone (retention)
+	LogNone     = "none"     // the run has no log (built-in scanner, never started)
+)
+
+// maxLogContent caps the log text the view holds; a larger log is an error.
+const maxLogContent = 1 << 20
+
+// ScannerFacts are the header facts of one scanner. Every string is untrusted.
+type ScannerFacts struct {
+	Name                        string
+	Every                       time.Duration
+	LastRun                     time.Time
+	LastOutcome, LastSHA        string
+	Spend24h, Spend7d, Spend30d *float64
+	SpendNote                   string // e.g. "n/a (no LLM)"; replaces the amounts when set
+}
+
+// ScannerRunRow is one run, newest first. Key identifies it for RunLog.
+type ScannerRunRow struct {
+	Key                  string
+	Start, End           time.Time
+	Outcome, SHA         string // Outcome is "running" while the job runs
+	Found, Filed, Closed int
+	CostUSD              *float64
+	Running              bool
+}
+
+// ScannerIssueRow is one issue the scanner filed or tracks.
+type ScannerIssueRow struct {
+	Issue    int
+	Title    string
+	Open     bool
+	Findings int
+	LastSeen time.Time
+}
+
+// LogResult is the log of one run.
+type LogResult struct {
+	State, Content, Note string
+}
+
+// ScannerSource supplies the scanner page. It may block, so the UI calls it
+// only from a tea.Cmd. RunLog accepts only keys Scanner listed.
+type ScannerSource interface {
+	Scanner(ctx context.Context, name string) (ScannerFacts, []ScannerRunRow, []ScannerIssueRow, error)
+	RunLog(ctx context.Context, name, runKey string) (LogResult, error)
+}
+
+// WithScanners enables the scanner page; nil keeps enter inert on scanner rows.
+func (m Model) WithScanners(src ScannerSource) Model { m.scanners = src; return m }
+
+type scannerLoadedMsg struct {
+	name   string
+	facts  ScannerFacts
+	runs   []ScannerRunRow
+	issues []ScannerIssueRow
+	err    error
+}
+
+type runLogLoadedMsg struct {
+	name, key string
+	res       LogResult
+	err       error
+}
+
+// openScanner opens the scanner page for the selected Next tick row. ok is
+// false when the row is not a scanner row or no source is wired.
+func (m *Model) openScanner() (tea.Cmd, bool) {
+	items := tickItems(m.snap)
+	if m.scanners == nil || len(items) == 0 {
+		return nil, false
+	}
+	it := items[m.boxSelClamped(boxTick)]
+	if !it.Scanner {
+		return nil, false
+	}
+	m.dashNav = append(m.dashNav, dashNavEntry{m.focus, m.boxSel, m.selected})
+	m.scPage, m.scName, m.scLog = true, it.Name, false
+	m.scFacts, m.scRuns, m.scIssues, m.scErr, m.scLoaded = nil, nil, nil, "", false
+	m.scSel, m.scSelKey = 0, ""
+	return m.loadScanner(), true
+}
+
+func (m Model) loadScanner() tea.Cmd {
+	src, name := m.scanners, m.scName
+	return func() tea.Msg {
+		f, r, i, err := src.Scanner(context.Background(), name)
+		return scannerLoadedMsg{name: name, facts: f, runs: r, issues: i, err: err}
+	}
+}
+
+func (m Model) loadRunLog() tea.Cmd {
+	src, name, key := m.scanners, m.scName, m.scSelKey
+	return func() tea.Msg {
+		r, err := src.RunLog(context.Background(), name, key)
+		return runLogLoadedMsg{name: name, key: key, res: r, err: err}
+	}
+}
+
+func (m *Model) onScannerLoaded(msg scannerLoadedMsg) {
+	if !m.scPage || msg.name != m.scName {
+		return
+	}
+	m.scLoaded = true
+	if msg.err != nil {
+		m.scErr = msg.err.Error()
+		return
+	}
+	m.scErr = ""
+	f := msg.facts
+	m.scFacts, m.scRuns, m.scIssues = &f, msg.runs, msg.issues
+	// The selection follows the run, not the row, so a new run prepended by a
+	// refresh does not move it.
+	if m.scSelKey != "" {
+		for i, r := range m.scRuns {
+			if r.Key == m.scSelKey {
+				m.scSel = i
+				return
+			}
+		}
+	}
+	m.scSel = min(max(m.scSel, 0), max(len(m.scRuns)-1, 0))
+	if len(m.scRuns) > 0 && !m.scLog {
+		m.scSelKey = m.scRuns[m.scSel].Key
+	}
+}
+
+func (m *Model) onRunLogLoaded(msg runLogLoadedMsg) {
+	if !m.scPage || !m.scLog || msg.name != m.scName || msg.key != m.scSelKey {
+		return
+	}
+	m.scLogLoaded = true
+	m.scLogErr, m.scLogState, m.scLogNote, m.scLogText = "", "", "", nil
+	if msg.err != nil {
+		m.scLogErr = msg.err.Error()
+		return
+	}
+	if len(msg.res.Content) > maxLogContent {
+		m.scLogErr = "log is larger than 1 MiB; not shown"
+		return
+	}
+	// A finished run never shows tail content.
+	if msg.res.State == LogRunning && !m.scRunning() {
+		m.scLogState, m.scLogNote = LogWithheld, "run finished; reloading the redacted log"
+		return
+	}
+	m.scLogState, m.scLogNote = msg.res.State, msg.res.Note
+	if msg.res.Content != "" {
+		m.scLogText = strings.Split(strings.TrimSuffix(strings.ReplaceAll(msg.res.Content, "\r\n", "\n"), "\n"), "\n")
+	}
+	if m.scFollow {
+		m.scScroll = max(len(m.scLogText)-fileRows(m.height), 0)
+	}
+}
+
+// scRunning reports whether the selected run is running.
+func (m Model) scRunning() bool {
+	return m.scSel < len(m.scRuns) && m.scRuns[m.scSel].Running
+}
+
+// scannerRefresh is the periodic reload while the scanner page is open: the
+// run list always, and the log too while a running run's log is shown.
+func (m Model) scannerRefresh() tea.Cmd {
+	if !m.scPage || m.scanners == nil {
+		return nil
+	}
+	cmds := []tea.Cmd{m.loadScanner()}
+	if m.scLog && (m.scRunning() || m.scLogState == LogRunning) {
+		cmds = append(cmds, m.loadRunLog())
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *Model) closeScanner() {
+	m.scPage, m.scLog = false, false
+	m.popDash()
+}
+
+// scannerKey handles a key on the scanner page.
+func (m Model) scannerKey(key string) (Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		if m.scLog {
+			m.scLog = false
+		} else {
+			m.closeScanner()
+		}
+	case "down", "j":
+		if !m.scLog {
+			m.scMove(1)
+		}
+	case "up", "k":
+		if !m.scLog {
+			m.scMove(-1)
+		}
+	case "enter":
+		if m.scLog || m.scSel >= len(m.scRuns) {
+			return m, nil
+		}
+		m.scLog, m.scScroll, m.scFollow = true, 0, true
+		m.scLogText, m.scLogErr, m.scLogState, m.scLogNote, m.scLogLoaded = nil, "", "", "", false
+		m.scSelKey = m.scRuns[m.scSel].Key
+		return m, m.loadRunLog()
+	case "pgdown", "ctrl+d":
+		m.scScrollBy(fileRows(m.height) - 1)
+	case "pgup", "ctrl+u":
+		m.scScrollBy(-(fileRows(m.height) - 1))
+	case "?":
+		m.help = true
+	case "q":
+		m.confirmQuit = true
+	}
+	return m, nil
+}
+
+func (m *Model) scMove(d int) {
+	m.scSel = min(max(m.scSel+d, 0), max(len(m.scRuns)-1, 0))
+	if m.scSel < len(m.scRuns) {
+		m.scSelKey = m.scRuns[m.scSel].Key
+	}
+}
+
+func (m *Model) scScrollBy(d int) {
+	if !m.scLog {
+		return
+	}
+	top := max(len(m.scLogText)-fileRows(m.height), 0)
+	m.scScroll = min(max(m.scScroll+d, 0), top)
+	m.scFollow = m.scScroll >= top // scrolling up stops following
+}
+
+func scDur(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return t.UTC().Format("2006-01-02 15:04:05Z")
+}
+
+func scSpend(f *ScannerFacts) string {
+	if f.SpendNote != "" {
+		return Clean(f.SpendNote)
+	}
+	return fmt.Sprintf("24h %s   7d %s   30d %s", usd(f.Spend24h), usd(f.Spend7d), usd(f.Spend30d))
+}
+
+// renderScannerPage draws the scanner page or the run log view: two header
+// rows and bodyH body rows.
+func renderScannerPage(m Model, bodyH int) []string {
+	w := m.width
+	g := mdGlyphs(m.ascii)
+	hint := "esc back  ↑/↓ run  enter log"
+	if m.scLog {
+		hint = "esc back  pgup/pgdn scroll"
+	}
+	if w < 100 {
+		hint = "esc back"
+	}
+	l1 := joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › scanner %s", m.scName), w-4)), dimStyle.Render(hint), w)
+	if m.scLog {
+		l2 := ""
+		if m.scSel < len(m.scRuns) {
+			r := m.scRuns[m.scSel]
+			l2 = "run " + scDur(r.Start) + " " + r.Outcome + " (read-only)"
+		}
+		return append([]string{l1, Trunc(l2, w)}, runLogView(m, g, bodyH)...)
+	}
+	var body []string
+	switch {
+	case m.scErr != "":
+		body = []string{"", "  " + Trunc("cannot load scanner: "+m.scErr, w-4)}
+	case !m.scLoaded:
+		body = []string{"", "  loading..."}
+	default:
+		body = pack([]panel{
+			{"Scanner", "", g.heavy, scannerFactLines(m, w-4)},
+			{"Runs", "", g.light, scannerRunLines(m, g, w-4)},
+			{"Issues", "", g.light, scannerIssueLines(m, w-4)},
+		}, w, bodyH)
+	}
+	return append([]string{l1, "scanner " + Trunc(m.scName, w-10)}, padTo(body, bodyH)...)
+}
+
+func scannerFactLines(m Model, w int) []string {
+	f := m.scFacts
+	if f == nil {
+		return nil
+	}
+	every, lastRun := f.Every, f.LastRun
+	for _, sc := range m.snap.Scanners { // the schedule comes from the snapshot
+		if sc.Name == f.Name {
+			if every == 0 {
+				every = sc.Every
+			}
+			if lastRun.IsZero() {
+				lastRun = sc.LastRun
+			}
+		}
+	}
+	everyS := "-"
+	if every > 0 {
+		everyS = dur(every)
+	}
+	last := scDur(lastRun)
+	if f.LastOutcome != "" {
+		last += " · " + f.LastOutcome
+	}
+	if f.LastSHA != "" {
+		last += " · " + Trunc(f.LastSHA, 13)
+	}
+	return []string{
+		Trunc("Name      "+f.Name, w),
+		Trunc("Every     "+everyS, w),
+		Trunc("Last run  "+last, w),
+		Trunc("Spend     "+scSpend(f), w),
+	}
+}
+
+func scannerRunLines(m Model, g glyphs, w int) []string {
+	var out []string
+	for i, r := range m.scRuns {
+		pre := "  "
+		if i == m.scSel {
+			pre = g.ptr + " "
+		}
+		took := "-"
+		if !r.End.IsZero() && !r.Start.IsZero() {
+			took = dur(r.End.Sub(r.Start))
+		}
+		sha := "-"
+		if r.SHA != "" {
+			sha = Trunc(r.SHA, 9)
+		}
+		out = append(out, Trunc(fmt.Sprintf("%s%s  %-20s %-8s found %d filed %d closed %d  %s  %s",
+			pre, scDur(r.Start), Clean(r.Outcome), sha, r.Found, r.Filed, r.Closed, took, usd(r.CostUSD)), w))
+	}
+	if len(out) == 0 {
+		out = []string{dimStyle.Render("never run")}
+	}
+	return out
+}
+
+func scannerIssueLines(m Model, w int) []string {
+	var out []string
+	for _, is := range m.scIssues {
+		state := "closed"
+		if is.Open {
+			state = "open"
+		}
+		out = append(out, Trunc(fmt.Sprintf("#%d  %-6s %d finding(s)  %s", is.Issue, state, is.Findings, Clean(is.Title)), w))
+	}
+	if len(out) == 0 {
+		out = []string{dimStyle.Render("no issues filed")}
+	}
+	return out
+}
+
+// runLogView is the scrollable, read-only log of the selected run. Content is
+// cleaned line by line, only for the lines on screen.
+func runLogView(m Model, g glyphs, bodyH int) []string {
+	w := m.width
+	rows := fileRows(m.height)
+	var lines []string
+	switch {
+	case !m.scLogLoaded:
+		lines = []string{"loading..."}
+	case m.scLogErr != "":
+		lines = []string{"cannot read log: " + m.scLogErr}
+	case m.scLogState == LogWithheld:
+		lines = []string{"withheld: not redacted"}
+		if m.scLogNote != "" {
+			lines = []string{"withheld: " + m.scLogNote}
+		}
+	case m.scLogState == LogExpired:
+		lines = []string{"log expired (7-day retention)"}
+	case m.scLogState == LogNone:
+		lines = []string{"no log for this run"}
+	default:
+		lines = m.scLogText
+	}
+	scroll := min(max(m.scScroll, 0), max(len(lines)-rows, 0))
+	end := min(scroll+rows, len(lines))
+	var in []string
+	for _, l := range lines[scroll:end] {
+		in = append(in, Trunc(l, w-4))
+	}
+	for len(in) < rows {
+		in = append(in, "")
+	}
+	marker := ""
+	if scroll > 0 || end < len(lines) {
+		marker = dimStyle.Render(fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(lines)-end))
+	}
+	in = append(in, marker)
+	title := "log"
+	switch m.scLogState {
+	case LogRunning:
+		title = "log (running: live tail, unredacted, local only)"
+	case LogRedacted:
+		title = "log (redacted)"
+	}
+	return padTo(pack([]panel{{Trunc(title, w-8), "", g.light, in}}, w, bodyH), bodyH)
+}

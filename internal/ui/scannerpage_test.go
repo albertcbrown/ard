@@ -1,0 +1,272 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+type fakeScanners struct {
+	facts  ScannerFacts
+	runs   []ScannerRunRow
+	issues []ScannerIssueRow
+	logs   map[string]LogResult
+	err    error
+}
+
+func (f *fakeScanners) Scanner(_ context.Context, name string) (ScannerFacts, []ScannerRunRow, []ScannerIssueRow, error) {
+	return f.facts, f.runs, f.issues, f.err
+}
+
+func (f *fakeScanners) RunLog(_ context.Context, _, key string) (LogResult, error) {
+	r, ok := f.logs[key]
+	if !ok {
+		return LogResult{}, errors.New("unknown run")
+	}
+	return r, nil
+}
+
+func baseScanners() *fakeScanners {
+	t0 := time.Date(2026, 12, 10, 4, 0, 0, 0, time.UTC)
+	c := 0.25
+	return &fakeScanners{
+		facts: ScannerFacts{Name: "cve", LastOutcome: "ok", LastSHA: "abcdef1234567890", Spend24h: &c, Spend7d: &c, Spend30d: &c},
+		runs: []ScannerRunRow{
+			{Key: "J2", Start: t0.Add(time.Hour), Outcome: "running", Running: true},
+			{Key: "J1", Start: t0, End: t0.Add(time.Minute), Outcome: "ok", SHA: "abcdef1234567890", Found: 2, Filed: 1, CostUSD: &c},
+			{Key: "run-3", Start: t0.Add(-time.Hour), End: t0.Add(-time.Hour), Outcome: "scan_failed"},
+		},
+		issues: []ScannerIssueRow{{Issue: 12, Title: "bad \x1b[31mtitle", Open: true, Findings: 2}},
+		logs: map[string]LogResult{
+			"J1": {State: LogRedacted, Content: "line one\nline \x1b[31mtwo\x07\nline three\n"},
+			"J2": {State: LogRunning, Content: "live tail line\n"},
+		},
+	}
+}
+
+func scModel(t *testing.T, src ScannerSource) Model {
+	t.Helper()
+	var calls []runCall
+	m := runNowModel(t, 120, 40, "cve", &calls).WithScanners(src)
+	return m
+}
+
+func scRun(m Model, cmd tea.Cmd) Model {
+	for cmd != nil {
+		msg := cmd()
+		var next tea.Model
+		next, cmd = m.Update(msg)
+		m = next.(Model)
+		switch msg.(type) {
+		case scannerLoadedMsg, runLogLoadedMsg:
+		default:
+			return m
+		}
+	}
+	return m
+}
+
+func openedScanner(t *testing.T, src ScannerSource) Model {
+	t.Helper()
+	m, cmd := press(scModel(t, src), "enter")
+	if !m.scPage || cmd == nil {
+		t.Fatal("enter did not open the scanner page")
+	}
+	return scRun(m, cmd)
+}
+
+func TestScannerPageFacts(t *testing.T) {
+	out := ansi.Strip(Render(openedScanner(t, baseScanners())))
+	for _, want := range []string{"scanner cve", "ok · abcdef123456", "24h $0.25", "running", "scan_failed", "found 2 filed 1", "#12", "open"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("frame lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "\x1b") || strings.Contains(out, "[31m") {
+		t.Errorf("control sequence reached the frame:\n%s", out)
+	}
+	// Schedule comes from the snapshot.
+	if !strings.Contains(out, "Every     6h00m") {
+		t.Errorf("no schedule:\n%s", out)
+	}
+}
+
+func TestScannerPageNoSource(t *testing.T) {
+	var calls []runCall
+	m := runNowModel(t, 120, 40, "cve", &calls)
+	m, cmd := press(m, "enter")
+	if m.scPage || cmd != nil || m.toast == "" {
+		t.Errorf("page=%v cmd=%v toast=%q", m.scPage, cmd != nil, m.toast)
+	}
+}
+
+func TestScannerLoopRowStillToasts(t *testing.T) {
+	var calls []runCall
+	m := runNowModel(t, 120, 40, "scanners", &calls).WithScanners(baseScanners())
+	m, cmd := press(m, "enter")
+	if m.scPage || cmd != nil || m.toast != "nothing to open here" {
+		t.Errorf("page=%v toast=%q", m.scPage, m.toast)
+	}
+}
+
+func TestScannerEnterEscRestoresFocus(t *testing.T) {
+	m0 := scModel(t, baseScanners())
+	sel := m0.boxSel[boxTick]
+	m := openedScanner(t, baseScanners())
+	m, _ = press(m, "esc")
+	if m.scPage || m.focus != boxTick || m.boxSel[boxTick] != sel || len(m.dashNav) != 0 {
+		t.Errorf("page=%v focus=%v sel=%d nav=%d", m.scPage, m.focus, m.boxSel[boxTick], len(m.dashNav))
+	}
+}
+
+func TestScannerLogView(t *testing.T) {
+	m := openedScanner(t, baseScanners())
+	m, _ = press(m, "j") // J1
+	m, cmd := press(m, "enter")
+	m = scRun(m, cmd)
+	out := ansi.Strip(Render(m))
+	if !m.scLog || !strings.Contains(out, "line two") || !strings.Contains(out, "(redacted)") || strings.Contains(out, "\x07") {
+		t.Fatalf("log view:\n%s", out)
+	}
+	m, _ = press(m, "esc")
+	if m.scLog || !m.scPage {
+		t.Error("esc from the log must return to the page")
+	}
+}
+
+func TestScannerLogStates(t *testing.T) {
+	for _, c := range []struct {
+		res  LogResult
+		want string
+	}{
+		{LogResult{State: LogWithheld, Note: "not redacted"}, "withheld: not redacted"},
+		{LogResult{State: LogExpired}, "log expired (7-day retention)"},
+		{LogResult{State: LogNone}, "no log for this run"},
+		{LogResult{State: LogRunning, Content: "tail text"}, "live tail"},
+	} {
+		src := baseScanners()
+		src.logs["J2"] = c.res
+		m, cmd := press(openedScanner(t, src), "enter") // the running run on top
+		out := ansi.Strip(Render(scRun(m, cmd)))
+		if !strings.Contains(out, c.want) {
+			t.Errorf("%s: frame lacks %q:\n%s", c.res.State, c.want, out)
+		}
+	}
+}
+
+func TestScannerLogErrorAndLarge(t *testing.T) {
+	src := baseScanners()
+	src.logs["J1"] = LogResult{State: LogRedacted, Content: strings.Repeat("x", maxLogContent+1)}
+	m, _ := press(openedScanner(t, src), "j")
+	m, cmd := press(m, "enter")
+	if out := ansi.Strip(Render(scRun(m, cmd))); !strings.Contains(out, "larger than 1 MiB") {
+		t.Errorf("large log:\n%s", out)
+	}
+	delete(src.logs, "J2") // the source now fails for the running run
+	m2, cmd := press(openedScanner(t, src), "enter")
+	if out := ansi.Strip(Render(scRun(m2, cmd))); !strings.Contains(out, "cannot read log") {
+		t.Errorf("error:\n%s", out)
+	}
+}
+
+func TestScannerRunningToFinishedDropsTail(t *testing.T) {
+	src := baseScanners()
+	m, cmd := press(openedScanner(t, src), "enter")
+	m = scRun(m, cmd)
+	if !strings.Contains(ansi.Strip(Render(m)), "live tail line") {
+		t.Fatal("tail not shown")
+	}
+	// The run ends: the list no longer says running, and a late tail reply arrives.
+	src.runs[0].Running, src.runs[0].Outcome = false, "ok"
+	m = scRun(m, m.loadScanner())
+	n, _ := m.Update(runLogLoadedMsg{name: "cve", key: "J2", res: LogResult{State: LogRunning, Content: "live tail line\n"}})
+	out := ansi.Strip(Render(n.(Model)))
+	if strings.Contains(out, "live tail line") {
+		t.Errorf("tail content stayed on screen for a finished run:\n%s", out)
+	}
+}
+
+func TestScannerSelectionStableAcrossRefresh(t *testing.T) {
+	src := baseScanners()
+	m, _ := press(openedScanner(t, src), "j") // J1
+	t0 := src.runs[0].Start
+	src.runs = append([]ScannerRunRow{{Key: "J9", Start: t0.Add(time.Hour), Outcome: "running", Running: true}}, src.runs...)
+	m = scRun(m, m.loadScanner())
+	if m.scSelKey != "J1" || m.scRuns[m.scSel].Key != "J1" {
+		t.Errorf("selection moved to %d (%s)", m.scSel, m.scSelKey)
+	}
+}
+
+func TestScannerScrollClampAndFollow(t *testing.T) {
+	src := baseScanners()
+	var b strings.Builder
+	for i := 0; i < 100; i++ {
+		b.WriteString("row\n")
+	}
+	src.logs["J2"] = LogResult{State: LogRunning, Content: b.String()}
+	m, cmd := press(openedScanner(t, src), "enter")
+	m = scRun(m, cmd)
+	top := len(m.scLogText) - fileRows(m.height)
+	if !m.scFollow || m.scScroll != top {
+		t.Fatalf("follow=%v scroll=%d want %d", m.scFollow, m.scScroll, top)
+	}
+	m, _ = press(m, "pgup")
+	if m.scFollow || m.scScroll != top-(fileRows(m.height)-1) {
+		t.Errorf("after pgup follow=%v scroll=%d", m.scFollow, m.scScroll)
+	}
+	for i := 0; i < 20; i++ {
+		m, _ = press(m, "pgdown")
+	}
+	if m.scScroll != top || !m.scFollow {
+		t.Errorf("pgdown clamp scroll=%d follow=%v", m.scScroll, m.scFollow)
+	}
+	for i := 0; i < 20; i++ {
+		m, _ = press(m, "pgup")
+	}
+	if m.scScroll != 0 {
+		t.Errorf("pgup clamp scroll=%d", m.scScroll)
+	}
+}
+
+func TestScannerLoadError(t *testing.T) {
+	src := baseScanners()
+	src.err = errors.New("db gone")
+	out := ansi.Strip(Render(openedScanner(t, src)))
+	if !strings.Contains(out, "cannot load scanner: db gone") {
+		t.Errorf("error frame:\n%s", out)
+	}
+}
+
+func TestScannerFooter(t *testing.T) {
+	var calls []runCall
+	m := runNowModel(t, 120, 40, "cve", &calls).WithScanners(baseScanners())
+	if f := m.footer(); !strings.Contains(f, "enter open  n run now") {
+		t.Errorf("scanner row footer %q", f)
+	}
+	m = runNowModel(t, 120, 40, "scanners", &calls).WithScanners(baseScanners())
+	if f := m.footer(); strings.Contains(f, "enter open") {
+		t.Errorf("loop row footer %q", f)
+	}
+}
+
+func TestScannerGoldens(t *testing.T) {
+	for _, sz := range [][2]int{{120, 40}, {80, 24}} {
+		m := openedScanner(t, baseScanners())
+		m.width, m.height = sz[0], sz[1]
+		goldenFile(t, fmt.Sprintf("scanner-page-%dx%d", sz[0], sz[1]), Render(m))
+	}
+	m, _ := press(openedScanner(t, baseScanners()), "j")
+	m, cmd := press(m, "enter")
+	goldenFile(t, "scanner-log-redacted", Render(scRun(m, cmd)))
+	src := baseScanners()
+	src.logs["J1"] = LogResult{State: LogWithheld, Note: "not redacted"}
+	m, _ = press(openedScanner(t, src), "j")
+	m, cmd = press(m, "enter")
+	goldenFile(t, "scanner-log-withheld", Render(scRun(m, cmd)))
+}

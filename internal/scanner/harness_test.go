@@ -35,6 +35,7 @@ type fakeEngine struct {
 	calls    int
 	findings []Finding
 	sha      string
+	jobID    string  // returned in every ScanResult
 	errs     []error // popped one per call before findings are returned
 }
 
@@ -57,9 +58,9 @@ func (e *fakeEngine) Scan(_ context.Context, _ *config.Resolved, _ config.Role, 
 	if len(e.errs) > 0 {
 		err := e.errs[0]
 		e.errs = e.errs[1:]
-		return ScanResult{SHA: e.sha}, err
+		return ScanResult{SHA: e.sha, JobID: e.jobID}, err
 	}
-	return ScanResult{SHA: e.sha, Findings: append([]Finding(nil), e.findings...)}, nil
+	return ScanResult{SHA: e.sha, JobID: e.jobID, Findings: append([]Finding(nil), e.findings...)}, nil
 }
 
 // fakeCommitter records requests.

@@ -812,6 +812,17 @@ func (s *Store) RecentJobs(ctx context.Context, limit int) ([]Job, error) {
 	return collectJobs(rows, "recent")
 }
 
+// ScannerJobs returns the newest limit jobs of stage scanner and the given
+// role, newest first. It is a read-only query for the scanner page.
+func (s *Store) ScannerJobs(ctx context.Context, role string, limit int) ([]Job, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs
+		WHERE stage = 'scanner' AND role = ? ORDER BY created_at DESC, id DESC LIMIT ?`, role, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list scanner jobs: %w", err)
+	}
+	return collectJobs(rows, "scanner")
+}
+
 // RoleDurations returns how long the last limit ended jobs of a role ran
 // (ended_at minus created_at), newest first. Jobs that stopped at a usage
 // limit are left out: they did not run to completion. It is the sample for

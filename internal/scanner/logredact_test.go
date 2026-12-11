@@ -79,6 +79,10 @@ func TestRedactRunLogs(t *testing.T) {
 				if hasMarker := merr == nil; hasMarker != (c.wantReason != "") {
 					t.Errorf("%s marker = %v, want reason %q", p, hasMarker, c.wantReason)
 				}
+				_, rerr := os.Stat(p + RedactedSuffix)
+				if hasRed := rerr == nil; hasRed != !c.wantRaw {
+					t.Errorf("%s redacted marker = %v, want %v", p, hasRed, !c.wantRaw)
+				}
 			}
 			if left, _ := filepath.Glob(filepath.Join(dir, "*.redacting")); len(left) != 0 {
 				t.Errorf("left %v", left)

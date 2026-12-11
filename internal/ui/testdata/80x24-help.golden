@@ -6,6 +6,7 @@
 ║   enter             open the issue detail (view 1: the focused box's pick; … ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
 ║   esc               close help; back to the list; collapse the card (detail… ║
+║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, … ║
 ║   job page          up/down file, enter view the file (read-only), esc back… ║
 ║                                                                              ║
 ║ Views                                                                        ║
@@ -20,5 +21,4 @@
 ║                                                                              ║
 ║ Controller                                                                   ║
 ║   c                 config screen: how this serve is set up (j/k scroll; es… ║
-║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -15,6 +15,7 @@ type Run struct {
 	ID                    int64
 	StartedAt, FinishedAt time.Time
 	SHA, Outcome          string
+	JobID                 string // controller job that ran the scan; empty when none
 	Found, Filed, Closed  int
 }
 
@@ -27,8 +28,12 @@ func (d *DB) RecordRun(ctx context.Context, r Run) (int64, error) {
 	if r.SHA != "" {
 		sha = r.SHA
 	}
-	res, err := d.db.ExecContext(ctx, `INSERT INTO runs(started_at, finished_at, sha, outcome, found, filed, closed)
-		VALUES(?,?,?,?,?,?,?)`, r.StartedAt.Unix(), sqlitex.ToUnix(r.FinishedAt), sha, r.Outcome, r.Found, r.Filed, r.Closed)
+	var jobID any
+	if r.JobID != "" {
+		jobID = r.JobID
+	}
+	res, err := d.db.ExecContext(ctx, `INSERT INTO runs(started_at, finished_at, sha, outcome, found, filed, closed, job_id)
+		VALUES(?,?,?,?,?,?,?,?)`, r.StartedAt.Unix(), sqlitex.ToUnix(r.FinishedAt), sha, r.Outcome, r.Found, r.Filed, r.Closed, jobID)
 	if err != nil {
 		return 0, fmt.Errorf("scanner %s record run: %w", d.name, err)
 	}
@@ -39,20 +44,53 @@ func (d *DB) RecordRun(ctx context.Context, r Run) (int64, error) {
 	return id, nil
 }
 
-// LastRun returns the run with the latest started_at (then id), or ErrNotFound.
-func (d *DB) LastRun(ctx context.Context) (Run, error) {
+const runCols = `id, started_at, finished_at, sha, outcome, found, filed, closed, job_id`
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanRun(sc rowScanner) (Run, error) {
 	var r Run
 	var started int64
 	var fin sql.NullInt64
-	var sha sql.NullString
-	err := d.db.QueryRowContext(ctx, `SELECT id, started_at, finished_at, sha, outcome, found, filed, closed
-		FROM runs ORDER BY started_at DESC, id DESC LIMIT 1`).Scan(&r.ID, &started, &fin, &sha, &r.Outcome, &r.Found, &r.Filed, &r.Closed)
+	var sha, job sql.NullString
+	if err := sc.Scan(&r.ID, &started, &fin, &sha, &r.Outcome, &r.Found, &r.Filed, &r.Closed, &job); err != nil {
+		return Run{}, err
+	}
+	r.StartedAt, r.FinishedAt, r.SHA, r.JobID = time.Unix(started, 0).UTC(), sqlitex.FromUnix(fin), sha.String, job.String
+	return r, nil
+}
+
+// LastRun returns the run with the latest started_at (then id), or ErrNotFound.
+func (d *DB) LastRun(ctx context.Context) (Run, error) {
+	r, err := scanRun(d.db.QueryRowContext(ctx, `SELECT `+runCols+` FROM runs ORDER BY started_at DESC, id DESC LIMIT 1`))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, fmt.Errorf("scanner %s last run: %w", d.name, ErrNotFound)
 	}
 	if err != nil {
 		return Run{}, fmt.Errorf("scanner %s last run: %w", d.name, err)
 	}
-	r.StartedAt, r.FinishedAt, r.SHA = time.Unix(started, 0).UTC(), sqlitex.FromUnix(fin), sha.String
 	return r, nil
+}
+
+// Runs returns up to limit runs, newest first (started_at, then id). limit is
+// clamped to 1..500.
+func (d *DB) Runs(ctx context.Context, limit int) ([]Run, error) {
+	limit = min(max(limit, 1), 500)
+	rows, err := d.db.QueryContext(ctx, `SELECT `+runCols+` FROM runs ORDER BY started_at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("scanner %s runs: %w", d.name, err)
+	}
+	defer rows.Close()
+	var out []Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scanner %s runs: %w", d.name, err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("scanner %s runs: %w", d.name, err)
+	}
+	return out, nil
 }

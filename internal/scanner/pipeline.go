@@ -181,10 +181,11 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 	dry := p.Effects.DryRun()
 
 	var res RunResult
+	var jobID string
 	record := func(outcome string) {
 		res.Outcome = outcome
 		_, rerr := store.RecordRun(context.WithoutCancel(ctx), scannerdb.Run{
-			StartedAt: start, FinishedAt: p.now(), SHA: res.SHA, Outcome: outcome,
+			StartedAt: start, FinishedAt: p.now(), SHA: res.SHA, Outcome: outcome, JobID: jobID,
 			Found: res.Found, Filed: res.Filed, Closed: res.Closed,
 		})
 		if rerr != nil {
@@ -290,6 +291,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 	// 3. Scan.
 	sr, err := p.Engine.Scan(ctx, cfg, role, due)
 	res.SHA = sr.SHA
+	jobID = sr.JobID
 	if err != nil {
 		var se *ScanError
 		switch {

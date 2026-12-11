@@ -6,6 +6,7 @@
 ║   enter             open the issue detail (view 1: the focused box's pick; 5: expand)                                ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                ║
 ║   esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn… ║
+║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy o… ║
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
 ║                                                                                                                      ║
 ║ Views                                                                                                                ║
@@ -36,5 +37,4 @@
 ║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
 ║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
-║ not-approved: not approved yet -> add ard:approved                                                                   ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

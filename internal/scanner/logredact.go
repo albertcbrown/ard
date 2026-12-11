@@ -15,6 +15,14 @@ import (
 // remove the marker with it.
 const UnredactedSuffix = ".unredacted"
 
+// RedactedSuffix names the marker file the controller writes beside a scanner
+// log once it has replaced the log with its redacted copy. A reader shows a
+// finished run's log only when this marker exists and UnredactedSuffix does not.
+const RedactedSuffix = ".redacted"
+
+// redactedNote is the fixed marker text.
+const redactedNote = "ard: this log was redacted and secret-scanned by the controller.\n"
+
 // unredactedNote is the fixed marker text. It never holds finding text.
 const unredactedNote = "ard: this log could not be redacted (scan flagged it or redaction failed). It is raw and host-local; it is never committed.\n"
 
@@ -70,6 +78,9 @@ func redactRunLogs(ctx context.Context, log *slog.Logger, mk func(executor.Handl
 			os.Remove(tmp)
 		}
 		if reason == "" {
+			if err := os.WriteFile(p+RedactedSuffix, []byte(redactedNote), 0o600); err != nil {
+				log.Error("scanner.log_marker_failed", "job", h.JobID)
+			}
 			continue
 		}
 		if err := os.WriteFile(p+UnredactedSuffix, []byte(unredactedNote), 0o600); err != nil {
