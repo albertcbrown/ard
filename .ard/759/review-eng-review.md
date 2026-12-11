@@ -1,29 +1,16 @@
 ---
 role: eng-review
 status: done
-attempt: 2
-verdict: changes
-findings:
-  - file: "docs/proposal.md-e"
-    severity: high
-    blocking: true
-    message: |
-      The stray `docs/proposal.md-e` backup file (a sed -i '' leftover, a copy of the docs) is still in the PR, and it is not in the plan's file list.
-      Delete it from the branch.
-  - file: "docs/proposal.md"
-    line: 567
-    severity: low
-    message: |
-      The parenthetical "(the role of the issue's last job for waiting, blocked and done cards ...)" still follows the prefix rule and reads oddly.
-      Move it directly after "the role on the issue now".
+attempt: 3
+verdict: approve
 ---
-The prefix logic and tests are fine, but the stray `docs/proposal.md-e` file from the previous round is still in the branch, so this needs changes.
+The change matches plan.md: `cardRole`, `stageLabel` and `queuedStageOf` are added, both card loops use them, and the tests and goldens are updated. The stray `docs/proposal.md-e` file is gone from the diff, and the docs sentence now reads correctly. Approved.
 
 ## Checks
 - `go test ./internal/ui`: passes.
-- Lint and diff coverage: not rerun. Last round `make lint` failed in untouched testdata. `cardRole`, `stageLabel` and `queuedStageOf` are covered by the tests. This round's code changes are only the docs file.
+- Lint: `make lint` not rerun. It failed last round in testdata the change does not touch.
+- Diff coverage: `cardRole`, `stageLabel` and `queuedStageOf` are executed by `TestCardRole` and `TestBuildStagesRolePrefix`.
 
 ## Previous findings
-- docs/proposal.md-e: still present
-- docs/proposal.md: still present
-- internal/ui/stages.go: no longer applicable (info only, no action needed)
+- docs/proposal.md-e: resolved (no longer in the diff or in docs/)
+- docs/proposal.md: resolved (the parenthetical now sits right after "the role on the issue now")
