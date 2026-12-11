@@ -373,7 +373,7 @@ func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	if len(s.Queued) == 0 {
 		out = append(out, "queued  none")
 	}
-	var eta time.Time
+	var eta, overdue time.Time
 	unknown := false
 	for _, q := range s.Queued {
 		out = append(out, fmt.Sprintf("queued  %s:%s x%d", Trunc(q.Class, 12), Trunc(q.Role, 20), q.Count))
@@ -390,13 +390,19 @@ func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 			unknown = true
 		}
 	}
+	for _, r := range s.Running {
+		// The latest ETA is an overdue job's: show how long it is overdue.
+		if p := r.ETA.PastMedianAt; !p.IsZero() && r.ETA.At.Equal(eta) && (overdue.IsZero() || p.Before(overdue)) {
+			overdue = p
+		}
+	}
 	switch {
 	case len(s.Running) == 0 && len(s.Queued) == 0:
 		out = append(out, "ETA all clear  n/a")
 	case unknown || eta.IsZero():
 		out = append(out, "ETA all clear  ~?")
 	default:
-		out = append(out, "ETA all clear  ~"+eta.UTC().Format("15:04Z"))
+		out = append(out, "ETA all clear  "+etaRemaining(snapshot.ETA{At: eta, PastMedianAt: overdue}, now))
 	}
 	return out
 }
@@ -546,7 +552,6 @@ func renderDashboard(m Model, bodyH int) []string {
 	g := glyphSet(m.ascii)
 	s := m.snap
 	rows := dashRows(s)
-	now := s.TakenAt
 
 	issuesTitle := fmt.Sprintf("Issues · %d open", len(rows))
 	runTitle := runningHeading(s.Pool)
@@ -566,7 +571,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		return dashBox(g, title, "enter: open", detailRows(m, rows, false), pw, ph, m.focus == boxSelected)
 	}
 	panels.run = func(pw, ph int) []string {
-		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, now), pw, ph, m.focus == boxRunning)
+		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, m.clock()), pw, ph, m.focus == boxRunning)
 	}
 	panels.jobs = func(pw, ph int) []string {
 		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m, g), pw, ph, m.focus == boxJobs)

@@ -18,7 +18,7 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 │   kimi agent adapter                                     ││   limits: pause/resume                                   │
 │   worker:engineer                                        ││   review:eng-review                                      │
 │   0m39s ▰▱▱▱▱▱▱▱▱▱                                       ││   ETA ?                                                  │
-│   ETA ~02:43Z  $0.09                                     ││                                                          │
+│   ETA ~9m 0s  $0.09                                      ││                                                          │
 │                                                          ││   ~ host queued x1                                       │
 │                                                          ││   reviewer waiting for a slot                            │
 │                                                          ││   reviewer:eng-review                                    │

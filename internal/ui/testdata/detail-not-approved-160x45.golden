@@ -10,7 +10,7 @@ ard › o/r › #5  not approved                                                
 ║ 1  add ard:approved                                                                          ║│ no jobs recorded                                             │
 ║ 2  ard picks it up at its next tick.                                                         ║│ lifetime - · this session (all issues) $2.50                 │
 ║                                                                                              ║└──────────────────────────────────────────────────────────────┘
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                                ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ plan  https://example.test/plan.md                                                           │                                                                
