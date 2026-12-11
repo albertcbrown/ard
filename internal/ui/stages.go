@@ -13,7 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
-// Stage columns of view 2.
+// Stage columns of view 2 (Issues).
 const (
 	stIntake = iota
 	stYou
@@ -374,7 +374,7 @@ func stageRow(boxes ...[]string) []string {
 	return out
 }
 
-// renderStages draws view 2: wide at 140+ columns, two-column stack at 100,
+// renderStages draws view 2 (Issues): wide at 140+ columns, two-column stack at 100,
 // the stage strip below that.
 func renderStages(m Model, bodyH int) []string {
 	cols := buildStages(m.snap, m.clock())
