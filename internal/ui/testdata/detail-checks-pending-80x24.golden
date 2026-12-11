@@ -7,7 +7,7 @@ ard › o/r › #6  checks pending                                esc back  (5 o
 ║ 1  wait for the checks or fix them                                           ║
 ║ 2  ard picks it up at its next tick.                                         ║
 ║                                                                              ║
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)       ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/6   (o opens it)                         │
