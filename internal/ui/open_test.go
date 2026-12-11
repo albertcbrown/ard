@@ -49,7 +49,7 @@ func TestIdleAndNeedsYouShown(t *testing.T) {
 }
 
 func TestHelpHasGlossary(t *testing.T) {
-	m := model(160, 50, fixed())
+	m := model(160, 56, fixed())
 	m.help = true
 	plain := ansi.Strip(Render(m))
 	if !strings.Contains(plain, "Blocking reasons") {

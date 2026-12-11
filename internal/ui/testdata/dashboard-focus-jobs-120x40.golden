@@ -1,5 +1,5 @@
-ard serve  o/r  [1 Dashboard]                                                                                        Ard
-ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                   v0.1.2
+Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
+ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┌─ Issues · 5 open ───────────────────────────────── j/k  enter ─┐┌─ Next tick ────────────────────────────────────────┐
 │▸ ● #659  running        flaky lock test under -race       $0.22││triage       0:52  every 2m                         │
 │  ● #643  running        lint: errcheck in internal/lim…       -││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │

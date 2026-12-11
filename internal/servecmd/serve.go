@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -422,6 +423,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return fmt.Errorf("ard serve: %w", err)
 	}
+	w.host = w.startHostSampler(ctx, cfg, clone, log)
 	w.snap = w.newSnapshotTaker(cc, events)
 	w.ctl.Store(cc)
 	startSHA := ""
@@ -507,6 +509,8 @@ type wiring struct {
 	bgt              *budget.Gate
 	// snap takes snapshots for the command center (#413); nothing renders it yet.
 	snap *snapshot.Taker
+	// host samples CPU, memory and disk for the header; nil under executor k8s.
+	host *hoststat.Sampler
 	// slots is the runtime max_pods override (#415).
 	slots slotOverride
 	// budgetNow is the budget gate's clock; nil means time.Now (tests set it).

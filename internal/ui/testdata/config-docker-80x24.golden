@@ -6,6 +6,9 @@
 ║ Executor                                                                     ║
 ║   docker: agent image ghcr.io/albertcbrown/ard-agent @ sha256:0123456789ab   ║
 ║                                                                              ║
+║ Host                                                                         ║
+║   no host sampler running                                                    ║
+║                                                                              ║
 ║ Model credentials                                                            ║
 ║   ARD_AGENT_AUTH auto   in use CLAUDE_CODE_OAUTH_TOKEN  (names only)         ║
 ║                                                                              ║
@@ -17,8 +20,5 @@
 ║   every scanners 4h00m  triage 15m00s  workers 5m00s                         ║
 ║   scanners (every/max_open) lts 24h00m/5  arch 4h00m/3                       ║
 ║                                                                              ║
-║ Limits                                                                       ║
-║   thresholds stop workers (5h) 75%  stop all (5h) 90%                        ║
-║   latest 5h 42% allowed                                                      ║
-║ … rows 1-21 of 26  j/k scroll                                                ║
+║ … rows 1-21 of 29  j/k scroll                                                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

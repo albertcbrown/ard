@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/hoststat"
+	"runtime"
 	"strings"
 	"time"
 
@@ -90,6 +92,8 @@ func configRows(m Model, inner int) []string {
 		}
 		add("  fix: " + orNone(c.HostFix) + " (ARD_AGENT_IMAGE)")
 	}
+
+	hostRows(m, add, section)
 
 	section("Model credentials")
 	inUse := orNone(c.AuthInUse)
@@ -206,4 +210,36 @@ func renderConfig(m Model) []string {
 		rows = append(rows, "║ "+fit(t, inner)+" ║")
 	}
 	return append(rows, "╚"+strings.Repeat("═", max(w-2, 0))+"╝")
+}
+
+// hostRows is the config screen's Host section: the volumes ard watches, the
+// current CPU and memory readings and the thresholds behind the header colours.
+func hostRows(m Model, add func(...string), section func(string)) {
+	h := m.snap.Host
+	section("Host")
+	if h.Hidden {
+		add("  meters hidden: executor k8s runs jobs in pods, not on this machine")
+		return
+	}
+	if !h.Present {
+		add("  no host sampler running")
+		return
+	}
+	cpu, mem := "-", "-"
+	if h.CPULevel != hoststat.LevelUnknown {
+		cpu = fmt.Sprintf("%.0f%%", h.CPU)
+	}
+	if h.MemLevel != hoststat.LevelUnknown {
+		mem = fmt.Sprintf("%.1f/%.0f GiB (%.0f%%)", float64(h.MemUsed)/hoststat.GiB, float64(h.MemTotal)/hoststat.GiB, h.MemPct)
+	}
+	add("  cpu " + cpu + "   mem " + mem)
+	for _, v := range h.Volumes {
+		add(fmt.Sprintf("  disk %s: %s free of %s", Trunc(v.Path, 60), fmtFree(v.Free), fmtFree(v.Total)))
+	}
+	add(fmt.Sprintf("  thresholds  cpu ?%.0f%% !%.0f%%  mem ?%.0f%% !%.0f%%  disk ?<%.0f GiB !<%.0f GiB (under 1 TiB also ?<%.0f%% !<%.0f%% free)",
+		hoststat.CPUWarnEnter, hoststat.CPUCritEnter, hoststat.MemWarnEnter, hoststat.MemCritEnter,
+		hoststat.DiskWarnGiB, hoststat.DiskCritGiB, hoststat.DiskWarnPct, hoststat.DiskCritPct))
+	if runtime.GOOS == "darwin" && m.snap.Config.ExecutorMode == snapshot.ModeDocker {
+		add(dimStyle.Render("  Docker Desktop: job memory is inside the Docker VM, not in the mem meter"))
+	}
 }
