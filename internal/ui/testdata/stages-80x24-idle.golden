@@ -1,7 +1,7 @@
 ard serve  o/r  [2 Issues]                                                   Ard
 ok  2026-12-10 02:34:08Z  today $0.00                                     v0.1.2
  [ Triage 0 ] › You 0 › Work 0 › Review 0 › Merge·CI 0 › Done 0                 
- h/l switch stage                                                               
+ ←/→ switch stage                                                               
 ┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ triage in 1:30 · scanners in 1:30                                            ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@ ok  2026-12-10 02:34:08Z  today $0.00                                     v0.1.2
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  …
+←/→ stage  j/k move  enter: nothing to open  ? all keys                         

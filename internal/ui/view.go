@@ -225,15 +225,7 @@ func (m Model) footer() string {
 		footer = "quit? y/n"
 	}
 	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
-		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
-		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
-		}
-		if m.cardIssue() == 0 {
-			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
-		} else {
-			footer = strings.Replace(footer, "enter detail", "enter detail  w why", 1)
-		}
+		footer = m.stagesFooter()
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"
@@ -302,7 +294,7 @@ func Render(m Model) string {
 		var body []string
 		if m.view == 1 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderDashboard(m, bodyH)
-		} else if m.view == 2 && m.confirmApprove == nil && m.confirmHold == nil {
+		} else if m.view == 2 && m.confirmApprove == nil {
 			body = renderStages(m, bodyH)
 		} else if m.view == 5 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderCalm(m, w, bodyH)
@@ -313,6 +305,9 @@ func Render(m Model) string {
 		}
 		if len(body) > bodyH {
 			body = body[:bodyH]
+		}
+		if p := m.confirmHold; p != nil && m.view == 2 && m.confirmApprove == nil && len(body) > 0 {
+			body[0] = holdPromptLine(p, w)
 		}
 		if p := m.confirmRunNow; p != nil && len(body) > 0 {
 			body[0] = runNowPromptLine(p, w)
@@ -335,40 +330,6 @@ func Render(m Model) string {
 	return strings.Join(rows, "\n")
 }
 
-var helpText = []string{
-	"Keys act on the selected issue. Anything that changes GitHub asks first.",
-	"",
-	"Navigate",
-	"  j/k  down/up      move selection (1: box; 5: Do next)",
-	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
-	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow",
-	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
-	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
-	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
-	"",
-	"Views",
-	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
-	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
-	"",
-	"Act on the selected issue",
-	"  a                 approve: add ard:approved (asks y/N)",
-	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
-	"  H                 hold: toggle ard:hold (asks y/N)",
-	"  o                 open the issue in the browser",
-	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
-	"",
-	"Controller",
-	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
-	"  p                 pause / unpause (pause file, asks before unpausing)",
-	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  r  ctrl+l         wipe and redraw the whole screen",
-	"  q                 quit (asks)",
-	"  ctrl+c            stop now",
-	"",
-	"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.",
-}
-
 // renderHelp is the full-screen help, bordered like a frame.
 func renderHelp(m Model) []string {
 	w, h := m.width, m.height
@@ -380,7 +341,8 @@ func renderHelp(m Model) []string {
 		top = title + strings.Repeat("═", fill) + closeMsg
 	}
 	brand, ver := brandRows(m, w)
-	text0 := append(append([]string{}, helpText...), "", "Blocking reasons")
+	text0 := helpLines(m.view)
+	text0 = append(text0, "", "Blocking reasons")
 	for _, g := range snapshot.Glossary {
 		text0 = append(text0, g.Code+": "+g.Text+" -> "+g.Clear)
 	}
@@ -624,15 +586,24 @@ func countdown(t snapshot.TickView, running, paused bool, now time.Time) string 
 
 // holdPromptLine is the styled hold/release confirmation, cut to w cells.
 func holdPromptLine(p *holdPrompt, w int) string {
-	text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
-	if p.Release {
-		text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
+	// long is the full wording; short drops the explanation so [y/N] stays
+	// visible on a narrow terminal.
+	long := fmt.Sprintf("#%d needs a person? Adds ard:needs-human; ard stops working on it until you clear it. [y/N]", p.Issue)
+	short := fmt.Sprintf("#%d needs a person? Adds ard:needs-human. [y/N]", p.Issue)
+	switch {
+	case p.Label == labels.Hold && p.Release:
+		long = fmt.Sprintf("Release hold on #%d? [y/N]", p.Issue)
+		short = long
+	case p.Label == labels.Hold:
+		long = fmt.Sprintf("Hold #%d? Adds ard:hold; ard starts no new work, a running job finishes first. [y/N]", p.Issue)
+		short = fmt.Sprintf("Hold #%d? Adds ard:hold. [y/N]", p.Issue)
+	case p.Release:
+		long = fmt.Sprintf("Clear needs-human on #%d (and its open ard PR)? ard can pick it up again. [y/N]", p.Issue)
+		short = fmt.Sprintf("Clear needs-human on #%d? [y/N]", p.Issue)
 	}
-	if p.Label == labels.Hold {
-		text = fmt.Sprintf("Hold #%d (add ard:hold; ard stops working on it)? [y/N]", p.Issue)
-		if p.Release {
-			text = fmt.Sprintf("Release hold on #%d (remove ard:hold)? [y/N]", p.Issue)
-		}
+	text := long
+	if ansi.StringWidth(text) > w {
+		text = short
 	}
 	return warnStyle.Render(Trunc(text, w))
 }

@@ -44,13 +44,13 @@ func TestHoldKeyPrompts(t *testing.T) {
 		opens   bool
 		release bool
 	}{
-		{"release in view 3", 3, []string{"ard:needs-human"}, "h", "Release #7 (remove ard:needs-human from the issue and its PR)? [y/N]", true, true},
-		{"hold in view 3", 3, nil, "h", "Hold #7 (add ard:needs-human)? [y/N]", true, false},
-		{"hold in view 1", 1, []string{"ard:approved"}, "h", "Hold #7", true, false},
-		{"hold in view 3", 3, nil, "H", "Hold #7 (add ard:hold; ard stops working on it)? [y/N]", true, false},
-		{"release hold in view 3", 3, []string{"ard:hold"}, "H", "Release hold on #7 (remove ard:hold)? [y/N]", true, true},
-		{"hold with needs-human only", 3, []string{"ard:needs-human"}, "H", "Hold #7 (add ard:hold", true, false},
-		{"hold in view 1", 1, nil, "H", "Hold #7 (add ard:hold", true, false},
+		{"release in view 3", 3, []string{"ard:needs-human"}, "h", "Clear needs-human on #7 (and its open ard PR)? ard can pick it up again. [y/N]", true, true},
+		{"hold in view 3", 3, nil, "h", "#7 needs a person? Adds ard:needs-human", true, false},
+		{"hold in view 1", 1, []string{"ard:approved"}, "h", "#7 needs a person?", true, false},
+		{"hold in view 3", 3, nil, "H", "Hold #7? Adds ard:hold", true, false},
+		{"release hold in view 3", 3, []string{"ard:hold"}, "H", "Release hold on #7? [y/N]", true, true},
+		{"hold with needs-human only", 3, []string{"ard:needs-human"}, "H", "Hold #7? Adds ard:hold", true, false},
+		{"hold in view 1", 1, nil, "H", "Hold #7? Adds ard:hold", true, false},
 		{"hold in view 4", 4, nil, "H", "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,7 +95,7 @@ func TestHoldKeyConfirm(t *testing.T) {
 				if len(calls) != 1 || calls[0] != (holdCall{7, "ard:needs-human", true}) {
 					t.Fatalf("calls %v", calls)
 				}
-				if m.toast != "done #7" {
+				if m.toast != "#7 cleared: ard can work on it again" {
 					t.Fatalf("toast %q", m.toast)
 				}
 			} else if len(calls) != 0 || cmd != nil {
@@ -150,7 +150,7 @@ func TestHoldKeyDetail(t *testing.T) {
 	}
 	nm, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	out := Render(nm.(Model))
-	if !strings.Contains(out, "Release #7 (remove ard:needs-human from the issue and its PR)? [y/N]") {
+	if !strings.Contains(out, "Clear needs-human on #7 (and its open ard PR)? ard can pick it up again. [y/N]") {
 		t.Fatalf("drill-in prompt not drawn:\n%s", out)
 	}
 }
@@ -158,7 +158,7 @@ func TestHoldKeyDetail(t *testing.T) {
 func TestHoldFooterView2(t *testing.T) {
 	var calls []holdCall
 	m := holdModel(2, &calls, nil)
-	if f := m.footer(); !strings.Contains(f, "h needs-human  H hold") || !strings.Contains(f, "←/→ stage") || strings.Contains(f, "h/l") {
+	if f := m.footer(); !strings.Contains(f, "h human  H hold") || !strings.Contains(f, "←/→ stage") || strings.Contains(f, "h/l") {
 		t.Fatalf("view 2 footer %q", f)
 	}
 }

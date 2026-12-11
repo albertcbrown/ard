@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -220,6 +221,51 @@ func (m Model) cardIssue() int {
 	return 0
 }
 
+// cardPR is the PR number of the focused card in view 2, or 0.
+func (m Model) cardPR() int {
+	cols := buildStages(m.snap, m.clock())
+	st := max(0, min(m.stage, stageCount-1))
+	if m.card >= 0 && m.card < len(cols[st].Cards) {
+		return cols[st].Cards[m.card].PR
+	}
+	return 0
+}
+
+// stageLoops maps a stage column to the loop that feeds it.
+var stageLoops = map[int]string{stIntake: "triage", stWork: "workers", stReview: "reviewers", stMerge: "merger"}
+
+// stageWake wakes the focused column's loop, like n on the Dashboard.
+func (m *Model) stageWake() tea.Cmd {
+	if m.runNow == nil {
+		return nil
+	}
+	name, ok := stageLoops[max(0, min(m.stage, stageCount-1))]
+	if !ok {
+		m.setToast("no loop for this column")
+		return nil
+	}
+	return m.runNowCmd("loop", name)
+}
+
+// stagesFooter is the footer of view 2: the top keys, cut to fit 80 cells.
+func (m Model) stagesFooter() string {
+	parts := []string{"←/→ stage", "j/k move"}
+	if m.cardIssue() == 0 {
+		parts = append(parts, "enter: nothing to open")
+	} else {
+		parts = append(parts, "enter open")
+	}
+	if m.hold != nil {
+		parts = append(parts, "h human", "H hold")
+	}
+	if m.approve != nil {
+		parts = append(parts, "a approve")
+	}
+	// #744 adds "f filter" and "/ search" here.
+	parts = append(parts, "? all keys")
+	return strings.Join(parts, "  ")
+}
+
 // stageKey handles the keys of view 2 that differ from the other views. It
 // reports whether it took the key.
 func (m *Model) stageKey(key string) bool {
@@ -242,12 +288,17 @@ func (m *Model) stageKey(key string) bool {
 		m.cardWhy = !m.cardWhy
 	case "a":
 		if n := m.cardIssue(); m.approve != nil && n > 0 {
+			found := false
 			for _, q := range m.snap.Queue {
 				if q.Issue == n {
 					q := q
 					m.confirmApprove = &q
 					m.status = ""
+					found = true
 				}
+			}
+			if !found {
+				m.setToast(fmt.Sprintf("#%d has no plan waiting for approval", n))
 			}
 		}
 		return true
@@ -258,8 +309,13 @@ func (m *Model) stageKey(key string) bool {
 		m.holdKey(m.cardIssue(), labels.Hold)
 		return true
 	case "o":
-		if n := m.cardIssue(); n > 0 && m.open != nil {
-			_ = m.open(IssueURL(m.Repo, n))
+		if m.open == nil {
+			return true
+		}
+		if n := m.cardIssue(); n > 0 {
+			m.openURL(n, IssueURL(m.Repo, n))
+		} else if pr := m.cardPR(); pr > 0 {
+			m.openURL(pr, PRURL(m.Repo, pr))
 		}
 		return true
 	default:
@@ -449,6 +505,6 @@ func (m Model) narrowStages(cols [stageCount]stageCol, bodyH int) []string {
 		strip = append(strip, s)
 	}
 	line := strings.Join(strip, sep)
-	under = append(under, " "+Trunc(line, w-1), dimStyle.Render(" h/l switch stage"))
+	under = append(under, " "+Trunc(line, w-1), dimStyle.Render(" ←/→ switch stage"))
 	return append(under, m.colBox(cols, m.stage, w, max(bodyH-len(under), 2))...)
 }
