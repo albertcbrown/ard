@@ -5,7 +5,7 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 ┃  ● #643  running        lint: errcheck in internal/limi…       -┃│#659 worker:engineer 4m00s $0.41         ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
 ┃  ! #56   needs-human    kimi agent adapter                 $4.00┃│#643 review:eng-review 1m30s -           ││                                                │
 ┃  ! #240  tests-failed   limits: pause/resume notices           -┃│queued  worker:engineer x2               ││merger       1:03  every 2m                     │
-┃  + #538  done           docs: findings in github/query     $0.43┃│ETA all clear  ~?                        ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  ~?                        ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃└─────────────────────────────────────────┘│workers      1:25  every 3m                     │
 ┃                                                                 ┃┌─ Jobs · this session ─────────── $1.03 ─┐│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │

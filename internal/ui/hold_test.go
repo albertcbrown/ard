@@ -50,7 +50,7 @@ func TestHoldKeyPrompts(t *testing.T) {
 		{"hold in view 3", 3, nil, "H", "Hold #7 (add ard:hold; ard stops working on it)? [y/N]", true, false},
 		{"release hold in view 3", 3, []string{"ard:hold"}, "H", "Release hold on #7 (remove ard:hold)? [y/N]", true, true},
 		{"hold with needs-human only", 3, []string{"ard:needs-human"}, "H", "Hold #7 (add ard:hold", true, false},
-		{"hold in view 1", 1, nil, "H", "Hold #7 (add ard:hold", true, false},
+		{"hold in view 1", 1, []string{"ard:approved"}, "H", "Hold #7 (add ard:hold", true, false},
 		{"hold in view 4", 4, nil, "H", "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -257,5 +257,91 @@ func TestHoldKeyView2(t *testing.T) {
 	l, _ := press(m, "l")
 	if l.stage != m.stage || l.confirmHold != nil {
 		t.Fatal("l is not inert in view 2")
+	}
+}
+
+func TestRetryKey(t *testing.T) {
+	const failed = "ard:executor:failed"
+	for _, view := range []int{1, 3} {
+		for _, tc := range []struct {
+			key  string
+			runs bool
+		}{{"y", true}, {"n", false}, {"esc", false}, {"x", false}} {
+			t.Run(fmt.Sprintf("view%d/%s", view, tc.key), func(t *testing.T) {
+				var calls []holdCall
+				m := holdModel(view, &calls, []string{failed})
+				m.snap.Queue = []snapshot.QueueItem{{Issue: 7, Title: "t", Role: "engineer"}}
+				m, _ = press(m, "t")
+				if p := m.confirmHold; p == nil || p.Label != failed || !p.Release || p.Issue != 7 {
+					t.Fatalf("view %d prompt %+v", view, p)
+				}
+				m, cmd := press(m, tc.key)
+				if tc.runs {
+					n, _ := m.Update(cmd())
+					m = n.(Model)
+					if len(calls) != 1 || calls[0] != (holdCall{7, failed, true}) {
+						t.Fatalf("calls %v", calls)
+					}
+				} else if len(calls) != 0 || cmd != nil {
+					t.Fatalf("ran: %v", calls)
+				}
+			})
+		}
+	}
+}
+
+func TestRetryKeyView2AndDetail(t *testing.T) {
+	const failed = "ard:executor:failed"
+	var calls []holdCall
+	m := holdModel(2, &calls, []string{failed})
+	m.snap.Queue = []snapshot.QueueItem{{Issue: 7, Title: "t", Role: "engineer"}}
+	for i, c := range buildStages(m.snap, m.clock()) {
+		for j, cd := range c.Cards {
+			if cd.Issue == 7 {
+				m.stage, m.card = i, j
+			}
+		}
+	}
+	r, _ := press(m, "t")
+	if r.confirmHold == nil || r.confirmHold.Label != failed || !r.confirmHold.Release || r.confirmHold.Issue != 7 {
+		t.Fatalf("view 2 prompt %+v", r.confirmHold)
+	}
+	d := holdModel(3, &calls, []string{failed})
+	d, _ = press(d, "enter")
+	d, _ = press(d, "t")
+	if d.confirmHold == nil || d.confirmHold.Label != failed {
+		t.Fatalf("detail prompt %+v", d.confirmHold)
+	}
+	nm, _ := d.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	out := Render(nm.(Model))
+	if !strings.Contains(out, "Retry #7? ard clears executor-failed and the next worker tick picks it up. [y/N]") {
+		t.Fatalf("prompt not drawn:\n%s", out)
+	}
+}
+
+func TestRetryKeyNotFailed(t *testing.T) {
+	var calls []holdCall
+	m, _ := press(holdModel(3, &calls, []string{"ard:needs-human"}), "t")
+	if m.confirmHold != nil || !strings.Contains(m.toast, "#7 has not failed") {
+		t.Fatalf("prompt %+v toast %q", m.confirmHold, m.toast)
+	}
+	m = holdModel(3, &calls, []string{"ard:executor:failed"})
+	m.hold = nil
+	m, _ = press(m, "t")
+	if m.confirmHold != nil || m.toast != "" {
+		t.Fatal("t acted without a hold func")
+	}
+}
+
+func TestRetryToasts(t *testing.T) {
+	var calls []holdCall
+	m := holdModel(3, &calls, []string{"ard:executor:failed"})
+	n, _ := m.Update(holdDoneMsg{n: 7, label: "ard:executor:failed", release: true, line: "retried #7; the next worker tick picks it up"})
+	if got := n.(Model).toast; got != "retried #7; the next worker tick picks it up" {
+		t.Fatalf("toast %q", got)
+	}
+	n, _ = m.Update(holdDoneMsg{n: 7, label: "ard:executor:failed", release: true, err: errors.New("boom")})
+	if got := n.(Model).toast; got != "retry #7 failed: boom" {
+		t.Fatalf("toast %q", got)
 	}
 }

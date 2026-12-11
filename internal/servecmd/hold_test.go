@@ -186,3 +186,40 @@ func TestHoldFnUnknownLabel(t *testing.T) {
 		t.Fatal("labels changed")
 	}
 }
+
+func TestHoldFnRetry(t *testing.T) {
+	f, issue, _, _ := holdFixture()
+	var wakes int
+	fn := holdFn(effects.NewLive(f, nil, nil), f, func(string, ...string) { wakes++ })
+	line, err := fn(issue, labels.ExecutorFailed, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "retried #1; the next worker tick picks it up"; line != want {
+		t.Fatalf("line %q, want %q", line, want)
+	}
+	got := labelsOf(t, f, issue)
+	if slices.Contains(got, "ard:executor:failed") || !slices.Contains(got, "ard:needs-human") || !slices.Contains(got, "ard:tests:failed") || !slices.Contains(got, "ard:hold") || wakes != 1 {
+		t.Fatalf("labels %v wakes %d", got, wakes)
+	}
+	if _, err := fn(issue, labels.ExecutorFailed, false); err == nil {
+		t.Fatal("hold of executor-failed should error")
+	}
+}
+
+func TestHoldFnRetryDryRun(t *testing.T) {
+	f, issue, _, _ := holdFixture()
+	var wakes int
+	dry, err := effects.NewDryRun(effects.DryRunOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := holdFn(dry, f, func(string, ...string) { wakes++ })
+	line, err := fn(issue, labels.ExecutorFailed, true)
+	if err != nil || !strings.HasPrefix(line, "dry-run:") || wakes != 0 {
+		t.Fatalf("line %q err %v wakes %d", line, err, wakes)
+	}
+	if !slices.Contains(labelsOf(t, f, issue), "ard:executor:failed") {
+		t.Fatal("dry-run removed the label")
+	}
+}

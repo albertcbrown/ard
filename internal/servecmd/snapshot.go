@@ -91,8 +91,36 @@ type cachingReader struct {
 
 func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 	hits, err := r.Reader.SearchIssues(ctx, q, o)
-	if err != nil || r.cache == nil {
-		return hits, err
+	if err == nil {
+		r.cacheIssues(hits)
+	}
+	return hits, err
+}
+
+// GetIssue passes through and keeps the cache current: a closed issue leaves
+// it, an open one has its labels refreshed.
+func (r *cachingReader) GetIssue(ctx context.Context, n int) (github.Issue, error) {
+	is, err := r.Reader.GetIssue(ctx, n)
+	if err == nil {
+		r.cacheIssues([]github.Issue{is})
+	}
+	return is, err
+}
+
+// ListIssues passes through and keeps the cache current like GetIssue.
+func (r *cachingReader) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]github.Issue, error) {
+	hits, err := r.Reader.ListIssues(ctx, o)
+	if err == nil {
+		r.cacheIssues(hits)
+	}
+	return hits, err
+}
+
+// cacheIssues removes closed issues from the cache and adds the open ones
+// with only their ard: labels.
+func (r *cachingReader) cacheIssues(hits []github.Issue) {
+	if r.cache == nil {
+		return
 	}
 	var open []snapshot.CachedIssue
 	for _, h := range hits {
@@ -112,5 +140,4 @@ func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.Sea
 		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
 	}
 	r.cache.Add(r.now(), open...)
-	return hits, err
 }

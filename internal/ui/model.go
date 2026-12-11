@@ -263,7 +263,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case holdDoneMsg:
 		if msg.err != nil {
 			verb := "hold"
-			if msg.release {
+			if msg.label == labels.ExecutorFailed {
+				verb = "retry"
+			} else if msg.release {
 				verb = "release"
 			}
 			m.status = ""
