@@ -10,6 +10,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/logtail"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -36,12 +37,18 @@ func SaveHandle(ctx context.Context, s HandleSaver, log *slog.Logger, jobID stri
 	}
 }
 
+// TailEvery is how often Wait refreshes the host-local tail of the job's log.
+var TailEvery = 2 * time.Second
+
 // Wait is executor.WaitFor that also returns when stopping closes. On
 // shutdown the job keeps running (the executor is not told to stop) and the
-// error is context.Canceled.
+// error is context.Canceled. While it waits, the newest part of the job's log
+// is copied, unredacted, to <log>.tail for the local UI; the file is removed
+// before Wait returns, so it is gone before close-out redacts and commits.
 func Wait(ctx context.Context, ex executor.Executor, h executor.Handle, every time.Duration, stopping <-chan struct{}) (executor.Status, error) {
 	wctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	defer logtail.Start(wctx, h.LogPath, TailEvery)()
 	go func() {
 		select {
 		case <-stopping:

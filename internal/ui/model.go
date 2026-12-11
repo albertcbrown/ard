@@ -91,6 +91,18 @@ type Model struct {
 	scLogNote   string
 	scLogLoaded bool
 
+	agentLog   AgentLogSource // Log tab agent output; nil keeps events only
+	logKey     string         // issue/job the held output belongs to
+	logEntries []logEntry     // agent output held, oldest first, capped
+	logState   string
+	logNote    string
+	logErr     string
+	logLoaded  bool
+	logTrimmed bool // older output was dropped or scrolled out of the tail
+	logRaw     bool // show raw stream-json lines
+	logPaused  bool // not following the end
+	logTop     int  // first visible line while paused
+
 	ctl            Controls
 	now            func() time.Time
 	toast          string
@@ -210,10 +222,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.toast != "" && !m.clock().Before(m.toastUntil) {
 			m.toast = ""
 		}
+		cmds := []tea.Cmd{m.fetch()}
 		if c := m.scannerRefresh(); c != nil {
-			return m, tea.Batch(m.fetch(), c)
+			cmds = append(cmds, c)
 		}
-		return m, m.fetch()
+		if c := m.logRefresh(); c != nil {
+			cmds = append(cmds, c)
+		}
+		return m, tea.Batch(cmds...)
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
@@ -224,6 +240,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick()
 	case scannerLoadedMsg:
 		m.onScannerLoaded(msg)
+	case logLoadedMsg:
+		m.onLogLoaded(msg)
 	case runLogLoadedMsg:
 		m.onRunLogLoaded(msg)
 	case jobLoadedMsg:

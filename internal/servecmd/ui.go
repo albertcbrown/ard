@@ -37,6 +37,9 @@ func runWithUI(ctx context.Context, run func(context.Context) error, take func(c
 	if sc, ok := jobs.(ui.ScannerSource); ok {
 		model = model.WithScanners(sc)
 	}
+	if al, ok := jobs.(ui.AgentLogSource); ok {
+		model = model.WithAgentLog(al)
+	}
 	p := newProgram(model, in, out)
 	stopped := make(chan struct{})
 	go func() {

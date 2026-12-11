@@ -164,6 +164,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if m.view == 3 && m.logKeyPress(key) {
+		return m, nil
+	}
 	if key == "n" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()
 	}
