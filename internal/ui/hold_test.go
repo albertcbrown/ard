@@ -236,7 +236,7 @@ func TestHoldKeyView2(t *testing.T) {
 	var calls []holdCall
 	m := holdModel(2, &calls, []string{"ard:needs-human"})
 	m.snap.Queue = []snapshot.QueueItem{{Issue: 7, Title: "t", Role: "engineer"}}
-	for i, c := range buildStages(m.snap) {
+	for i, c := range buildStages(m.snap, m.clock()) {
 		for j, cd := range c.Cards {
 			if cd.Issue == 7 {
 				m.stage, m.card = i, j

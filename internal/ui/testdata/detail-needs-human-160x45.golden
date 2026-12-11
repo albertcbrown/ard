@@ -16,7 +16,7 @@ ard › o/r › #1  needs human                                                 
 ║ 1  answer on the issue, then remove ard:needs-human                                          ║                                                                
 ║ 2  ard picks it up at its next tick.                                                         ║                                                                
 ║                                                                                              ║                                                                
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                                ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ issue https://github.com/o/r/issues/1   (o opens it)                                         │                                                                

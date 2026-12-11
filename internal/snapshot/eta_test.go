@@ -211,3 +211,17 @@ func TestSpendPeriodsAndLiveCost(t *testing.T) {
 		t.Errorf("session before start: %+v", s.Spend.Session)
 	}
 }
+
+func TestRunningETAOverdue(t *testing.T) {
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	e := RunningETA(now, time.Minute, true, 3*time.Minute+10*time.Second)
+	if !e.Known || !e.At.Equal(now) || !e.PastMedianAt.Equal(now.Add(-2*time.Minute-10*time.Second)) {
+		t.Errorf("overdue: %+v", e)
+	}
+	if e := RunningETA(now, time.Minute, true, 20*time.Second); !e.PastMedianAt.IsZero() || !e.At.Equal(now.Add(40*time.Second)) {
+		t.Errorf("under median: %+v", e)
+	}
+	if e := RunningETA(now, time.Minute, false, time.Hour); e != (ETA{}) {
+		t.Errorf("unknown: %+v", e)
+	}
+}
