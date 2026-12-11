@@ -3,23 +3,18 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a read-only `issues` controller loop that lists open issues (and recent closed ones) and replaces the issue cache, plus an `R` key on views 1 and 2 that wakes it through run-now and toasts progress, result and failure. A new `intervals.issues` config key sets its schedule (default 5m, minimum 1m).
+Adds an `issues` loop that re-lists open issues from GitHub on a timer (and on `R` in the command center), so the issue list drops issues that were closed or removed on GitHub. This round merges main into the branch and resolves the conflicts.
 
 ## Changes
-- internal/config: `intervals.issues` (default 5m, 1m minimum), shown in config check and the config screen.
-- internal/snapshot/issues.go: `Replace`, `ReplaceClosed`, `Closed`.
-- internal/servecmd: new `issues` loop (no claims, not kill-switch gated, reads only), registered and accepted by run-now and `--loops`.
-- internal/ui: `R` key on views 1 and 2 with pending state, repeat-press guard, 2-minute timeout, done and failure toasts; help text.
-- docs/proposal.md: loop list, kill-switch exceptions, config, `R` key, cache wording.
-- Tests and goldens for all of the above.
+- Issues loop, cache `Replace`/`ReplaceClosed`, `intervals.issues` config, `R` key and toasts, as in earlier rounds.
+- docs/proposal.md: kept both sides (the `issues` loop and `R` key text, plus main's view-2 `enter`/`w` keys and "issues paged").
+
+## Conflicts
+- docs/proposal.md: merged by hand, keeping this branch's issues-loop text and main's new view-2 key text.
+- internal/ui/testdata/*.golden (120x40-help, 200x60-help, stages-120x40/160x45 busy/idle): regenerated with `go test ./internal/ui -update` after the source merge, since they are generated output.
 
 ## Testing
-`go test ./internal/...` passes for the packages touched; goldens regenerated for the footer change. `make lint` reports only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a testdata file this change does not touch.
-
-## Review findings
-- internal/ui/view.go:207 (blocking): fixed. The `R reload issues` hint is now added to the footer only in views 1 and 2; views 3, 4 and 5 no longer show it. Goldens updated.
-- internal/ui/reload.go:825: fixed. A tick completes the pending reload only if it started after the press (`Start.After(At)`). Added `TestReloadIgnoresTickStartedBeforePress`; the test helper now sets `Start`.
-- internal/servecmd/issues.go:323: not changed. The reviewer calls it minor and self-correcting; the next tick restores any dropped issue.
+Built the repo and ran `go test` for ui, servecmd, config and snapshot; all pass after regenerating the goldens. No conflict markers remain. I did not run the full suite or the linter.
 
 ## Open issues
-None.
+- The reviewer's low note remains: the 120x40 help screen is full, so the added help line pushes content off it.
