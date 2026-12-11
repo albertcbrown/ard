@@ -8,7 +8,7 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 ┃                         ┃│     flaky lock test -ra…││                         ││                         ││     held by merger     ││                        │
 ┃                         ┃│                         ││                         ││   ~ queue  queued x1   -││                        ││                        │
 ┃                         ┃│   ? #660  not approved  ││                         ││     eng-review          ││                        ││                        │
-┃                         ┃│     engineer            ││                         ││     reviewer waiting fo…││                        ││                        │
+┃                         ┃│     engineer            ││                         ││     review waiting for …││                        ││                        │
 ┃                         ┃│     -                   ││                         ││                         ││                        ││                        │
 ┃                         ┃│     committer: push ret…││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │

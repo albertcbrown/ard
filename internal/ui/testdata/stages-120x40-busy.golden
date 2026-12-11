@@ -15,7 +15,7 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 ┌─ Work (1) ───────────────────────────────────────────────┐┌─ Review (2) ─────────────────────────────────────────────┐
 │ workers in 1:30                                          ││ reviewers in 1:30                                        │
 │   ● #56  engineer  running  $0.09  kimi agent adapter    ││   ● #240   eng-review  running    -  limits: pause/resume│
-│                                                          ││   ~ queue  eng-review  queued x1  -  reviewer waiting fo…│
+│                                                          ││   ~ queue  eng-review  queued x1  -  review waiting for …│
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
