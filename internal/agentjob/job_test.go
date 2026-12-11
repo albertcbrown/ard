@@ -6,12 +6,15 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/logtail"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -175,5 +178,41 @@ func TestPostOnceSinceCreateError(t *testing.T) {
 	err := PostOnceSince(context.Background(), &comments{}, failWriter{}, 5, "<!-- m -->", "t", time.Time{})
 	if err == nil || !strings.Contains(err.Error(), "comment") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestWaitWritesAndRemovesTail(t *testing.T) {
+	old := TailEvery
+	TailEvery = 5 * time.Millisecond
+	defer func() { TailEvery = old }()
+	log := filepath.Join(t.TempDir(), "job.log")
+	if err := os.WriteFile(log, []byte("line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stopping := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := Wait(context.Background(), &fakeExec{}, executor.Handle{LogPath: log}, time.Millisecond, stopping)
+		done <- err
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if b, err := os.ReadFile(log + logtail.Suffix); err == nil && string(b) == "line\n" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("tail file never appeared")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	close(stopping)
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(log + logtail.Suffix); err == nil {
+		t.Error("tail file still there after Wait returned")
+	}
+	if b, _ := os.ReadFile(log); string(b) != "line\n" {
+		t.Errorf("job log changed: %q", b)
 	}
 }

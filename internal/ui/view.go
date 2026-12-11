@@ -208,6 +208,9 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
+		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
+			footer = strings.Replace(footer, "[ ] tabs", "[ ] tabs  v raw  pgup/pgdn scroll  G follow", 1)
+		}
 	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
@@ -334,6 +337,7 @@ var helpText = []string{
 	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+	"  Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow",
 	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
