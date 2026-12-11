@@ -1,0 +1,9 @@
+{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"The test failure is in fit()."}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"I'll change the layout."}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"internal/ui/dashboard.go"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"a\nb\nc"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":[{"type":"text","text":"boom"}]}]}}
+{"type":"result","subtype":"error_max_turns","is_error":true,"result":"hit the turn cap"}
+{"type":"system","subtype":"api_retry","error":"rate_limit"}
+{"type":"rate_limit_event"}
+{not json
