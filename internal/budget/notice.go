@@ -173,7 +173,7 @@ func safe(s string) string {
 	return "?"
 }
 
-// Render is the comment for c on the UTC day (2006-01-02). It holds only
+// Render is the comment for c on the display-zone day (2006-01-02). It holds only
 // numbers, the day and config names; no agent text and no "@".
 func Render(c Cap, day string) string {
 	var b strings.Builder
@@ -197,7 +197,7 @@ func Render(c Cap, day string) string {
 	return b.String()
 }
 
-// RenderTokens is the comment for a blocked token cap on the UTC day. It holds
+// RenderTokens is the comment for a blocked token cap on the display-zone day. It holds
 // only numbers, the day and config names; no agent text and no "@".
 func RenderTokens(c TokenCap, day string) string {
 	stage, role := safe(c.Stage), safe(c.Role)
