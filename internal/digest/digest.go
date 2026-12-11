@@ -115,7 +115,7 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	if err != nil {
 		return err
 	}
-	nWaiting := 0
+	nWaiting, nDeps := 0, 0
 	for _, is := range issues {
 		if is.IsPR {
 			continue
@@ -124,6 +124,9 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 			nWaiting++
 		}
 		for _, lb := range is.Labels {
+			if lb == labels.Waiting {
+				nDeps++
+			}
 			if strings.HasPrefix(lb, labels.Prefix) {
 				queue[lb]++
 			}
@@ -137,7 +140,7 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	if err != nil {
 		return fmt.Errorf("digest: read spend: %w", err)
 	}
-	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, Jobs: jobs, Spend: perSpend, Total: spend}
+	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, WaitingDeps: nDeps, Jobs: jobs, Spend: perSpend, Total: spend}
 	if l.d.Effects.DryRun() {
 		l.d.Log.Info("digest.notice", "day", day)
 		return nil

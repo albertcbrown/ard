@@ -126,6 +126,8 @@ func groupRows(s snapshot.Snapshot, g glyphs) []mdRow {
 		switch {
 		case running[o.Number]:
 			add(grpWaiting, g.run, o.Number, "running", o.Title)
+		case o.Block != nil && o.Block.Code == snapshot.BlockWaiting:
+			add(grpWaiting, "~", o.Number, o.Block.Text, o.Title)
 		case o.Block != nil:
 			add(grpBlocked, "!", o.Number, o.Block.Code, o.Title)
 		default:
