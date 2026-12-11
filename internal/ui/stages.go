@@ -33,12 +33,11 @@ type stageCard struct {
 	Mark      rune // '!', '?', '~', '●', '+'
 	State     string
 	Title     string
-	Role      string
+	Worker    string // the role on the issue now, without the stage; "" when unknown
 	Elapsed   time.Duration
-	ETA       string // "" when none
-	Cost      *float64
-	Progress  float64 // 0..1, negative when unknown or not running
-	Why       string  // shown by enter
+	ETA       string   // "" when none
+	Cost      *float64 // the issue's total spend, or the running job's live cost
+	Why       string   // shown by enter
 }
 
 type stageCol struct {
@@ -113,14 +112,29 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 		titles[o.Number] = o.Title
 	}
 
+	// lastRole is the role of each open issue's latest job.
+	lastRole := map[int]string{}
+	for _, o := range s.Open {
+		if n := len(o.Timeline); n > 0 {
+			lastRole[o.Number] = o.Timeline[n-1].Role
+		}
+	}
+	costOfIssue := map[int]*float64{}
+	for _, x := range s.Issues {
+		costOfIssue[x.Issue] = x.CostUSD
+	}
+	cost := func(issue int, live *float64) *float64 {
+		if p := costOfIssue[issue]; p != nil {
+			return p
+		}
+		return live
+	}
+
 	for _, r := range s.Running {
-		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Role: r.Stage + ":" + r.Role,
-			Elapsed: r.Elapsed, Cost: r.LiveCostUSD, Progress: -1, ETA: etaAt(r.ETA, r.MedianOK, now)}
+		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Worker: r.Role,
+			Elapsed: r.Elapsed, Cost: cost(r.Issue, r.LiveCostUSD), ETA: etaAt(r.ETA, r.MedianOK, now)}
 		if c.Title == "" {
 			c.Title = titles[r.Issue]
-		}
-		if r.MedianOK && r.MedianDur > 0 {
-			c.Progress = min(1, float64(r.Elapsed)/float64(r.MedianDur))
 		}
 		c.Why = "running " + dur(r.Elapsed) + " of timeout " + dur(r.Timeout)
 		i := stageOf(r.Stage)
@@ -132,13 +146,13 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 			i = stReview
 		}
 		cols[i].Cards = append(cols[i].Cards, stageCard{Mark: '~', State: fmt.Sprintf("queued x%d", q.Count), Title: q.Class + " waiting for a slot",
-			Role: q.Class + ":" + q.Role, ETA: etaAt(q.ETA, q.MedianOK, now), Progress: -1, Why: "ready, waiting for a free slot"})
+			Worker: q.Role, ETA: etaAt(q.ETA, q.MedianOK, now), Why: "ready, waiting for a free slot"})
 	}
 	inQueue := map[int]bool{}
 	for _, q := range s.Queue {
 		inQueue[q.Issue] = true
 		cols[stYou].Cards = append(cols[stYou].Cards, stageCard{Issue: q.Issue, Mark: '?', State: "not approved", Title: q.Title,
-			Role: q.Role, Progress: -1, Why: "plan ready; a approves; plan: " + q.PlanURL})
+			Worker: q.Role, Cost: cost(q.Issue, nil), Why: "plan ready; a approves; plan: " + q.PlanURL})
 	}
 	for _, n := range s.NeedsYou {
 		if n.Code == "approval" && inQueue[n.Issue] {
@@ -149,7 +163,7 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 			mark = '?'
 		}
 		cols[stYou].Cards = append(cols[stYou].Cards, stageCard{Issue: n.Issue, Mark: mark, State: n.Code, Title: n.Title,
-			Progress: -1, Why: n.Text + " -> " + n.Clear})
+			Worker: lastRole[n.Issue], Cost: cost(n.Issue, nil), Why: n.Text + " -> " + n.Clear})
 	}
 	for _, h := range s.PRHolds {
 		state, why := h.Reason, h.Reason
@@ -157,7 +171,7 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 			state, why = h.Block.Code, h.Block.Text+" -> "+h.Block.Clear
 		}
 		cols[stMerge].Cards = append(cols[stMerge].Cards, stageCard{PR: h.PR, Mark: '~', State: state, Title: "held by " + h.Loop,
-			Progress: -1, Why: why})
+			Why: why})
 	}
 	for _, o := range s.Open {
 		if o.Block != nil && !inQueue[o.Number] && o.Block.Code != "not-approved" && o.Block.Code != "awaiting-approval" {
@@ -169,13 +183,17 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 				continue
 			}
 			cols[stYou].Cards = append(cols[stYou].Cards, stageCard{Issue: o.Number, Mark: '!', State: o.Block.Code, Title: o.Title,
-				Progress: -1, Why: o.Block.Text + " -> " + o.Block.Clear})
+				Worker: lastRole[o.Number], Cost: cost(o.Number, nil), Why: o.Block.Text + " -> " + o.Block.Clear})
 		}
 	}
 	for _, x := range s.Issues {
 		if strings.HasSuffix(x.State, " done") {
+			role := strings.TrimSuffix(x.State, " done")
+			if _, r, ok := strings.Cut(role, ":"); ok {
+				role = r
+			}
 			cols[stDone].Cards = append(cols[stDone].Cards, stageCard{Issue: x.Issue, Mark: '+', State: "done", Title: titles[x.Issue],
-				Role: strings.TrimSuffix(x.State, " done"), Cost: x.CostUSD, Progress: -1, Why: fmt.Sprintf("%d jobs, last %s", x.Jobs, x.State)})
+				Worker: role, Cost: x.CostUSD, Why: fmt.Sprintf("%d jobs, last %s", x.Jobs, x.State)})
 		}
 	}
 	return cols
@@ -248,14 +266,6 @@ func (m Model) glyphMark(c rune) string {
 	return stageMarkStyle[c].Render(g)
 }
 
-func (m Model) bar(p float64, n int) string {
-	if n < 1 {
-		return ""
-	}
-	f := int(p*float64(n) + 0.5)
-	return strings.Repeat(glyph(m.ascii, "▰", "#"), f) + strings.Repeat(glyph(m.ascii, "▱", "-"), n-f)
-}
-
 func cardRef(c stageCard) string {
 	switch {
 	case c.Issue > 0:
@@ -263,37 +273,111 @@ func cardRef(c stageCard) string {
 	case c.PR > 0:
 		return "PR#" + strconv.Itoa(c.PR)
 	}
+	if strings.HasPrefix(c.State, "queued") {
+		return "queue"
+	}
 	return "host"
 }
 
-// cardLines draws one card in inner width w.
-func (m Model) cardLines(c stageCard, w int, sel, detail bool) []string {
+// Caps of the card's meta fields, in cells.
+const (
+	capRef    = 8
+	capWorker = 12
+	capStatus = 14
+	capCost   = 7
+	minTitle  = 10
+	cardPre   = 4 // cursor, mark and a space
+	fieldGap  = 2
+)
+
+// fieldWidths are a column's own widths for the card's meta fields.
+type fieldWidths struct{ ref, worker, status, cost int }
+
+func cardCells(c stageCard) (ref, worker, status, cost string) {
+	ref = Trunc(cardRef(c), capRef)
+	worker = Trunc(c.Worker, capWorker)
+	if worker == "" {
+		worker = "-"
+	}
+	return ref, worker, Trunc(c.State, capStatus), Trunc(usd(c.Cost), capCost)
+}
+
+// colWidths is the widest value of each meta field among the cards.
+func colWidths(cards []stageCard) fieldWidths {
+	var fw fieldWidths
+	for _, c := range cards {
+		ref, worker, status, cost := cardCells(c)
+		fw.ref = max(fw.ref, ansi.StringWidth(ref))
+		fw.worker = max(fw.worker, ansi.StringWidth(worker))
+		fw.status = max(fw.status, ansi.StringWidth(status))
+		fw.cost = max(fw.cost, ansi.StringWidth(cost))
+	}
+	return fw
+}
+
+func padRight(s string, w int) string {
+	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
+}
+
+func padLeft(s string, w int) string {
+	return strings.Repeat(" ", max(0, w-ansi.StringWidth(s))) + s
+}
+
+// cardRows lays one card out in 1 to 4 rows for content width W; mark is the
+// rendered mark glyph. The 1-row band is the only one that never wraps the
+// title onto its own line.
+func cardRows(c stageCard, mark string, fw fieldWidths, W int, sel bool) []string {
 	pre := "  "
 	if sel {
 		pre = "> "
 	}
-	l := []string{pre + m.glyphMark(c.Mark) + " " + Clean(cardRef(c)) + " " + Clean(c.State)}
-	if c.Title != "" {
-		l = append(l, "  "+Clean(c.Title))
+	pre += mark + " "
+	ind := strings.Repeat(" ", cardPre)
+	ref, worker, status, cost := cardCells(c)
+	title := Clean(c.Title)
+	gap := strings.Repeat(" ", fieldGap)
+	meta := cardPre + fw.ref + fieldGap + fw.worker + fieldGap + fw.status + fieldGap + fw.cost
+	line1 := func() string {
+		return pre + padRight(ref, fw.ref) + gap + padRight(worker, fw.worker) + gap + padRight(status, fw.status) + gap + padLeft(cost, fw.cost)
 	}
-	if c.Role != "" {
-		l = append(l, "  "+Clean(c.Role))
+	switch {
+	case W >= meta+fieldGap+minTitle:
+		l := line1()
+		if title != "" {
+			l += gap + Trunc(title, W-meta-fieldGap)
+		}
+		return []string{l}
+	case W >= meta:
+		rows := []string{line1()}
+		if title != "" {
+			rows = append(rows, ind+Trunc(title, W-cardPre))
+		}
+		return rows
+	case W >= cardPre+fw.ref+fieldGap+fw.status+fieldGap+fw.cost:
+		rows := []string{joinEnds(pre+padRight(ref, fw.ref)+gap+status, cost, W), ind + Trunc(worker, W-cardPre)}
+		if title != "" {
+			rows = append(rows, ind+Trunc(title, W-cardPre))
+		}
+		return rows
 	}
-	if c.Progress >= 0 {
-		l = append(l, "  "+dur(c.Elapsed)+" "+m.bar(c.Progress, max(4, min(10, w-14))))
+	rows := []string{pre + ref, ind + Trunc(worker, W-cardPre), ind + Trunc(cost, W-cardPre)}
+	if room := W - cardPre - ansi.StringWidth(ref) - fieldGap; room > 0 {
+		rows[0] += gap + Trunc(status, room)
 	}
-	var meta []string
-	if c.ETA != "" {
-		meta = append(meta, c.ETA)
+	if title != "" {
+		rows = append(rows, ind+Trunc(title, W-cardPre))
 	}
-	if c.Cost != nil {
-		meta = append(meta, usd(c.Cost))
-	}
-	if len(meta) > 0 {
-		l = append(l, "  "+strings.Join(meta, "  "))
+	return rows
+}
+
+// cardLines draws one card in content width W.
+func (m Model) cardLines(c stageCard, fw fieldWidths, W int, sel, detail bool) []string {
+	l := cardRows(c, m.glyphMark(c.Mark), fw, W, sel)
+	if sel && len(l) == 1 {
+		l[0] = selStyle.Render(ansi.Strip(l[0]))
 	}
 	if sel && detail && c.Why != "" {
-		l = append(l, "  why: "+Clean(c.Why))
+		l = append(l, "  "+Trunc("why: "+c.Why, W-2))
 	}
 	return l
 }
@@ -335,9 +419,13 @@ func (m Model) colLines(cols [stageCount]stageCol, i, w int) []string {
 	if len(c.Cards) == 0 {
 		return append(lines, "", dimStyle.Render("nothing"))
 	}
+	fw := colWidths(c.Cards)
 	for j, cd := range c.Cards {
-		lines = append(lines, m.cardLines(cd, w, i == m.stage && j == m.card, m.cardWhy)...)
-		lines = append(lines, "")
+		rows := m.cardLines(cd, fw, w-1, i == m.stage && j == m.card, m.cardWhy)
+		lines = append(lines, rows...)
+		if len(rows) > 1 { // 1-row cards form a dense list
+			lines = append(lines, "")
+		}
 	}
 	// keep the focused card on screen: skip whole lines from the top of the cards
 	return lines
