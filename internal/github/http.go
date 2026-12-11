@@ -532,6 +532,42 @@ func (h *HTTP) ListTimeline(ctx context.Context, n int) ([]TimelineEvent, error)
 	return items, h.fail(ctx, fmt.Sprintf("list timeline %d", n), n, err)
 }
 
+// BlockedBy returns the issues that block n, following all pages. GitHub's
+// issue dependency endpoint has no typed go-github call, so it is a raw
+// request through the same client (rate limiting and error mapping apply).
+func (h *HTTP) BlockedBy(ctx context.Context, n int) ([]IssueRef, error) {
+	type wire struct {
+		Number      int       `json:"number"`
+		State       string    `json:"state"`
+		StateReason string    `json:"state_reason"`
+		PullRequest *struct{} `json:"pull_request"`
+		Repository  *struct {
+			FullName string `json:"full_name"`
+		} `json:"repository"`
+	}
+	items, err := paginate(0, func(page int) ([]IssueRef, int, error) {
+		path := fmt.Sprintf("repos/%s/%s/issues/%d/dependencies/blocked_by?per_page=100&page=%d", h.o(), h.r(), n, page)
+		req, err := h.gh.NewRequest(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		var ws []wire
+		resp, err := h.gh.Do(req, &ws)
+		if err != nil {
+			return nil, 0, err
+		}
+		out := make([]IssueRef, len(ws))
+		for i, w := range ws {
+			out[i] = IssueRef{Number: w.Number, IsPR: w.PullRequest != nil, State: State(w.State), StateReason: StateReason(w.StateReason)}
+			if w.Repository != nil && !strings.EqualFold(w.Repository.FullName, h.repo.String()) {
+				out[i].Repo = w.Repository.FullName
+			}
+		}
+		return out, nextPage(resp), nil
+	})
+	return items, h.fail(ctx, fmt.Sprintf("list blocked by %d", n), n, err)
+}
+
 // ListLabels returns every label of the repository, following all pages.
 func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	opts := &gogh.ListOptions{PerPage: 100}
