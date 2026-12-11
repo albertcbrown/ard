@@ -226,6 +226,11 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
+		if m.cardIssue() == 0 {
+			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
+		} else {
+			footer = strings.Replace(footer, "enter detail", "enter detail  w why", 1)
+		}
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"
@@ -340,6 +345,7 @@ var helpText = []string{
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
+	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",

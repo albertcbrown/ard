@@ -1,7 +1,7 @@
-ard serve  o/r  [2 Pods]                                                                                             Ard
+ard serve  o/r  [2 Issues]                                                                                           Ard
 ok  2026-12-10 02:34:08Z  today $0.00                                                                             v0.1.2
 ┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Waiting on you (3) ─────────────────────────────────────┐
-┃ triage in 1:30 · scanners in 1:30                        ┃│ a approve · enter why                                    │
+┃ triage in 1:30 · scanners in 1:30                        ┃│ a approve · enter open                                   │
 ┃                                                          ┃│   ? #659  engineer  not approved  -  flaky lock test -ra…│
 ┃ nothing                                                  ┃│   ? #660  engineer  not approved  -  committer: push ret…│
 ┃                                                          ┃│   ? #622  engineer  not approved  -  missing-tests: budg…│
@@ -37,4 +37,4 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit       
+1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  a approve  o open  p pause  r redraw  q …

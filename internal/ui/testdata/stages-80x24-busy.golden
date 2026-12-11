@@ -1,4 +1,4 @@
-ard serve  o/r  [2 Pods]                                                     Ard
+ard serve  o/r  [2 Issues]                                                   Ard
 ok  2026-12-10 02:34:08Z  today $0.00                                     v0.1.2
  [ Triage 0 ] › You 3 › Work 1 › Review 2 › Merge·CI 1 › Done 1                 
  h/l switch stage                                                               
@@ -21,4 +21,4 @@ ok  2026-12-10 02:34:08Z  today $0.00                                     v0.1.2
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve …
+1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  …
