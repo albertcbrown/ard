@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -144,7 +145,7 @@ func tickOf(s snapshot.Snapshot, loop string) (snapshot.TickView, bool) {
 }
 
 // thenLine is the next tick of the claiming loop and the ETA after acting.
-func thenLine(s snapshot.Snapshot) string {
+func thenLine(s snapshot.Snapshot, now time.Time) string {
 	next := "?"
 	if t, ok := tickOf(s, "worker"); ok {
 		paused := false
@@ -156,7 +157,10 @@ func thenLine(s snapshot.Snapshot) string {
 	eta := "?"
 	for _, q := range s.Queued {
 		if q.ETA.Known {
-			eta = "~" + q.ETA.At.UTC().Format("15:04Z")
+			eta = etaRemaining(q.ETA, now)
+			if q.ETA.PastMedianAt.IsZero() {
+				eta += dimStyle.Render(" (" + absUTC(q.ETA.At) + ")")
+			}
 			break
 		}
 	}
@@ -275,7 +279,7 @@ func renderDetail(m Model, bodyH int) []string {
 	if clear != "" {
 		steps = append(steps, wrapText("1  "+clear, inner(cw), "")...)
 		steps = append(steps, wrapText("2  ard picks it up at its next tick.", inner(cw), "")...)
-		steps = append(steps, "", Trunc(thenLine(s), inner(cw)))
+		steps = append(steps, "", Trunc(thenLine(s, m.clock()), inner(cw)))
 	} else {
 		steps = []string{"Nothing for you to do here."}
 	}
