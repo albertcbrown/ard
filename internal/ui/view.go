@@ -167,7 +167,7 @@ func (m Model) footer() string {
 	if m.detail {
 		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  c config  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  t retry  c config  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -179,7 +179,7 @@ func (m Model) footer() string {
 	}
 	footer := defaultFooter
 	if m.hold != nil {
-		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 	}
 	if m.view == 1 {
 		open := "enter open"
@@ -206,7 +206,7 @@ func (m Model) footer() string {
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 		}
 		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
 			footer = strings.Replace(footer, "[ ] tabs", "[ ] tabs  v raw  pgup/pgdn scroll  G follow", 1)
@@ -227,7 +227,7 @@ func (m Model) footer() string {
 	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
 		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  R reload  r redraw  q quit"
 		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 		}
 		if m.cardIssue() == 0 {
 			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
@@ -355,6 +355,7 @@ var helpText = []string{
 	"  a                 approve: add ard:approved (asks y/N)",
 	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
 	"  H                 hold: toggle ard:hold (asks y/N)",
+	"  t                 retry: clear ard:executor:failed on a failed issue (asks y/N)",
 	"  o                 open the issue in the browser",
 	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
@@ -627,6 +628,9 @@ func holdPromptLine(p *holdPrompt, w int) string {
 	text := fmt.Sprintf("Hold #%d (add ard:needs-human)? [y/N]", p.Issue)
 	if p.Release {
 		text = fmt.Sprintf("Release #%d (remove ard:needs-human from the issue and its PR)? [y/N]", p.Issue)
+	}
+	if p.Label == labels.ExecutorFailed {
+		text = fmt.Sprintf("Retry #%d? ard clears executor-failed and the next worker tick picks it up. [y/N]", p.Issue)
 	}
 	if p.Label == labels.Hold {
 		text = fmt.Sprintf("Hold #%d (add ard:hold; ard stops working on it)? [y/N]", p.Issue)

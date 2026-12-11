@@ -28,6 +28,8 @@ func holdFn(fx effects.Effects, gh prLister, wake func(reason string, names ...s
 		switch label {
 		case labels.Hold:
 			return holdIssueOnly(ctx, fx, wake, n, release)
+		case labels.ExecutorFailed:
+			return retryFailed(ctx, fx, wake, n, release)
 		case labels.NeedsHuman:
 		default:
 			return "", fmt.Errorf("unsupported hold label %q", label)
@@ -98,4 +100,22 @@ func holdIssueOnly(ctx context.Context, fx effects.Effects, wake func(reason str
 		wake("ui-hold", "triage")
 	}
 	return fmt.Sprintf("released hold on #%d", n), nil
+}
+
+// retryFailed clears ard:executor:failed on the issue so the next worker tick
+// picks it up. It is release-only: the controller sets the label itself.
+func retryFailed(ctx context.Context, fx effects.Effects, wake func(reason string, names ...string), n int, release bool) (string, error) {
+	if !release {
+		return "", fmt.Errorf("%s can only be removed from #%d", labels.ExecutorFailed, n)
+	}
+	if err := fx.RemoveLabel(ctx, n, labels.ExecutorFailed); err != nil {
+		return "", fmt.Errorf("remove %s from #%d: %w", labels.ExecutorFailed, n, err)
+	}
+	if fx.DryRun() {
+		return fmt.Sprintf("dry-run: would retry #%d", n), nil
+	}
+	if wake != nil {
+		wake("ui-retry", "triage", "workers")
+	}
+	return fmt.Sprintf("retried #%d; the next worker tick picks it up", n), nil
 }
