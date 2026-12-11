@@ -1,7 +1,7 @@
 ard serve  o/r  [2 Issues]                                                                                                                                   Ard
 ok  2026-12-10 02:34:08Z  today $0.00                                                                                                                     v0.1.2
 ┏━ Intake · triage (0) ━━━┓┌─ Waiting on you (3) ────┐┌─ Work (1) ──────────────┐┌─ Review (2) ────────────┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
-┃ triage in 1:30 · scanne…┃│ a approve · enter why   ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
+┃ triage in 1:30 · scanne…┃│ a approve · enter open  ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
 ┃                         ┃│   ? #659 not approved   ││   ● #56 running         ││   ● #240 running        ││   ~ PR#643 checks-pend…││   + #538 done          │
 ┃ nothing                 ┃│   flaky lock test -race ││   kimi agent adapter    ││   limits: pause/resume  ││   held by merger       ││   docs: github/query   │
 ┃                         ┃│   engineer              ││   worker:engineer       ││   review:eng-review     ││                        ││   merger:merger        │
@@ -42,4 +42,4 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────┘└─────────────────────────┘└─────────────────────────┘└────────────────────────┘└────────────────────────┘
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit                                               
+1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  a approve  o open  p pause  r redraw  q quit                                     
