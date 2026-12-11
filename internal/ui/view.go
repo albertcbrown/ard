@@ -229,6 +229,11 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
+		if m.cardIssue() == 0 {
+			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
+		} else {
+			footer = strings.Replace(footer, "enter detail", "enter detail  w why", 1)
+		}
 	}
 	if m.confirmHold != nil {
 		footer = "y confirm  any other key cancels"

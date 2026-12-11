@@ -32,6 +32,9 @@ func (m *Model) closeDetail() {
 	if m.view == 1 {
 		m.popDash()
 	}
+	if m.view == 2 {
+		m.selectCardIssue(m.detailIssue)
+	}
 	m.move(0)
 }
 
