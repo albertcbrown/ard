@@ -2,33 +2,18 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
-findings:
-  - file: "internal/ui/dashboard_test.go"
-    line: 265
-    severity: high
-    blocking: true
-    message: |
-      The layout-bands test that plan.md names (the next column starts in the same place for loop and scanner rows) is still not written.
-      TestTickRowsLayout only checks that rows are at most w wide and that no row is blank. Nothing asserts shared alignment, the "every dropped" and "names shortened" bands, or that a selected row keeps its columns with the "> " marker. loopCols (dashboard.go:741) hardcodes nextW=7 and depends on scannerRow's column math. Add a test with loops and scanners that compares the end offset of the "next" column across both row kinds at wide, every-dropped, shortened and minimum widths, and for a selected row.
-  - file: "internal/ui/dashboard_test.go"
-    line: 247
-    severity: low
-    message: |
-      TestTickText does not cover the zero NextAt case ("now"). TestTickRowsLayout reaches it only through the "x" loop, with no assertion on its text.
-  - file: "docs/proposal.md-e"
-    severity: medium
-    message: |
-      The patch deletes docs/proposal.md-e, a stray sed backup that holds conflict markers. Neither the issue nor the plan asked for this. The worker disclosed it and the deletion looks right, but the owner should confirm it.
+verdict: approve
 ---
-Still needs changes. The only commit since the previous round adds review artifacts under .ard/ and changes no code, so the missing alignment and layout-bands test from plan.md is still missing. The implementation otherwise matches plan.md, including the owner's countdown format.
+The change matches plan.md. The layout-bands test the previous round asked for now exists, and the zero-NextAt case is covered. The stray backup file deletion is gone from the patch. Approved.
 
 ## Checks
-- Lint: not re-run, because the code is unchanged since the previous round. That run (`make lint`, which runs `go vet`) reported only a pre-existing parse error in a testdata file the change does not touch.
-- Diff coverage: not re-run for the same reason. The previous round measured 92.6% of the ui package.
+- Lint: `make lint` reports only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, which the change does not touch.
+- Tests: `go test ./internal/ui/` passes.
+- Diff coverage: `go test -cover -run Tick ./internal/ui/` passes. The percentage is not meaningful because the run is filtered, but the new `tickText`, `everyShort`, `loopCols` and `tickRows` paths are exercised by TestTickText, TestTickLayoutBands and TestTickCountdownAdvances.
+- Plan note: plan.md's step 1 (add `fmtCountdown`) is skipped. The change reuses the existing `remaining` formatter in `eta.go`, which the plan allows when an equivalent formatter already exists.
 - Fetched files and checksums: not applicable.
 
 ## Previous findings
-- internal/ui/dashboard_test.go (layout-bands test): still present
-- internal/ui/dashboard_test.go (TestTickText zero NextAt): still present
-- docs/proposal.md-e: still present, not blocking
+- internal/ui/dashboard_test.go (layout-bands test): resolved. TestTickLayoutBands checks the shared next-column end across loop and scanner rows, the every-dropped and shortened bands, the minimum width, and the `> ` marker on selected rows.
+- internal/ui/dashboard_test.go (TestTickText zero NextAt): resolved. It asserts `now`.
+- docs/proposal.md-e: no longer applicable. The patch no longer touches that file.
