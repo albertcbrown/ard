@@ -340,6 +340,7 @@ var helpText = []string{
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
+	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",

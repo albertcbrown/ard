@@ -181,7 +181,7 @@ type snapMsg snapshot.Snapshot
 const RefreshEvery = time.Second
 
 // viewNames are the names of views 1..5.
-var viewNames = [5]string{"Dashboard", "Pods", "Master-detail", "Timeline", "Calm"}
+var viewNames = [5]string{"Dashboard", "Issues", "Master-detail", "Timeline", "Calm"}
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
