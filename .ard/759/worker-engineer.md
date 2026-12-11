@@ -3,17 +3,19 @@ role: engineer
 status: done
 attempt: 1
 ---
-Card worker labels in the Issues view drop the stage prefix when it matches the column and keep it (`stage:role`) otherwise, so cards read `worker` in Work but `scanner:cve` in Intake. The merge of main into the branch is resolved.
+Card worker labels in the Issues view keep the stage prefix (`stage:role`) only when the stage is not the column's own, and drop it otherwise. Queued cards use the same rule.
 
 ## Changes
-- internal/ui (stages and cards) and its goldens: the prefix rule and tests (`TestCardRole`, `TestBuildStagesRolePrefix`).
-- docs/proposal.md: view 2 paragraph describes the prefix rule.
+- internal/ui/stages.go: `stageLabel`, `cardRole`, `queuedStageOf`; running and queued cards set `Worker` with them.
+- internal/ui/stages_test.go: `TestCardRole` and a buildStages test; goldens regenerated.
+- docs/proposal.md: view 2 card description updated; the parenthetical now follows "the role on the issue now".
 
 ## Testing
-After resolving the merge, `go build ./...` and `go test ./internal/ui` pass.
+Earlier rounds: `go test ./internal/ui` passes. This round only touched docs, so no code was rerun.
 
-## Conflicts
-- docs/proposal.md: both sides edited the view 1 and view 2 paragraphs. Kept main's view 1 paragraph (the Budget & limits description) and this branch's view 2 paragraph (the prefix rule). No markers remain.
+## Review findings
+- docs/proposal.md-e: fixed: the stray backup file is deleted.
+- docs/proposal.md line 567: fixed: the parenthetical moved directly after "the role on the issue now".
 
 ## Open issues
 None.
