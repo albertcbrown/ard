@@ -39,10 +39,11 @@ func dashIdle() snapshot.Snapshot {
 		Spend:  snapshot.SpendView{RepoUSD: 1.03, RepoCap: 50, Today: snapshot.SpendPeriod{USD: 1.03, Any: true}, Session: snapshot.SpendPeriod{USD: 1.03, Any: true}},
 		Events: []snapshot.Event{{Time: t0.Add(-71 * time.Second), Level: slog.LevelWarn, Msg: "executor.host_untrusted", Attrs: "eng-review can read a key file"}, {Time: t0.Add(-54 * time.Second), Level: slog.LevelInfo, Msg: "approvals", Attrs: "3 issues await ard:approved"}},
 		Open: []snapshot.OpenIssue{
-			{Number: 56, Title: "kimi agent adapter", Block: blk(snapshot.BlockNeedsHuman, "diff guard hold: the worker diff writes deploy/chart/values.yaml", "land the deploy/ change in your own PR")},
-			{Number: 659, Title: "flaky lock test under -race", Block: blk(snapshot.BlockNotApproved, "no ard:approved label", "add ard:approved")},
-			{Number: 643, Title: "lint: errcheck in internal/limits", Block: blk(snapshot.BlockChecksPending, "checks pending", "wait for CI")},
-			{Number: 538, Title: "docs: findings in github/query"},
+			{Number: 56, Title: "kimi agent adapter", Labels: []string{"ard:needs-human"}, Block: blk(snapshot.BlockNeedsHuman, "diff guard hold: the worker diff writes deploy/chart/values.yaml", "land the deploy/ change in your own PR")},
+			{Number: 659, Title: "flaky lock test under -race", Labels: []string{"ard:worker:engineer"}, Block: blk(snapshot.BlockNotApproved, "no ard:approved label", "add ard:approved")},
+			{Number: 643, Title: "lint: errcheck in internal/limits", Labels: []string{"ard:review:eng-review"}, Block: blk(snapshot.BlockChecksPending, "checks pending", "wait for CI")},
+			{Number: 538, Title: "docs: findings in github/query", Labels: []string{"ard:approved"}},
+			{Number: 601, Title: "unlabelled issue"},
 		},
 		Issues: []snapshot.IssueView{{Issue: 56, CostUSD: c(4)}, {Issue: 659, CostUSD: c(0.22)}, {Issue: 538, CostUSD: c(0.43)}},
 	}
@@ -60,7 +61,7 @@ func dashBusy() snapshot.Snapshot {
 	}
 	s.Queued = []snapshot.QueuedETAView{{Class: "worker", Role: "engineer", Count: 2}}
 	s.Paused = []snapshot.PausedETA{{Kind: snapshot.PausedLimit, Family: "opus", At: s.TakenAt.Add(time.Hour)}}
-	s.Open = append(s.Open, snapshot.OpenIssue{Number: 240, Title: "limits: pause/resume notices", Block: blk(snapshot.BlockTestsFailed, "tests failed", "fix and push")})
+	s.Open = append(s.Open, snapshot.OpenIssue{Number: 240, Title: "limits: pause/resume notices", Labels: []string{"ard:tests:failed"}, Block: blk(snapshot.BlockTestsFailed, "tests failed", "fix and push")})
 	return s
 }
 
@@ -121,7 +122,7 @@ func TestDashboardMarks(t *testing.T) {
 	busy := ansi.Strip(Render(dashModel(120, 40, dashBusy())))
 	idle := ansi.Strip(Render(dashModel(120, 40, dashIdle())))
 	for out, wants := range map[string][]string{
-		busy: {"● #659", "running", "! #56", "needs-human", "! #240", "tests-failed", "+ #538", "done"},
+		busy: {"● #659", "running", "! #56", "needs-human", "! #240", "tests-failed", "- #538", "idle"},
 		idle: {"? #659", "not-approved", "~ #643", "checks-pending"},
 	} {
 		for _, want := range wants {
@@ -463,5 +464,51 @@ func goldenFile(t *testing.T, name, out string) {
 	}
 	if got != string(want) {
 		t.Errorf("frame differs from %s:\n%s", p, got)
+	}
+}
+
+func TestDashRows(t *testing.T) {
+	blocked := &snapshot.BlockReason{Code: snapshot.BlockNeedsHuman}
+	cases := []struct {
+		name   string
+		o      snapshot.OpenIssue
+		kind   markKind
+		reason string
+		shown  bool
+	}{
+		{"running", snapshot.OpenIssue{Number: 1, Labels: []string{"ard:worker:engineer:running"}}, kRunning, "running", true},
+		{"blocked", snapshot.OpenIssue{Number: 2, Labels: []string{"ard:needs-human"}, Block: blocked}, kBlocked, "needs-human", true},
+		{"idle", snapshot.OpenIssue{Number: 3, Labels: []string{"ard:approved"}}, kIdle, "idle", true},
+		{"done", snapshot.OpenIssue{Number: 4, Labels: []string{"ard:worker:engineer:done"}}, kDone, "worker:engineer:done", true},
+		{"furthest", snapshot.OpenIssue{Number: 5, Labels: []string{"ard:worker:engineer:done", "ard:review:eng-review"}}, kIdle, "review:eng-review", true},
+		{"unlabelled", snapshot.OpenIssue{Number: 6, Labels: []string{"bug"}}, 0, "", false},
+		{"upper", snapshot.OpenIssue{Number: 7, Labels: []string{"ARD:hold"}}, kIdle, "idle", true},
+		{"empty", snapshot.OpenIssue{Number: 8}, 0, "", false},
+	}
+	var open []snapshot.OpenIssue
+	for _, c := range cases {
+		open = append(open, c.o)
+	}
+	s := snapshot.Snapshot{Open: open, Running: []snapshot.RunningJob{{Issue: 1}}}
+	got := map[int]dashRow{}
+	for _, r := range dashRows(s) {
+		got[r.Issue] = r
+	}
+	for _, c := range cases {
+		r, ok := got[c.o.Number]
+		if ok != c.shown {
+			t.Errorf("%s: shown = %v, want %v", c.name, ok, c.shown)
+			continue
+		}
+		if ok && (r.Kind != c.kind || r.Reason != c.reason) {
+			t.Errorf("%s: kind %v reason %q, want %v %q", c.name, r.Kind, r.Reason, c.kind, c.reason)
+		}
+	}
+	m := model(120, 40, s)
+	m.view = 1
+	for _, n := range m.issueNumbers() {
+		if n == 6 || n == 8 {
+			t.Errorf("issueNumbers has unlabelled #%d", n)
+		}
 	}
 }

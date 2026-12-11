@@ -275,6 +275,9 @@ func (m *Model) stageKey(key string) bool {
 	case "H":
 		m.holdKey(m.cardIssue(), labels.Hold)
 		return true
+	case "t":
+		m.retryKey(m.cardIssue())
+		return true
 	case "o":
 		if n := m.cardIssue(); n > 0 && m.open != nil {
 			_ = m.open(IssueURL(m.Repo, n))
