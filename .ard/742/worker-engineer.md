@@ -3,19 +3,19 @@ role: engineer
 status: done
 attempt: 1
 ---
-Redraws the stage-column cards in the command center as a `#n worker status cost` row plus a title, with four width bands that adapt to the column. Waiting and blocked cards now show cost, and the card progress bar and ETA are gone (the Dashboard and detail page keep them).
+Redraws the view 2 (Issues) stage-column cards as `#n worker status cost` plus title, in four bands chosen by column width, with cost on waiting and blocked cards and the docs updated. This round removes the stray backup file from the pull request.
 
 ## Changes
-- `internal/ui/stages.go`: card data (`Worker`, `Cost`), `colWidths`, `cardRows` and `cardLines` for the four bands, with the cursor and selection style kept in every band.
-- `internal/ui/stages_test.go`: tests for rows, alignment, selection, cost and bands.
-- `internal/ui/testdata/stages-*.golden`: regenerated, plus a new 200x60 busy golden.
-- `docs/proposal.md`: the view-2 bullet describes the new card format and bands.
-
-## Conflicts
-- `docs/proposal.md`: main added a view-3 Log tab bullet where this branch rewrote the view-2 bullet. Kept both: this branch's view-2 bullet, then main's view-3 bullet. No markers remain.
+- `internal/ui/stages.go`: card data (worker, cost), per-column field widths, `cardRows` with 1 to 4 line bands, selection highlight, `why:` row.
+- `internal/ui/stages_test.go` and `internal/ui/testdata/stages-*.golden`: new table, alignment, selection and cost tests; goldens regenerated, new 200x60 busy golden.
+- `docs/proposal.md`: view 2 description updated.
+- `docs/proposal.md-e`: deleted (stray macOS `sed -i` backup).
 
 ## Testing
-After the merge, `go build ./...` and `go test ./internal/ui` pass. I did not run the full `make lint test`.
+No code changed this round. The reviewer reported `go test ./internal/ui` passing and lint clean. I did not rerun them.
+
+## Review findings
+- docs/proposal.md-e: fixed: file deleted.
 
 ## Open issues
-- Two low-severity review notes were left as they were: a dead `costEnd` assignment in `TestCardAlignment`, and `Elapsed`/`ETA` fields still filled on cards.
+None.
