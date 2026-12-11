@@ -15,7 +15,7 @@ func displayFile(t *testing.T, name string) [][]agent.DisplayLine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out [][]agent.DisplayLine
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
