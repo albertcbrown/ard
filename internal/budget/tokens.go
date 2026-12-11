@@ -80,7 +80,7 @@ type TokenCap struct {
 func (c TokenCap) Blocked() bool { return tokenBlocked(c.Used, c.Cap, c.Worst) }
 
 // TokenReport returns every role with a token cap, blocked or not, in config
-// order, and the UTC day start. It logs nothing.
+// order, and the display-zone day start. It logs nothing.
 func (g *Gate) TokenReport(ctx context.Context) ([]TokenCap, time.Time, error) {
 	dayStart := zoneDayStart(g.now())
 	cfg := g.cfg()

@@ -36,7 +36,7 @@ type Gate struct {
 	log    *slog.Logger
 
 	mu     sync.Mutex
-	day    time.Time       // UTC day start the logged map belongs to
+	day    time.Time       // display-zone day start the logged map belongs to
 	logged map[string]bool // caps already logged on day
 }
 
@@ -138,7 +138,7 @@ type Cap struct {
 }
 
 // Capped returns every cap reached today (repo first, then roles in config
-// order) and the UTC day start. It applies the rules of Denied, logs nothing.
+// order) and the display-zone day start. It applies the rules of Denied, logs nothing.
 func (g *Gate) Capped(ctx context.Context) ([]Cap, time.Time, error) {
 	dayStart := zoneDayStart(g.now())
 	cfg := g.cfg()

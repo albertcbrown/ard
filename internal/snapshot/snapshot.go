@@ -534,7 +534,7 @@ func stageMatches(k config.Kind, stage string) bool {
 	return false
 }
 
-// issueViews lists issues with a running job or a job that ended today (UTC).
+// issueViews lists issues with a running job or a job that ended today (display zone).
 func (t *Taker) issueViews(ctx context.Context, running, ended []state.Job, fail func(string, error)) []IssueView {
 	type agg struct {
 		jobs   int
