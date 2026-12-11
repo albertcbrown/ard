@@ -39,10 +39,11 @@ type ExecDeps struct {
 	Repo    string // "owner/name"
 	RepoDir string // abs path of the clone the job worktree is cut from
 
-	OfferTTL time.Duration // how long a denied run's demand is remembered; default 10m
-	Poll     time.Duration // Status poll interval; default 2s
-	Now      func() time.Time
-	Log      *slog.Logger
+	OfferTTL  time.Duration // how long a denied run's demand is remembered; default 10m
+	Poll      time.Duration // Status poll interval; default 2s
+	TailEvery time.Duration // refresh interval of the running log's .tail file; default 2s
+	Now       func() time.Time
+	Log       *slog.Logger
 
 	// NewLogRedactor builds the redactor that cleans a finished job's local
 	// logs (the close-out redactor in production). Nil leaves logs raw

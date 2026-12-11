@@ -68,6 +68,7 @@ func runJob(ctx context.Context, d ExecDeps, log *slog.Logger, s scanJob) (res S
 		return ScanResult{SHA: s.sha}, fmt.Errorf("record scanner job: %w", err)
 	}
 	slot.SetJobID(job.ID)
+	defer func() { res.JobID = job.ID }() // every return after this links the run to its job
 	defer func() {
 		bg := context.WithoutCancel(ctx)
 		var jerr error
@@ -112,8 +113,13 @@ func runJob(ctx context.Context, d ExecDeps, log *slog.Logger, s scanJob) (res S
 		}
 	}
 	log.Info("scanner.scan_started", "job", job.ID, "sha", s.sha)
+	// Stops (and removes the tail) before Cleanup and redaction, which are
+	// deferred earlier and so run later.
+	stopTail := startTail(ctx, h.LogPath, d.TailEvery)
+	defer stopTail()
 
 	st, err := executor.WaitFor(ctx, d.Executor, h, d.Poll)
+	stopTail()
 	if err != nil {
 		return ScanResult{SHA: s.sha}, fmt.Errorf("wait for scan: %w", err)
 	}

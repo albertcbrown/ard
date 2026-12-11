@@ -33,7 +33,11 @@ func runWithUI(ctx context.Context, run func(context.Context) error, take func(c
 	done := make(chan error, 1)
 	go func() { done <- run(rctx) }()
 
-	p := newProgram(ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs), in, out)
+	model := ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs)
+	if sc, ok := jobs.(ui.ScannerSource); ok {
+		model = model.WithScanners(sc)
+	}
+	p := newProgram(model, in, out)
 	stopped := make(chan struct{})
 	go func() {
 		select {

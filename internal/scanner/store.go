@@ -83,6 +83,7 @@ type Engine interface {
 // ScanResult is one scan: the commit scanned and its findings.
 type ScanResult struct {
 	SHA      string
+	JobID    string // controller job record of the scan; empty for built-in scanners
 	Findings []Finding
 }
 

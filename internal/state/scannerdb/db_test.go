@@ -429,3 +429,35 @@ func TestUpgradeFromV1KeepsData(t *testing.T) {
 		t.Errorf("by issue = %+v", fs)
 	}
 }
+
+func TestRunsListAndJobID(t *testing.T) {
+	db := newDB(t)
+	ctx := tctx(t)
+	t0 := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i, r := range []Run{
+		{StartedAt: t0, Outcome: "ok"},
+		{StartedAt: t0.Add(time.Hour), Outcome: "scan_failed", JobID: "J1"},
+		{StartedAt: t0.Add(time.Hour), Outcome: "ok", JobID: "J2"}, // ties with the run above: higher id first
+	} {
+		if _, err := db.RecordRun(ctx, r); err != nil {
+			t.Fatalf("record %d: %v", i, err)
+		}
+	}
+	runs, err := db.Runs(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 3 || runs[0].JobID != "J2" || runs[1].JobID != "J1" || runs[2].JobID != "" {
+		t.Fatalf("runs = %+v", runs)
+	}
+	if runs, _ = db.Runs(ctx, 1); len(runs) != 1 || runs[0].JobID != "J2" {
+		t.Errorf("limit 1 = %+v", runs)
+	}
+	if runs, _ = db.Runs(ctx, -5); len(runs) != 1 {
+		t.Errorf("limit clamp = %d rows", len(runs))
+	}
+	last, err := db.LastRun(ctx)
+	if err != nil || last.JobID != "J2" {
+		t.Errorf("last = %+v, %v", last, err)
+	}
+}

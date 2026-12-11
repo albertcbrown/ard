@@ -1,0 +1,178 @@
+package servecmd
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/albertcbrown/ard/internal/executor"
+	"github.com/albertcbrown/ard/internal/scanner"
+	"github.com/albertcbrown/ard/internal/state"
+	"github.com/albertcbrown/ard/internal/state/scannerdb"
+	"github.com/albertcbrown/ard/internal/ui"
+)
+
+type fakeScannerStore struct {
+	jobs  map[string]state.Job
+	list  []state.Job
+	spend map[time.Duration]map[state.RoleKey]state.Spend // keyed by window length
+	now   time.Time
+}
+
+func (f *fakeScannerStore) Job(_ context.Context, id string) (state.Job, error) {
+	j, ok := f.jobs[id]
+	if !ok {
+		return state.Job{}, state.ErrNotFound
+	}
+	return j, nil
+}
+func (f *fakeScannerStore) JobUsage(context.Context, string) (state.JobUsage, error) {
+	return state.JobUsage{}, nil
+}
+func (f *fakeScannerStore) ScannerJobs(context.Context, string, int) ([]state.Job, error) {
+	return f.list, nil
+}
+func (f *fakeScannerStore) SpendSince(_ context.Context, from time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
+	return f.spend[f.now.Sub(from)], state.Spend{}, nil
+}
+
+type fakeScannerDB struct {
+	runs []scannerdb.Run
+	fnds []scannerdb.Finding
+}
+
+func (f fakeScannerDB) Runs(context.Context, int) ([]scannerdb.Run, error) { return f.runs, nil }
+func (f fakeScannerDB) Findings(context.Context) ([]scannerdb.Finding, error) {
+	return f.fnds, nil
+}
+
+func newTestScannerSource(st *fakeScannerStore, db fakeScannerDB) *scannerInfoSource {
+	return &scannerInfoSource{store: st, now: func() time.Time { return st.now },
+		db:     func(context.Context, string) (scannerRuns, error) { return db, nil },
+		titles: func() map[int]string { return map[int]string{7: "open one", 8: "other"} }}
+}
+
+func TestScannerInfoRunsSpendIssues(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	key := state.RoleKey{Stage: "scanner", Role: "cve"}
+	day, week, month := 24*time.Hour, 7*24*time.Hour, 30*24*time.Hour
+	st := &fakeScannerStore{now: now,
+		jobs: map[string]state.Job{},
+		list: []state.Job{
+			{ID: "JRUN", Stage: "scanner", Role: "cve", Status: state.StatusRunning, CreatedAt: now.Add(-time.Minute)},
+			{ID: "JLIM", Stage: "scanner", Role: "cve", Status: state.StatusFailed, CreatedAt: now.Add(-3 * time.Hour), EndedAt: now.Add(-3 * time.Hour)},
+			{ID: "JOK", Stage: "scanner", Role: "cve", Status: state.StatusDone, CreatedAt: now.Add(-2 * time.Hour)},
+		},
+		spend: map[time.Duration]map[state.RoleKey]state.Spend{
+			day:   {key: {USD: 1}, {Stage: "worker", Role: "cve"}: {USD: 99}},
+			week:  {key: {USD: 2}},
+			month: {key: {USD: 3, Unpriced: 1}},
+		}}
+	t1 := now.Add(-2 * time.Hour)
+	db := fakeScannerDB{
+		runs: []scannerdb.Run{{ID: 5, StartedAt: t1, Outcome: "ok", SHA: "abc", JobID: "JOK"}, {ID: 4, StartedAt: t1.Add(-time.Hour), Outcome: "scan_failed"}},
+		fnds: []scannerdb.Finding{
+			{Fingerprint: "a", Issue: 8, Status: scannerdb.StatusFixed, LastSeen: now},
+			{Fingerprint: "b", Issue: 7, Status: scannerdb.StatusOpen, LastSeen: now.Add(-time.Hour)},
+			{Fingerprint: "c", Issue: 7, Status: scannerdb.StatusGone, LastSeen: now.Add(-2 * time.Hour)},
+		},
+	}
+	f, rows, issues, err := newTestScannerSource(st, db).Scanner(t.Context(), "cve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, r := range rows {
+		keys = append(keys, r.Key)
+	}
+	if got := strings.Join(keys, ","); got != "JRUN,JOK,run-4,JLIM" {
+		t.Errorf("rows = %s", got)
+	}
+	if !rows[0].Running || rows[0].Outcome != "running" || rows[3].Outcome != "failed" {
+		t.Errorf("rows = %+v", rows)
+	}
+	if f.Spend24h == nil || *f.Spend24h != 1 || *f.Spend7d != 2 || f.Spend30d != nil || f.SpendNote != "" {
+		t.Errorf("spend = %v %v %v %q", f.Spend24h, f.Spend7d, f.Spend30d, f.SpendNote)
+	}
+	if f.LastOutcome != "ok" || f.LastSHA != "abc" {
+		t.Errorf("facts = %+v", f)
+	}
+	if len(issues) != 2 || issues[0].Issue != 7 || !issues[0].Open || issues[0].Findings != 2 || issues[0].Title != "open one" || issues[1].Issue != 8 {
+		t.Errorf("issues = %+v", issues)
+	}
+
+	st.spend = nil // no usage rows at all: an exec scanner
+	f, _, _, _ = newTestScannerSource(st, db).Scanner(t.Context(), "cve")
+	if f.Spend24h != nil || f.SpendNote != "n/a (no LLM usage)" {
+		t.Errorf("exec scanner spend = %v %q", f.Spend24h, f.SpendNote)
+	}
+}
+
+func TestScannerInfoRunLog(t *testing.T) {
+	secret := "tok" + "en-" + strings.Repeat("Zx9", 6)
+	dir := t.TempDir()
+	st := &fakeScannerStore{jobs: map[string]state.Job{}}
+	add := func(id string, status state.Status, files map[string]string) string {
+		lp := filepath.Join(dir, id+".log")
+		h, _ := json.Marshal(executor.Handle{JobID: id, LogPath: lp})
+		st.jobs[id] = state.Job{ID: id, Stage: "scanner", Role: "cve", Status: status, Handle: h}
+		for suffix, c := range files {
+			if err := os.WriteFile(lp+suffix, []byte(c), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return lp
+	}
+	add("running", state.StatusRunning, map[string]string{"": "RAW " + secret, scanner.TailSuffix: "tail text"})
+	add("redacted", state.StatusDone, map[string]string{"": "clean text", scanner.RedactedSuffix: "x"})
+	add("both", state.StatusDone, map[string]string{"": "RAW " + secret, scanner.RedactedSuffix: "x", scanner.UnredactedSuffix: "x"})
+	add("nomarker", state.StatusDone, map[string]string{"": "RAW " + secret})
+	add("expired", state.StatusDone, nil)
+	add("finishedtail", state.StatusDone, map[string]string{"": "RAW " + secret, scanner.TailSuffix: "tail " + secret})
+	st.jobs["other"] = state.Job{ID: "other", Stage: "scanner", Role: "x", Status: state.StatusDone}
+	big := add("big", state.StatusDone, map[string]string{scanner.RedactedSuffix: "x"})
+	if err := os.WriteFile(big, make([]byte, maxJobFile+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := newTestScannerSource(st, fakeScannerDB{})
+
+	for _, c := range []struct {
+		key, state, content string
+	}{
+		{"running", ui.LogRunning, "tail text"},
+		{"redacted", ui.LogRedacted, "clean text"},
+		{"both", ui.LogWithheld, ""},
+		{"nomarker", ui.LogWithheld, ""},
+		{"expired", ui.LogExpired, ""},
+		{"finishedtail", ui.LogWithheld, ""},
+		{"run-3", ui.LogNone, ""},
+	} {
+		r, err := src.RunLog(t.Context(), "cve", c.key)
+		if err != nil || r.State != c.state || r.Content != c.content {
+			t.Errorf("%s: %+v, %v", c.key, r, err)
+		}
+		if strings.Contains(r.Content+r.Note, secret) {
+			t.Errorf("%s: the raw log leaked", c.key)
+		}
+	}
+	if _, err := src.RunLog(t.Context(), "cve", "other"); err == nil {
+		t.Error("a job of another scanner was readable")
+	}
+	if _, err := src.RunLog(t.Context(), "cve", "missing"); err == nil {
+		t.Error("an unknown job was readable")
+	}
+	if _, err := src.RunLog(t.Context(), "cve", "big"); err == nil || !strings.Contains(err.Error(), "1 MiB") {
+		t.Errorf("big log err = %v", err)
+	}
+	// A running job with no tail yet shows an empty running log, never the raw log.
+	if err := os.Remove(filepath.Join(dir, "running.log"+scanner.TailSuffix)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := src.RunLog(t.Context(), "cve", "running"); r.State != ui.LogRunning || r.Content != "" {
+		t.Errorf("no tail yet: %+v", r)
+	}
+}

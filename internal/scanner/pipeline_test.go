@@ -785,3 +785,16 @@ func TestScannerRewritesKeepTheCostBlock(t *testing.T) {
 		t.Fatalf("edit lost the block:\n%s", body)
 	}
 }
+
+func TestRunRecordsJobID(t *testing.T) {
+	h := newHarness(t, nil)
+	h.eng.jobID = "01JOB"
+	h.eng.set()
+	if _, err := h.run(); err != nil {
+		t.Fatal(err)
+	}
+	last, err := h.db.LastRun(h.ctx)
+	if err != nil || last.JobID != "01JOB" {
+		t.Errorf("last = %+v, %v", last, err)
+	}
+}

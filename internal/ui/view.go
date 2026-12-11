@@ -144,6 +144,16 @@ func frameTop(m Model, w int) []string {
 const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
 
 func (m Model) footer() string {
+	if m.scPage {
+		footer := "esc back  ↑/↓ run  enter log  ? help  q quit"
+		if m.scLog {
+			footer = "esc back  pgup/pgdn scroll  ? help  q quit"
+		}
+		if m.confirmQuit {
+			footer = "quit? y/n"
+		}
+		return footer
+	}
 	if m.jobPage {
 		footer := "esc back  ↑/↓ file  enter view  ? help  q quit"
 		if m.jobView {
@@ -176,10 +186,20 @@ func (m Model) footer() string {
 		if m.focus == boxLimits {
 			open = "enter: nothing here"
 		}
-		if m.focus == boxTick && m.runNow != nil {
-			open = "n run now"
-		} else if m.focus == boxTick {
+		if m.focus == boxTick {
 			open = "enter: nothing here"
+			scanner := false
+			if items := tickItems(m.snap); len(items) > 0 {
+				scanner = items[m.boxSelClamped(boxTick)].Scanner
+			}
+			switch {
+			case scanner && m.scanners != nil && m.runNow != nil:
+				open = "enter open  n run now"
+			case scanner && m.scanners != nil:
+				open = "enter open"
+			case m.runNow != nil:
+				open = "n run now"
+			}
 		}
 		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
 	}
@@ -236,6 +256,15 @@ func Render(m Model) string {
 		rows = renderConfig(m)
 	case m.help:
 		rows = renderHelp(m)
+	case m.scPage:
+		bodyH := h - 3
+		rows = renderScannerPage(m, bodyH)
+		if len(rows) > bodyH+2 {
+			rows = rows[:bodyH+2]
+		}
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
 	case m.jobPage:
 		bodyH := h - 3
 		rows = renderJobPage(m, bodyH)
@@ -306,6 +335,7 @@ var helpText = []string{
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
+	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
 	"Views",

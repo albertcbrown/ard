@@ -107,6 +107,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.jobPage {
 		return m.jobKey(key)
 	}
+	if m.scPage {
+		return m.scannerKey(key)
+	}
 	if m.detail {
 		switch key {
 		case "h":
@@ -163,6 +166,11 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	if key == "n" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()
+	}
+	if key == "enter" && m.view == 1 && m.focus == boxTick {
+		if cmd, ok := m.openScanner(); ok {
+			return m, cmd
+		}
 	}
 	if m.view == 1 && m.dashKey(key) {
 		return m, nil

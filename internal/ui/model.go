@@ -72,6 +72,25 @@ type Model struct {
 	jobTextOK     bool
 	jobTextLoaded bool
 
+	scanners    ScannerSource // scanner page data; nil keeps enter inert on scanner rows
+	scPage      bool          // the scanner page is open
+	scLog       bool          // a run's log is open
+	scName      string
+	scFacts     *ScannerFacts
+	scRuns      []ScannerRunRow
+	scIssues    []ScannerIssueRow
+	scErr       string
+	scLoaded    bool
+	scSel       int    // selected run, newest first
+	scSelKey    string // key of the selected run; the selection follows it
+	scScroll    int
+	scFollow    bool // the log view sticks to the end of a running log
+	scLogText   []string
+	scLogErr    string
+	scLogState  string
+	scLogNote   string
+	scLogLoaded bool
+
 	ctl            Controls
 	now            func() time.Time
 	toast          string
@@ -191,6 +210,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.toast != "" && !m.clock().Before(m.toastUntil) {
 			m.toast = ""
 		}
+		if c := m.scannerRefresh(); c != nil {
+			return m, tea.Batch(m.fetch(), c)
+		}
 		return m, m.fetch()
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
@@ -200,6 +222,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()
+	case scannerLoadedMsg:
+		m.onScannerLoaded(msg)
+	case runLogLoadedMsg:
+		m.onRunLogLoaded(msg)
 	case jobLoadedMsg:
 		m.onJobLoaded(msg)
 	case fileLoadedMsg:
