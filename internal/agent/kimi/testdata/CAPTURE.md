@@ -2,8 +2,8 @@
 
 ## Real capture
 
-`real_2.7.2_toolcall.jsonl` is one real headless run of the Kimi Code CLI
-2.7.2 (`kimi --version`), recorded on macOS on 2026-12-10 (#620). It is the
+`real_2.10.0_toolcall.jsonl` is one real headless run of the Kimi Code CLI
+2.10.0 (`kimi --version`), recorded on macOS on 2026-12-10 (#620). It is the
 argv `Adapter.Command` builds, run in an empty temp dir:
 
 ```bash
@@ -26,9 +26,11 @@ grepped for home paths, `@`, `sk-`, `Bearer`, `token`, UUIDs and long
 hex/base64 runs; `TestRealCapturesScrubbed` repeats that check on every
 `real_*.jsonl`.
 
-The image pins 2.9.1 (`TestedVersion`); the signed-in CLI on the capture
-machine was 2.7.2. Re-record with 2.9.1 when convenient and name the file for
-its version.
+The capture is from 2.10.0, one minor version ahead of the 2.9.1 the agent
+image pins (`TestedVersion`). An earlier capture from 2.7.2 had the same
+shape, differing only in the version string. When the image pin moves,
+re-record with the pinned version so the capture matches the image, and name
+the file for that version.
 
 ## Synthetic fixtures
 

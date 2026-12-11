@@ -34,8 +34,8 @@ func TestParseSuccess(t *testing.T) {
 // TestParseRealCapture parses a scrubbed real run of the CLI (see
 // testdata/CAPTURE.md): a Write tool call, its result and the final text.
 func TestParseRealCapture(t *testing.T) {
-	r, err := parseFile(t, "real_2.7.2_toolcall.jsonl", 0)
-	if err != nil || !r.OK || r.Summary != "done" || r.CLIVersion != "2.7.2" ||
+	r, err := parseFile(t, "real_2.10.0_toolcall.jsonl", 0)
+	if err != nil || !r.OK || r.Summary != "done" || r.CLIVersion != "2.10.0" ||
 		r.SessionID != "session_scrubbed-0001" || r.SkippedLines != 0 {
 		t.Fatalf("r = %+v, err = %v", r, err)
 	}
