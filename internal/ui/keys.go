@@ -38,6 +38,17 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if key == "r" || key == "ctrl+l" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}
+	if m.cfgScreen {
+		switch key {
+		case "c", "esc":
+			m.cfgScreen, m.cfgTop = false, 0
+		case "j", "down":
+			m.cfgTop = min(m.cfgTop+1, m.cfgMaxTop())
+		case "k", "up":
+			m.cfgTop = max(m.cfgTop-1, 0)
+		}
+		return m, nil // every other key is inert here
+	}
 	if m.help {
 		if key == "?" || key == "esc" {
 			m.help = false
@@ -124,6 +135,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, m.openJob()
 		case "?":
 			m.help = true
+		case "c":
+			m.cfgScreen, m.cfgTop = true, 0
 		case "q":
 			m.confirmQuit = true
 		}
@@ -184,6 +197,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 	case "?":
 		m.help = !m.help
+	case "c":
+		m.cfgScreen, m.cfgTop = true, 0
 	case "j", "down":
 		m.move(1)
 	case "k", "up":

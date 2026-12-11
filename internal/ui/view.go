@@ -123,6 +123,9 @@ func frameTop(m Model, w int) []string {
 		v = 3
 	}
 	l1 := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, viewNames[v-1])
+	if s.Config.HostUntrusted {
+		l1 += "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
+	}
 	today := fmt.Sprintf("today $%.2f", s.Spend.RepoUSD)
 	if s.Spend.RepoCap > 0 {
 		today += fmt.Sprintf("/$%.2f", s.Spend.RepoCap)
@@ -138,7 +141,7 @@ func frameTop(m Model, w int) []string {
 	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
 }
 
-const defaultFooter = "1-5 views  tab  ? help  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
 
 func (m Model) footer() string {
 	if m.jobPage {
@@ -152,9 +155,9 @@ func (m Model) footer() string {
 		return footer
 	}
 	if m.detail {
-		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit"
+		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
 		if m.hold != nil {
-			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  ? help  q quit"
+			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  c config  ? help  q quit"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
@@ -181,7 +184,7 @@ func (m Model) footer() string {
 		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
 	}
 	if m.view == 3 {
-		footer = "1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
+		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
@@ -198,8 +201,8 @@ func (m Model) footer() string {
 	if m.confirmQuit {
 		footer = "quit? y/n"
 	}
-	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  j/k select") {
-		footer = "1-5 views  tab  ? help  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
+	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
+		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
@@ -229,6 +232,8 @@ func Render(m Model) string {
 	switch {
 	case w < minWidth || h < minHeight:
 		rows = []string{"terminal too small"}
+	case m.cfgScreen:
+		rows = renderConfig(m)
 	case m.help:
 		rows = renderHelp(m)
 	case m.jobPage:
@@ -304,8 +309,7 @@ var helpText = []string{
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
 	"Views",
-	"  1-5               switch to view 1-5",
-	"  tab / shift+tab   next / previous view",
+	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",
@@ -315,6 +319,7 @@ var helpText = []string{
 	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
 	"",
 	"Controller",
+	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
 	"  r  ctrl+l         wipe and redraw the whole screen",

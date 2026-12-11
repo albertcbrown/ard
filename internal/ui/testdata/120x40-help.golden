@@ -9,8 +9,7 @@
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
 ║                                                                                                                      ║
 ║ Views                                                                                                                ║
-║   1-5               switch to view 1-5                                                                               ║
-║   tab / shift+tab   next / previous view                                                                             ║
+║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                    ║
 ║                                                                                                                      ║
 ║ Act on the selected issue                                                                                            ║
 ║   a                 approve: add ard:approved (asks y/N)                                                             ║
@@ -20,6 +19,7 @@
 ║   n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)       ║
 ║                                                                                                                      ║
 ║ Controller                                                                                                           ║
+║   c                 config screen: how this serve is set up (j/k scroll; esc/c close)                                ║
 ║   p                 pause / unpause (pause file, asks before unpausing)                                              ║
 ║   + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills                      ║
 ║   r  ctrl+l         wipe and redraw the whole screen                                                                 ║

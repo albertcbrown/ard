@@ -9,8 +9,7 @@
 ║   job page          up/down file, enter view the file (read-only), esc back… ║
 ║                                                                              ║
 ║ Views                                                                        ║
-║   1-5               switch to view 1-5                                       ║
-║   tab / shift+tab   next / previous view                                     ║
+║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
 ║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
@@ -20,5 +19,6 @@
 ║   n                 view 1, Next tick box: wake the selected loop now; on a… ║
 ║                                                                              ║
 ║ Controller                                                                   ║
+║   c                 config screen: how this serve is set up (j/k scroll; es… ║
 ║   p                 pause / unpause (pause file, asks before unpausing)      ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

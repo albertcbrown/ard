@@ -40,6 +40,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		Control: c,
 		Caps:    w.budgetGate(),
 		Config:  func() *config.Resolved { return w.cfg.Load() },
+		Info:    w.configInfo,
 		Override: func() (int, bool) {
 			c := w.cfg.Load()
 			if c == nil {

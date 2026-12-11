@@ -21,4 +21,4 @@ ard › o/r › #2  diff guard hold                               esc back  (2 o
 │ ▸ worker:engineer held    -     -      $1.23                                 │
 │ lifetime $1.23 (total) · this session (all issues) $2.50                     │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit

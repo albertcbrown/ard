@@ -21,4 +21,4 @@ ard › o/r › #1  needs human                                   esc back  (1 o
 │   stage:role      status  start took   cost                                  │
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit

@@ -42,4 +42,4 @@ ok  2026-12-09 02:28:04Z  today $0.00                                           
 │ scanners   now      ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ │║                                                                                                ║
 │                                                            │║ j/k move  enter detail  [/] tab                                                                ║
 └────────────────────────────────────────────────────────────┘╚════════════════════════════════════════════════════════════════════════════════════════════════╝
-1-5 views  tab  ? help  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit                                                          
+1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit                                                

@@ -69,7 +69,7 @@ func tlBusy() snapshot.Snapshot {
 		{Number: 11, Title: "Checks running", Block: &snapshot.BlockReason{Code: "checks_pending", Text: "CI is pending", Clear: "wait"}},
 		{Number: 12, Title: "free"},
 	}
-	s.NeedsYou = []snapshot.NeedsItem{{Code: "host-untrusted", Title: "host", Text: "untrusted", Clear: "use a container"}}
+	s.NeedsYou = []snapshot.NeedsItem{{Code: "failed", Title: "host", Text: "untrusted", Clear: "use a container"}}
 	return s
 }
 

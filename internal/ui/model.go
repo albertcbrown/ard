@@ -33,6 +33,8 @@ type Model struct {
 	width, height  int
 	selected       int
 	help           bool
+	cfgScreen      bool           // the full-screen config view is open
+	cfgTop         int            // first visible row of the config view
 	stage, card    int            // view 2: focused stage column and card
 	cardWhy        bool           // view 2: enter shows why for the focused card
 	ascii          bool           // draw ASCII instead of ambiguous-width glyphs

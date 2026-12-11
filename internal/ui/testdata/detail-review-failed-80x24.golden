@@ -21,4 +21,4 @@ ard › o/r › #3  review failed                                 esc back  (3 o
 │   worker:engineer done    -     -      $1.23                                 │
 │ lifetime - · this session (all issues) $2.50                                 │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  ? help  q quit          
+esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit
