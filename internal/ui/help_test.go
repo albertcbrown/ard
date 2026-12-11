@@ -227,3 +227,34 @@ func TestStagesHelpGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestStagesRetryKeyListedAndWorks(t *testing.T) {
+	if !helpListsKey(helpLines(2), "t") {
+		t.Fatal("view 2 help does not list t")
+	}
+	m := stagesFullModel()
+	for st := 0; st < stageCount; st++ {
+		m.stage, m.card = st, 0
+		n := m.cardIssue()
+		if n == 0 {
+			continue
+		}
+		m.snap.Open = append([]snapshot.OpenIssue(nil), m.snap.Open...)
+		found := false
+		for i := range m.snap.Open {
+			if m.snap.Open[i].Number == n {
+				m.snap.Open[i].Labels = []string{"ard:executor:failed"}
+				found = true
+			}
+		}
+		if !found {
+			m.snap.Open = append(m.snap.Open, snapshot.OpenIssue{Number: n, Title: "x", Labels: []string{"ard:executor:failed"}})
+		}
+		out, _ := press(m, "t")
+		if out.confirmHold == nil {
+			t.Fatalf("t on failed #%d opened no prompt; toast %q", n, out.toast)
+		}
+		return
+	}
+	t.Fatal("no card with an issue on the board")
+}
