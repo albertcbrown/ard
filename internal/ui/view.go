@@ -130,7 +130,7 @@ func frameTop(m Model, w int) []string {
 	if s.Spend.RepoCap > 0 {
 		today += fmt.Sprintf("/$%.2f", s.Spend.RepoCap)
 	}
-	l2 := fmt.Sprintf("%s  %s  %s", healthWord(s), s.TakenAt.UTC().Format("2006-01-02 15:04:05Z"), today)
+	l2 := fmt.Sprintf("%s  %s  %s", healthWord(s), tz().DateTimeSec(s.TakenAt), today)
 	var lim []string
 	for _, x := range s.Limits.Windows {
 		lim = append(lim, fmt.Sprintf("%s %.0f%%", Clean(x.Window), x.Utilization*100))
@@ -429,7 +429,7 @@ func renderBody(m Model, bodyH int) []string {
 		if fam == "" {
 			fam = "unknown"
 		}
-		add(warnStyle.Render("limit") + fmt.Sprintf(" %s until %s", fam, b.Until.UTC().Format("15:04Z")))
+		add(warnStyle.Render("limit") + fmt.Sprintf(" %s until %s", fam, tz().Short(b.Until)))
 	}
 	for _, e := range s.Errors {
 		need++
@@ -490,7 +490,7 @@ func renderBody(m Model, bodyH int) []string {
 		add(dimStyle.Render("no readings"))
 	}
 	for _, x := range s.Limits.Windows {
-		add(fmt.Sprintf("%s %3.0f%% %s resets %s", Clean(x.Window), x.Utilization*100, Clean(x.Status), x.ResetsAt.UTC().Format("15:04Z")))
+		add(fmt.Sprintf("%s %3.0f%% %s resets %s", Clean(x.Window), x.Utilization*100, Clean(x.Status), tz().Short(x.ResetsAt)))
 	}
 
 	var tail []string
@@ -513,7 +513,7 @@ func renderBody(m Model, bodyH int) []string {
 			ev = ev[len(ev)-8:]
 		}
 		for _, e := range ev {
-			tail = append(tail, Trunc(fmt.Sprintf("%s %s %s %s", e.Time.UTC().Format("15:04:05"), e.Level, Clean(e.Msg), Clean(e.Attrs)), w))
+			tail = append(tail, Trunc(fmt.Sprintf("%s %s %s %s", tz().ShortSec(e.Time), e.Level, Clean(e.Msg), Clean(e.Attrs)), w))
 		}
 	}
 
@@ -526,7 +526,7 @@ func renderBody(m Model, bodyH int) []string {
 		}
 		head := fmt.Sprintf("Open issues (%d, %d blocked", len(s.Open), blocked)
 		if !s.OpenAsOf.IsZero() {
-			head += ", as of " + s.OpenAsOf.UTC().Format("15:04:05Z")
+			head += ", as of " + tz().ShortSec(s.OpenAsOf)
 		}
 		tail = append(tail, headStyle.Render(head+")"))
 		shown := 0
@@ -589,10 +589,10 @@ func idleTail(i snapshot.Idle) string {
 	}
 	var parts []string
 	if !i.NextScan.IsZero() {
-		parts = append(parts, "next scan "+i.NextScan.UTC().Format("15:04Z"))
+		parts = append(parts, "next scan "+tz().Short(i.NextScan))
 	}
 	if !i.NextTriage.IsZero() {
-		parts = append(parts, "next triage "+i.NextTriage.UTC().Format("15:04Z"))
+		parts = append(parts, "next triage "+tz().Short(i.NextTriage))
 	}
 	if len(parts) == 0 {
 		return ""

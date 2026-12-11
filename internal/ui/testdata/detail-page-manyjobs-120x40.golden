@@ -1,5 +1,5 @@
 ard › o/r › #7  page                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
-open · not blocked · 08:00:00Z                                                                                          
+open · not blocked · 00:00:00                                                                                           
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────┐
 ┃ Nothing is stopping ard on this issue.                               ┃│ ard:approved                                 │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────┘
@@ -8,18 +8,18 @@ open · not blocked · 08:00:00Z
 └──────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────┘
 ╔═ What you should do ═════════════════════════════════════════════════╗┌─ Jobs & cost ────────────────────────────────┐
 ║ Nothing for you to do here.                                          ║│   stage:role      status  start took   cost  │
-╚══════════════════════════════════════════════════════════════════════╝│ ▸ worker:engineer done    02:00 25m00s $0.50 │
-┌─ Links ──────────────────────────────────────────────────────────────┐│   worker:engineer done    01:00 24m00s $0.50 │
-│ issue https://github.com/o/r/issues/7   (o opens it)                 ││   worker:engineer done    00:00 23m00s $0.50 │
-└──────────────────────────────────────────────────────────────────────┘│   worker:engineer done    23:00 22m00s $0.50 │
-                                                                        │   worker:engineer done    22:00 21m00s $0.50 │
-                                                                        │   worker:engineer done    21:00 20m00s $0.50 │
-                                                                        │   worker:engineer done    20:00 19m00s $0.50 │
-                                                                        │   worker:engineer done    19:00 18m00s $0.50 │
-                                                                        │   worker:engineer done    18:00 17m00s $0.50 │
-                                                                        │   worker:engineer done    17:00 16m00s $0.50 │
-                                                                        │   worker:engineer done    16:00 15m00s $0.50 │
-                                                                        │   worker:engineer done    15:00 14m00s $0.50 │
+╚══════════════════════════════════════════════════════════════════════╝│ ▸ worker:engineer done    18:00 25m00s $0.50 │
+┌─ Links ──────────────────────────────────────────────────────────────┐│   worker:engineer done    17:00 24m00s $0.50 │
+│ issue https://github.com/o/r/issues/7   (o opens it)                 ││   worker:engineer done    16:00 23m00s $0.50 │
+└──────────────────────────────────────────────────────────────────────┘│   worker:engineer done    15:00 22m00s $0.50 │
+                                                                        │   worker:engineer done    14:00 21m00s $0.50 │
+                                                                        │   worker:engineer done    13:00 20m00s $0.50 │
+                                                                        │   worker:engineer done    12:00 19m00s $0.50 │
+                                                                        │   worker:engineer done    11:00 18m00s $0.50 │
+                                                                        │   worker:engineer done    10:00 17m00s $0.50 │
+                                                                        │   worker:engineer done    09:00 16m00s $0.50 │
+                                                                        │   worker:engineer done    08:00 15m00s $0.50 │
+                                                                        │   worker:engineer done    07:00 14m00s $0.50 │
                                                                         │ 25 jobs                                      │
                                                                         │ lifetime - · this session (all issues) -     │
                                                                         └──────────────────────────────────────────────┘

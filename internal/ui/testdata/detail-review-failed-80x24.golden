@@ -1,5 +1,5 @@
 ard › o/r › #3  review failed                                 esc back  (3 of 5)
-! BLOCKED  review failed · 02:28:04Z                                            
+! BLOCKED  review failed · 18:28:04                                             
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule      review failed: The eng-review job failed before a verdict.         ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -7,7 +7,7 @@ ard › o/r › #3  review failed                                 esc back  (3 o
 ║ 1  remove the failed label to re-run the review                              ║
 ║ 2  ard picks it up at its next tick.                                         ║
 ║                                                                              ║
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)       ║
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/3   (o opens it)                         │

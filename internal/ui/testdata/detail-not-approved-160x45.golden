@@ -1,5 +1,5 @@
 ard › o/r › #5  not approved                                                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
-! BLOCKED  awaiting-approval · 02:28:04Z                                                                                                                        
+! BLOCKED  awaiting-approval · 18:28:04                                                                                                                         
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      awaiting-approval: plan ready, waiting for approval                                ┃│ no labels known                                              │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
@@ -10,7 +10,7 @@ ard › o/r › #5  not approved                                                
 ║ 1  add ard:approved                                                                          ║│ no jobs recorded                                             │
 ║ 2  ard picks it up at its next tick.                                                         ║│ lifetime - · this session (all issues) $2.50                 │
 ║                                                                                              ║└──────────────────────────────────────────────────────────────┘
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ plan  https://example.test/plan.md                                                           │                                                                

@@ -5,6 +5,8 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 // NewLogger returns a slog text handler writing to w at the named level.
@@ -23,5 +25,5 @@ func NewLogger(level string, w io.Writer) (*slog.Logger, error) {
 	default:
 		return nil, fmt.Errorf("unknown log level %q (want debug, info, warn or error)", level)
 	}
-	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: lv})), nil
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: lv, ReplaceAttr: timefmt.LogReplaceAttrCurrent()})), nil
 }

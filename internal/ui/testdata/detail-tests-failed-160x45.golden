@@ -1,5 +1,5 @@
 ard › o/r › #4  tests failed                                                                         esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (4 of 5)
-! BLOCKED  tests-failed · 02:28:04Z                                                                                                                             
+! BLOCKED  tests-failed · 18:28:04                                                                                                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      tests-failed: the tests failed on the branch                                       ┃│ ard:tests:failed                                             │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
@@ -12,7 +12,7 @@ ard › o/r › #4  tests failed                                                
 ║ 1  fix the tests, remove ard:tests:failed                                                    ║│ lifetime - · this session (all issues) $2.50                 │
 ║ 2  ard picks it up at its next tick.                                                         ║└──────────────────────────────────────────────────────────────┘
 ║                                                                                              ║                                                                
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ issue https://github.com/o/r/issues/4   (o opens it)                                         │                                                                

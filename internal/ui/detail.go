@@ -162,7 +162,7 @@ func thenLine(s snapshot.Snapshot, now time.Time) string {
 		if q.ETA.Known {
 			eta = etaRemaining(q.ETA, now)
 			if q.ETA.PastMedianAt.IsZero() {
-				eta += dimStyle.Render(" (" + absUTC(q.ETA.At) + ")")
+				eta += dimStyle.Render(" (" + absTime(q.ETA.At) + ")")
 			}
 			break
 		}
@@ -236,9 +236,9 @@ func renderDetail(m Model, bodyH int) []string {
 	status := "no longer open"
 	switch {
 	case block != nil:
-		status = warnStyle.Render("! BLOCKED") + "  " + Clean(block.Code) + " · " + s.TakenAt.UTC().Format("15:04:05Z")
+		status = warnStyle.Render("! BLOCKED") + "  " + Clean(block.Code) + " · " + tz().ShortSec(s.TakenAt)
 	case oi != nil:
-		status = "open · not blocked · " + s.TakenAt.UTC().Format("15:04:05Z")
+		status = "open · not blocked · " + tz().ShortSec(s.TakenAt)
 	}
 	head := []string{l1, status}
 
@@ -418,7 +418,7 @@ func jobRows(tl []snapshot.TimelineEntry, sel, w, rows int, mark string) []strin
 		}
 		at := "-"
 		if !t.StartedAt.IsZero() {
-			at = t.StartedAt.UTC().Format("15:04")
+			at = tz().Short(t.StartedAt)
 		}
 		pre := "  "
 		if k == sel {

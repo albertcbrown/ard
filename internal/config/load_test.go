@@ -778,6 +778,16 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", "pr_watch.pending_timeout", `invalid duration "2x"`}},
 		},
 		{
+			name: "unknown display timezone",
+			yaml: "display: {timezone: Mars/Olympus}\n",
+			want: []wantErr{{".ard/config.yaml", "display.timezone", "unknown time zone"}},
+		},
+		{
+			name: "unknown display key",
+			yaml: "display: {nope: x}\n",
+			want: []wantErr{{".ard/config.yaml", "display.nope", "unknown key"}},
+		},
+		{
 			name: "unknown pr_watch key",
 			yaml: "pr_watch: {nope: 1h}\n",
 			want: []wantErr{{".ard/config.yaml", "pr_watch.nope", "unknown key"}},
@@ -1203,5 +1213,18 @@ func TestHostForbiddenErrK8sDockerOnly(t *testing.T) {
 	}
 	if len(r.HostForbidden(true, only)) != 0 {
 		t.Error("HostForbidden lists k8s roles")
+	}
+}
+
+func TestLoadDisplayTimezone(t *testing.T) {
+	if got := mustLoad(t, withConfig(t, "max_pods: 3\n")).Display.Timezone; got != "" {
+		t.Fatalf("default timezone = %q, want empty", got)
+	}
+	r := mustLoad(t, withConfig(t, "display: {timezone: Europe/Berlin}\n"))
+	if r.Display.Timezone != "Europe/Berlin" {
+		t.Fatalf("timezone = %q", r.Display.Timezone)
+	}
+	if d := r.render().Display; d.Timezone != "Europe/Berlin" {
+		t.Fatalf("render display = %+v", d)
 	}
 }

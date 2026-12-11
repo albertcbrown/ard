@@ -4,7 +4,7 @@ job j0
 ┃ ID        01JOBID                                                            ┃
 ┃ Stage     worker:engineer                                                    ┃
 ┃ Status    failed · attempt 3                                                 ┃
-┃ Start     04:00:00Z   End 04:07:00Z   Took 7m00s                             ┃
+┃ Start     20:00:00   End 20:07:00   Took 7m00s                               ┃
 ┃ Cost      $0.42                                                              ┃
 ┃ Tokens    in 100  out 200  cache write 3  cache read 4                       ┃
 ┃ Failed    tests failed                                                       ┃

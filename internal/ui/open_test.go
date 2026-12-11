@@ -26,7 +26,7 @@ func TestOpenIssuesTitlesCleaned(t *testing.T) {
 		t.Fatal("raw escape in output")
 	}
 	plain := ansi.Strip(out)
-	for _, want := range []string{"#12", "held: red title -> remove ard:hold", "as of 12:00:00Z"} {
+	for _, want := range []string{"#12", "held: red title -> remove ard:hold", "as of 04:00:00"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}
@@ -41,7 +41,7 @@ func TestIdleAndNeedsYouShown(t *testing.T) {
 	}
 	im := model(80, 24, s)
 	plain := ansi.Strip(sharedBody(im))
-	for _, want := range []string{"idle nothing to do (next scan 13:00Z)", "Needs you (2)", "#4", "host", "failed"} {
+	for _, want := range []string{"idle nothing to do (next scan 05:00)", "Needs you (2)", "#4", "host", "failed"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}

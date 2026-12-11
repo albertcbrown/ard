@@ -2,6 +2,7 @@ package digest
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -42,7 +43,7 @@ func safe(s string) string {
 func Render(d Data) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<!-- ard:digest day=%s -->\n", safe(d.Day))
-	fmt.Fprintf(&b, "**ard · daily digest for %s (UTC)**\n\n", safe(d.Day))
+	fmt.Fprintf(&b, "**ard · daily digest for %s (%s)**\n\n", safe(d.Day), timefmt.Current().DayAbbr(d.Day))
 
 	b.WriteString("**Queue depth** (open issues by label)\n\n")
 	if len(d.Queue) == 0 {

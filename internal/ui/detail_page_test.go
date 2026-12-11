@@ -80,8 +80,8 @@ func TestDetailJobsNewestFirstAndSelect(t *testing.T) {
 	if m.detailJob != 2 {
 		t.Errorf("clamp at bottom: %d", m.detailJob)
 	}
-	// newest first: the first row is the latest start (04:00Z).
-	if a, b := strings.Index(out, "04:00"), strings.Index(out, "02:00"); a < 0 || b < 0 || a > b {
+	// newest first: the first row is the latest start (04:00 UTC, 20:00 in the pinned PST zone).
+	if a, b := strings.Index(out, "20:00"), strings.Index(out, "18:00"); a < 0 || b < 0 || a > b {
 		t.Error("jobs not newest first")
 	}
 }

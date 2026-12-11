@@ -176,6 +176,16 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		}
 	}
 
+	if raw.displayTimezone != nil {
+		tz := strings.TrimSpace(*raw.displayTimezone)
+		if tz != "" {
+			if _, err := time.LoadLocation(tz); err != nil {
+				errs = append(errs, &Error{File: cfgPath, Key: "display.timezone", Msg: fmt.Sprintf("unknown time zone %q (want an IANA name such as Europe/Berlin or UTC)", tz)})
+			}
+		}
+		res.Display.Timezone = tz
+	}
+
 	if raw.prWatchPendingTimeout != nil {
 		res.PRWatch.PendingTimeout = *raw.prWatchPendingTimeout
 	}

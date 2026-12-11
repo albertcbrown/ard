@@ -13,7 +13,7 @@ func Keys() []string {
 		"intervals.reviewers", "intervals.merger", "intervals.prwatch", "intervals.approvals",
 		"limits.stop_workers_pct", "limits.stop_all_pct",
 		"limits.weekly_stop_workers_pct_by_day", "limits.weekly_stop_all_pct",
-		"pr_watch.pending_timeout", "roles_repo",
+		"pr_watch.pending_timeout", "display.timezone", "roles_repo",
 		"intake.mode", "intake.label",
 		"merge.protected_paths", "merge.max_updates_per_tick",
 		"stale.inactive_for", "stale.suppress_for",

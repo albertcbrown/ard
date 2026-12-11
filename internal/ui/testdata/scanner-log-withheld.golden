@@ -1,5 +1,5 @@
 ard › scanner cve                                                                             esc back  pgup/pgdn scroll
-run 2026-12-10 04:00:00Z ok (read-only)                                                                                 
+run 2026-12-09 20:00:00 PST ok (read-only)                                                                              
 ┌─ log ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ withheld: not redacted                                                                                               │
 │                                                                                                                      │

@@ -10,6 +10,7 @@ package snapshot
 import (
 	"context"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"math"
 	"sort"
 	"sync"
@@ -34,7 +35,7 @@ const (
 // failed; the other fields are still filled.
 type Snapshot struct {
 	TakenAt time.Time
-	DayFrom time.Time // 00:00 UTC of TakenAt's day
+	DayFrom time.Time // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
 	Pool        PoolView
@@ -319,7 +320,7 @@ func (t *Taker) Invalidate(issue int) {
 // Take builds a snapshot. It makes no GitHub call.
 func (t *Taker) Take(ctx context.Context) Snapshot {
 	now := t.s.Now().UTC()
-	snap := Snapshot{TakenAt: now, DayFrom: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	snap := Snapshot{TakenAt: now, DayFrom: timefmt.Current().DayStart(now)}
 	if !t.s.SessionStart.IsZero() {
 		snap.SessionFrom = t.s.SessionStart.UTC()
 	}

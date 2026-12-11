@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -32,5 +33,8 @@ func etaRemaining(e snapshot.ETA, now time.Time) string {
 	return "~" + remaining(e.At.Sub(now))
 }
 
-// absUTC is a wall-clock time as `23:41Z`.
-func absUTC(t time.Time) string { return t.UTC().Format("15:04Z") }
+// absTime is a wall-clock time as `23:41` in the display zone (the header names the zone).
+func absTime(t time.Time) string { return tz().Short(t) }
+
+// tz is the display zone every user-facing time is rendered in.
+func tz() timefmt.Zone { return timefmt.Current() }

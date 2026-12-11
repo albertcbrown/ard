@@ -317,7 +317,7 @@ func tlHorizon(m Model, w, lay int, g tlGlyphs) []string {
 	mark := func(at time.Time) (string, string) {
 		cols := newCols(bw, g.axis)
 		d := at.Sub(s.TakenAt)
-		right := "at " + at.UTC().Format("15:04Z")
+		right := "at " + tz().Short(at)
 		switch {
 		case d >= span:
 			cols.set(bw-1, g.arrow)

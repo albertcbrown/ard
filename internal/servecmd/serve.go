@@ -55,6 +55,7 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/state"
 	"github.com/albertcbrown/ard/internal/state/scannerdb"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"github.com/albertcbrown/ard/internal/triage"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -184,6 +185,13 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
 	}
+	// The display zone: ARD_TIMEZONE, then display.timezone (applied after the
+	// first config load below), then the system zone, then UTC.
+	zone, err := timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), "", time.Local)
+	if err != nil {
+		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
+	}
+	timefmt.Set(zone)
 	var (
 		baseLog = e.Log.Handler()
 		errOut  = e.Stderr
@@ -321,7 +329,14 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	cancelLoad()
 	if cfgErr != nil {
 		log.Error("serve.config_unavailable", "error", cfgErr, "hint", "starting paused; will retry every tick")
+		logZone(log, zone)
 	} else {
+		zone, err = timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), cfg.Display.Timezone, time.Local)
+		if err != nil {
+			return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
+		}
+		timefmt.Set(zone)
+		logZone(log, zone)
 		w.MaxPods = cfg.MaxPods
 		w.cfg.Store(cfg)
 		// A k8s serve that cannot build its executor (a PAT cannot mint
@@ -347,6 +362,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		return err
 	}
 	log.Info("serve.loops", "selected", loopNames(selected))
+	var zoneWarned atomic.Bool
 	cc, err := controller.New(controller.Deps{
 		Log: log,
 		Config: func(ctx context.Context) (*config.Resolved, error) {
@@ -358,6 +374,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 				return nil, err
 			}
 			w.cfg.Store(c)
+			warnZoneChange(log, zone, c, &zoneWarned)
 			if p := w.pool.Load(); p != nil {
 				p.SetMax(w.reloadMax(c.MaxPods)) // a reload may change max_pods; a runtime override holds until it does (#415)
 			}
@@ -1006,4 +1023,20 @@ func resolveModelCredentials(log *slog.Logger, getenv func(string) string) (mode
 		}
 	}
 	return set, nil
+}
+
+// logZone says once at startup which display zone was chosen and why.
+func logZone(log *slog.Logger, z timefmt.Zone) {
+	log.Info("display.timezone", "source", z.Source, "zone", z.Name())
+}
+
+// warnZoneChange logs when a reloaded config would pick another display
+// zone than the one chosen at startup. The zone is fixed for the run so the
+// UI and the budget day do not move mid-run.
+func warnZoneChange(log *slog.Logger, start timefmt.Zone, c *config.Resolved, warned *atomic.Bool) {
+	z, err := timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), c.Display.Timezone, time.Local)
+	if err != nil || z.Name() == start.Name() || warned.Swap(true) {
+		return
+	}
+	log.Warn("display.timezone.changed", "from", start.Name(), "to", z.Name(), "restart_required", true)
 }

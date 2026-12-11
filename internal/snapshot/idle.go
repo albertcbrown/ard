@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"strings"
 	"time"
 
@@ -96,7 +97,7 @@ func IdleReason(in IdleInputs) Idle {
 		}
 	}
 	if !until.IsZero() {
-		return Idle{Code: IdleUsageLimited, Until: until, Text: "usage limited until " + until.UTC().Format("15:04Z")}
+		return Idle{Code: IdleUsageLimited, Until: until, Text: "usage limited until " + timefmt.Current().Clock(until)}
 	}
 	slotWait := 0
 	for _, w := range in.Pool.Waiting {

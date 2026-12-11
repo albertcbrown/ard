@@ -434,7 +434,7 @@ func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
 	for _, x := range s.Limits.Windows {
 		out = append(out, Trunc(x.Window, 10), fmt.Sprintf(" %s %3.0f%%  %s", dashBar(x.Utilization, bw, g.bfill, g.bempty), x.Utilization*100, Trunc(x.Status, 10)))
 		if !short {
-			out = append(out, "   resets "+x.ResetsAt.UTC().Format("15:04Z"))
+			out = append(out, "   resets "+tz().Short(x.ResetsAt))
 		}
 	}
 	if len(s.Limits.Windows) == 0 {
@@ -445,7 +445,7 @@ func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
 	}
 	for _, p := range s.Paused {
 		who := Trunc(p.Family+p.Role, 20)
-		out = append(out, fmt.Sprintf("paused %s %s until %s", Trunc(p.Kind, 8), who, p.At.UTC().Format("15:04Z")))
+		out = append(out, fmt.Sprintf("paused %s %s until %s", Trunc(p.Kind, 8), who, tz().Short(p.At)))
 	}
 	return out
 }
@@ -520,7 +520,7 @@ func eventRows(m Model, n, w int) []string {
 	}
 	for i := start; i < len(ev) && len(out) < n; i++ {
 		e := ev[len(ev)-1-i]
-		line := fmt.Sprintf("%s  %s %s", e.Time.UTC().Format("15:04:05"), Trunc(e.Msg, 120), Trunc(e.Attrs, 200))
+		line := fmt.Sprintf("%s  %s %s", tz().ShortSec(e.Time), Trunc(e.Msg, 120), Trunc(e.Attrs, 200))
 		if i == sel {
 			line = selStyle.Render(ansi.Strip("> " + line))
 		}

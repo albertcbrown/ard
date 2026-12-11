@@ -37,6 +37,8 @@ stale:
   suppress_for: 90d
 pr_watch:
   pending_timeout: 3h
+display:
+  timezone: ""
 redact:
   gitleaks:
     enabled: false

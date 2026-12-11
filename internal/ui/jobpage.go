@@ -207,7 +207,7 @@ func jobTime(t time.Time) string {
 	if t.IsZero() {
 		return "-"
 	}
-	return t.UTC().Format("15:04:05Z")
+	return tz().ShortSec(t)
 }
 
 func jobFactLines(m Model, w int) []string {

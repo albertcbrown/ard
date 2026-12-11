@@ -1,5 +1,5 @@
 ard serve  o/r  [1 Dashboard]                                                                                        Ard
-ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                   v0.1.2
+ok  2026-12-08 18:28:04 PST  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                v0.1.2
 ┏━ Issues · 5 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Next tick ────────────────────────────────────────┐
 ┃▸ ● #659  running        flaky lock test under -race       $0.22┃│triage       0:52  every 2m                         │
 ┃  ● #643  running        lint: errcheck in internal/lim…       -┃│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
@@ -26,15 +26,15 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ █░░░░░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50            │
 ┌─ #659 flaky lock test under -race ─────────────── enter: open ─┐│five_hour                                           │
 │state    running                                                ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░   9%  ok              │
-│why      a job is running on it                                 ││   resets 01:28Z                                    │
+│why      a job is running on it                                 ││   resets 17:28                                     │
 │cost     $0.22 lifetime                                         ││seven_day                                           │
 │                                                                ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%  ok              │
-│                                                                ││   resets 10:28Z                                    │
-│                                                                ││paused limit opus until 03:28Z                      │
+│                                                                ││   resets 02:28                                     │
+│                                                                ││paused limit opus until 19:28                       │
 │                                                                ││                                                    │
 └────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
 ┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐
-│02:27:10  approvals 3 issues await ard:approved                                                                       │
-│02:26:53  executor.host_untrusted eng-review can read a key file                                                      │
+│18:27:10  approvals 3 issues await ard:approved                                                                       │
+│18:26:53  executor.host_untrusted eng-review can read a key file                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 1-5 views  tab  ? help  c config  left/right box  j/k select  enter open  o open  a approve  p pause  +/- slots  r redr…
