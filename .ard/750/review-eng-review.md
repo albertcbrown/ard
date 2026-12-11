@@ -5,16 +5,19 @@ attempt: 1
 verdict: approve
 findings:
   - file: "internal/ui/dashboard_limits.go"
-    line: 150
+    line: 227
     severity: low
     message: |
-      The AuthMode == "apikey" / AuthInUse contains "API_KEY" check is a string heuristic that is duplicated knowledge of the config values.
+      The `AuthMode == "apikey"` / `AuthInUse` contains `API_KEY` check is a string heuristic that duplicates knowledge of the config values.
       Consider a helper next to Config.AuthMode so the two cannot drift. Not blocking.
 ---
-The change adds a single-pass rolling spend query and a width- and height-aware Budget & limits box. It follows the issue, and the new store, snapshot and UI code is tested. Approved.
+The rolling-spend query and the rebuilt Budget & limits box match the issue and are tested. Nothing blocks; the one earlier low finding is still present.
 
 ## Checks
-- Lint: `make lint` printed only a pre-existing parse error in `internal/roles/testdata/docs/skips/src/_x.go`. That file is not in the change. Nothing was reported on the changed files. I only looked at the tail of the output.
-- `go build ./...` and `go vet ./internal/...` produced no errors. The later grep for other `SpendSince` implementers failed on a zsh glob, so I did not check for other `StateSource` fakes outside the tested packages. The build did not report any.
-- Tests: `go test ./internal/ui ./internal/snapshot ./internal/state -cover` passed. Coverage was 92.7% for ui, 93.8% for snapshot and 83.1% for state.
-- Diff coverage: `SpendPeriods`, `EarliestUsage`, `addRolling` and `limitRows` are exercised, including the error path, the partial-30d case, countdown ticking and fit at several sizes. I did not compute a per-line profile.
+- Lint: `make lint` printed only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`. That file is not in the change, so nothing was reported on the changed files.
+- Tests: `go test ./internal/ui ./internal/snapshot ./internal/state` passed.
+- Diff coverage: I did not compute a per-line profile. The tests exercise `SpendPeriods`, `EarliestUsage`, `addRolling` (including the error path and partial-30d) and `limitRows` at several sizes through the goldens.
+- `docs/proposal.md-e` is tracked in the repo but is not in this diff; it came from main.
+
+## Previous findings
+- internal/ui/dashboard_limits.go (API-key heuristic): still present, now at line 227.
