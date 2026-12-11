@@ -51,6 +51,11 @@ type fakeState struct {
 	issueCalls     atomic.Int32
 	since          time.Time
 	durs           map[state.RoleKey][]time.Duration
+	periods        map[state.RoleKey][]state.Spend
+	periodsRepo    []state.Spend
+	periodsErr     error
+	earliest       time.Time
+	bounds         []state.PeriodBounds
 }
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
@@ -76,6 +81,20 @@ func (f *fakeState) IssueUsage(_ context.Context, n int) (map[string]state.JobUs
 }
 func (f *fakeState) SpendSince(context.Context, time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
 	return f.per, f.repo, nil
+}
+func (f *fakeState) SpendPeriods(_ context.Context, b []state.PeriodBounds) (map[state.RoleKey][]state.Spend, []state.Spend, error) {
+	f.bounds = b
+	if f.periodsErr != nil {
+		return nil, nil, f.periodsErr
+	}
+	repo := f.periodsRepo
+	if repo == nil {
+		repo = make([]state.Spend, len(b))
+	}
+	return f.periods, repo, nil
+}
+func (f *fakeState) EarliestUsage(context.Context) (time.Time, bool, error) {
+	return f.earliest, !f.earliest.IsZero(), nil
 }
 func (f *fakeState) RoleDurations(_ context.Context, k state.RoleKey, limit int) ([]time.Duration, error) {
 	ds := f.durs[k]
@@ -435,5 +454,37 @@ func TestScannerViews(t *testing.T) {
 	snap = taker(Sources{State: &fakeState{}, Config: func() *config.Resolved { return c }}).Take(context.Background())
 	if len(snap.Scanners) != 2 || !snap.Scanners[0].LastRun.IsZero() {
 		t.Errorf("without a source: %+v", snap.Scanners)
+	}
+}
+
+func TestSpendRolling(t *testing.T) {
+	k := state.RoleKey{Stage: "worker", Role: "engineer"}
+	fs := &fakeState{
+		repo:        state.Spend{USD: 1},
+		periods:     map[state.RoleKey][]state.Spend{k: {{USD: 4, Unpriced: 1}, {USD: 18}, {USD: 61}}},
+		periodsRepo: []state.Spend{{USD: 4, Unpriced: 1}, {USD: 18}, {USD: 61}},
+		earliest:    now.Add(-10 * 24 * time.Hour),
+	}
+	sp := taker(Sources{State: fs}).Take(context.Background()).Spend
+	if sp.Last24h.USD != 4 || sp.Last24h.Unpriced != 1 || !sp.Last24h.Any || sp.Last7d.USD != 18 || sp.Last30d.USD != 61 || sp.Last30d.Period != PeriodLast30d {
+		t.Errorf("rolling = %+v", sp)
+	}
+	if !sp.Since30d.Equal(fs.earliest) {
+		t.Errorf("Since30d = %v", sp.Since30d)
+	}
+	if len(sp.Roles) != 1 || sp.Roles[0].Last7d.USD != 18 || sp.Session.Any {
+		t.Errorf("roles = %+v session = %+v", sp.Roles, sp.Session)
+	}
+	if len(fs.bounds) != 3 || !fs.bounds[0].From.Equal(now.Add(-24*time.Hour)) || !fs.bounds[2].From.Equal(now.Add(-30*24*time.Hour)) {
+		t.Errorf("bounds = %+v", fs.bounds)
+	}
+	fs.earliest = now.Add(-31 * 24 * time.Hour)
+	if sp := taker(Sources{State: fs}).Take(context.Background()).Spend; !sp.Since30d.IsZero() {
+		t.Errorf("Since30d = %v, want zero for full history", sp.Since30d)
+	}
+	fs.periodsErr = errors.New("boom")
+	snap := taker(Sources{State: fs}).Take(context.Background())
+	if snap.Spend.RepoUSD != 1 || len(snap.Errors) != 1 || !strings.Contains(snap.Errors[0], "boom") {
+		t.Errorf("after error: %+v %v", snap.Spend, snap.Errors)
 	}
 }

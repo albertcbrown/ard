@@ -12,12 +12,12 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%
 │                                                  ││                          │
 └──────────────────────────────────────────────────┘└──────────────────────────┘
 ┌─ Running 2/3 ────────────────────── pool  + / - ─┐┏━ Budget & limits ━━━━━━━━┓
-│● ● ○  1 slots free                               │┃spend today               ┃
-│#659 worker:engineer 4m00s $0.41                  │┃ ░░░░░░░░  $1.03/$50      ┃
-│#643 review:eng-review 1m30s -                    │┃five_hour                 ┃
-│queued  worker:engineer x2                        │┃ █░░░░░░░   9%  ok        ┃
-│ETA all clear  ~?                                 │┃seven_day                 ┃
-│                                                  │┃ █░░░░░░░  11%  ok        ┃
+│● ● ○  1 slots free                               │┃5h  █░░░░░░░░   9%   reset┃
+│#659 worker:engineer 4m00s $0.41                  │┃wk  █░░░░░░░░  11%   8h 0m┃
+│#643 review:eng-review 1m30s -                    │┃sess   $1.03  24h    $4.10┃
+│queued  worker:engineer x2                        │┃7d    $18.20  30d   $61.75┃
+│ETA all clear  ~?                                 │┃cap ░░░░░░░░░░░░ $1.03/$50┃
+│                                                  │┃paused      opus  in 1h 0m┃
 └──────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 02:28:04  new loop=x                                                            
 02:28:04  old issue=5                                                           
