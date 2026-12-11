@@ -50,8 +50,11 @@ func stagesModel(w, h int, s snapshot.Snapshot) Model {
 }
 
 func TestStagesGolden(t *testing.T) {
-	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}, {200, 60}} {
 		for name, s := range map[string]snapshot.Snapshot{"idle": idleStages(), "busy": busyStages()} {
+			if sz[0] == 200 && name == "idle" {
+				continue
+			}
 			n := fmt.Sprintf("stages-%dx%d-%s", sz[0], sz[1], name)
 			t.Run(n, func(t *testing.T) {
 				out := Render(stagesModel(sz[0], sz[1], s))
@@ -196,12 +199,101 @@ func TestStagesEdges(t *testing.T) {
 			t.Errorf("col %d: %+v", i, c)
 		}
 	}
-	cols = buildStages(busyStages(), time.Now())
-	if cols[stReview].Cards[0].ETA != "ETA ?" {
-		t.Errorf("unknown median ETA: %q", cols[stReview].Cards[0].ETA)
-	}
 	if usd(nil) != "-" {
 		t.Error("nil cost")
+	}
+}
+
+func plainRows(c stageCard, fw fieldWidths, W int, sel bool) []string {
+	rows := cardRows(c, "●", fw, W, sel)
+	for i := range rows {
+		rows[i] = ansi.Strip(rows[i])
+	}
+	return rows
+}
+
+func TestCardRows(t *testing.T) {
+	c := func(mod func(*stageCard)) stageCard {
+		cost := 0.09
+		x := stageCard{Issue: 56, Mark: '●', State: "running", Title: "kimi agent adapter", Worker: "engineer", Cost: &cost}
+		if mod != nil {
+			mod(&x)
+		}
+		return x
+	}
+	long := c(func(x *stageCard) { x.Title = strings.Repeat("long title ", 20) })
+	hostile := c(func(x *stageCard) { x.Title = "a\x1b[31mred\x07\r\nb" })
+	worst := fieldWidths{ref: capRef, worker: capWorker, status: capStatus, cost: capCost}
+	for _, tc := range []struct {
+		name  string
+		card  stageCard
+		W     int
+		lines int
+	}{
+		{"w20", c(nil), 20, 4}, {"w36", c(nil), 36, 4}, {"w37", c(nil), 37, 3}, {"w50", c(nil), 50, 3},
+		{"w51", c(nil), 51, 2}, {"w62", c(nil), 62, 2}, {"w63", c(nil), 63, 1}, {"w77", c(nil), 77, 1}, {"w120", c(nil), 120, 1},
+		{"long", long, 120, 1}, {"long-w40", long, 40, 3},
+		{"6digit", c(func(x *stageCard) { x.Issue = 123456 }), 77, 1},
+		{"pr", c(func(x *stageCard) { x.Issue, x.PR = 0, 12345 }), 77, 1},
+		{"noworker", c(func(x *stageCard) { x.Worker = "" }), 77, 1},
+		{"nocost", c(func(x *stageCard) { x.Cost = nil }), 77, 1},
+		{"status20", c(func(x *stageCard) { x.State = strings.Repeat("s", 20) }), 77, 1},
+		{"hostile", hostile, 45, 3}, {"hostile-wide", hostile, 100, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := plainRows(tc.card, worst, tc.W, true)
+			if len(rows) != tc.lines {
+				t.Fatalf("%d rows, want %d:\n%s", len(rows), tc.lines, strings.Join(rows, "\n"))
+			}
+			for _, r := range rows {
+				if ansi.StringWidth(r) > tc.W || strings.ContainsAny(r, "\x1b\x07\r\n") {
+					t.Errorf("bad row %q at W=%d", r, tc.W)
+				}
+			}
+		})
+	}
+	fw := colWidths([]stageCard{c(nil)})
+	if got := plainRows(c(nil), fw, 77, false); got[0] != "  ● #56  engineer  running  $0.09  kimi agent adapter" {
+		t.Errorf("1-row: %q", got[0])
+	}
+	if got := plainRows(c(nil), fw, 30, false); strings.Join(got, "|") != "  ● #56  running         $0.09|    engineer|    kimi agent adapter" {
+		t.Errorf("3-row: %q", got)
+	}
+	if got := plainRows(c(nil), fw, 22, false); strings.Join(got, "|") != "  ● #56  running|    engineer|    $0.09|    kimi agent adapter" {
+		t.Errorf("4-row: %q", got)
+	}
+	dash := c(func(x *stageCard) { x.Worker, x.Cost = "", nil; x.State = strings.Repeat("s", 20) })
+	got := plainRows(dash, colWidths([]stageCard{dash}), 77, false)
+	if !strings.Contains(got[0], "#56  -  "+strings.Repeat("s", 13)+"…  -  ") {
+		t.Errorf("dashes and status cut: %q", got[0])
+	}
+	got = plainRows(long, colWidths([]stageCard{long}), 40, false)
+	if !strings.HasSuffix(got[1], "…") || strings.Contains(got[0], "…") {
+		t.Errorf("only the title is cut: %q", got)
+	}
+}
+
+func TestCardAlignment(t *testing.T) {
+	cost := 1.5
+	cards := []stageCard{
+		{Issue: 1, Mark: '●', State: "running", Worker: "engineer", Cost: &cost, Title: "a"},
+		{Issue: 22, Mark: '●', State: "needs-human", Worker: "eng-review", Title: "b"},
+		{Issue: 333, Mark: '~', State: "done", Worker: "x", Cost: &cost, Title: "c"},
+	}
+	fw := colWidths(cards)
+	for _, W := range []int{77, 55} {
+		var statusAt, costEnd []int
+		for _, c := range cards {
+			r := plainRows(c, fw, W, false)[0]
+			statusAt = append(statusAt, strings.Index(r, c.State))
+			costEnd = append(costEnd, strings.LastIndexAny(r[:ansi.StringWidth(r)], "0123456789-")+1)
+		}
+		if statusAt[0] != statusAt[1] || statusAt[1] != statusAt[2] {
+			t.Errorf("W=%d status offsets differ: %v", W, statusAt)
+		}
+		if costEnd[0] != costEnd[1] || costEnd[1] != costEnd[2] {
+			t.Errorf("W=%d cost right edges differ: %v", W, costEnd)
+		}
 	}
 }
 
@@ -223,6 +315,71 @@ func TestStagesEnterOpensDetail(t *testing.T) {
 				if !strings.Contains(ansi.Strip(Render(n)), "enter: nothing to open") {
 					t.Errorf("stage %d card %d: footer lacks nothing-to-open", st, i)
 				}
+			}
+		}
+	}
+}
+
+func TestCardSelection(t *testing.T) {
+	cost := 0.09
+	c := stageCard{Issue: 56, Mark: '●', State: "running", Worker: "engineer", Cost: &cost, Title: "adapter"}
+	m := stagesModel(160, 45, busyStages())
+	for _, W := range []int{77, 55, 40, 20} {
+		rows := m.cardLines(c, colWidths([]stageCard{c}), W, true, false)
+		if !strings.HasPrefix(ansi.Strip(rows[0]), "> ") {
+			t.Errorf("W=%d: no cursor in %q", W, rows[0])
+		}
+		if styled := rows[0] == selStyle.Render(ansi.Strip(rows[0])); styled != (len(rows) == 1) {
+			t.Errorf("W=%d: selStyle %v with %d rows", W, styled, len(rows))
+		}
+	}
+}
+
+func TestCardCost(t *testing.T) {
+	s := busyStages()
+	spend := 1.25
+	s.Issues = append(s.Issues, snapshot.IssueView{Issue: 659, CostUSD: &spend}, snapshot.IssueView{Issue: 700, CostUSD: &spend})
+	s.Open = append(s.Open, snapshot.OpenIssue{Number: 700, Title: "blocked", Block: &snapshot.BlockReason{Code: "tests-failed"},
+		Timeline: []snapshot.TimelineEntry{{Role: "engineer"}, {Role: "eng-review"}}})
+	cols := buildStages(s, s.TakenAt)
+	for _, c := range cols[stYou].Cards {
+		switch c.Issue {
+		case 659:
+			if c.Cost == nil || *c.Cost != spend || c.Worker != "engineer" {
+				t.Errorf("queue card: %+v", c)
+			}
+		case 660:
+			if c.Cost != nil {
+				t.Errorf("no spend, want nil: %+v", c)
+			}
+		case 700:
+			if c.Cost == nil || c.Worker != "eng-review" {
+				t.Errorf("blocked card: %+v", c)
+			}
+		}
+	}
+}
+
+func TestStagesBands(t *testing.T) {
+	// W is the Work column's content width: its box width minus 3. Bands come
+	// from the column's own field widths, so the busy fixture's short fields
+	// get more room than the worst case (the 4-row band is in TestCardRows).
+	for _, c := range []struct{ w, rows int }{{80, 1}, {120, 1}, {160, 3}, {200, 3}} {
+		cols := buildStages(busyStages(), busyStages().TakenAt)
+		cw := c.w
+		switch {
+		case c.w >= 140:
+			cw = c.w / stageCount
+			if stWork < c.w%stageCount {
+				cw++
+			}
+		case c.w >= 100:
+			cw = c.w / 2
+		}
+		fw := colWidths(cols[stWork].Cards)
+		for _, card := range cols[stWork].Cards {
+			if n := len(cardRows(card, "●", fw, cw-3, false)); n != c.rows {
+				t.Errorf("%d columns: %d rows for %s, want %d", c.w, n, cardRef(card), c.rows)
 			}
 		}
 	}

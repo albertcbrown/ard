@@ -2,34 +2,34 @@ ard serve  o/r  [2 Issues]                                                      
 ok  2026-12-09 18:34:08 PST  today $0.00                                                                          v0.1.2
 ┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Waiting on you (3) ─────────────────────────────────────┐
 ┃ triage in 1:30 · scanners in 1:30                        ┃│ a approve · enter open                                   │
-┃                                                          ┃│   ? #659 not approved                                    │
-┃ nothing                                                  ┃│   flaky lock test -race                                  │
-┃                                                          ┃│   engineer                                               │
+┃                                                          ┃│   ? #659  engineer  not approved  -  flaky lock test -ra…│
+┃ nothing                                                  ┃│   ? #660  engineer  not approved  -  committer: push ret…│
+┃                                                          ┃│   ? #622  engineer  not approved  -  missing-tests: budg…│
 ┃                                                          ┃│                                                          │
-┃                                                          ┃│   ? #660 not approved                                    │
-┃                                                          ┃│   committer: push retry                                  │
-┃                                                          ┃│   engineer                                               │
 ┃                                                          ┃│                                                          │
-┃                                                          ┃│   ? #622 not approved                                    │
+┃                                                          ┃│                                                          │
+┃                                                          ┃│                                                          │
+┃                                                          ┃│                                                          │
+┃                                                          ┃│                                                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
 ┌─ Work (1) ───────────────────────────────────────────────┐┌─ Review (2) ─────────────────────────────────────────────┐
 │ workers in 1:30                                          ││ reviewers in 1:30                                        │
-│   ● #56 running                                          ││   ● #240 running                                         │
-│   kimi agent adapter                                     ││   limits: pause/resume                                   │
-│   worker:engineer                                        ││   review:eng-review                                      │
-│   0m39s ▰▱▱▱▱▱▱▱▱▱                                       ││   ETA ?                                                  │
-│   ETA ~9m 0s  $0.09                                      ││                                                          │
-│                                                          ││   ~ host queued x1                                       │
-│                                                          ││   reviewer waiting for a slot                            │
-│                                                          ││   reviewer:eng-review                                    │
-│                                                          ││   ETA ?                                                  │
+│   ● #56  engineer  running  $0.09  kimi agent adapter    ││   ● #240   eng-review  running    -  limits: pause/resume│
+│                                                          ││   ~ queue  eng-review  queued x1  -  reviewer waiting fo…│
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 ┌─ Merge · CI (1) ─────────────────────────────────────────┐┌─ Done · today (1) ───────────────────────────────────────┐
 │ merger in 1:30                                           ││ costs in 1:30                                            │
-│   ~ PR#643 checks-pending                                ││   + #538 done                                            │
-│   held by merger                                         ││   docs: github/query                                     │
-│                                                          ││   merger:merger                                          │
-│                                                          ││   $0.43                                                  │
+│   ~ PR#643  -  checks-pending  -  held by merger         ││   + #538  merger  done  $0.43  docs: github/query        │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
