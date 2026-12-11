@@ -1,30 +1,17 @@
 ---
 role: eng-review
 status: done
-attempt: 2
-verdict: changes
-findings:
-  - file: "internal/snapshot/config.go"
-    line: 107
-    severity: high
-    blocking: true
-    message: |
-      The config screen still does not show `intervals.issues`, which the issue's "Done when" list requires.
-      The `Intervals` list stops at `approvals`, and the change does not touch this file.
-      Add `{"issues", time.Duration(iv.Issues)}` and a test or golden covering the config screen line.
-  - file: "internal/servecmd/issues.go"
-    line: 21
-    severity: low
-    message: |
-      The doc comment starts with "issuesLoop owns..." but sits on the type `issuesTicker`. Rename it to match.
+attempt: 3
+verdict: approve
 ---
-The previous blocking finding is still present: `intervals.issues` is not shown on the config screen, a stated acceptance item. The rest of the change is unchanged and its tests pass.
+The issues loop, the `intervals.issues` key and the `R` reload on view 2 match plan.md and the issue's "Done when" list. Both findings from the previous round are fixed, and the tests cover the loop, the cache, the config key and the UI flow. Approved.
 
 ## Checks
-- Lint: gofmt reports nothing on the changed packages.
-- Tests: `go test` on servecmd, snapshot, ui and config all pass.
+- Lint: the repository's `make lint` was not run. `gofmt -l internal/` flags only `internal/roles/testdata/docs/skips/src/_x.go`, a testdata file this change does not touch.
+- Tests: `go test ./internal/ui ./internal/servecmd ./internal/snapshot ./internal/config` passes.
+- Diff coverage: not measured with a profile. Reading the diff, the new loop, `Replace`, `ReplaceClosed`, `reloadKey` and `reloadCheck` each have a test, including the failure, timeout and repeat-press paths.
+- `HTTP.ListIssues` pages through all results (100 per page), so the open set is complete.
 
 ## Previous findings
-- internal/snapshot/config.go: still present
-- internal/servecmd/issues.go (doc comment): still present
-- internal/snapshot/issues.go (long comment line): resolved; no over-long line remains
+- internal/snapshot/config.go: resolved; `issues` is now in the config screen interval list, and a test checks it.
+- internal/servecmd/issues.go (doc comment): resolved; the comment now names `issuesTicker`.
