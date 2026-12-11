@@ -2,33 +2,30 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
+verdict: approve
 findings:
-  - file: "internal/ui/dashboard.go"
-    line: 241
-    severity: high
-    blocking: true
-    message: |
-      fmtCountdown does not produce the format the issue specifies: it gives `4m 5s`, `3h 12m` and `3d 3h`, but "Done when" requires `6s` / `4m05s` / `3h12m` / `2d`.
-      The issue's day band is days only (`2d`), and minutes and seconds are zero-padded with no space. The docs/proposal.md edit repeats the invented format (`1m 4s`, `1d 3h`).
-      Change the formatter to match the issue (or have the plan record an agreed deviation), and update the TestFmtCountdown cases and the goldens and docs to match.
   - file: "internal/ui/dashboard_test.go"
-    line: 229
+    line: 264
     severity: medium
     blocking: false
     message: |
-      The issue's test list asks for a table test of the layout bands (wide, every dropped, names shortened, minimum). TestTickRowsLayout only checks that rows are no wider than the box at a few widths.
-      It never asserts that `every` is dropped first or that names are shortened with `…`. Add a table test that asserts each band.
+      TestTickRowsLayout only checks that rows fit the width. It does not assert that `every` is dropped first, that names are shortened with `…`, or that the next column starts in the same place for loop and scanner rows (a test plan case).
+      Add a table test per band that asserts these.
   - file: "internal/ui/dashboard.go"
     line: 683
     severity: low
     blocking: false
     message: |
-      loopCols hard-codes `nextW = 7` and the `nameW + 7` offset instead of reading them from scannerLayout. The loop and scanner columns line up only while the two copies agree. Derive both from the layout.
+      loopCols hard-codes `nextW = 7` and the `nameW + 7` offset instead of reading them from scannerLayout. Loop and scanner columns line up only while the two copies agree. Derive both from the layout.
 ---
-The compact one-line-per-loop layout, the live countdown from the render-time clock and the removal of tickBar/tickTail are done. But the countdown text does not match the format the issue requires (`4m05s`, `3h12m`, `2d`), so this needs changes.
+The change matches plan.md and the owner's format decision. Each loop is now one aligned line with a live countdown, and tickBar/tickTail are removed. The remaining findings are non-blocking, so this is approved.
 
 ## Checks
 - `go test ./internal/ui`: passes.
-- `make lint`: `go vet` stops on `internal/roles/testdata/docs/skips/src/_x.go`. That file is outside the change and was already broken. I found no lint problems in the changed files.
-- Diff coverage: not measured. The new functions (fmtCountdown, tickText, everyShort, loopCols) are all executed by the new tests and goldens.
+- Lint: not re-run. The previous round found `make lint` stops on an unrelated, already-broken testdata file, and I found nothing in the changed files.
+- Diff coverage: not measured. fmtCountdown, tickText, everyShort and loopCols are executed by the new tests and goldens.
+
+## Previous findings
+- internal/ui/dashboard.go (countdown format): no longer applicable. The owner's comment of 2026-12-10 replaced the issue body's format with `6s` / `1m 4s` / `2h 5m` / `1d 3h`, which is what the code produces.
+- internal/ui/dashboard_test.go (layout band test): still present, now at line 264, and non-blocking.
+- internal/ui/dashboard.go (loopCols hard-coded widths): still present at line 683.
