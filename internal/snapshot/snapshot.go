@@ -34,8 +34,10 @@ const (
 // Snapshot is a point-in-time view. Errors holds one line per source that
 // failed; the other fields are still filled.
 type Snapshot struct {
-	TakenAt time.Time
-	DayFrom time.Time // local midnight (display zone) of TakenAt's day
+	// RequireApproval is the config setting that a worker request needs ard:approved.
+	RequireApproval bool
+	TakenAt         time.Time
+	DayFrom         time.Time // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
 	Pool        PoolView

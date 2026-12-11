@@ -73,17 +73,6 @@ func markFor(k markKind, g dashGlyphs) (string, lipgloss.Style) {
 	return "+", dimStyle
 }
 
-// hasArdLabel reports whether the issue carries at least one ard: label.
-// The Issues box shows only such issues.
-func hasArdLabel(o snapshot.OpenIssue) bool {
-	for _, l := range o.Labels {
-		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // idleReason is the furthest-along stage label of an idle issue, without its
 // prefix, and whether that label's state is done. "idle" when there is none.
 func idleReason(o snapshot.OpenIssue) (string, bool) {
@@ -150,7 +139,7 @@ func dashRows(s snapshot.Snapshot) []dashRow {
 	}
 	rows := make([]dashRow, 0, len(s.Open))
 	for _, o := range s.Open {
-		if !hasArdLabel(o) {
+		if !labels.HasArd(o.Labels) { // the Issues box shows only ard issues
 			continue
 		}
 		r := dashRow{Issue: o.Number, Kind: kindOf(o, running), Title: o.Title, Block: o.Block, Open: o}

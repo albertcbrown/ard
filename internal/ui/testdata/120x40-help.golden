@@ -18,6 +18,7 @@
 ║   a                 approve: add ard:approved (asks y/N)                                                             ║
 ║   h                 needs-human: toggle ard:needs-human (asks y/N)                                                   ║
 ║   H                 hold: toggle ard:hold (asks y/N)                                                                 ║
+║   t                 retry: clear ard:executor:failed on a failed issue (asks y/N)                                    ║
 ║   o                 open the issue in the browser                                                                    ║
 ║   n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)       ║
 ║                                                                                                                      ║
@@ -36,5 +37,4 @@
 ║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
-║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
