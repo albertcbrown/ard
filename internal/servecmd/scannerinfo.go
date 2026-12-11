@@ -62,6 +62,7 @@ func newScannerInfoSource(store scannerStore, reg *scannerdb.Registry, titles fu
 type uiSources struct {
 	*jobInfoSource
 	*scannerInfoSource
+	*agentLogSource
 }
 
 func runKey(r scannerdb.Run) string {

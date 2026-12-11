@@ -16,6 +16,7 @@ func reloadModel(calls *[]runCall, now *time.Time) Model {
 		return "woke " + name, nil
 	})
 	m.now = func() time.Time { return *now }
+	m.view = 2 // R reloads on view 2 only
 	return m
 }
 
@@ -27,16 +28,29 @@ func TestReloadKey(t *testing.T) {
 	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	var calls []runCall
 	m := reloadModel(&calls, &now)
-	for _, v := range []int{1, 2} {
+	m.view = 2
+	m, cmd := press(m, "R")
+	if cmd == nil || m.toast != "refreshing issues from GitHub…" {
+		t.Fatalf("view 2: cmd %v toast %q", cmd != nil, m.toast)
+	}
+	runCmd(m, cmd)
+	if len(calls) != 1 || calls[0] != (runCall{"loop", "issues"}) {
+		t.Fatalf("view 2: calls %v", calls)
+	}
+}
+
+// R reloads on view 2 only (view 6 joins in #780); elsewhere it is inert.
+func TestReloadKeyOtherViewsInert(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	var calls []runCall
+	for _, v := range []int{1, 3, 4, 5} {
 		calls = nil
-		m.view, m.reload = v, nil
+		m := reloadModel(&calls, &now)
+		m.view = v
 		m, cmd := press(m, "R")
-		if cmd == nil || m.toast != "refreshing issues from GitHub…" {
-			t.Fatalf("view %d: cmd %v toast %q", v, cmd != nil, m.toast)
-		}
 		runCmd(m, cmd)
-		if len(calls) != 1 || calls[0] != (runCall{"loop", "issues"}) {
-			t.Fatalf("view %d: calls %v", v, calls)
+		if len(calls) != 0 || m.reload != nil || strings.Contains(m.toast, "refresh") {
+			t.Fatalf("view %d: calls %v reload %v toast %q", v, calls, m.reload != nil, m.toast)
 		}
 	}
 }

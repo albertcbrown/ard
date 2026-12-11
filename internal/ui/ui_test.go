@@ -295,6 +295,12 @@ func key(s string) tea.Msg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "pgup":
+		return tea.KeyPressMsg{Code: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "end":
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
@@ -629,4 +635,25 @@ func sharedBody(m Model) string {
 		lines[i] = fit(lines[i], m.width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func TestHeaderViewNames(t *testing.T) {
+	want := []string{"[1 Dashboard]", "[2 Issues]", "[3 Master-detail]", "[4 Timeline]", "[5 Calm]"}
+	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
+		for i, label := range want {
+			m := model(sz[0], sz[1], fixed())
+			m.view = i + 1
+			if out := ansi.Strip(Render(m)); !strings.Contains(out, label) {
+				t.Errorf("%dx%d view %d: %s missing", sz[0], sz[1], i+1, label)
+			}
+		}
+	}
+}
+
+func TestHelpNamesViews(t *testing.T) {
+	m := model(120, 40, fixed())
+	m.help = true
+	if out := ansi.Strip(Render(m)); !strings.Contains(out, "2 Issues") {
+		t.Errorf("help does not name view 2:\n%s", out)
+	}
 }

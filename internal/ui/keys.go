@@ -145,7 +145,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
-	if key == "R" && (m.view == 1 || m.view == 2) {
+	if key == "R" && m.view == 2 { // view 6 (issue list) joins in #780
 		return m, m.reloadKey()
 	}
 	if m.view == 2 && m.stageKey(key) {
@@ -166,6 +166,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.tlWhy = false
 			return m, nil
 		}
+	}
+	if m.view == 3 && m.logKeyPress(key) {
+		return m, nil
 	}
 	if key == "n" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()

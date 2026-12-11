@@ -208,9 +208,9 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
 		}
-	}
-	if m.view == 1 || m.view == 2 {
-		footer = strings.Replace(footer, "r redraw", "R reload issues  r redraw", 1)
+		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
+			footer = strings.Replace(footer, "[ ] tabs", "[ ] tabs  v raw  pgup/pgdn scroll  G follow", 1)
+		}
 	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
@@ -228,6 +228,11 @@ func (m Model) footer() string {
 		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  R reload  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold", 1)
+		}
+		if m.cardIssue() == 0 {
+			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
+		} else {
+			footer = strings.Replace(footer, "enter detail", "enter detail  w why", 1)
 		}
 	}
 	if m.confirmHold != nil {
@@ -337,12 +342,14 @@ var helpText = []string{
 	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+	"  Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow",
 	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
+	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",
@@ -355,8 +362,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  R                 views 1 and 2: reload issues from GitHub (wakes the issues loop); r only redraws",
-	"  r  ctrl+l         wipe and redraw the whole screen",
+	"  R / r  ctrl+l     R (view 2): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
 	"",
