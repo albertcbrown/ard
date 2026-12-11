@@ -1,39 +1,48 @@
 ---
 role: eng-review
 status: done
-attempt: 1
-verdict: approve
+attempt: 2
+verdict: changes
 findings:
+  - file: "internal/ui/logtab.go"
+    line: 283
+    severity: high
+    blocking: true
+    message: |
+      `TestNoHardCodedUTC` fails at Head: logtab.go:283 still uses `it.t.UTC().Format("15:04:05")` in the Log tab.
+      The Log tab came from another change (#766) and the grep guard added here catches it. The log timestamps ignore the display zone, which the issue forbids. Format with the display zone (`timefmt.Current().ClockSec`, or the no-abbreviation variant for a tight cell), regenerate any affected golden, and rerun `go test ./internal/ui`.
   - file: "internal/servecmd/serve.go"
     line: 1029
     severity: medium
     blocking: false
     message: |
-      The serve wiring has no test: the startup resolve with ARD_TIMEZONE, the re-resolve after the first config load, `logZone` and `warnZoneChange` are never executed by a test.
-      Resolve itself is well covered, but the "log once with source" and "restart_required warning on reload" behaviours from plan.md are not. Add a test that calls `warnZoneChange` with a changed config zone and checks one warning, and one that checks the `display.timezone` log line.
+      Still present: `logZone` and `warnZoneChange` (and the startup resolve wiring) have no test.
+      Add a test that a changed config zone logs a single `display.timezone.changed` warning, and one for the `display.timezone` startup log line.
   - file: "internal/timefmt/timefmt.go"
     line: 45
     severity: low
-    blocking: false
     message: |
-      When the system zone is loaded from /etc/localtime, `time.Local.String()` is "Local", so `Zone.Name()` and the startup log show `zone=Local` rather than an IANA name. The UTC-fallback check only matches Go's "UTC" name. Consider logging the abbreviation too, or reading the TZ env var / localtime symlink for a readable name.
+      Still present: a zone taken from /etc/localtime has `String()` "Local", so the startup log shows `zone=Local`. Consider logging the abbreviation too.
   - file: "internal/snapshot/snapshot.go"
     line: 537
     severity: low
-    blocking: false
     message: |
-      The comment says issues "ended today (UTC)", but the day boundary is now the display zone's midnight (DayFrom). Update the comment.
+      Still present: the comment says "ended today (UTC)", but the day is now the display zone's.
   - file: "internal/budget/budget.go"
     line: 141
     severity: low
-    blocking: false
     message: |
-      Comments on `Capped` ("the UTC day start") and `TokenReport` in tokens.go still say UTC after the day moved to the display zone. Reword them.
+      Still present: comments say "UTC day start" here, at line 39, and in tokens.go:83. Reword them to the display zone.
 ---
-The change follows plan.md and the owner's decisions in the comments (ARD_TIMEZONE, local-midnight budget day). Resolution, formatters, DST day lengths and a UI no-UTC test are covered. The remaining findings are non-blocking: untested serve wiring and stale comments.
+The change matches plan.md, but the UI grep guard it adds fails at Head because `internal/ui/logtab.go` still formats times in UTC. That is blocking. The earlier non-blocking findings are unchanged.
 
 ## Checks
-- Lint: `make lint` ran `go vet ./...`, which stopped at a parse error in `internal/roles/testdata/docs/skips/src/_x.go`. That file is a test fixture the change did not touch. `gofmt -l internal` printed only that same fixture, so the changed files are formatted.
-- Tests: `go test -cover` passed for timefmt (70.2%), budget (87.1%), digest, config, ui, snapshot, closeout and roles.
-- Diff coverage: the uncovered added lines are in `internal/servecmd/serve.go` (`logZone`, `warnZoneChange` and the resolve wiring) and the `LogReplaceAttrCurrent` unset branch. I did not run `internal/servecmd`, `limits`, `pool`, `reaper` or `cli` tests.
-- Remaining UTC use outside the UI is machine-facing (RFC3339 storage, snapshots, workspace stamps), as the issue allows.
+- Lint: not rerun. The previous round showed `make lint` stopping on a pre-existing unparsable fixture, `internal/roles/testdata/docs/skips/src/_x.go`.
+- Tests: `go test -short` passes for timefmt, budget, config, digest and servecmd. `internal/ui` fails in `TestNoHardCodedUTC` (logtab.go:283).
+- Diff coverage: the serve zone wiring is still untested.
+
+## Previous findings
+- internal/servecmd/serve.go (serve wiring untested): still present
+- internal/timefmt/timefmt.go (zone name "Local"): still present
+- internal/snapshot/snapshot.go (stale comment): still present
+- internal/budget/budget.go (stale UTC comments): still present
