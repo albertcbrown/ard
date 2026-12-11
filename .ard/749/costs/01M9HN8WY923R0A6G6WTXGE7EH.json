@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "job": "01M9HN8WY923R0A6G6WTXGE7EH",
+  "issue": 749,
+  "pr": 778,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "clone_failed",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 18,
+    "output": 2619,
+    "cache_write": 11891,
+    "cache_read": 163471
+  },
+  "cost_usd": 0.0901371,
+  "steps": 1,
+  "started_at": "2026-12-11T04:20:08Z",
+  "ended_at": "2026-12-11T04:26:43Z"
+}
