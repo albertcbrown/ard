@@ -11,6 +11,7 @@
 ║                                                                                                                                                                                                      ║
 ║ Views                                                                                                                                                                                                ║
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                                                                                                    ║
+║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm                                                                                                                    ║
 ║                                                                                                                                                                                                      ║
 ║ Act on the selected issue                                                                                                                                                                            ║
 ║   a                 approve: add ard:approved (asks y/N)                                                                                                                                             ║
@@ -41,7 +42,6 @@
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                                                                                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                                                                                                  ║
 ║ reviews-pending: reviews are pending -> wait for the reviewers                                                                                                                                       ║
-║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
 ║                                                                                                                                                                                                      ║
