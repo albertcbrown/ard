@@ -2,6 +2,8 @@ package servecmd
 
 import (
 	"context"
+	"github.com/albertcbrown/ard/internal/hoststat"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -66,6 +68,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			return last.StartedAt, true
 		},
 		SessionStart: time.Now(),
+		Host:         hostSource(w.host),
 	})
 }
 
@@ -140,4 +143,28 @@ func (r *cachingReader) cacheIssues(hits []github.Issue) {
 		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
 	}
 	r.cache.Add(r.now(), open...)
+}
+
+// startHostSampler starts the host CPU, memory and disk sampler for ~/.ard
+// and the bare clone. Under executor k8s the meters are not shown, so it
+// returns nil and nothing runs.
+func (w *wiring) startHostSampler(ctx context.Context, cfg *config.Resolved, clone string, log *slog.Logger) *hoststat.Sampler {
+	if cfg != nil && cfg.Executor == "k8s" {
+		return nil
+	}
+	s := hoststat.NewSampler(hoststat.NewProbe(), []string{w.ardRoot(), clone}, nil, log)
+	go s.Run(ctx)
+	return s
+}
+
+type hostSrc struct{ s *hoststat.Sampler }
+
+func (h hostSrc) Host() hoststat.HostView { return h.s.Latest() }
+
+// hostSource is nil-safe: no sampler means no Sources.Host.
+func hostSource(s *hoststat.Sampler) snapshot.HostSource {
+	if s == nil {
+		return nil
+	}
+	return hostSrc{s}
 }

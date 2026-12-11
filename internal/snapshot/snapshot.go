@@ -18,6 +18,7 @@ import (
 	"github.com/albertcbrown/ard/internal/budget"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/state"
@@ -65,6 +66,9 @@ type Snapshot struct {
 	// Config is how this serve is set up; standing facts such as host mode
 	// live here, not in NeedsYou.
 	Config Config
+	// Host is the machine's CPU, memory and disk readings; zero (all unknown)
+	// when no HostSource is wired. Host.Hidden is set under executor k8s.
+	Host hoststat.HostView
 }
 
 // PoolView is the slot pool.
@@ -281,7 +285,12 @@ type Sources struct {
 	// ScannerLast returns when a scanner last started a run (optional).
 	ScannerLast func(ctx context.Context, name string) (time.Time, bool)
 	Now         func() time.Time
+	// Host supplies host CPU, memory and disk readings (optional).
+	Host HostSource
 }
+
+// HostSource gives the latest host readings. Host must never block.
+type HostSource interface{ Host() hoststat.HostView }
 
 // Taker takes snapshots. It is safe for concurrent use.
 type Taker struct {

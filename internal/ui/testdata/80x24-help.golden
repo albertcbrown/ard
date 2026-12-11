@@ -14,11 +14,11 @@
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
 ║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  … ║
 ║                                                                              ║
+║ Header meters (top right)                                                    ║
+║   cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red cr… ║
+║   disk shows the fullest volume; c config lists the thresholds; none are sh… ║
+║                                                                              ║
 ║ Act on the selected issue                                                    ║
 ║   a                 approve: add ard:approved (asks y/N)                     ║
 ║   h                 needs-human: toggle ard:needs-human (asks y/N)           ║
-║   H                 hold: toggle ard:hold (asks y/N)                         ║
-║   t                 retry: clear ard:executor:failed on a failed issue (ask… ║
-║   o                 open the issue in the browser                            ║
-║   n                 view 1, Next tick box: wake the selected loop now; on a… ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
