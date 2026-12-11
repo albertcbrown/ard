@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -116,6 +117,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.holdKey(m.detailIssue, labels.NeedsHuman)
 		case "H":
 			m.holdKey(m.detailIssue, labels.Hold)
+		case "t":
+			m.retryKey(m.detailIssue)
 		case "esc":
 			m.closeDetail()
 		case "o":
@@ -195,6 +198,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.holdKey(m.selectedIssue(), labels.NeedsHuman)
 	case "H":
 		m.holdKey(m.selectedIssue(), labels.Hold)
+	case "t":
+		m.retryKey(m.selectedIssue())
 	case "a":
 		if n := m.selectedIssue(); m.approve != nil && n > 0 {
 			for _, q := range m.snap.Queue {
@@ -256,6 +261,24 @@ func (m *Model) holdKey(n int, label string) {
 		}
 	}
 	m.confirmHold = &holdPrompt{Issue: n, Label: label, Release: release}
+	m.status = ""
+}
+
+// retryKey opens the retry prompt for a failed issue n. On an issue that has
+// not failed it only toasts.
+func (m *Model) retryKey(n int) {
+	if m.hold == nil || n <= 0 {
+		return
+	}
+	failed := false
+	if oi := findOpen(m.snap, n); oi != nil {
+		failed = slices.Contains(oi.Labels, labels.ExecutorFailed)
+	}
+	if !failed {
+		m.setToast(fmt.Sprintf("#%d has not failed; nothing to retry", n))
+		return
+	}
+	m.confirmHold = &holdPrompt{Issue: n, Label: labels.ExecutorFailed, Release: true}
 	m.status = ""
 }
 

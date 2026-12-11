@@ -18,7 +18,7 @@
 ║   a                 approve: add ard:approved (asks y/N)                     ║
 ║   h                 needs-human: toggle ard:needs-human (asks y/N)           ║
 ║   H                 hold: toggle ard:hold (asks y/N)                         ║
+║   t                 retry: clear ard:executor:failed on a failed issue (ask… ║
 ║   o                 open the issue in the browser                            ║
 ║   n                 view 1, Next tick box: wake the selected loop now; on a… ║
-║                                                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
