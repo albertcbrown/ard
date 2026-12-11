@@ -22,15 +22,15 @@ ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%
 │                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘
 │                                                                │┌─ Budget & limits ──────────────────────────────────┐
-│                                                                ││spend today                                         │
-└────────────────────────────────────────────────────────────────┘│ █░░░░░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50            │
-┌─ #56 kimi agent adapter ───────────────────────── enter: open ─┐│five_hour                                           │
-│state    needs-human                                            ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░   9%  ok              │
-│why      diff guard hold: the worker diff writes deploy/chart/v…││   resets 01:28Z                                    │
-│you do   land the deploy/ change in your own PR                 ││seven_day                                           │
-│cost     $4.00 lifetime                                         ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%  ok              │
-│                                                                ││   resets 10:28Z                                    │
-│                                                                ││paused work  none                                   │
+│                                                                ││LIMIT                                      resets in│
+└────────────────────────────────────────────────────────────────┘│5-hour    ██░░░░░░░░░░░░░░░░░░░   9% ok        reset│
+┌─ #56 kimi agent adapter ───────────────────────── enter: open ─┐│weekly    ██░░░░░░░░░░░░░░░░░░░  11% ok        8h 0m│
+│state    needs-human                                            ││                                                    │
+│why      diff guard hold: the worker diff writes deploy/chart/v…││            session       24h        7d          30d│
+│you do   land the deploy/ change in your own PR                 ││              $1.03     $4.10    $18.20       $61.75│
+│cost     $4.00 lifetime                                         ││                                                    │
+│                                                                ││today     █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ $1.03 / $50│
+│                                                                ││paused                                          none│
 │                                                                ││                                                    │
 └────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
 ┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐
