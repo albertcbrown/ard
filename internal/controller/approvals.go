@@ -21,6 +21,8 @@ const (
 	WakeApproval  = "approval"
 	WakeUnblocked = "unblocked"
 	WakeStart     = "start" // the triage gate started a worker
+
+	WakeUnblockedDeps = "unblocked-deps" // the last blocker of an ard:waiting issue closed
 )
 
 // ApprovalWatch is the controller's cheap poll for human hand-offs (#406): a
@@ -33,6 +35,13 @@ type ApprovalWatch struct {
 	Search func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error)
 	// Wake is Controller.WakeLoops. A nil Wake makes the watch do nothing.
 	Wake func(reason string, names ...string)
+	// Blockers is github.Reader.BlockedBy. With Release it enables the
+	// ard:waiting release search; nil disables it.
+	Blockers func(ctx context.Context, n int) ([]github.IssueRef, error)
+	// Release re-arms the engineer triage of an issue whose blockers all
+	// closed as completed, clears its approval and removes ard:waiting. It
+	// must be safe to call again after a partial failure.
+	Release func(ctx context.Context, n int) error
 	// Paused, when non-nil and true, skips the poll (the kill switch).
 	Paused func(ctx context.Context) bool
 
@@ -119,6 +128,53 @@ func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
 	w.blocked, w.started = blocked, true
 	if len(wake) > 0 {
 		w.Wake(WakeUnblocked, wake...)
+	}
+	return w.releaseWaiting(ctx, opts)
+}
+
+// releaseWaiting re-reads the blockers of every open ard:waiting issue. When
+// all are closed as completed it releases the issue and wakes triage. A
+// blocker closed as not planned or a duplicate is left to the triage gate,
+// which is woken to send the issue to a human.
+func (w *ApprovalWatch) releaseWaiting(ctx context.Context, opts github.SearchOpts) error {
+	if w.Blockers == nil || w.Release == nil {
+		return nil
+	}
+	items, err := w.Search(ctx, `is:open label:"`+labels.Waiting+`"`, opts)
+	if err != nil {
+		return fmt.Errorf("approval watch: search %s: %w", labels.Waiting, err)
+	}
+	var wake bool
+	for _, it := range items {
+		if it.IsPR {
+			continue
+		}
+		refs, err := w.Blockers(ctx, it.Number)
+		if err != nil {
+			return fmt.Errorf("approval watch: blockers of %d: %w", it.Number, err)
+		}
+		open, dropped := false, false
+		for _, r := range refs {
+			switch {
+			case r.State != github.StateClosed:
+				open = true
+			case r.StateReason == github.ReasonNotPlanned || r.StateReason == github.ReasonDuplicate:
+				dropped = true
+			}
+		}
+		switch {
+		case open:
+		case dropped:
+			wake = true // the gate escalates it
+		default:
+			if err := w.Release(ctx, it.Number); err != nil {
+				return fmt.Errorf("approval watch: release %d: %w", it.Number, err)
+			}
+			wake = true
+		}
+	}
+	if wake {
+		w.Wake(WakeUnblockedDeps, "triage")
 	}
 	return nil
 }

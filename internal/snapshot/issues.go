@@ -25,6 +25,18 @@ type CachedIssue struct {
 	Title  string // raw and untrusted: the UI passes it through Clean
 	Labels []string
 	Body   string // raw and untrusted, capped at maxBodyRunes; the UI cleans it
+	// Blockers are the issue's native "Blocked by" dependencies as the triage
+	// gate last read them. Empty when none are known.
+	Blockers []Blocker
+}
+
+// Blocker is one issue this issue is blocked by. Name is "#741" or
+// "owner/repo#741"; State is "open", "closed" or "" when unreadable.
+// Reason is the close reason ("completed", "not_planned", ...).
+type Blocker struct {
+	Name   string
+	State  string
+	Reason string
 }
 
 type cachedEntry struct {
@@ -38,11 +50,14 @@ type cachedEntry struct {
 type IssueCache struct {
 	mu   sync.Mutex
 	m    map[int]cachedEntry
+	deps map[int][]Blocker
 	asOf time.Time
 }
 
 // NewIssueCache returns an empty cache.
-func NewIssueCache() *IssueCache { return &IssueCache{m: map[int]cachedEntry{}} }
+func NewIssueCache() *IssueCache {
+	return &IssueCache{m: map[int]cachedEntry{}, deps: map[int][]Blocker{}}
+}
 
 // Add records issues seen open at now, replacing earlier entries of the same
 // number. Over the cap, the lowest numbers are dropped.
@@ -56,6 +71,9 @@ func (c *IssueCache) Add(now time.Time, issues ...CachedIssue) {
 		is.Title = cut(is.Title, maxTitleRunes)
 		is.Body = cut(is.Body, maxBodyRunes)
 		is.Labels = append([]string(nil), is.Labels...)
+		if is.Blockers == nil {
+			is.Blockers = c.deps[is.Number]
+		}
 		c.m[is.Number] = cachedEntry{CachedIssue: is, seen: now}
 	}
 	if now.After(c.asOf) {
@@ -73,10 +91,37 @@ func (c *IssueCache) Add(now time.Time, issues ...CachedIssue) {
 	}
 }
 
+// SetBlockers records the blockers read for issue n (none clears them). The
+// list is capped so a hostile dependency list cannot grow the cache.
+func (c *IssueCache) SetBlockers(n int, bs []Blocker) {
+	if n <= 0 {
+		return
+	}
+	if len(bs) > 20 {
+		bs = bs[:20]
+	}
+	bs = append([]Blocker(nil), bs...)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(bs) == 0 {
+		delete(c.deps, n)
+	} else if len(c.deps) < 4*IssueCacheCap || c.deps[n] != nil {
+		c.deps[n] = bs
+	}
+	if e, ok := c.m[n]; ok {
+		e.Blockers = bs
+		if len(bs) == 0 {
+			e.Blockers = nil
+		}
+		c.m[n] = e
+	}
+}
+
 // Remove drops issue n (it was seen closed).
 func (c *IssueCache) Remove(n int) {
 	c.mu.Lock()
 	delete(c.m, n)
+	delete(c.deps, n)
 	c.mu.Unlock()
 }
 

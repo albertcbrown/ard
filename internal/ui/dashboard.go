@@ -122,7 +122,7 @@ func kindOf(o snapshot.OpenIssue, running map[int]bool) markKind {
 	switch o.Block.Code {
 	case snapshot.BlockNotApproved, snapshot.BlockAwaiting, snapshot.BlockNeedsApproval:
 		return kNeeds
-	case snapshot.BlockChecksPending, snapshot.BlockReviewsStale, snapshot.BlockReviewsPending:
+	case snapshot.BlockWaiting, snapshot.BlockChecksPending, snapshot.BlockReviewsStale, snapshot.BlockReviewsPending:
 		return kWait
 	}
 	return kBlocked
@@ -148,6 +148,9 @@ func dashRows(s snapshot.Snapshot) []dashRow {
 			r.Reason = "running"
 		case o.Block != nil:
 			r.Reason = o.Block.Code
+			if o.Block.Code == snapshot.BlockWaiting {
+				r.Reason = o.Block.Text // "waiting #741,#745"
+			}
 		default:
 			r.Reason, _ = idleReason(o)
 		}
