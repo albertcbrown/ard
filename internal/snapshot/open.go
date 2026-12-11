@@ -32,11 +32,14 @@ type RecentJobsSource interface {
 // OpenIssue is a cached open issue with its blocking reason (nil when
 // nothing blocks it), its job timeline (oldest first) and last close-out.
 type OpenIssue struct {
-	Number   int
-	Title    string // raw; the UI cleans it
-	Labels   []string
-	Body     string // raw; the UI cleans it
-	Block    *BlockReason
+	Number int
+	Title  string // raw; the UI cleans it
+	Labels []string
+	Body   string // raw; the UI cleans it
+	Block  *BlockReason
+	// Blockers are the native "Blocked by" issues, with their state, when the
+	// issue is waiting on them.
+	Blockers []Blocker
 	Timeline []TimelineEntry
 	Closeout Closeout
 }
@@ -91,6 +94,14 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 		}
 		if b, ok := Blocking(facts); ok {
 			o.Block = &b
+		}
+		if has(c.Labels, labels.Waiting) {
+			o.Blockers = c.Blockers
+			if o.Block != nil && o.Block.Code == BlockWaiting {
+				b := *o.Block
+				b.Text = waitingText(c.Blockers)
+				o.Block = &b
+			}
 		}
 		if has(c.Labels, labels.NeedsHuman) {
 			needsHuman++

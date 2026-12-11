@@ -821,7 +821,9 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	loops = append(loops, digestLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 		return w.Reader.SearchIssues(ctx, q, o)
-	}, Wake: w.wakeLoops, Paused: w.Paused})
+	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
+		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
+		Wake:    w.wakeLoops, Paused: w.Paused})
 	return loops
 }
 

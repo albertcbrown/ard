@@ -2,7 +2,7 @@ package servecmd
 
 import (
 	"context"
-	"github.com/albertcbrown/ard/internal/hoststat"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -10,6 +10,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/triage"
@@ -167,4 +168,22 @@ func hostSource(s *hoststat.Sampler) snapshot.HostSource {
 		return nil
 	}
 	return hostSrc{s}
+}
+
+// BlockedBy passes through and records the blockers for the command center,
+// so the UI shows them without a GitHub call of its own.
+func (r *cachingReader) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) {
+	refs, err := r.Reader.BlockedBy(ctx, n)
+	if err == nil && r.cache != nil {
+		bs := make([]snapshot.Blocker, 0, len(refs))
+		for _, ref := range refs {
+			name := fmt.Sprintf("#%d", ref.Number)
+			if ref.Repo != "" {
+				name = fmt.Sprintf("%s#%d", ref.Repo, ref.Number)
+			}
+			bs = append(bs, snapshot.Blocker{Name: name, State: string(ref.State), Reason: string(ref.StateReason)})
+		}
+		r.cache.SetBlockers(n, bs)
+	}
+	return refs, err
 }

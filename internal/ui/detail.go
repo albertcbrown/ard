@@ -99,6 +99,18 @@ func ardSaid(oi *snapshot.OpenIssue, w int) []string {
 	if oi.Block != nil && oi.Block.Text != "" {
 		out = append(out, wrapText(oi.Block.Text, w, "┊ ")...)
 	}
+	if len(oi.Blockers) > 0 {
+		out = append(out, "Blocked by:")
+		for _, b := range oi.Blockers {
+			st := b.State
+			if st == "" {
+				st = "unreadable, treated as open"
+			} else if b.Reason != "" {
+				st += " (" + b.Reason + ")"
+			}
+			out = append(out, "┊ "+Clean(b.Name)+"  "+Clean(st))
+		}
+	}
 	if len(out) > 0 {
 		out = append(out, "", dimStyle.Render("Written by ard."))
 	}
@@ -235,6 +247,8 @@ func renderDetail(m Model, bodyH int) []string {
 	}
 	status := "no longer open"
 	switch {
+	case block != nil && block.Code == snapshot.BlockWaiting:
+		status = blueStyle.Render("~ WAITING") + "  " + Clean(block.Text) + " · " + s.TakenAt.UTC().Format("15:04:05Z")
 	case block != nil:
 		status = warnStyle.Render("! BLOCKED") + "  " + Clean(block.Code) + " · " + clockText(s, true)
 	case oi != nil:
