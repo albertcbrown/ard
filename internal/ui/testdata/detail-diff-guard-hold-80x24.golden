@@ -8,7 +8,7 @@ ard › o/r › #2  diff guard hold                               esc back  (2 o
 ║ 1  split the change or raise the role's diff_max_lines                       ║
 ║ 2  ard picks it up at its next tick.                                         ║
 ║                                                                              ║
-║ Then      next worker tick in 2:30 · ETA after acting ~02:43Z                ║
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)       ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ┌─ Links ──────────────────────────────────────────────────────────────────────┐
 │ issue https://github.com/o/r/issues/2   (o opens it)                         │

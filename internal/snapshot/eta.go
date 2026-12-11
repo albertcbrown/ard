@@ -20,6 +20,9 @@ const (
 type ETA struct {
 	At    time.Time
 	Known bool
+	// PastMedianAt is zero unless a running job has outlasted its median; it
+	// is the moment it did.
+	PastMedianAt time.Time
 }
 
 // Median returns the median of ds and true, or false with fewer than
@@ -47,7 +50,10 @@ func RunningETA(now time.Time, median time.Duration, ok bool, elapsed time.Durat
 	if !ok {
 		return ETA{}
 	}
-	return ETA{At: now.Add(max(0, median-elapsed)), Known: true}
+	if elapsed > median {
+		return ETA{At: now, Known: true, PastMedianAt: now.Add(-(elapsed - median))}
+	}
+	return ETA{At: now.Add(median - elapsed), Known: true}
 }
 
 // QueuedETA is when queued work is expected to finish: the claiming loop's

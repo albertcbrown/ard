@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -423,7 +424,7 @@ func detailLines(m Model, r mdRow, g glyphs, w int) []string {
 			lines = append(lines, wrapped("Why", "Nothing for you to do on this issue.", w)...)
 		}
 		lines = append(lines, "")
-		lines = append(lines, wrapped("ETA", etaText(s, r.Number), w)...)
+		lines = append(lines, wrapped("ETA", etaText(s, r.Number, m.clock()), w)...)
 		if o != nil && len(o.Timeline) > 0 {
 			var parts []string
 			for _, t := range o.Timeline {
@@ -480,11 +481,14 @@ func detailLines(m Model, r mdRow, g glyphs, w int) []string {
 	return lines
 }
 
-func etaText(s snapshot.Snapshot, n int) string {
+func etaText(s snapshot.Snapshot, n int, now time.Time) string {
 	for _, r := range s.Running {
 		if r.Issue == n {
 			if r.ETA.Known {
-				return "running, ends ~" + r.ETA.At.UTC().Format("15:04Z")
+				if !r.ETA.PastMedianAt.IsZero() {
+					return "running, " + etaRemaining(r.ETA, now)
+				}
+				return "running, ends in " + etaRemaining(r.ETA, now)
 			}
 			return "running, estimate unknown"
 		}

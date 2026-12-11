@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -151,7 +152,7 @@ func openIssue(s snapshot.Snapshot, n int) *snapshot.OpenIssue {
 }
 
 // calmOthers are the "waiting on others" rows.
-func calmOthers(s snapshot.Snapshot) []string {
+func calmOthers(s snapshot.Snapshot, now time.Time) []string {
 	var out []string
 	for _, h := range s.PRHolds {
 		out = append(out, blueStyle.Render("~")+fmt.Sprintf(" PR #%d  %s: %s", h.PR, Clean(h.Loop), Clean(h.Reason)))
@@ -159,7 +160,7 @@ func calmOthers(s snapshot.Snapshot) []string {
 	for _, q := range s.Queued {
 		l := blueStyle.Render("~") + fmt.Sprintf(" %s:%s  %d waiting for a slot", Clean(q.Class), Clean(q.Role), q.Count)
 		if q.ETA.Known {
-			l += "  ETA " + q.ETA.At.UTC().Format("15:04Z")
+			l += "  ETA " + etaRemaining(q.ETA, now)
 		}
 		out = append(out, l)
 	}
@@ -291,7 +292,7 @@ func renderCalm(m Model, w, bodyH int) []string {
 			you = append(you, fmt.Sprintf("%s %-6s %s   → %s", calmMark(it.Code), calmRef(it.Issue), Trunc(it.Title+": "+it.Text, 60), Clean(it.Clear)))
 		}
 	}
-	others := calmOthers(s)
+	others := calmOthers(s, m.clock())
 	switch {
 	case w >= calmMedium && w < calmWide && (len(you) > 0 || len(others) > 0):
 		lw := (w - 2*indent) / 2

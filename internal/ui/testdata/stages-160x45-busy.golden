@@ -6,7 +6,7 @@ ok  2026-12-10 02:34:08Z  today $0.00                                           
 ┃ nothing                 ┃│   flaky lock test -race ││   kimi agent adapter    ││   limits: pause/resume  ││   held by merger       ││   docs: github/query   │
 ┃                         ┃│   engineer              ││   worker:engineer       ││   review:eng-review     ││                        ││   merger:merger        │
 ┃                         ┃│                         ││   0m39s ▰▱▱▱▱▱▱▱▱▱      ││   ETA ?                 ││                        ││   $0.43                │
-┃                         ┃│   ? #660 not approved   ││   ETA ~02:43Z  $0.09    ││                         ││                        ││                        │
+┃                         ┃│   ? #660 not approved   ││   ETA ~9m 0s  $0.09     ││                         ││                        ││                        │
 ┃                         ┃│   committer: push retry ││                         ││   ~ host queued x1      ││                        ││                        │
 ┃                         ┃│   engineer              ││                         ││   reviewer waiting for …││                        ││                        │
 ┃                         ┃│                         ││                         ││   reviewer:eng-review   ││                        ││                        │

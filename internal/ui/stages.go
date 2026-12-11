@@ -67,15 +67,15 @@ func stageOf(stage string) int {
 	return stWork
 }
 
-func etaAt(e snapshot.ETA, ok bool) string {
+func etaAt(e snapshot.ETA, ok bool, now time.Time) string {
 	if !ok || !e.Known {
 		return "ETA ?"
 	}
-	return "ETA ~" + e.At.UTC().Format("15:04Z")
+	return "ETA " + etaRemaining(e, now)
 }
 
 // buildStages sorts the snapshot into the six stage columns.
-func buildStages(s snapshot.Snapshot) [stageCount]stageCol {
+func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 	var cols [stageCount]stageCol
 	for i := range cols {
 		cols[i].Name = stageNames[i]
@@ -115,7 +115,7 @@ func buildStages(s snapshot.Snapshot) [stageCount]stageCol {
 
 	for _, r := range s.Running {
 		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Role: r.Stage + ":" + r.Role,
-			Elapsed: r.Elapsed, Cost: r.LiveCostUSD, Progress: -1, ETA: etaAt(r.ETA, r.MedianOK)}
+			Elapsed: r.Elapsed, Cost: r.LiveCostUSD, Progress: -1, ETA: etaAt(r.ETA, r.MedianOK, now)}
 		if c.Title == "" {
 			c.Title = titles[r.Issue]
 		}
@@ -132,7 +132,7 @@ func buildStages(s snapshot.Snapshot) [stageCount]stageCol {
 			i = stReview
 		}
 		cols[i].Cards = append(cols[i].Cards, stageCard{Mark: '~', State: fmt.Sprintf("queued x%d", q.Count), Title: q.Class + " waiting for a slot",
-			Role: q.Class + ":" + q.Role, ETA: etaAt(q.ETA, q.MedianOK), Progress: -1, Why: "ready, waiting for a free slot"})
+			Role: q.Class + ":" + q.Role, ETA: etaAt(q.ETA, q.MedianOK, now), Progress: -1, Why: "ready, waiting for a free slot"})
 	}
 	inQueue := map[int]bool{}
 	for _, q := range s.Queue {
@@ -188,7 +188,7 @@ func (m *Model) clampStage(cols [stageCount]stageCol) {
 
 // cardIssue is the issue number of the focused card in view 2, or 0.
 func (m Model) cardIssue() int {
-	cols := buildStages(m.snap)
+	cols := buildStages(m.snap, m.clock())
 	st := max(0, min(m.stage, stageCount-1))
 	if m.card >= 0 && m.card < len(cols[st].Cards) {
 		return cols[st].Cards[m.card].Issue
@@ -199,7 +199,7 @@ func (m Model) cardIssue() int {
 // stageKey handles the keys of view 2 that differ from the other views. It
 // reports whether it took the key.
 func (m *Model) stageKey(key string) bool {
-	cols := buildStages(m.snap)
+	cols := buildStages(m.snap, m.clock())
 	switch key {
 	case "left":
 		m.stage, m.card, m.cardWhy = max(0, m.stage-1), 0, false
@@ -377,7 +377,7 @@ func stageRow(boxes ...[]string) []string {
 // renderStages draws view 2 (Issues): wide at 140+ columns, two-column stack at 100,
 // the stage strip below that.
 func renderStages(m Model, bodyH int) []string {
-	cols := buildStages(m.snap)
+	cols := buildStages(m.snap, m.clock())
 	m.clampStage(cols)
 	w := m.width
 	switch {

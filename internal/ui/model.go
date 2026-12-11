@@ -218,7 +218,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snap = snapshot.Snapshot(msg)
 		m.move(0)
 		m.clampBoxSel()
-		m.clampStage(buildStages(m.snap))
+		m.clampStage(buildStages(m.snap, m.clock()))
 		m.calmSel = m.calmSelected(len(calmItems(m.snap)))
 		m.tlMove(0)
 		return m, m.tick()

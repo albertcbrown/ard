@@ -68,6 +68,8 @@ func fixed() snapshot.Snapshot {
 func model(w, h int, s snapshot.Snapshot) Model {
 	m := New("o/r", "/home/u/.ard/logs/o/r/serve.log", "v0.1.2", nil, nil)
 	m.width, m.height, m.snap, m.sized, m.ascii = w, h, s, true, false
+	taken := s.TakenAt
+	m.now = func() time.Time { return taken }
 	return m
 }
 

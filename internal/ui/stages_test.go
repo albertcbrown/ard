@@ -185,13 +185,13 @@ func TestStagesHostile(t *testing.T) {
 }
 
 func TestStagesEdges(t *testing.T) {
-	cols := buildStages(snapshot.Snapshot{})
+	cols := buildStages(snapshot.Snapshot{}, time.Now())
 	for i, c := range cols {
 		if c.Countdown == "" || len(c.Cards) != 0 {
 			t.Errorf("col %d: %+v", i, c)
 		}
 	}
-	cols = buildStages(busyStages())
+	cols = buildStages(busyStages(), time.Now())
 	if cols[stReview].Cards[0].ETA != "ETA ?" {
 		t.Errorf("unknown median ETA: %q", cols[stReview].Cards[0].ETA)
 	}
