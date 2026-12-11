@@ -5,6 +5,7 @@
 ║   j/k  down/up      move selection (1: box; 5: Do next)                                                              ║
 ║   enter             open the issue detail (view 1: the focused box's pick; 5: expand)                                ║
 ║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                ║
+║   Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow                             ║
 ║   esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn… ║
 ║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy o… ║
 ║   job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy… ║
@@ -36,5 +37,4 @@
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
 ║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
-║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
