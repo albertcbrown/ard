@@ -33,9 +33,7 @@ type stageCard struct {
 	Mark      rune // '!', '?', '~', '●', '+'
 	State     string
 	Title     string
-	Worker    string // the role on the issue now, without the stage; "" when unknown
-	Elapsed   time.Duration
-	ETA       string   // "" when none
+	Worker    string   // the role on the issue now, without the stage; "" when unknown
 	Cost      *float64 // the issue's total spend, or the running job's live cost
 	Why       string   // shown by enter
 }
@@ -66,15 +64,8 @@ func stageOf(stage string) int {
 	return stWork
 }
 
-func etaAt(e snapshot.ETA, ok bool, now time.Time) string {
-	if !ok || !e.Known {
-		return "ETA ?"
-	}
-	return "ETA " + etaRemaining(e, now)
-}
-
 // buildStages sorts the snapshot into the six stage columns.
-func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
+func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 	var cols [stageCount]stageCol
 	for i := range cols {
 		cols[i].Name = stageNames[i]
@@ -132,11 +123,11 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 
 	for _, r := range s.Running {
 		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title, Worker: r.Role,
-			Elapsed: r.Elapsed, Cost: cost(r.Issue, r.LiveCostUSD), ETA: etaAt(r.ETA, r.MedianOK, now)}
+			Cost: cost(r.Issue, r.LiveCostUSD)}
 		if c.Title == "" {
 			c.Title = titles[r.Issue]
 		}
-		c.Why = "running " + dur(r.Elapsed) + " of timeout " + dur(r.Timeout)
+		c.Why = "running " + remaining(r.Elapsed) + " of timeout " + remaining(r.Timeout)
 		i := stageOf(r.Stage)
 		cols[i].Cards = append(cols[i].Cards, c)
 	}
@@ -146,7 +137,7 @@ func buildStages(s snapshot.Snapshot, now time.Time) [stageCount]stageCol {
 			i = stReview
 		}
 		cols[i].Cards = append(cols[i].Cards, stageCard{Mark: '~', State: fmt.Sprintf("queued x%d", q.Count), Title: q.Class + " waiting for a slot",
-			Worker: q.Role, ETA: etaAt(q.ETA, q.MedianOK, now), Why: "ready, waiting for a free slot"})
+			Worker: q.Role, Why: "ready, waiting for a free slot"})
 	}
 	inQueue := map[int]bool{}
 	for _, q := range s.Queue {

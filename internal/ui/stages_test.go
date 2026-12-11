@@ -199,10 +199,6 @@ func TestStagesEdges(t *testing.T) {
 			t.Errorf("col %d: %+v", i, c)
 		}
 	}
-	cols = buildStages(busyStages(), time.Now())
-	if cols[stReview].Cards[0].ETA != "ETA ?" {
-		t.Errorf("unknown median ETA: %q", cols[stReview].Cards[0].ETA)
-	}
 	if usd(nil) != "-" {
 		t.Error("nil cost")
 	}
@@ -291,14 +287,11 @@ func TestCardAlignment(t *testing.T) {
 			r := plainRows(c, fw, W, false)[0]
 			statusAt = append(statusAt, strings.Index(r, c.State))
 			costEnd = append(costEnd, strings.LastIndexAny(r[:ansi.StringWidth(r)], "0123456789-")+1)
-			if W == 77 {
-				costEnd[len(costEnd)-1] = strings.Index(r, "  "+"a") // unused for 1-row
-			}
 		}
 		if statusAt[0] != statusAt[1] || statusAt[1] != statusAt[2] {
 			t.Errorf("W=%d status offsets differ: %v", W, statusAt)
 		}
-		if W == 55 && (costEnd[0] != costEnd[1] || costEnd[1] != costEnd[2]) {
+		if costEnd[0] != costEnd[1] || costEnd[1] != costEnd[2] {
 			t.Errorf("W=%d cost right edges differ: %v", W, costEnd)
 		}
 	}
