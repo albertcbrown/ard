@@ -397,7 +397,7 @@ func eventMatches(e snapshot.Event, n int) bool {
 }
 
 // detailLines is the body of the detail panel for the selected row.
-func detailLines(m Model, r mdRow, g glyphs, w int) []string {
+func detailLines(m Model, r mdRow, g glyphs, w, h int) []string {
 	s := m.snap
 	o := findOpen(s, r.Number)
 	iv := findView(s, r.Number)
@@ -458,6 +458,16 @@ func detailLines(m Model, r mdRow, g glyphs, w int) []string {
 			lines = append(lines, fmt.Sprintf(" %-22s %-9s %-4d %s", Trunc(t.Stage+":"+t.Role, 22), Trunc(t.Status, 9), t.Attempt, usd(t.CostUSD)))
 		}
 	case "Log":
+		if m.agentLog != nil {
+			if m.logKey == logKeyOf(r.Number, jobIDOf(m, r.Number)) {
+				lines = append(lines, m.logTabLines(w, h)...)
+				break
+			}
+			if _, ok := m.logJob(r.Number); ok {
+				lines = append(lines, " "+dimStyle.Render("loading agent log…"))
+				break
+			}
+		}
 		n := 0
 		for _, e := range s.Events {
 			if eventMatches(e, r.Number) {
@@ -507,8 +517,16 @@ func costText(iv *snapshot.IssueView) string {
 	return c
 }
 
+func jobIDOf(m Model, n int) string {
+	j, _ := m.logJob(n)
+	return j.JobID
+}
+
 func hints(m Model, r mdRow, ok bool) string {
 	h := "j/k move  enter detail  [/] tab"
+	if m.agentLog != nil && detailTabs[m.tab] == "Log" {
+		h += "  v raw/parsed  ↑/↓ pgup/pgdn scroll  G follow"
+	}
 	if ok && r.Group == grpApprove && m.approve != nil {
 		h += "  a approve"
 	}
@@ -532,7 +550,7 @@ func renderMasterDetail(m Model, w, bodyH int) []string {
 		var body []string
 		if ok {
 			title = fmt.Sprintf("#%d  %s", cur.Number, cur.Title)
-			body = detailLines(m, cur, g, dw)
+			body = detailLines(m, cur, g, dw, max(dh-2-2-1, 1))
 			if room := dh - 2; room > len(body)+1 {
 				body = append(padTo(body, room-1), " "+dimStyle.Render(hints(m, cur, ok)))
 			}

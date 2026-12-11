@@ -447,7 +447,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 	log.Info("serve.start", "repo", repo.String(), "dry_run", e.DryRun, "identity", identityOf(ctx, d.Reader), "pause_file", pausePath, "config_sha", startSHA)
 	if useUI {
-		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), uiSources{newJobInfoSource(store, gitx.New(""), clone), newScannerInfoSource(store, w.Scanners, issueTitles(issues))}, repo.String(), logPath, version, os.Stdin, e.Stdout)
+		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(issues))), repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
 }

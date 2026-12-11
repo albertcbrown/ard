@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -40,6 +41,7 @@ const (
 	kNeeds
 	kWait
 	kDone
+	kIdle
 )
 
 // dashRow is one row of the Issues panel.
@@ -65,7 +67,57 @@ func markFor(k markKind, g dashGlyphs) (string, lipgloss.Style) {
 	case kWait:
 		return "~", blueStyle
 	}
+	if k == kIdle {
+		return "-", dimStyle
+	}
 	return "+", dimStyle
+}
+
+// hasArdLabel reports whether the issue carries at least one ard: label.
+// The Issues box shows only such issues.
+func hasArdLabel(o snapshot.OpenIssue) bool {
+	for _, l := range o.Labels {
+		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// idleReason is the furthest-along stage label of an idle issue, without its
+// prefix, and whether that label's state is done. "idle" when there is none.
+func idleReason(o snapshot.OpenIssue) (string, bool) {
+	rank := func(p labels.Parsed) int {
+		st := 0
+		switch p.State {
+		case labels.StateRunning, labels.StateChanges:
+			st = 1
+		case labels.StateDone:
+			st = 2
+		}
+		sg := 0
+		switch p.Stage {
+		case labels.StageWorker:
+			sg = 1
+		case labels.StageReview:
+			sg = 2
+		}
+		return sg*3 + st
+	}
+	best, bestRank, found := labels.Parsed{}, -1, false
+	for _, l := range o.Labels {
+		p, ok := labels.Parse(l)
+		if !ok || p.Kind != labels.KindRole {
+			continue
+		}
+		if r := rank(p); r > bestRank {
+			best, bestRank, found = p, r, true
+		}
+	}
+	if !found {
+		return "idle", false
+	}
+	return strings.TrimPrefix(best.Name, labels.Prefix), best.State == labels.StateDone
 }
 
 func kindOf(o snapshot.OpenIssue, running map[int]bool) markKind {
@@ -73,7 +125,10 @@ func kindOf(o snapshot.OpenIssue, running map[int]bool) markKind {
 	case running[o.Number]:
 		return kRunning
 	case o.Block == nil:
-		return kDone
+		if _, done := idleReason(o); done {
+			return kDone
+		}
+		return kIdle
 	}
 	switch o.Block.Code {
 	case snapshot.BlockNotApproved, snapshot.BlockAwaiting, snapshot.BlockNeedsApproval:
@@ -95,6 +150,9 @@ func dashRows(s snapshot.Snapshot) []dashRow {
 	}
 	rows := make([]dashRow, 0, len(s.Open))
 	for _, o := range s.Open {
+		if !hasArdLabel(o) {
+			continue
+		}
 		r := dashRow{Issue: o.Number, Kind: kindOf(o, running), Title: o.Title, Block: o.Block, Open: o}
 		switch {
 		case r.Kind == kRunning:
@@ -102,7 +160,7 @@ func dashRows(s snapshot.Snapshot) []dashRow {
 		case o.Block != nil:
 			r.Reason = o.Block.Code
 		default:
-			r.Reason = "done"
+			r.Reason, _ = idleReason(o)
 		}
 		rows = append(rows, r)
 	}
