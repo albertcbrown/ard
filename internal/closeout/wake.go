@@ -1,6 +1,7 @@
 package closeout
 
 import (
+	"context"
 	"slices"
 
 	"github.com/albertcbrown/ard/internal/labels"
@@ -79,4 +80,14 @@ func (c *Closer) wake(rec Record) {
 	if names := WakeTargets(rec.Plan); len(names) > 0 {
 		c.d.Wake(WakeReason, names...)
 	}
+}
+
+// dependencies runs the Dependencies hook after a triage engineer finished
+// with status done. Dry-run reaches the hook too: its effects only log.
+func (c *Closer) dependencies(ctx context.Context, rec Record) {
+	j := rec.Job
+	if c.d.Dependencies == nil || j.Stage != StageTriage || j.Role != "engineer" || rec.Plan.Outcome != OutcomeDone {
+		return
+	}
+	c.d.Dependencies(ctx, j.Issue, rec.Plan.BlockedBy)
 }

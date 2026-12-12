@@ -352,6 +352,11 @@ type Deps struct {
 	// Wake, when non-nil, is called once after a job is closed, with the
 	// loops that have new work (see WakeTargets). It must not block.
 	Wake func(reason string, loops ...string)
+	// Dependencies, when non-nil, is called once after a triage engineer's
+	// done close-out with the issue and the engineer's suggested blocked_by
+	// list. It sets Blocked by links (deps.Runner.Run) and must log its own
+	// failures: a missing link never fails the close-out.
+	Dependencies func(ctx context.Context, issue int, suggested []BlockedBy)
 	// Network enables the network bounce (#385): a first-job needs-network
 	// worker is sent to the triage engineer. nil leaves it off and the worker
 	// ends needs-human. Prepare reads it for the one-round loop guard, the
@@ -577,6 +582,7 @@ func (c *Closer) advance(ctx context.Context, rec Record) (Outcome, error) {
 		return "", err
 	}
 	c.wake(rec)
+	c.dependencies(ctx, rec)
 	if err := os.RemoveAll(filepath.Join(c.d.StagingDir, rec.Job.ID)); err != nil {
 		c.d.log().Warn("closeout: remove staging", "job", rec.Job.ID, "error", err)
 	}
