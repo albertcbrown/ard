@@ -8,15 +8,15 @@ ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%
 ┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  ~?                        ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃└─────────────────────────────────────────┘│workers      1:25  every 3m                     │
-┃                                                                 ┃┌─ Jobs · this session ─────────── $1.03 ─┐│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
-┃                                                                 ┃│#659 worker:engineer 4m00s $0.41         ││                                                │
-┃                                                                 ┃│#643 review:eng-review 1m30s -           ││scanners   due  every 2m                        │
-┃                                                                 ┃│session  $1.03                           ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   │
+┃                                                                 ┃┌─ Jobs · this session ───────── 10 jobs ─┐│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃                                                                 ┃│ROLE              jobs session   24h     ││                                                │
+┃                                                                 ┃│worker:engineer      3   $0.82 $2.90     ││scanners   due  every 2m                        │
+┃                                                                 ┃│review:eng-review 4 1!   $0.21 $1.20     ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   │
+┃                                                                 ┃│scanner:deps         -       -     -     ││                                                │
+┃                                                                 ┃│triage:engineer      1       - $0.00     ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃│                                         ││                                                │
+┃                                                                 ┃│jobs = ended this session; 1! = 1 failed ││                                                │
+┃                                                                 ┃│running now: 2 (see Running)             ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃└─────────────────────────────────────────┘│                                                │

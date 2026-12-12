@@ -15,9 +15,9 @@ Run scanner architecture now? [y/N]
 │                                                                ││queued  none                                        │
 │                                                                ││ETA all clear  n/a                                  │
 │                                                                │└────────────────────────────────────────────────────┘
-│                                                                │┌─ Jobs · this session ────────────────────── $1.03 ─┐
-│                                                                ││no job running                                      │
-│                                                                ││session  $1.03                                      │
+│                                                                │┌─ Jobs · this session ───────────────────── 0 jobs ─┐
+│                                                                ││no jobs or spend yet                                │
+│                                                                ││                                                    │
 │                                                                ││                                                    │
 │                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘

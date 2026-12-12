@@ -60,6 +60,19 @@ func dashBusy() snapshot.Snapshot {
 		{JobID: "b", Issue: 643, Stage: "review", Role: "eng-review", Elapsed: 90 * time.Second},
 	}
 	s.Queued = []snapshot.QueuedETAView{{Class: "worker", Role: "engineer", Count: 2}}
+	sp := func(usd float64) snapshot.SpendPeriod { return snapshot.SpendPeriod{USD: usd, Any: true} }
+	s.SessionFrom = s.TakenAt.Add(-time.Hour)
+	s.Spend.Roles = []snapshot.RoleSpend{
+		{Stage: "worker", Role: "engineer", Session: sp(0.82), Last24h: sp(2.9), Last7d: sp(12.1), Last30d: sp(40.2)},
+		{Stage: "review", Role: "eng-review", Session: sp(0.21), Last24h: sp(1.2), Last7d: sp(6.1), Last30d: sp(21.55)},
+		{Stage: "triage", Role: "engineer", Last24h: sp(0), Last7d: sp(0), Last30d: sp(0)},
+		{Stage: "scanner", Role: "deps", Last7d: sp(0.4), Last30d: snapshot.SpendPeriod{USD: 1.8, Unpriced: 1, Any: true}},
+	}
+	s.SessionJobs = []snapshot.RoleJobs{
+		{Stage: "review", Role: "eng-review", Done: 3, Failed: 1},
+		{Stage: "triage", Role: "engineer", Done: 1},
+		{Stage: "worker", Role: "engineer", Done: 3},
+	}
 	s.Paused = []snapshot.PausedETA{{Kind: snapshot.PausedLimit, Family: "opus", At: s.TakenAt.Add(time.Hour)}}
 	s.Open = append(s.Open, snapshot.OpenIssue{Number: 240, Title: "limits: pause/resume notices", Labels: []string{"ard:tests:failed"}, Block: blk(snapshot.BlockTestsFailed, "tests failed", "fix and push")})
 	return s
@@ -352,7 +365,7 @@ func TestDashEnterTargets(t *testing.T) {
 		{boxIssues, 1, rows[1].Issue, ""},
 		{boxSelected, 1, rows[1].Issue, ""},
 		{boxRunning, 0, 7, ""},
-		{boxJobs, 0, 7, ""},
+		{boxJobs, 0, 0, ""},
 		{boxRunning, 1, 0, "no issue for this job"},
 		{boxEvents, 0, 0, "no issue in this event"}, // newest first
 		{boxEvents, 1, 5, ""},
@@ -369,6 +382,9 @@ func TestDashEnterTargets(t *testing.T) {
 		m, _ = press(m, "enter")
 		if c.want == 0 && m.detail || c.want > 0 && (!m.detail || m.detailIssue != c.want) {
 			t.Errorf("box %d sel %d: detail=%v issue=%d, want %d", c.box, c.sel, m.detail, m.detailIssue, c.want)
+		}
+		if c.box == boxJobs && m.toast != "" {
+			t.Errorf("jobs box toast %q", m.toast)
 		}
 		if c.toast != "" && m.toast != c.toast {
 			t.Errorf("box %d sel %d: toast %q, want %q", c.box, c.sel, m.toast, c.toast)
@@ -402,22 +418,22 @@ func TestDashEscRestores(t *testing.T) {
 	s.Running = []snapshot.RunningJob{{Issue: 7}, {Issue: 8}}
 	m := dashModel(120, 40, s)
 	m, _ = press(m, "esc") // empty stack: no-op
-	m.focus = boxJobs
+	m.focus = boxRunning
 	m, _ = send(m, "j")
 	m, _ = press(m, "enter")
 	if !m.detail || m.detailIssue != 8 {
 		t.Fatalf("detail=%v issue=%d", m.detail, m.detailIssue)
 	}
 	m, _ = press(m, "esc")
-	if m.detail || m.focus != boxJobs || m.boxSel[boxJobs] != 1 || len(m.dashNav) != 0 {
-		t.Errorf("not restored: focus %d sel %d", m.focus, m.boxSel[boxJobs])
+	if m.detail || m.focus != boxRunning || m.boxSel[boxRunning] != 1 || len(m.dashNav) != 0 {
+		t.Errorf("not restored: focus %d sel %d", m.focus, m.boxSel[boxRunning])
 	}
 	// the snapshot shrinks while the detail is open
 	m, _ = press(m, "enter")
 	m.snap.Running = m.snap.Running[:1]
 	m, _ = press(m, "esc")
-	if m.boxSel[boxJobs] != 0 {
-		t.Errorf("not clamped: %d", m.boxSel[boxJobs])
+	if m.boxSel[boxRunning] != 0 {
+		t.Errorf("not clamped: %d", m.boxSel[boxRunning])
 	}
 }
 
