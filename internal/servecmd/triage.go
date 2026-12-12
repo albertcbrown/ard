@@ -3,10 +3,15 @@ package servecmd
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/controller"
+	depslink "github.com/albertcbrown/ard/internal/deps"
+	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/gitx"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/triage"
 )
 
@@ -33,6 +38,7 @@ func triageLoop(w *wiring) controller.Loop {
 		Wake: w.wakeLoops, Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Log: w.Log,
 		PlanExists: planExists(w),
+		OpenIssues: openIssues(w),
 		MainSHA:    mainSHA(w), MainEntry: mainEntry(w),
 		Approvals: &w.approvals,
 	})
@@ -70,4 +76,44 @@ func mainEntry(w *wiring) func(context.Context, string, string) (triage.TreeEntr
 		e, ok, err := gitx.New("").EntryAt(ctx, w.Root, sha, path)
 		return triage.TreeEntry{Mode: e.Mode, Type: e.Type, Size: e.Size}, ok, err
 	}
+}
+
+// openIssues lists the other open ard: issues with the files their plans name
+// on main, for the triage roles' open-issues.md input.
+func openIssues(w *wiring) func(context.Context, int) ([]agentjob.OpenIssue, error) {
+	return func(ctx context.Context, except int) ([]agentjob.OpenIssue, error) {
+		is, err := w.Reader.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen})
+		if err != nil {
+			return nil, err
+		}
+		g := gitx.New("")
+		if err := g.FetchRef(ctx, w.Root, w.RemoteURL, "+refs/heads/main:"+planRef, w.Token); err != nil {
+			return nil, fmt.Errorf("fetch main: %w", err)
+		}
+		var out []agentjob.OpenIssue
+		for _, i := range is {
+			if i.Number == except || i.IsPR || len(out) >= agentjob.MaxOpenIssues || !hasARDLabel(i.Labels) {
+				continue
+			}
+			o := agentjob.OpenIssue{Number: i.Number, Title: i.Title}
+			b, ok, err := g.FileAt(ctx, w.Root, planRef, fmt.Sprintf(".ard/%d/plan.md", i.Number), closeout.MaxRoleFileBytes)
+			if err == nil && ok {
+				o.Files, _ = depslink.FilesOf(string(b), func(p string) bool {
+					_, ok, err := g.EntryAt(ctx, w.Root, planRef, p)
+					return err == nil && ok
+				})
+			}
+			out = append(out, o)
+		}
+		return out, nil
+	}
+}
+
+func hasARDLabel(ls []string) bool {
+	for _, l := range ls {
+		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+			return true
+		}
+	}
+	return false
 }
