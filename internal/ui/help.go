@@ -1,0 +1,99 @@
+package ui
+
+// helpSection is one titled group of help rows. The title is empty for the
+// text of views that have no page-specific help yet.
+type helpSection struct {
+	Title string
+	Rows  []string
+}
+
+// helpText is the shared help of the views without page-specific help.
+var helpText = []string{
+	"Keys act on the selected issue. Anything that changes GitHub asks first.",
+	"",
+	"Navigate",
+	"  j/k  down/up      move selection (1: box; 5: Do next)",
+	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
+	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+	"  Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow",
+	"  esc               close help; back to the list; collapse the card (detail: up/down job, enter job page, pgup/pgdn text)",
+	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
+	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
+	"",
+	"Views",
+	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
+	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
+	"",
+	"Header meters (top right)",
+	"  cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red critical, - unknown",
+	"  disk shows the fullest volume; c config lists the thresholds; none are shown under executor k8s",
+	"",
+	"Act on the selected issue",
+	"  a                 approve: add ard:approved (asks y/N)",
+	"  h                 needs-human: toggle ard:needs-human (asks y/N)",
+	"  H                 hold: toggle ard:hold (asks y/N)",
+	"  t                 retry: clear ard:executor:failed on a failed issue (asks y/N)",
+	"  o                 open the issue in the browser",
+	"  n                 view 1, Next tick box: wake the selected loop now; on a scanner row, run it now (asks y/N)",
+	"",
+	"Controller",
+	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
+	"  p                 pause / unpause (pause file, asks before unpausing)",
+	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
+	"  R / r  ctrl+l     R (view 2): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
+	"  q                 quit (asks)",
+	"  ctrl+c            stop now",
+	"",
+	"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.",
+}
+
+// helpFor returns the help sections of a view. View 2 (Issues) lists only
+// its own keys; every other view keeps the shared text.
+func helpFor(view int) []helpSection {
+	if view != 2 {
+		return []helpSection{{Rows: helpText}}
+	}
+	return []helpSection{
+		{Rows: []string{
+			"Issues (view 2): every ard issue by stage. Keys act on the selected card.",
+			"Anything that changes GitHub asks first.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  left/right     previous / next stage column",
+			"  j/k  down/up   next / previous card",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          open the issue page (esc comes back here)",
+			"  w              show why this card is waiting, and how to clear it",
+			"  o              open the issue (or PR) in the browser",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: add or remove ard:needs-human",
+			"  H              hold: add or remove ard:hold (ard stops starting work on it)",
+			"  a              approve the plan (cards waiting for approval only)",
+			"  t              retry a failed issue: clear ard:executor:failed",
+		}},
+		// #780 adds f/F and / to this group.
+		{Title: "Choose what you see", Rows: []string{
+			"  n              wake this column's loop (Scanners: run the scanner, y/N)",
+			"  R              reload the issues from GitHub now",
+		}},
+		{Title: "Everywhere", Rows: []string{
+			"  1-5 tab        switch view     c  config     p  pause / unpause",
+			"  + / -          more / fewer job slots       r  redraw     q  quit",
+		}},
+	}
+}
+
+// helpLines flattens helpFor(view) into display lines.
+func helpLines(view int) []string {
+	var out []string
+	for _, s := range helpFor(view) {
+		if s.Title != "" {
+			out = append(out, s.Title)
+		}
+		out = append(out, s.Rows...)
+	}
+	return out
+}
