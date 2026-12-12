@@ -1,14 +1,14 @@
 Ard  o/r  [1 Dashboard]                                                         
 ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%                                  
 ┏━ Issues · 4 open ━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Next tick ──────────────┐
-┃▸ ! #56   needs-human    kimi agent adapt…   $4.00┃│triage       0:52  every …│
-┃  ? #659  not-approved   flaky lock test …   $0.22┃│ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   │
-┃  ~ #643  checks-pending lint: errcheck i…       -┃│                          │
-┃  - #538  idle           docs: findings i…   $0.43┃│merger       1:03  every …│
-┃                                                  ┃│ ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃▸ ! #56   needs-human    kimi agent adapt…   $4.00┃│  loop              next  │
+┃  ? #659  not-approved   flaky lock test …   $0.22┃│  triage             52s  │
+┃  ~ #643  checks-pending lint: errcheck i…       -┃│  merger           1m 3s  │
+┃  - #538  idle           docs: findings i…   $0.43┃│  workers         1m 25s  │
+┃                                                  ┃│  scanners           due  │
 ┃                                                  ┃│                          │
-┃                                                  ┃│workers      1:25  every …│
-┃                                                  ┃│ ▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱   │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
 ┃                                                  ┃│                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────┘
 ┌─ Running 0/3 ────────────────────── pool  + / - ─┐┌─ Budget & limits ────────┐
