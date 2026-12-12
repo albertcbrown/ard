@@ -1,5 +1,5 @@
 ard › o/r › #6  checks pending                                                                       esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (5 of 5)
-! BLOCKED  checks-pending · 02:28 UTC                                                                                                                           
+! BLOCKED  checks-pending · 18:28 PST                                                                                                                           
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      checks-pending: required checks have not passed                                    ┃│ ard:approved                                                 │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
@@ -12,7 +12,7 @@ ard › o/r › #6  checks pending                                              
 ║ 1  wait for the checks or fix them                                                           ║└──────────────────────────────────────────────────────────────┘
 ║ 2  ard picks it up at its next tick.                                                         ║                                                                
 ║                                                                                              ║                                                                
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ issue https://github.com/o/r/issues/6   (o opens it)                                         │                                                                

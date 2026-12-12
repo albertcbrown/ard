@@ -10,6 +10,7 @@ package snapshot
 import (
 	"context"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"math"
 	"sort"
 	"sync"
@@ -38,7 +39,7 @@ type Snapshot struct {
 	// RequireApproval is the config setting that a worker request needs ard:approved.
 	RequireApproval bool
 	TakenAt         time.Time
-	DayFrom         time.Time // 00:00 UTC of TakenAt's day
+	DayFrom         time.Time // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
 	// SessionJobs counts the jobs that ended this session, per role, sorted
@@ -363,7 +364,7 @@ func (t *Taker) Invalidate(issue int) {
 // Take builds a snapshot. It makes no GitHub call.
 func (t *Taker) Take(ctx context.Context) Snapshot {
 	now := t.s.Now().UTC()
-	snap := Snapshot{TakenAt: now, DayFrom: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
+	snap := Snapshot{TakenAt: now, DayFrom: timefmt.Current().DayStart(now)}
 	if !t.s.SessionStart.IsZero() {
 		snap.SessionFrom = t.s.SessionStart.UTC()
 	}
@@ -599,7 +600,7 @@ func stageMatches(k config.Kind, stage string) bool {
 	return false
 }
 
-// issueViews lists issues with a running job or a job that ended today (UTC).
+// issueViews lists issues with a running job or a job that ended today (display zone).
 func (t *Taker) issueViews(ctx context.Context, running, ended []state.Job, fail func(string, error)) []IssueView {
 	type agg struct {
 		jobs   int

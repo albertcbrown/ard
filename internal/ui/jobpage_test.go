@@ -106,7 +106,7 @@ func openedJob(t *testing.T, w, h int, src JobSource) Model {
 
 func TestJobPageFacts(t *testing.T) {
 	out := ansi.Strip(Render(openedJob(t, 120, 40, baseJobs())))
-	for _, want := range []string{"01JOBID", "worker:engineer", "failed", "attempt 3", "04:00:00Z", "04:07:00Z", "7m00s", "$0.42", "in 100", "cache read 4", "tests failed", "ard/7-x", "/pull/9", ".ard/7/worker-engineer.md", ".ard/7/costs/01JOBID.json"} {
+	for _, want := range []string{"01JOBID", "worker:engineer", "failed", "attempt 3", "20:00:00", "20:07:00", "7m00s", "$0.42", "in 100", "cache read 4", "tests failed", "ard/7-x", "/pull/9", ".ard/7/worker-engineer.md", ".ard/7/costs/01JOBID.json"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("frame lacks %q:\n%s", want, out)
 		}

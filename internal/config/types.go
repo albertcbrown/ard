@@ -63,6 +63,13 @@ type Merge struct {
 	MaxUpdatesPerTick int
 }
 
+// Display holds presentation settings.
+type Display struct {
+	// Timezone is an IANA name (display.timezone); empty when unset. The
+	// display zone resolves as ARD_TIMEZONE, this, the system zone, UTC.
+	Timezone string
+}
+
 // PRWatch configures the PR watch loop (#267).
 type PRWatch struct {
 	// PendingTimeout is how long required checks may stay pending on one head
@@ -240,6 +247,7 @@ type Resolved struct {
 	Merge          Merge
 	Stale          Stale
 	PRWatch        PRWatch
+	Display        Display
 	Redact         Redact
 	Sidecars       map[string]Sidecar
 	RolesRepo      *Sidecar // roles_repo: shared role directories; nil = none

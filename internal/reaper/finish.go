@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"log/slog"
 	"math"
 	"sort"
@@ -133,7 +134,7 @@ func quietDetail(st executor.Status) string {
 	if st.LastOutput.IsZero() {
 		return "no output for 10 minutes"
 	}
-	return "no output since " + st.LastOutput.UTC().Format("15:04") + " UTC"
+	return "no output since " + timefmt.Current().Clock(st.LastOutput)
 }
 
 // CloseoutJob maps a state job and its executor handle to a close-out job.

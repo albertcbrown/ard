@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -54,7 +55,7 @@ type Deps struct {
 	Now         func() time.Time
 }
 
-// Loop posts one status-issue comment per reached cap and UTC day. A
+// Loop posts one status-issue comment per reached cap and day (display zone). A
 // budget_capped event written after the comment is the record for #58 and the
 // marker that keeps a restart from posting the notice again.
 type Loop struct {
@@ -172,7 +173,7 @@ func safe(s string) string {
 	return "?"
 }
 
-// Render is the comment for c on the UTC day (2006-01-02). It holds only
+// Render is the comment for c on the display-zone day (2006-01-02). It holds only
 // numbers, the day and config names; no agent text and no "@".
 func Render(c Cap, day string) string {
 	var b strings.Builder
@@ -187,24 +188,24 @@ func Render(c Cap, day string) string {
 	}
 	fmt.Fprintf(&b, "<!-- ard:budget scope=%s day=%s -->\n", strings.ReplaceAll(scope, " ", "-"), day)
 	fmt.Fprintf(&b, "**ard · daily budget reached**\n\n")
-	fmt.Fprintf(&b, "%s is reached for %s (UTC): $%.2f of $%.2f spent.", what, day, c.Spent.USD, c.Limit)
+	fmt.Fprintf(&b, "%s is reached for %s (%s): $%.2f of $%.2f spent.", what, day, timefmt.Current().DayAbbr(day), c.Spent.USD, c.Limit)
 	if c.Spent.Unpriced > 0 {
 		fmt.Fprintf(&b, " %d steps reported no cost and count as $0.", c.Spent.Unpriced)
 	}
 	b.WriteString("\n\nNo new jobs start under this cap; running jobs finish. On a subscription the dollar figure is an estimate.\n\n")
-	fmt.Fprintf(&b, "To raise the cap, change %s in `.ard/config.yaml` through a reviewed pull request. The cap clears at 00:00 UTC.\n", where)
+	fmt.Fprintf(&b, "To raise the cap, change %s in `.ard/config.yaml` through a reviewed pull request. The cap clears at 00:00 %s.\n", where, timefmt.Current().DayAbbr(day))
 	return b.String()
 }
 
-// RenderTokens is the comment for a blocked token cap on the UTC day. It holds
+// RenderTokens is the comment for a blocked token cap on the display-zone day. It holds
 // only numbers, the day and config names; no agent text and no "@".
 func RenderTokens(c TokenCap, day string) string {
 	stage, role := safe(c.Stage), safe(c.Role)
 	var b strings.Builder
 	fmt.Fprintf(&b, "<!-- ard:budget cap=tokens role=%s/%s day=%s -->\n", stage, role, day)
 	b.WriteString("**ard · daily token budget reached**\n\n")
-	fmt.Fprintf(&b, "The daily token budget of %s role `%s` blocks new jobs for %s (UTC): %d of %d tokens used, largest recorded job %d tokens.", stage, role, day, c.Used, c.Cap, c.Worst)
+	fmt.Fprintf(&b, "The daily token budget of %s role `%s` blocks new jobs for %s (%s): %d of %d tokens used, largest recorded job %d tokens.", stage, role, day, timefmt.Current().DayAbbr(day), c.Used, c.Cap, c.Worst)
 	b.WriteString("\n\nNo new jobs of this role start under this cap; running jobs finish.\n\n")
-	fmt.Fprintf(&b, "To raise the cap, change `tokens_per_day` of role `%s` (or the repo-wide value) in `.ard/config.yaml` through a reviewed pull request. The cap clears at 00:00 UTC.\n", role)
+	fmt.Fprintf(&b, "To raise the cap, change `tokens_per_day` of role `%s` (or the repo-wide value) in `.ard/config.yaml` through a reviewed pull request. The cap clears at 00:00 %s.\n", role, timefmt.Current().DayAbbr(day))
 	return b.String()
 }

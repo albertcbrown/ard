@@ -293,7 +293,7 @@ func limBuild(m Model, g dashGlyphs, w int, o limOpts) []string {
 			parts = append(parts, fmt.Sprintf("%d %s unpriced (not in totals)", n, word))
 		}
 		if !sp.Since30d.IsZero() {
-			parts = append(parts, "* since "+sp.Since30d.UTC().Format("Jan 2"))
+			parts = append(parts, "* since "+tz().In(sp.Since30d).Format("Jan 2"))
 		}
 		if len(parts) > 0 {
 			rows = append(rows, dimStyle.Render(padL(Trunc(strings.Join(parts, "; "), w), w)))

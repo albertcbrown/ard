@@ -1,5 +1,5 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
-ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
+ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┏━ Issues · 5 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Next tick ────────────────────────────────────────┐
 ┃▸ ● #659  running        flaky lock test under -race       $0.22┃│  loop              next  every                     │
 ┃  ● #643  running        lint: errcheck in internal/lim…       -┃│  triage             52s     2m                     │
@@ -34,7 +34,7 @@ ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%
 │                                                                ││                                                    │
 └────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
 ┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐
-│02:27:10  approvals 3 issues await ard:approved                                                                       │
-│02:26:53  executor.host_untrusted eng-review can read a key file                                                      │
+│18:27:10  approvals 3 issues await ard:approved                                                                       │
+│18:26:53  executor.host_untrusted eng-review can read a key file                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 1-5 views  tab  ? help  c config  left/right box  j/k select  enter open  o open  a approve  p pause  +/- slots  r redr…

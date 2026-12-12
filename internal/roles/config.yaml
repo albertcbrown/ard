@@ -6,6 +6,13 @@
 # all: every human-filed issue enters.
 intake: { mode: label }
 
+# Time zone for every time ard shows a person (command center, GitHub comments,
+# serve.log) and for the daily budget day. An IANA name such as Europe/Berlin or
+# UTC. Order: ARD_TIMEZONE env var, this key, the system zone, UTC.
+# Stored timestamps stay UTC.
+# display:
+#   timezone: ""
+
 merge:
   # A PR touching any of these waits for a human approval. There is no
   # built-in list: removing an entry removes its gate. An entry ending in /

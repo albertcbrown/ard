@@ -67,7 +67,7 @@ func (g *Gate) tokenDenied(ctx context.Context, cfg *config.Resolved, role confi
 	if first {
 		g.log.Warn("budget.blocked", "cap", "tokens", "role", stage+"/"+role.Name, "used", used, "limit", limit, "worst", worst)
 	}
-	return true, fmt.Sprintf("role daily token budget reached: %d of %d tokens used today (UTC), worst job %d", used, limit, worst)
+	return true, fmt.Sprintf("role daily token budget reached: %d of %d tokens used today (%s), worst job %d", used, limit, zoneAbbr(dayStart), worst)
 }
 
 // TokenCap is one role's token cap and today's figures.
@@ -80,9 +80,9 @@ type TokenCap struct {
 func (c TokenCap) Blocked() bool { return tokenBlocked(c.Used, c.Cap, c.Worst) }
 
 // TokenReport returns every role with a token cap, blocked or not, in config
-// order, and the UTC day start. It logs nothing.
+// order, and the display-zone day start. It logs nothing.
 func (g *Gate) TokenReport(ctx context.Context) ([]TokenCap, time.Time, error) {
-	dayStart := utcDayStart(g.now())
+	dayStart := zoneDayStart(g.now())
 	cfg := g.cfg()
 	if cfg == nil || g.tokens == nil {
 		return nil, dayStart, nil

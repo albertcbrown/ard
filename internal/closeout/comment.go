@@ -2,6 +2,7 @@ package closeout
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/github"
@@ -122,7 +123,7 @@ func evidenceLines(r Record) (before []string, tail string) {
 	}
 	if !p.KeepUntil.IsZero() {
 		before = append(before, fmt.Sprintf("Kept until %s (worktree and host files of job `%s`); add `%s` to hold them longer.",
-			p.KeepUntil.UTC().Format("2006-01-02 15:04 UTC"), r.Job.ID, labels.Keep))
+			timefmt.Current().DateTime(p.KeepUntil), r.Job.ID, labels.Keep))
 	}
 	return before, tail
 }
@@ -138,7 +139,7 @@ func limitLine(c Cause) string {
 		return "Paused for usage limit; re-runs after the reset (" + sanitize(who) + ")."
 	}
 	return fmt.Sprintf("Paused for usage limit until %s (%s); re-runs after the reset.",
-		c.ResetsAt.UTC().Format("2006-01-02 15:04 UTC"), sanitize(who))
+		timefmt.Current().DateTime(c.ResetsAt), sanitize(who))
 }
 
 // RenderComment builds the close-out comment for a record. In dry-run, or

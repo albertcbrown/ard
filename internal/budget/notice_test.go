@@ -23,7 +23,7 @@ type fakeCapper struct {
 }
 
 func (f *fakeCapper) Capped(context.Context) ([]Cap, time.Time, error) {
-	return f.caps, utcDayStart(*f.now), nil
+	return f.caps, zoneDayStart(*f.now), nil
 }
 
 type fakeFx struct {

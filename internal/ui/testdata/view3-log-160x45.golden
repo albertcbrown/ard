@@ -1,18 +1,18 @@
 Ard v0.1.2  o/r  [3 Master-detail]                                                                                                                              
-ok  02:28 UTC  today $0.00                                                                                                                                      
+ok  18:28 PST  today $0.00                                                                                                                                      
 ┏━ Issues · 3 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓╔═ #643  lint: errcheck in internal/limits ══════════════════════════════════════════════════════╗
 ┃ NEEDS YOU · blocked                                        ┃║  Why   Plan   Jobs  [ Log ]  Labels                                                            ║
 ┃   ! #56   needs-human   kimi agent adapter                 ┃║ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ║
 ┃   ! #240  review failed limits: post pause/resume notices …┃║ live · following · parsed                                                                      ║
-┃                                                            ┃║ 02:27:04  ● claim     issue=643 role=engineer                                                  ║
-┃ NEEDS YOU · approve to start  (a)                          ┃║ 02:28:04  ▸ thinking  The test failure is in fit(); the golden was recorded before the layout  ║
+┃                                                            ┃║ 18:27:04  ● claim     issue=643 role=engineer                                                  ║
+┃ NEEDS YOU · approve to start  (a)                          ┃║ 18:28:04  ▸ thinking  The test failure is in fit(); the golden was recorded before the layout  ║
 ┃   ? #659  not approved  flaky lock test under -race        ┃║                       change, so the expected widths no longer match what the renderer         ║
 ┃   ? #660  not approved  committer: retry push on transient…┃║                       produces.                                                                ║
-┃                                                            ┃║ 02:28:04  ▸ tool      Read internal/ui/dashboard.go                                            ║
-┃ WAITING · nothing for you to do                            ┃║ 02:28:04  ◂ result    package ui (120 lines)                                                   ║
-┃ ▸ ● #643  running       lint: errcheck in internal/limits  ┃║ 02:28:04  ▸ text      I'll change scannerRow to take a layout.                                 ║
-┃                                                            ┃║ 02:28:04  ▸ error     api retry: rate_limit                                                    ║
-┃ DONE                                                       ┃║ 02:29:04  ● close-out issue=643 ok                                                             ║
+┃                                                            ┃║ 18:28:04  ▸ tool      Read internal/ui/dashboard.go                                            ║
+┃ WAITING · nothing for you to do                            ┃║ 18:28:04  ◂ result    package ui (120 lines)                                                   ║
+┃ ▸ ● #643  running       lint: errcheck in internal/limits  ┃║ 18:28:04  ▸ text      I'll change scannerRow to take a layout.                                 ║
+┃                                                            ┃║ 18:28:04  ▸ error     api retry: rate_limit                                                    ║
+┃ DONE                                                       ┃║ 18:29:04  ● close-out issue=643 ok                                                             ║
 ┃   + #538  done                                             ┃║                                                                                                ║
 ┃                                                            ┃║                                                                                                ║
 ┃ ! blocked  ? needs approval  ~ waiting  ● running  + done  ┃║                                                                                                ║

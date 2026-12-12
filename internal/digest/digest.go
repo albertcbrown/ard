@@ -1,11 +1,12 @@
 // Package digest posts the daily status-issue digest: queue depth by label,
-// jobs run, failures and spend for the previous UTC day.
+// jobs run, failures and spend for the previous day in the display zone.
 package digest
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -51,7 +52,7 @@ type Deps struct {
 	Now         func() time.Time
 }
 
-// Loop posts one digest comment per UTC day. The digest event written after
+// Loop posts one digest comment per display-zone day. The digest event written after
 // the comment is the marker that keeps a restart from posting it again.
 type Loop struct {
 	d  Deps
@@ -88,10 +89,10 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	if issue == 0 {
 		return nil
 	}
-	now := l.d.Now().UTC()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	from := today.Add(-24 * time.Hour)
-	day := from.Format("2006-01-02")
+	zone := timefmt.Current()
+	today := zone.DayStart(l.d.Now())
+	from := zone.DayStart(today.Add(-time.Hour))
+	day := zone.Day(from)
 
 	evs, err := l.d.Store.Events(ctx, state.EventFilter{Kind: state.EventDigest, Since: today})
 	if err != nil {

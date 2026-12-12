@@ -23,6 +23,7 @@ internal/agent/             Adapter interface, Spec/Result types, Registry (pure
 internal/agent/claude/      Claude Code adapter (`claude -p`, stream-json parser)
 internal/agent/kimi/        Kimi Code adapter (`kimi -p`, stream-json parser; Docker-only)
 internal/modelauth/         picks one model credential per adapter (OAuth token or API key) from the controller env and carries its value to the executor; never logged
+internal/timefmt/           display time zone: resolution (ARD_TIMEZONE, config, system, UTC), formatters, day boundaries
 internal/state/             SQLite controller and scanner state (sqlitex, scannerdb)
 internal/scanner/           scanner pipeline: findings, markers, reconcile, diff, group, ExecEngine, AgentEngine (prompt.txt scanners), Engines, the pre-filing guard, the scanners Loop, rebuild
 internal/costblock/         the issue body's ard-owned cost block: render, strict parse, strip (admission), splice, per-issue Locks; leaf, stdlib only

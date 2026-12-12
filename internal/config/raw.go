@@ -39,6 +39,7 @@ type rawConfig struct {
 	sidecars               map[string]rawSidecar
 	rolesRepo              *rawSidecar
 	overrides              []rawOverrideRef
+	displayTimezone        *string // display.timezone
 }
 
 // rawIntervals keeps every interval optional so defaults can tell "unset"
@@ -145,6 +146,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseRolesRepo(value, cfgPath)...)
 		case "overrides":
 			errs = append(errs, raw.parseOverrides(value, cfgPath)...)
+		case "display":
+			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
 		default:
 			errs = append(errs, &Error{File: cfgPath, Key: name, Msg: "unknown key"})
 		}
@@ -284,6 +287,26 @@ func (raw *rawConfig) parseStale(n *yaml.Node, file string) Errors {
 			errs = append(errs, decodeValue(value, file, "stale.suppress_for", &raw.stale.suppressFor)...)
 		default:
 			errs = append(errs, &Error{File: file, Key: "stale." + key.Value, Msg: "unknown key (want inactive_for or suppress_for)"})
+		}
+	}
+	return errs
+}
+
+func (raw *rawConfig) parseDisplay(n *yaml.Node, file string) Errors {
+	var errs Errors
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "display", Msg: "must be a mapping"}}
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		switch key.Value {
+		case "timezone":
+			errs = append(errs, decodeValue(value, file, "display.timezone", &raw.displayTimezone)...)
+		default:
+			errs = append(errs, &Error{File: file, Key: "display." + key.Value, Msg: "unknown key (want timezone)"})
 		}
 	}
 	return errs
