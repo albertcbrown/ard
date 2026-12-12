@@ -135,15 +135,20 @@ func (r *cachingReader) cacheIssues(hits []github.Issue) {
 			r.cache.Remove(h.Number)
 			continue
 		}
-		var ard []string
-		for _, l := range h.Labels {
-			if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
-				ard = append(ard, l)
-			}
-		}
-		open = append(open, snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard})
+		open = append(open, cachedIssue(h))
 	}
 	r.cache.Add(r.now(), open...)
+}
+
+// cachedIssue converts a listed issue for the cache, keeping the ard: labels only.
+func cachedIssue(h github.Issue) snapshot.CachedIssue {
+	var ard []string
+	for _, l := range h.Labels {
+		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
+			ard = append(ard, l)
+		}
+	}
+	return snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard}
 }
 
 // startHostSampler starts the host CPU, memory and disk sampler for ~/.ard

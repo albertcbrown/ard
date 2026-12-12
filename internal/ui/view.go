@@ -203,11 +203,11 @@ func (m Model) footer() string {
 		footer = "quit? y/n"
 	}
 	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
-		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  r redraw  q quit"
+		footer = "1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  a approve  o open  p pause  R reload  r redraw  q quit"
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 		}
-		if m.runNow != nil && m.stage == stIntake {
+		if m.runNow != nil && m.stage == stIntake && len(buildStages(m.snap, m.clock())[stIntake].Cards) > 0 {
 			footer = strings.Replace(footer, "o open", "o open  n run now", 1)
 		}
 		if m.cardIssue() == 0 {
@@ -348,7 +348,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  r  ctrl+l         wipe and redraw the whole screen",
+	"  R / r  ctrl+l     R (view 2): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
 	"",
