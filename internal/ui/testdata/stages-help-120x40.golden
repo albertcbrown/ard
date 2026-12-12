@@ -15,7 +15,7 @@
 ║   a              approve the plan (cards waiting for approval only)                                                  ║
 ║   t              retry a failed issue: clear ard:executor:failed                                                     ║
 ║ Choose what you see                                                                                                  ║
-║   n              wake this column's loop now                                                                         ║
+║   n              wake this column's loop (Scanners: run the scanner, y/N)                                            ║
 ║   R              reload the issues from GitHub now                                                                   ║
 ║ Everywhere                                                                                                           ║
 ║   1-5 tab        switch view     c  config     p  pause / unpause                                                    ║

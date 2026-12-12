@@ -1,20 +1,18 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                                                                                                             
 ok  02:34 UTC  today $0.00                                                                                                                                                                              
-┏━ Intake · triage (0) ━━━━━━━━━━┓┌─ Waiting on you (3) ───────────┐┌─ Work (1) ────────────────────┐┌─ Review (2) ──────────────────┐┌─ Merge · CI (1) ──────────────┐┌─ Done · today (1) ────────────┐
-┃ triage in 1:30 · scanners in 1…┃│ a approve · enter open         ││ workers in 1:30               ││ reviewers in 1:30             ││ merger in 1:30                ││ costs in 1:30                 │
-┃                                ┃│   ? #659  not approved        -││   ● #56  running         $0.09││   ● #240   running           -││   ~ PR#643  checks-pending   -││   + #538  merger  done  $0.43 │
-┃ nothing                        ┃│     engineer                   ││     engineer                  ││     eng-review                ││     -                         ││     docs: github/query        │
-┃                                ┃│     flaky lock test -race      ││     kimi agent adapter        ││     limits: pause/resume      ││     held by merger            ││                               │
+┏━ Waiting on you (3) ━━━━━━━━━━━┓┌─ Scanners (0) ─────────────────┐┌─ Work (1) ────────────────────┐┌─ Review (2) ──────────────────┐┌─ Merge · CI (1) ──────────────┐┌─ Done · today (1) ────────────┐
+┃ a approve · enter open         ┃│ scanners in 1:30               ││ workers in 1:30               ││ reviewers in 1:30             ││ merger in 1:30                ││ costs in 1:30                 │
+┃ > ? #659  not approved        -┃│                                ││   ● #56  running         $0.09││   ● #240   running           -││   ~ PR#643  checks-pending   -││   + #538  merger  done  $0.43 │
+┃     engineer                   ┃│ none                           ││     engineer                  ││     eng-review                ││     -                         ││     docs: github/query        │
+┃     flaky lock test -race      ┃│                                ││     kimi agent adapter        ││     limits: pause/resume      ││     held by merger            ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
-┃                                ┃│   ? #660  not approved        -││                               ││   ~ queue  queued x1         -││                               ││                               │
-┃                                ┃│     engineer                   ││                               ││     eng-review                ││                               ││                               │
-┃                                ┃│     committer: push retry      ││                               ││     review waiting for a slot ││                               ││                               │
+┃   ? #660  not approved        -┃│                                ││                               ││   ~ queue  queued x1         -││                               ││                               │
+┃     engineer                   ┃│                                ││                               ││     eng-review                ││                               ││                               │
+┃     committer: push retry      ┃│                                ││                               ││     review waiting for a slot ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
-┃                                ┃│   ? #622  not approved        -││                               ││                               ││                               ││                               │
-┃                                ┃│     engineer                   ││                               ││                               ││                               ││                               │
-┃                                ┃│     missing-tests: budget      ││                               ││                               ││                               ││                               │
-┃                                ┃│                                ││                               ││                               ││                               ││                               │
-┃                                ┃│                                ││                               ││                               ││                               ││                               │
+┃   ? #622  not approved        -┃│                                ││                               ││                               ││                               ││                               │
+┃     engineer                   ┃│                                ││                               ││                               ││                               ││                               │
+┃     missing-tests: budget      ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
@@ -30,9 +28,11 @@ ok  02:34 UTC  today $0.00
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
+┃                                ┃└────────────────────────────────┘│                               ││                               ││                               ││                               │
+┃                                ┃┌─ Triage (0) ───────────────────┐│                               ││                               ││                               ││                               │
+┃                                ┃│ triage in 1:30                 ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
-┃                                ┃│                                ││                               ││                               ││                               ││                               │
-┃                                ┃│                                ││                               ││                               ││                               ││                               │
+┃                                ┃│ none                           ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
@@ -57,4 +57,4 @@ ok  02:34 UTC  today $0.00
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┃                                ┃│                                ││                               ││                               ││                               ││                               │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────┘└───────────────────────────────┘└───────────────────────────────┘└───────────────────────────────┘└───────────────────────────────┘
-←/→ stage  j/k move  enter: nothing to open  R reload  ? help                                                                                                                                           
+←/→ stage  j/k move  enter open  R reload  ? help                                                                                                                                                       

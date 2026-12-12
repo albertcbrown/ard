@@ -76,7 +76,7 @@ func helpFor(view int) []helpSection {
 		}},
 		// #780 adds f/F and / to this group.
 		{Title: "Choose what you see", Rows: []string{
-			"  n              wake this column's loop now",
+			"  n              wake this column's loop (Scanners: run the scanner, y/N)",
 			"  R              reload the issues from GitHub now",
 		}},
 		{Title: "Everywhere", Rows: []string{

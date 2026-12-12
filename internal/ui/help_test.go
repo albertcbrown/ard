@@ -141,24 +141,29 @@ func TestStagesHoldPromptKeepsBoard(t *testing.T) {
 func TestStagesNWakesLoop(t *testing.T) {
 	var kind, name string
 	m := stagesFullModel().WithRunNow(func(k, n string) (string, error) { kind, name = k, n; return "woke " + n, nil })
-	m.stage = stWork
-	m, cmd := press(m, "n")
-	if cmd == nil {
-		t.Fatal("no command")
+	for st, want := range map[int]string{stWork: "workers", stReview: "reviewers", stMerge: "merger"} {
+		kind, name = "", ""
+		m.stage, m.card = st, 0
+		_, cmd := press(m, "n")
+		if cmd == nil {
+			t.Fatalf("column %d: no command", st)
+		}
+		cmd()
+		if kind != "loop" || name != want {
+			t.Fatalf("column %d: woke %q %q, want %q", st, kind, name, want)
+		}
 	}
-	cmd()
-	if kind != "loop" || name != "workers" {
-		t.Fatalf("woke %q %q", kind, name)
-	}
-	m.stage = stDone
-	m, cmd = press(m, "n")
-	if cmd != nil || m.toast != "no loop for this column" {
-		t.Fatalf("done column: cmd=%v toast=%q", cmd != nil, m.toast)
+	for _, st := range []int{stYou, stDone} {
+		m.stage, m.toast = st, ""
+		m2, cmd := press(m, "n")
+		if cmd != nil || m2.toast != "no loop for this column" {
+			t.Fatalf("column %d: cmd=%v toast=%q", st, cmd != nil, m2.toast)
+		}
 	}
 	m = stagesFullModel()
 	m.runNow = nil
 	m.stage = stWork
-	if m, cmd = press(m, "n"); cmd != nil || m.toast != "" {
+	if m, cmd := press(m, "n"); cmd != nil || m.toast != "" {
 		t.Fatal("n without runNow did something")
 	}
 }

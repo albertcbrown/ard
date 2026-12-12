@@ -1,15 +1,15 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                             
 ok  02:34 UTC  today $0.00                                                                                              
-┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Waiting on you (3) ─────────────────────────────────────┐
-┃ triage in 1:30 · scanners in 1:30                        ┃│ a approve · enter open                                   │
-┃                                                          ┃│   ? #659  engineer  not approved  -  flaky lock test -ra…│
-┃ nothing                                                  ┃│   ? #660  engineer  not approved  -  committer: push ret…│
-┃                                                          ┃│   ? #622  engineer  not approved  -  missing-tests: budg…│
+┏━ Waiting on you (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Scanners (0) ───────────────────────────────────────────┐
+┃ a approve · enter open                                   ┃│ scanners in 1:30                                         │
+┃ > ? #659  engineer  not approved  -  flaky lock test -ra…┃│                                                          │
+┃   ? #660  engineer  not approved  -  committer: push ret…┃│ none                                                     │
+┃   ? #622  engineer  not approved  -  missing-tests: budg…┃│                                                          │
+┃                                                          ┃└──────────────────────────────────────────────────────────┘
+┃                                                          ┃┌─ Triage (0) ─────────────────────────────────────────────┐
+┃                                                          ┃│ triage in 1:30                                           │
 ┃                                                          ┃│                                                          │
-┃                                                          ┃│                                                          │
-┃                                                          ┃│                                                          │
-┃                                                          ┃│                                                          │
-┃                                                          ┃│                                                          │
+┃                                                          ┃│ none                                                     │
 ┃                                                          ┃│                                                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
 ┌─ Work (1) ───────────────────────────────────────────────┐┌─ Review (2) ─────────────────────────────────────────────┐
@@ -37,4 +37,4 @@ ok  02:34 UTC  today $0.00
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-←/→ stage  j/k move  enter: nothing to open  R reload  ? help                                                           
+←/→ stage  j/k move  enter open  R reload  ? help                                                                       
