@@ -207,6 +207,9 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 		}
+		if m.runNow != nil && m.stage == stIntake {
+			footer = strings.Replace(footer, "o open", "o open  n run now", 1)
+		}
 		if m.cardIssue() == 0 {
 			footer = strings.Replace(footer, "enter detail", "enter: nothing to open", 1)
 		} else {

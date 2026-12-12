@@ -1,30 +1,30 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                                                                     
 ok  02:34 UTC  today $0.00                                                                                                                                      
-┏━ Intake · triage (0) ━━━┓┌─ Waiting on you (3) ────┐┌─ Work (1) ──────────────┐┌─ Review (2) ────────────┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
-┃ triage in 1:30 · scanne…┃│ a approve · enter open  ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
-┃                         ┃│   ? #659  not approved  ││   ● #56  running   $0.09││   ● #240   running     -││   ~ PR#643  checks-pen…││   + #538  done    $0.43│
-┃ nothing                 ┃│     engineer            ││     engineer            ││     eng-review          ││     -                  ││     merger             │
-┃                         ┃│     -                   ││     kimi agent adapter  ││     limits: pause/resume││     -                  ││     docs: github/query │
-┃                         ┃│     flaky lock test -ra…││                         ││                         ││     held by merger     ││                        │
+┏━ Waiting on you (3) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (1) ──────────────┐┌─ Review (2) ────────────┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
+┃ a approve · enter open  ┃│ scanners in 1:30        ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
+┃ > ? #659  not approved  ┃│                         ││   ● #56  running   $0.09││   ● #240   running     -││   ~ PR#643  checks-pen…││   + #538  done    $0.43│
+┃     engineer            ┃│ none                    ││     engineer            ││     eng-review          ││     -                  ││     merger             │
+┃     -                   ┃│                         ││     kimi agent adapter  ││     limits: pause/resume││     -                  ││     docs: github/query │
+┃     flaky lock test -ra…┃│                         ││                         ││                         ││     held by merger     ││                        │
 ┃                         ┃│                         ││                         ││   ~ queue  queued x1   -││                        ││                        │
-┃                         ┃│   ? #660  not approved  ││                         ││     eng-review          ││                        ││                        │
-┃                         ┃│     engineer            ││                         ││     review waiting for …││                        ││                        │
-┃                         ┃│     -                   ││                         ││                         ││                        ││                        │
-┃                         ┃│     committer: push ret…││                         ││                         ││                        ││                        │
+┃   ? #660  not approved  ┃│                         ││                         ││     eng-review          ││                        ││                        │
+┃     engineer            ┃│                         ││                         ││     review waiting for …││                        ││                        │
+┃     -                   ┃│                         ││                         ││                         ││                        ││                        │
+┃     committer: push ret…┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│   ? #622  not approved  ││                         ││                         ││                        ││                        │
-┃                         ┃│     engineer            ││                         ││                         ││                        ││                        │
-┃                         ┃│     -                   ││                         ││                         ││                        ││                        │
-┃                         ┃│     missing-tests: budg…││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃   ? #622  not approved  ┃│                         ││                         ││                         ││                        ││                        │
+┃     engineer            ┃│                         ││                         ││                         ││                        ││                        │
+┃     -                   ┃│                         ││                         ││                         ││                        ││                        │
+┃     missing-tests: budg…┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃                         ┃└─────────────────────────┘│                         ││                         ││                        ││                        │
+┃                         ┃┌─ Triage (0) ────────────┐│                         ││                         ││                        ││                        │
+┃                         ┃│ triage in 1:30          ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃                         ┃│ none                    ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
@@ -42,4 +42,4 @@ ok  02:34 UTC  today $0.00
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────┘└─────────────────────────┘└─────────────────────────┘└────────────────────────┘└────────────────────────┘
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  a approve  o open  p pause  r redraw  q quit                                     
+1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  w why  a approve  o open  p pause  r redraw  q quit                                        
