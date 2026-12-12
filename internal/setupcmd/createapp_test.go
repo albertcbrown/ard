@@ -435,3 +435,16 @@ func TestOpenBrowser(t *testing.T) {
 		}
 	})
 }
+
+func TestCreateAppExported(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	e, out := testEnv(false)
+	err := CreateApp(ctx, e, github.Repo{Owner: "acme", Name: "r"}, CreateAppOpts{KeyPath: filepath.Join(t.TempDir(), "k.pem")})
+	if err == nil || !strings.Contains(err.Error(), "look up owner acme") {
+		t.Fatalf("err = %v", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q", out.String())
+	}
+}
