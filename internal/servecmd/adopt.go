@@ -60,14 +60,16 @@ func heldJobs(ctx context.Context, l jobLister) ([]pool.Held, error) {
 // when non-nil, is the pool's Options.Limited: it keeps candidates whose
 // account or model family is out of quota from starting. budget, when
 // non-nil, is the pool's Options.Budget: it refuses candidates at a daily cap.
+// disk, when non-nil, is the pool's Options.Disk: it refuses candidates while
+// free disk is low.
 // annotate, when given, is the pool's Options.Annotate (the one-job rule).
-func adoptPool(ctx context.Context, l jobLister, maxPods int, log *slog.Logger, limited func(pool.Candidate) time.Time, budget func(pool.Candidate) (bool, string), annotate ...func(pool.Candidate) pool.Candidate) (*pool.Pool, error) {
+func adoptPool(ctx context.Context, l jobLister, maxPods int, log *slog.Logger, limited func(pool.Candidate) time.Time, budget, disk func(pool.Candidate) (bool, string), annotate ...func(pool.Candidate) pool.Candidate) (*pool.Pool, error) {
 	held, err := heldJobs(ctx, l)
 	if err != nil {
 		return nil, err
 	}
 	log.Info("pool.adopt", "held", len(held), "max", maxPods)
-	opts := pool.Options{Max: maxPods, Held: held, Log: log, Limited: limited, Budget: budget}
+	opts := pool.Options{Max: maxPods, Held: held, Log: log, Limited: limited, Budget: budget, Disk: disk}
 	if len(annotate) > 0 {
 		opts.Annotate = annotate[0]
 	}

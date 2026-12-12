@@ -29,6 +29,7 @@ const (
 	ReasonSlot    = "slot"    // ready, waiting for a free slot
 	ReasonLimited = "limited" // account or model family is out of quota
 	ReasonBudget  = "budget"  // a daily cap is reached
+	ReasonDisk    = "disk"    // free disk is low
 )
 
 // Snapshot is a point-in-time view. Errors holds one line per source that
@@ -88,7 +89,7 @@ type PoolView struct {
 type Waiting struct {
 	Class  string
 	Role   string
-	Reason string // ReasonSlot, ReasonLimited or ReasonBudget
+	Reason string // ReasonSlot, ReasonLimited, ReasonBudget or ReasonDisk
 	Count  int
 	Oldest time.Duration // slot waits only
 }
@@ -313,6 +314,14 @@ type Sources struct {
 	Now         func() time.Time
 	// Host supplies host CPU, memory and disk readings (optional).
 	Host HostSource
+	// Disk reports the low-disk pool gate (optional).
+	Disk DiskSource
+}
+
+// DiskSource reports whether the pool has paused new jobs for low disk, with
+// the lowest free bytes and that volume's path. It must not block long.
+type DiskSource interface {
+	DiskPaused() (paused bool, free uint64, path string)
 }
 
 // HostSource gives the latest host readings. Host must never block.
@@ -482,8 +491,11 @@ func poolView(st pool.Stats) PoolView {
 	for c, rs := range st.RefusedBy {
 		for _, r := range rs {
 			reason := ReasonLimited
-			if r.Reason == pool.DeniedBudget {
+			switch r.Reason {
+			case pool.DeniedBudget:
 				reason = ReasonBudget
+			case pool.DeniedDisk:
+				reason = ReasonDisk
 			}
 			v.Waiting = append(v.Waiting, Waiting{Class: c.String(), Role: r.Role, Reason: reason, Count: r.Count})
 		}

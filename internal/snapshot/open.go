@@ -165,6 +165,7 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	t.mu.Unlock()
 	snap.Config = t.configView(snap, cfg, host)
 	t.deriveHost(snap)
+	t.deriveDisk(snap)
 
 	snap.NeedsYou = sortNeeds(snap.NeedsYou)
 
@@ -209,5 +210,20 @@ func (t *Taker) deriveHost(snap *Snapshot) {
 				Text:  fmt.Sprintf("disk almost full: %.1f GiB free on %s", float64(v.Free)/hoststat.GiB, v.Path),
 				Clear: "free disk space (old worktrees, Docker images, logs under ~/.ard)"})
 		}
+	}
+}
+
+// deriveDisk adds the disk-paused NeedsYou item while the pool's low-disk gate
+// is closed. It runs under executor k8s too: the gate then watches the
+// controller's own volume.
+func (t *Taker) deriveDisk(snap *Snapshot) {
+	if t.s.Disk == nil {
+		return
+	}
+	if paused, _, _ := t.s.Disk.DiskPaused(); paused {
+		snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "disk-paused",
+			Text:  "disk low: ard paused new jobs",
+			Clear: "free disk space (old worktrees, Docker images, logs under ~/.ard); jobs resume above 3 GiB free"})
+		snap.NeedsYou = sortNeeds(snap.NeedsYou)
 	}
 }
