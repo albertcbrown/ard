@@ -1,13 +1,17 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This turns the Dashboard's Jobs box into a per-role table: job counts for this session plus spend for session, 24h, 7d and 30d, with the running-job lines removed and a job count in the title. The request is clear and the owner settled the open questions in the comments. It cannot start yet, though. Its 24h/7d/30d per-role figures must come from the shared multi-period spend query that #750 adds, and that query is not in the codebase yet.
+The Dashboard's Jobs box becomes a per-role table. Each role row shows the jobs that ended this session and its spend for session, 24h, 7d and 30d. The running-job lines go, and the title shows a job count. The earlier run blocked this on #750, but that work is now on main: the store has `SpendPeriods` and `RoleSpend` carries `Last24h`, `Last7d` and `Last30d`. So this can now go to planning and implementation.
 
 ## Routing
-None yet. Once #750 lands, this should go to triage:engineer, which is the only triage role here, for steps and a test plan. It touches the snapshot, internal/ui, goldens and docs/proposal.md. After that, worker engineer implements it.
+- triage:engineer: implementation steps and a test plan. The change covers session job counts in the snapshot, the S/M/L table and drop order in internal/ui, regenerated and new goldens, and the view 1 paragraph in docs/proposal.md.
+- worker engineer: code, tests, goldens and the docs update.
 
 ## Open issues
-- Waiting on #750. It has a plan, but the multi-period spend query is not merged: internal/state/usage.go has only SpendSince and SpendBetween. If both issues ran at the same time they would also clash in the snapshot's RoleSpend, the StateSource interface and the dashboard goldens.
-- Running this issue's lead triage again after #750 merges should route it to triage:engineer and worker engineer.
+- This repository's only triage role is engineer. The issue also contains UI and docs decisions that a designer or documentation planner would normally review. The issue's designer section and the owner's comment already settle them.
+- The engineer should check whether `CountEndedSince` is already on the snapshot's `StateSource` interface. If it is not, adding it means updating every test fake, as #750 had to.
+- The owner kept job counts to this session only. So no index on `jobs.ended_at` is needed, and none should be added.
