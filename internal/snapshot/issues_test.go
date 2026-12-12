@@ -152,6 +152,10 @@ func TestConfigViewFromResolved(t *testing.T) {
 	if cv.Stages[1].Roles[0].Host || !cv.Stages[1].Roles[1].Host || cv.Stages[1].Roles[0].Model != "m1" || cv.Stages[1].Roles[1].Agent != "claude" {
 		t.Fatalf("worker roles = %+v", cv.Stages[1].Roles)
 	}
+	last := cv.Intervals[len(cv.Intervals)-1]
+	if last.Name != "issues" {
+		t.Fatalf("last interval = %+v, want issues", last)
+	}
 	if cv.Intervals[2].D != 5*time.Minute || cv.Limits[0].Pct != "75%" {
 		t.Fatalf("intervals/limits = %+v %+v", cv.Intervals, cv.Limits)
 	}
@@ -204,5 +208,51 @@ func TestTakeIdleFromOutcomes(t *testing.T) {
 	oc := outControl{o: map[string]controller.TickOutcome{"workers": {At: now, Skips: map[string]int{controller.SkipBusy: 2}}}}
 	if snap := taker(Sources{Control: oc}).Take(context.Background()); snap.Idle.Code != IdleIssueBusy {
 		t.Fatalf("Idle = %+v", snap.Idle)
+	}
+}
+
+func TestReplaceDropsMissingAndBounds(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	c := NewIssueCache()
+	c.Add(now, CachedIssue{Number: 1}, CachedIssue{Number: 2})
+	var in []CachedIssue
+	for i := 2; i < 2+IssueCacheCap+5; i++ {
+		in = append(in, CachedIssue{Number: i, Title: "t"})
+	}
+	later := now.Add(time.Minute)
+	c.Replace(later, in)
+	got, asOf := c.View(later)
+	if len(got) != IssueCacheCap || got[0].Number != 7 || !asOf.Equal(later) {
+		t.Fatalf("got %d issues from #%d as of %v", len(got), got[0].Number, asOf)
+	}
+}
+
+// The issues loop's listing carries no blockers: Replace keeps the ones the
+// triage gate recorded, as Add does.
+func TestReplaceKeepsRecordedBlockers(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	c := NewIssueCache()
+	c.SetBlockers(5, []Blocker{{Name: "#4", State: "open"}})
+	c.Replace(now, []CachedIssue{{Number: 5}, {Number: 6}})
+	got, _ := c.View(now)
+	if len(got) != 2 || len(got[0].Blockers) != 1 || got[0].Blockers[0].Name != "#4" || got[1].Blockers != nil {
+		t.Fatalf("got %+v, want #5 blocked by #4 and #6 with none", got)
+	}
+}
+
+func TestReplaceClosedBounded(t *testing.T) {
+	c := NewIssueCache()
+	var in []CachedIssue
+	for i := 1; i <= IssueCacheCap+3; i++ {
+		in = append(in, CachedIssue{Number: i})
+	}
+	c.ReplaceClosed(in)
+	got := c.Closed()
+	if len(got) != IssueCacheCap || got[0].Number != 4 {
+		t.Fatalf("closed = %d from #%d", len(got), got[0].Number)
+	}
+	c.ReplaceClosed(nil)
+	if len(c.Closed()) != 0 {
+		t.Error("closed not replaced")
 	}
 }
