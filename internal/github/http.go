@@ -568,6 +568,24 @@ func (h *HTTP) BlockedBy(ctx context.Context, n int) ([]IssueRef, error) {
 	return items, h.fail(ctx, fmt.Sprintf("list blocked by %d", n), n, err)
 }
 
+// AddBlockedBy marks issue n as blocked by the issue blocker of this
+// repository. The API takes the blocker's numeric issue id, so it is looked up
+// first. Adding a link that exists is a conflict from GitHub, reported as
+// ErrConflict or ErrValidation by the shared error mapping.
+func (h *HTTP) AddBlockedBy(ctx context.Context, n, blocker int) error {
+	b, err := h.GetIssue(ctx, blocker)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("repos/%s/%s/issues/%d/dependencies/blocked_by", h.o(), h.r(), n)
+	req, err := h.gh.NewRequest(ctx, http.MethodPost, path, map[string]int64{"issue_id": b.ID})
+	if err != nil {
+		return err
+	}
+	_, err = h.gh.Do(req, nil)
+	return h.fail(ctx, fmt.Sprintf("add blocked by %d on %d", blocker, n), n, err)
+}
+
 // ListLabels returns every label of the repository, following all pages.
 func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	opts := &gogh.ListOptions{PerPage: 100}

@@ -12,6 +12,7 @@ import (
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	depslink "github.com/albertcbrown/ard/internal/deps"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/gitx"
@@ -76,11 +77,12 @@ func (w *wiring) closer() *closeout.Closer {
 		BaseFile: func(ctx context.Context, _, rev, path string, maxBytes int64) ([]byte, bool, error) {
 			return gitx.New("").FileAt(ctx, w.Root, rev, path, maxBytes)
 		},
-		PR:         getPR,
-		Repo:       w.Repo,
-		StagingDir: staging,
-		Log:        w.Log,
-		Wake:       w.wakeLoops,
+		PR:           getPR,
+		Repo:         w.Repo,
+		StagingDir:   staging,
+		Log:          w.Log,
+		Wake:         w.wakeLoops,
+		Dependencies: w.dependencies(),
 	})
 	return w.cl
 }
@@ -325,5 +327,42 @@ func (w *wiring) parseFunc() reaper.ParseFunc {
 			return res, nil // a killed job has no result event: the partial result is the answer
 		}
 		return res, err
+	}
+}
+
+// dependencies returns the close-out hook that sets Blocked by links after a
+// triage engineer finishes (#757). Plans and the tree are read from main.
+func (w *wiring) dependencies() func(context.Context, int, []closeout.BlockedBy) {
+	if w.Reader == nil || w.Store == nil || w.Effects == nil {
+		return nil
+	}
+	g := gitx.New("")
+	sync := func(ctx context.Context) (string, error) {
+		if err := g.FetchRef(ctx, w.Root, w.RemoteURL, "+refs/heads/main:"+planRef, w.Token); err != nil {
+			return "", fmt.Errorf("fetch main: %w", err)
+		}
+		return planRef, nil
+	}
+	rn := &depslink.Runner{
+		Issues: func(ctx context.Context) ([]github.Issue, error) {
+			return w.Reader.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen})
+		},
+		BlockedBy: w.Reader.BlockedBy,
+		Store:     w.Store, Effects: w.Effects,
+	}
+	rn.PlanText = func(ctx context.Context, n int) (string, bool, error) {
+		b, ok, err := g.FileAt(ctx, w.Root, planRef, fmt.Sprintf(".ard/%d/plan.md", n), closeout.MaxRoleFileBytes)
+		return string(b), ok, err
+	}
+	rn.Exists = func(ctx context.Context, p string) bool {
+		_, ok, err := g.EntryAt(ctx, w.Root, planRef, p)
+		return err == nil && ok
+	}
+	return func(ctx context.Context, issue int, suggested []closeout.BlockedBy) {
+		if _, err := sync(ctx); err != nil {
+			w.Log.Warn("deps: main unavailable", "issue", issue, "error", err)
+			return
+		}
+		rn.Run(ctx, issue, suggested)
 	}
 }
