@@ -649,8 +649,12 @@ func TestRunNowOnIntake(t *testing.T) {
 		t.Fatalf("ran %s %s", kind, name)
 	}
 	m.stage, m.card = stWork, 0
-	if _, cmd = send(m, "n"); cmd != nil {
-		t.Fatal("n on Work must do nothing")
+	if _, cmd = send(m, "n"); cmd == nil {
+		t.Fatal("n on Work: no cmd")
+	}
+	cmd()
+	if kind != "loop" || name != "workers" {
+		t.Fatalf("Work ran %s %s", kind, name)
 	}
 	m = stagesModel(160, 45, intakeSnap())
 	m.stage = stIntake
