@@ -41,6 +41,9 @@ type Snapshot struct {
 	DayFrom         time.Time // 00:00 UTC of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
+	// SessionJobs counts the jobs that ended this session, per role, sorted
+	// by stage and role. Empty when SessionFrom is zero.
+	SessionJobs []RoleJobs
 	Pool        PoolView
 	Running     []RunningJob
 	Pause       []PauseView
@@ -229,6 +232,12 @@ type SpendView struct {
 	CappedNow []budget.Cap
 }
 
+// RoleJobs is the number of jobs of one role that ended this session.
+type RoleJobs struct {
+	Stage, Role  string
+	Done, Failed int
+}
+
 // RoleSpend is one role's spend today and in this session.
 type RoleSpend struct {
 	Stage, Role string
@@ -261,6 +270,7 @@ type StateSource interface {
 	SpendSince(ctx context.Context, dayStart time.Time) (map[state.RoleKey]state.Spend, state.Spend, error)
 	SpendPeriods(ctx context.Context, bounds []state.PeriodBounds) (map[state.RoleKey][]state.Spend, []state.Spend, error)
 	EarliestUsage(ctx context.Context) (time.Time, bool, error)
+	CountEndedSince(ctx context.Context, since, until time.Time) (map[state.RoleKey]state.JobCounts, error)
 	RoleDurations(ctx context.Context, k state.RoleKey, limit int) ([]time.Duration, error)
 }
 
@@ -434,6 +444,22 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 				addSession(&snap.Spend, sper, srepo)
 			}
 		}
+	}
+	if !snap.SessionFrom.IsZero() {
+		counts, err := t.s.State.CountEndedSince(ctx, snap.SessionFrom, snap.TakenAt.Add(time.Second))
+		if err != nil {
+			fail("session jobs", err)
+		}
+		for k, c := range counts {
+			snap.SessionJobs = append(snap.SessionJobs, RoleJobs{Stage: k.Stage, Role: k.Role, Done: c.Done, Failed: c.Failed})
+		}
+		sort.Slice(snap.SessionJobs, func(i, j int) bool {
+			a, b := snap.SessionJobs[i], snap.SessionJobs[j]
+			if a.Stage != b.Stage {
+				return a.Stage < b.Stage
+			}
+			return a.Role < b.Role
+		})
 	}
 	if err == nil {
 		t.addRolling(ctx, &snap, fail)

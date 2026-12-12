@@ -6,6 +6,7 @@ import (
 	"go/build"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,6 +57,9 @@ type fakeState struct {
 	periodsErr     error
 	earliest       time.Time
 	bounds         []state.PeriodBounds
+	counts         map[state.RoleKey]state.JobCounts
+	countsErr      error
+	countCalls     int
 }
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
@@ -95,6 +99,10 @@ func (f *fakeState) SpendPeriods(_ context.Context, b []state.PeriodBounds) (map
 }
 func (f *fakeState) EarliestUsage(context.Context) (time.Time, bool, error) {
 	return f.earliest, !f.earliest.IsZero(), nil
+}
+func (f *fakeState) CountEndedSince(context.Context, time.Time, time.Time) (map[state.RoleKey]state.JobCounts, error) {
+	f.countCalls++
+	return f.counts, f.countsErr
 }
 func (f *fakeState) RoleDurations(_ context.Context, k state.RoleKey, limit int) ([]time.Duration, error) {
 	ds := f.durs[k]
@@ -486,5 +494,28 @@ func TestSpendRolling(t *testing.T) {
 	snap := taker(Sources{State: fs}).Take(context.Background())
 	if snap.Spend.RepoUSD != 1 || len(snap.Errors) != 1 || !strings.Contains(snap.Errors[0], "boom") {
 		t.Errorf("after error: %+v %v", snap.Spend, snap.Errors)
+	}
+}
+
+func TestSessionJobs(t *testing.T) {
+	ctx := context.Background()
+	fs := &fakeState{counts: map[state.RoleKey]state.JobCounts{
+		{Stage: "worker", Role: "engineer"}: {Done: 2, Failed: 1},
+		{Stage: "review", Role: "a"}:        {Done: 1},
+	}}
+	snap := taker(Sources{State: fs}).Take(ctx)
+	if fs.countCalls != 0 || len(snap.SessionJobs) != 0 {
+		t.Errorf("no session start: calls %d jobs %+v", fs.countCalls, snap.SessionJobs)
+	}
+	snap = taker(Sources{State: fs, SessionStart: now.Add(-time.Hour)}).Take(ctx)
+	want := []RoleJobs{{Stage: "review", Role: "a", Done: 1}, {Stage: "worker", Role: "engineer", Done: 2, Failed: 1}}
+	if fs.countCalls != 1 || !reflect.DeepEqual(snap.SessionJobs, want) {
+		t.Errorf("calls %d jobs %+v", fs.countCalls, snap.SessionJobs)
+	}
+	fs.countsErr = errors.New("boom")
+	fs.counts = nil
+	snap = taker(Sources{State: fs, SessionStart: now.Add(-time.Hour)}).Take(ctx)
+	if len(snap.Errors) != 1 || !strings.Contains(snap.Errors[0], "session jobs") {
+		t.Errorf("errors %v", snap.Errors)
 	}
 }
