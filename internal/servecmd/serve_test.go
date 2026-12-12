@@ -911,3 +911,15 @@ func TestServeAgentImageValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestServeHandlerBadLoops(t *testing.T) {
+	e := env(t, "o/r", "", true)
+	err := Serve(context.Background(), e, cli.ServeOpts{Loops: []string{"nosuch"}})
+	var ee *cli.ExitError
+	if !errors.As(err, &ee) || ee.Code != 2 {
+		t.Fatalf("err = %v, want ExitError code 2", err)
+	}
+	if !strings.Contains(err.Error(), "unknown loop") {
+		t.Errorf("err = %q, want unknown loop", err)
+	}
+}
