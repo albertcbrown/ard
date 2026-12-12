@@ -1,10 +1,10 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
 ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┌─ Issues · 4 open ───────────────────────────────── j/k  enter ─┐┏━ Next tick ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│▸ ! #56   needs-human    kimi agent adapter                $4.00│┃                                                    ┃
-│  ? #659  not-approved   flaky lock test under -race       $0.22│┃scanners   due  every 2m                            ┃
-│  ~ #643  checks-pending lint: errcheck in internal/lim…       -│┃ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   ┃
-│  - #538  idle           docs: findings in github/query    $0.43│┃                                                    ┃
+│▸ ! #56   needs-human    kimi agent adapter                $4.00│┃  triage                 52s     2m                 ┃
+│  ? #659  not-approved   flaky lock test under -race       $0.22│┃  merger               1m 3s     2m                 ┃
+│  ~ #643  checks-pending lint: errcheck in internal/lim…       -│┃  workers             1m 25s     3m                 ┃
+│  - #538  idle           docs: findings in github/query    $0.43│┃  scanners               due     1m                 ┃
 │                                                                │┃                 last   next  every                 ┃
 │                                                                │┃  architecture     5h    19h    24h                 ┃
 │                                                                │┃> cve              7h    now     6h                 ┃
