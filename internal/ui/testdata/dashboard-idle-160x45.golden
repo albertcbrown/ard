@@ -1,17 +1,17 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                                                                  
 ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                                                                  
 ┏━ Issues · 4 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Running 0/3 ───────────── pool  + / - ─┐┌─ Next tick ────────────────────────────────────┐
-┃▸ ! #56   needs-human    kimi agent adapter                 $4.00┃│○ ○ ○  3 slots free                      ││triage       0:52  every 2m                     │
-┃  ? #659  not-approved   flaky lock test under -race        $0.22┃│nothing running: no issue is approved    ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
-┃  ~ #643  checks-pending lint: errcheck in internal/limi…       -┃│queued  none                             ││                                                │
-┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  n/a                       ││merger       1:03  every 2m                     │
-┃                                                                 ┃│                                         ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃▸ ! #56   needs-human    kimi agent adapter                 $4.00┃│○ ○ ○  3 slots free                      ││  loop              next  every                 │
+┃  ? #659  not-approved   flaky lock test under -race        $0.22┃│nothing running: no issue is approved    ││  triage             52s     2m                 │
+┃  ~ #643  checks-pending lint: errcheck in internal/limi…       -┃│queued  none                             ││  merger           1m 3s     2m                 │
+┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  n/a                       ││  workers         1m 25s     3m                 │
+┃                                                                 ┃│                                         ││  scanners           due     1m                 │
 ┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃└─────────────────────────────────────────┘│workers      1:25  every 3m                     │
-┃                                                                 ┃┌─ Jobs · this session ────────── 0 jobs ─┐│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃                                                                 ┃└─────────────────────────────────────────┘│                                                │
+┃                                                                 ┃┌─ Jobs · this session ────────── 0 jobs ─┐│                                                │
 ┃                                                                 ┃│no jobs or spend yet                     ││                                                │
-┃                                                                 ┃│                                         ││scanners   due  every 2m                        │
-┃                                                                 ┃│                                         ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   │
+┃                                                                 ┃│                                         ││                                                │
+┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃│                                         ││                                                │

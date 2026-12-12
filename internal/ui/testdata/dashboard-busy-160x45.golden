@@ -1,17 +1,17 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                                                                  
 ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                                                                  
 ┏━ Issues · 5 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Running 2/3 ───────────── pool  + / - ─┐┌─ Next tick ────────────────────────────────────┐
-┃▸ ● #659  running        flaky lock test under -race        $0.22┃│● ● ○  1 slots free                      ││triage       0:52  every 2m                     │
-┃  ● #643  running        lint: errcheck in internal/limi…       -┃│#659 worker:engineer 4m00s $0.41         ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
-┃  ! #56   needs-human    kimi agent adapter                 $4.00┃│#643 review:eng-review 1m30s -           ││                                                │
-┃  ! #240  tests-failed   limits: pause/resume notices           -┃│queued  worker:engineer x2               ││merger       1:03  every 2m                     │
-┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  ~?                        ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃▸ ● #659  running        flaky lock test under -race        $0.22┃│● ● ○  1 slots free                      ││  loop              next  every                 │
+┃  ● #643  running        lint: errcheck in internal/limi…       -┃│#659 worker:engineer 4m00s $0.41         ││  triage             52s     2m                 │
+┃  ! #56   needs-human    kimi agent adapter                 $4.00┃│#643 review:eng-review 1m30s -           ││  merger           1m 3s     2m                 │
+┃  ! #240  tests-failed   limits: pause/resume notices           -┃│queued  worker:engineer x2               ││  workers         1m 25s     3m                 │
+┃  - #538  idle           docs: findings in github/query     $0.43┃│ETA all clear  ~?                        ││  scanners           due     1m                 │
 ┃                                                                 ┃│                                         ││                                                │
-┃                                                                 ┃└─────────────────────────────────────────┘│workers      1:25  every 3m                     │
-┃                                                                 ┃┌─ Jobs · this session ───────── 10 jobs ─┐│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+┃                                                                 ┃└─────────────────────────────────────────┘│                                                │
+┃                                                                 ┃┌─ Jobs · this session ───────── 10 jobs ─┐│                                                │
 ┃                                                                 ┃│ROLE              jobs session   24h     ││                                                │
-┃                                                                 ┃│worker:engineer      3   $0.82 $2.90     ││scanners   due  every 2m                        │
-┃                                                                 ┃│review:eng-review 4 1!   $0.21 $1.20     ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰   │
+┃                                                                 ┃│worker:engineer      3   $0.82 $2.90     ││                                                │
+┃                                                                 ┃│review:eng-review 4 1!   $0.21 $1.20     ││                                                │
 ┃                                                                 ┃│scanner:deps         -       -     -     ││                                                │
 ┃                                                                 ┃│triage:engineer      1       - $0.00     ││                                                │
 ┃                                                                 ┃│                                         ││                                                │
