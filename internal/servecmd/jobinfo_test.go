@@ -202,3 +202,32 @@ func TestJobInfoAttemptsPickNearest(t *testing.T) {
 		t.Fatalf("log = %q %v %v", c, ok, err)
 	}
 }
+
+var _ committedLogs = (*jobInfoSource)(nil)
+
+func TestJobInfoCommittedLog(t *testing.T) {
+	s := openStore(t)
+	j := newJob(t, s, 5)
+	tests := []struct {
+		name    string
+		id      string
+		files   map[string]string
+		want    string
+		wantOK  bool
+		wantErr bool
+	}{
+		{"log committed", j.ID, map[string]string{".ard/5/logs/" + logName(j, time.Second): "redacted log"}, "redacted log", true, false},
+		{"no log committed", j.ID, map[string]string{".ard/5/worker-engineer.md": "x"}, "", false, false},
+		{"log outside window", j.ID, map[string]string{".ard/5/logs/" + logName(j, -time.Hour): "old"}, "", false, false},
+		{"unknown job", "nope", map[string]string{".ard/5/worker-engineer.md": "x"}, "", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := newJobInfoSource(s, gitx.New(""), commitFiles(t, tt.files))
+			got, ok, err := src.CommittedLog(context.Background(), tt.id)
+			if (err != nil) != tt.wantErr || ok != tt.wantOK || got != tt.want {
+				t.Fatalf("CommittedLog = %q, %v, %v; want %q, %v, err=%v", got, ok, err, tt.want, tt.wantOK, tt.wantErr)
+			}
+		})
+	}
+}
