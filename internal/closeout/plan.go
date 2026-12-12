@@ -83,6 +83,8 @@ type Plan struct {
 	Clear []Label `json:",omitempty"`
 	// Inputs are the engineer's declared inputs, from the redacted role file.
 	Inputs []Input `json:",omitempty"`
+	// BlockedBy are the engineer's suggested dependencies, from the role file.
+	BlockedBy []BlockedBy `json:",omitempty"`
 	// Review is set for a review that reached a verdict: close-out posts one
 	// PR review instead of a plain comment.
 	Review   *ReviewPlan
@@ -158,6 +160,7 @@ func Build(j Job, rf RoleFile, rs RoleSet) Plan {
 		p.Remove = append(p.Remove, run)
 		if j.Stage == StageTriage && j.Role == "engineer" {
 			p.Inputs = rf.Inputs
+			p.BlockedBy = rf.BlockedBy
 			if j.Network != nil && j.Network.Round {
 				p.Rearmed = true
 				p.Rerun = j.Network.Done

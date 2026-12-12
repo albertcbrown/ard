@@ -1,13 +1,13 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
 ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┌─ Issues · 5 open ───────────────────────────────── j/k  enter ─┐┌─ Next tick ────────────────────────────────────────┐
-│▸ ● #659  running        flaky lock test under -race       $0.22││triage       0:52  every 2m                         │
-│  ● #643  running        lint: errcheck in internal/lim…       -││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
-│  ! #56   needs-human    kimi agent adapter                $4.00││                                                    │
-│  ! #240  tests-failed   limits: pause/resume notices          -││merger       1:03  every 2m                         │
-│  - #538  idle           docs: findings in github/query    $0.43││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+│▸ ● #659  running        flaky lock test under -race       $0.22││  loop              next  every                     │
+│  ● #643  running        lint: errcheck in internal/lim…       -││  triage             52s     2m                     │
+│  ! #56   needs-human    kimi agent adapter                $4.00││  merger           1m 3s     2m                     │
+│  ! #240  tests-failed   limits: pause/resume notices          -││  workers         1m 25s     3m                     │
+│  - #538  idle           docs: findings in github/query    $0.43││  scanners           due     1m                     │
 │                                                                ││                                                    │
-│                                                                ││workers      1:25  every 3m                         │
+│                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘
 │                                                                │┌─ Running 2/3 ──────────────────────── pool  + / - ─┐
 │                                                                ││● ● ○  1 slots free                                 │
@@ -15,11 +15,11 @@ ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%
 │                                                                ││#643 review:eng-review 1m30s -                      │
 │                                                                ││queued  worker:engineer x2                          │
 │                                                                │└────────────────────────────────────────────────────┘
-│                                                                │┏━ Jobs · this session ━━━━━━━━━━━━━━━━━━━━━━ $1.03 ━┓
-│                                                                │┃▸ #659 worker:engineer 4m00s $0.41                  ┃
-│                                                                │┃#643 review:eng-review 1m30s -                      ┃
-│                                                                │┃session  $1.03                                      ┃
-│                                                                │┃                                                    ┃
+│                                                                │┏━ Jobs · this session ━━━━━━━━━━━━━━━━━━━━ 10 jobs ━┓
+│                                                                │┃ROLE              jobs session   24h     7d    30d  ┃
+│                                                                │┃worker:engineer      3   $0.82 $2.90 $12.10 $40.20  ┃
+│                                                                │┃review:eng-review 4 1!   $0.21 $1.20  $6.10 $21.55  ┃
+│                                                                │┃+2 more roles                                       ┃
 │                                                                │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                                                                │┌─ Budget & limits ──────────────────────────────────┐
 │                                                                ││LIMIT                                      resets in│

@@ -54,6 +54,7 @@ type Writer interface {
 	CreateIssue(ctx context.Context, in NewIssue) (Issue, error)
 	UpdateIssue(ctx context.Context, n int, u IssueUpdate) error // title, body, close with reason, reopen
 	PinIssue(ctx context.Context, n int) error                   // GraphQL pinIssue
+	AddBlockedBy(ctx context.Context, n, blocker int) error      // n becomes blocked by the issue blocker
 	AddLabels(ctx context.Context, n int, labels ...string) error
 	RemoveLabel(ctx context.Context, n int, label string) error // nil when the label is absent (404); ErrNotFound if the issue moved
 	CreateLabel(ctx context.Context, l Label) error             // ErrConflict if it exists

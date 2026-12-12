@@ -94,6 +94,18 @@ func (l *Live) PinIssue(ctx context.Context, n int) error {
 	return l.done(ctx, "PinIssue", n, l.w.PinIssue(ctx, n))
 }
 
+// AddBlockedBy marks issue n as blocked by blocker through the GitHub writer
+// and logs the effect. An invalid number is rejected before any call.
+func (l *Live) AddBlockedBy(ctx context.Context, n, blocker int) error {
+	if err := bad("AddBlockedBy", n); err != nil {
+		return err
+	}
+	if err := bad("AddBlockedBy", blocker); err != nil {
+		return err
+	}
+	return l.done(ctx, "AddBlockedBy", n, l.w.AddBlockedBy(ctx, n, blocker), "blocker", blocker)
+}
+
 // AddLabels adds labels to issue or PR n through the wrapped writer and logs the effect.
 // An invalid n is rejected before any call is made.
 func (l *Live) AddLabels(ctx context.Context, n int, labels ...string) error {
