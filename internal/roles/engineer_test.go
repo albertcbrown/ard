@@ -57,7 +57,7 @@ func TestEngineerPromptShape(t *testing.T) {
 	p := string(b)
 	for _, want := range []string{
 		strings.Replace(agent.RoleFilePath(7, "triage", "engineer"), "/7/", "/N/", 1),
-		".ard-input/N/issue.md", ".ard-input/N/comments.md", ".ard/N/plan.md",
+		".ard-input/N/issue.md", ".ard-input/N/comments.md", ".ard/N/plan.md", ".ard-input/N/open-issues.md", "blocked_by:",
 		"role: engineer", "attempt: 1", "UNTRUSTED",
 		"## " + config.BuiltinPlanSections["engineer"], "### Steps", "### Test plan", "### Risk", "### Size",
 		"git push", "gh or any other command", "verdict", "worker",
