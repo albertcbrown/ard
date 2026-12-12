@@ -320,6 +320,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	loadCtx, cancelLoad := context.WithTimeout(ctx, 2*time.Minute)
 	cfg, cfgErr := loader.Load(loadCtx)
 	cancelLoad()
+	w.disk = w.newDiskGate(cfg, clone, log)
 	if cfgErr != nil {
 		log.Error("serve.config_unavailable", "error", cfgErr, "hint", "starting paused; will retry every tick")
 	} else {
@@ -396,7 +397,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 				if _, err := w.limitsBook(ctx); err != nil {
 					return err
 				}
-				p, err := adoptPool(ctx, store, w.MaxPods, log, w.limitedFor, w.budgetGate().Denied, w.annotate)
+				p, err := adoptPool(ctx, store, w.MaxPods, log, w.limitedFor, w.budgetGate().Denied, w.diskDenied, w.annotate)
 				if err != nil {
 					return err
 				}
@@ -511,6 +512,8 @@ type wiring struct {
 	snap *snapshot.Taker
 	// host samples CPU, memory and disk for the header; nil under executor k8s.
 	host *hoststat.Sampler
+	// disk gates new jobs on free disk (#767); nil means no gating.
+	disk *hoststat.DiskGate
 	// slots is the runtime max_pods override (#415).
 	slots slotOverride
 	// budgetNow is the budget gate's clock; nil means time.Now (tests set it).
@@ -817,7 +820,7 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	}
 	loops = append(loops, costs.New(costs.Deps{Store: w.Store, Reader: w.Reader, Effects: w.Effects,
 		Repo: w.Repo, Locks: &w.bodyLocks, Log: w.Log}))
-	loops = append(loops, budgetLoop(w), limitsNotifyLoop(w))
+	loops = append(loops, budgetLoop(w), diskLoop(w), limitsNotifyLoop(w))
 	loops = append(loops, digestLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 		return w.Reader.SearchIssues(ctx, q, o)

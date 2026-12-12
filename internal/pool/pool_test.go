@@ -917,3 +917,35 @@ func TestAnnotateAppliesToHeld(t *testing.T) {
 		t.Fatalf("held slot not annotated: %+v", s)
 	}
 }
+
+func TestDiskVerdict(t *testing.T) {
+	if DeniedDisk.String() != "disk" {
+		t.Errorf("String = %q", DeniedDisk.String())
+	}
+	ck := &clock{t: t0.Add(1000 * time.Hour)}
+	held := Held{Candidate: cand(ClassWorker, "eng", 5, 0), JobID: "j1"}
+	low := true
+	p := New(Options{Max: 2, Now: ck.now, Held: []Held{held}, Disk: func(Candidate) (bool, string) {
+		return low, "disk low"
+	}})
+	ds := p.Offer("w", time.Minute, []Candidate{cand(ClassReview, "r", 9, 0), cand(ClassWorker, "eng", 6, 0)})
+	for _, d := range ds {
+		if d.Verdict != DeniedDisk || d.Slot != nil || d.Reason != "disk low" {
+			t.Fatalf("decision = %+v", d)
+		}
+	}
+	st := p.Stats()
+	if st.Held != 1 {
+		t.Errorf("held = %d, want 1 (running job untouched)", st.Held)
+	}
+	if rs := st.RefusedBy[ClassReview]; len(rs) != 1 || rs[0].Reason != DeniedDisk {
+		t.Errorf("RefusedBy = %+v", st.RefusedBy)
+	}
+	if len(st.WaitingRoles) != 0 {
+		t.Errorf("a disk refusal reserves no demand: %+v", st.WaitingRoles)
+	}
+	low = false
+	if ds := p.Offer("w", time.Minute, []Candidate{cand(ClassWorker, "eng", 6, 0)}); ds[0].Verdict != Granted {
+		t.Errorf("after recovery = %v", ds[0].Verdict)
+	}
+}
