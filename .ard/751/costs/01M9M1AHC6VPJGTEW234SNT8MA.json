@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "job": "01M9M1AHAWWQ2P44TZVZ67E84Z",
-  "issue": 763,
-  "pr": 810,
+  "job": "01M9M1AHC6VPJGTEW234SNT8MA",
+  "issue": 751,
+  "pr": 809,
   "stage": "review",
   "role": "eng-review",
   "attempt": 1,
@@ -12,12 +12,12 @@
   ],
   "tokens": {
     "input": 8,
-    "output": 1692,
-    "cache_write": 31599,
-    "cache_read": 104451
+    "output": 1315,
+    "cache_write": 25979,
+    "cache_read": 94639
   },
-  "cost_usd": 0.1537771,
+  "cost_usd": 0.1265459,
   "steps": 1,
   "started_at": "2026-12-12T02:29:14Z",
-  "ended_at": "2026-12-12T02:30:02Z"
+  "ended_at": "2026-12-12T02:29:49Z"
 }
