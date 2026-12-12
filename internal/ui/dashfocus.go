@@ -95,7 +95,7 @@ func (m *Model) moveFocus(d int) {
 // boxLen is the number of selectable rows of a box.
 func (m Model) boxLen(b dashBoxID) int {
 	switch b {
-	case boxRunning, boxJobs:
+	case boxRunning:
 		return len(m.snap.Running)
 	case boxEvents:
 		return len(m.snap.Events)
@@ -122,7 +122,7 @@ func (m *Model) dashMove(d int) {
 	switch m.focus {
 	case boxIssues, boxSelected:
 		m.move(d)
-	case boxRunning, boxJobs, boxEvents, boxTick:
+	case boxRunning, boxEvents, boxTick:
 		m.boxSel[m.focus] = max(0, min(m.boxSel[m.focus]+d, m.boxLen(m.focus)-1))
 	}
 }
@@ -150,7 +150,7 @@ func (m *Model) dashEnter() {
 	switch m.focus {
 	case boxIssues, boxSelected:
 		n = m.sel()
-	case boxRunning, boxJobs:
+	case boxRunning:
 		// Interim: the job's issue opens in the issue drill-in until the job
 		// detail page (part 3 of #718) replaces it.
 		if i := m.boxSelClamped(m.focus); i < len(m.snap.Running) {
@@ -162,6 +162,8 @@ func (m *Model) dashEnter() {
 			}
 			return
 		}
+	case boxJobs:
+		return // role rows have nothing to open
 	case boxEvents:
 		if i := m.boxSelClamped(boxEvents); i < len(m.snap.Events) {
 			n = eventIssue(m.snap.Events[len(m.snap.Events)-1-i])
