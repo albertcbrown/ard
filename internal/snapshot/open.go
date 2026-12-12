@@ -201,6 +201,7 @@ func (t *Taker) deriveHost(snap *Snapshot) {
 	snap.Host = t.s.Host.Host()
 	if snap.Config.ExecutorMode == ModeK8s {
 		snap.Host.Hidden = true
+		snap.Host.Jobs, snap.Host.ArdCPUOK = nil, false
 		return
 	}
 	if snap.Host.Disk == hoststat.LevelCrit {

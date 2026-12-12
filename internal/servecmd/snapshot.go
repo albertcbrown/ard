@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/executor"
+	"github.com/albertcbrown/ard/internal/executor/local"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/labels"
@@ -154,8 +157,54 @@ func (w *wiring) startHostSampler(ctx context.Context, cfg *config.Resolved, clo
 		return nil
 	}
 	s := hoststat.NewSampler(hoststat.NewProbe(), []string{w.ardRoot(), clone}, nil, log)
+	s.SetProcs(hoststat.NewProcProbe(w.containerCPU), func() []hoststat.JobTarget { return w.jobTargets(ctx) })
 	go s.Run(ctx)
 	return s
+}
+
+// localExec is the local executor once it exists; nil under k8s or before
+// the first job loop builds it.
+func (w *wiring) localExec() *local.Local {
+	w.initMu.Lock()
+	defer w.initMu.Unlock()
+	l, _ := w.exec.(*local.Local)
+	return l
+}
+
+// containerCPU reads `docker stats` through the executor.
+func (w *wiring) containerCPU(ctx context.Context, names []string) (map[string]float64, error) {
+	l := w.localExec()
+	if l == nil {
+		return nil, nil
+	}
+	return l.ContainerCPU(ctx, names)
+}
+
+// jobTargets lists the running jobs whose CPU is sampled, from the stored
+// executor handles. A host job whose pid no longer matches its start time
+// is skipped, so a reused pid is never read.
+func (w *wiring) jobTargets(ctx context.Context) []hoststat.JobTarget {
+	if w.Store == nil || w.localExec() == nil {
+		return nil
+	}
+	jobs, err := w.Store.RunningJobs(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []hoststat.JobTarget
+	for _, j := range jobs {
+		var h executor.Handle
+		if len(j.Handle) == 0 || json.Unmarshal(j.Handle, &h) != nil {
+			continue
+		}
+		switch {
+		case h.Kind == "docker" && h.Container != "":
+			out = append(out, hoststat.JobTarget{ID: j.ID, Container: h.Container})
+		case local.VerifiedPID(h):
+			out = append(out, hoststat.JobTarget{ID: j.ID, PID: h.PID})
+		}
+	}
+	return out
 }
 
 type hostSrc struct{ s *hoststat.Sampler }

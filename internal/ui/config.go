@@ -233,6 +233,7 @@ func hostRows(m Model, add func(...string), section func(string)) {
 		mem = fmt.Sprintf("%.1f/%.0f GiB (%.0f%%)", float64(h.MemUsed)/hoststat.GiB, float64(h.MemTotal)/hoststat.GiB, h.MemPct)
 	}
 	add("  cpu " + cpu + "   mem " + mem)
+	add(ardCPURow(m))
 	for _, v := range h.Volumes {
 		add(fmt.Sprintf("  disk %s: %s free of %s", Trunc(v.Path, 60), fmtFree(v.Free), fmtFree(v.Total)))
 	}
@@ -242,4 +243,31 @@ func hostRows(m Model, add func(...string), section func(string)) {
 	if runtime.GOOS == "darwin" && m.snap.Config.ExecutorMode == snapshot.ModeDocker {
 		add(dimStyle.Render("  Docker Desktop: job memory is inside the Docker VM, not in the mem meter"))
 	}
+}
+
+// ardCPURow is "  ard cpu 18%   jobs: #12 7%  scan-x -": the controller's
+// and each running job's share of the machine's CPU, `-` when unknown.
+func ardCPURow(m Model) string {
+	h := m.snap.Host
+	ard := "-"
+	if h.ArdCPUOK {
+		ard = fmt.Sprintf("%.0f%%", h.ArdCPU)
+	}
+	row := "  ard cpu " + ard
+	if len(m.snap.Running) == 0 {
+		return row + "   jobs: none"
+	}
+	var jobs []string
+	for _, j := range m.snap.Running {
+		label := Trunc(Clean(j.Role), 24)
+		if j.Issue > 0 {
+			label = fmt.Sprintf("#%d", j.Issue)
+		}
+		c := "-"
+		if j.CPUKnown {
+			c = fmt.Sprintf("%.0f%%", j.CPU)
+		}
+		jobs = append(jobs, label+" "+c)
+	}
+	return row + "   jobs: " + strings.Join(jobs, "  ")
 }

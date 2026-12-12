@@ -170,3 +170,38 @@ func TestHeaderGoldens(t *testing.T) {
 	k.Host.Hidden = true
 	goldenFile(t, "header-k8s-120x40", Render(longRepo(model(120, 40, k))))
 }
+
+func TestHeaderArdCPU(t *testing.T) {
+	s := hostSnap(hoststat.LevelOK, hoststat.LevelOK, hoststat.LevelOK)
+	s.Host.ArdCPU, s.Host.ArdCPUOK = 18, true
+	for _, w := range []int{160, 200} {
+		if row := headerRows(model(w, 30, s), w)[0]; !strings.Contains(row, "cpu 93% (ard 18%)") {
+			t.Errorf("w=%d no ard cpu: %q", w, row)
+		}
+	}
+	if row := headerRows(model(159, 30, s), 159)[0]; strings.Contains(row, "ard 18") {
+		t.Errorf("ard cpu at 159: %q", row)
+	}
+	m := model(160, 30, s)
+	m.ascii = true
+	if row := headerRows(m, 160)[0]; !strings.Contains(row, "(ard 18%)") {
+		t.Errorf("ascii: %q", row)
+	}
+	s.Host.ArdCPUOK = false
+	if row := headerRows(model(200, 30, s), 200)[0]; strings.Contains(row, "ard 18") {
+		t.Errorf("unknown shown: %q", row)
+	}
+	s.Host.ArdCPUOK, s.Host.Hidden = true, true
+	if row := headerRows(model(200, 30, s), 200)[0]; strings.Contains(row, "ard 18") {
+		t.Errorf("hidden shown: %q", row)
+	}
+	// Rows keep their width at every size with the note on.
+	s.Host.Hidden = false
+	for w := 100; w <= 200; w += 7 {
+		for _, r := range headerRows(model(w, 30, s), w) {
+			if got := ansi.StringWidth(r); got != w {
+				t.Errorf("w=%d row width %d", w, got)
+			}
+		}
+	}
+}

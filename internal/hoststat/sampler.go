@@ -3,6 +3,7 @@ package hoststat
 import (
 	"context"
 	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,6 +43,28 @@ type Sampler struct {
 	vols     []Volume
 	worst    int
 	warned   map[string]bool
+
+	procs   ProcProbe
+	jobsFn  func() []JobTarget
+	trees   map[string]treePrev // "ard" or job ID
+	procWin map[string][]float64
+	procAt  time.Time
+	ardVal  float64
+	ardOK   bool
+	jobVal  map[string]JobCPU
+}
+
+type treePrev struct {
+	sec float64
+	at  time.Time
+}
+
+// SetProcs enables the ard and job CPU share. jobs lists the running jobs
+// and is called from the sampler goroutine only.
+func (s *Sampler) SetProcs(p ProcProbe, jobs func() []JobTarget) {
+	s.mu.Lock()
+	s.procs, s.jobsFn = p, jobs
+	s.mu.Unlock()
 }
 
 // NewSampler samples CPU, memory and the filesystems holding paths. A nil
@@ -66,7 +89,11 @@ func (s *Sampler) Latest() HostView {
 	stale := func(at time.Time, iv time.Duration) bool { return at.IsZero() || now.Sub(at) > 3*iv }
 	s.mu.Lock()
 	cpuOld, memOld, diskOld := stale(s.cpuAt, CPUMemInterval), stale(s.memAt, CPUMemInterval), stale(s.diskAt, DiskInterval)
+	procOld := stale(s.procAt, CPUMemInterval)
 	s.mu.Unlock()
+	if procOld {
+		v.ArdCPUOK, v.Jobs = false, nil
+	}
 	if cpuOld {
 		v.CPULevel = LevelUnknown
 	}
@@ -88,6 +115,7 @@ func (s *Sampler) Latest() HostView {
 func (s *Sampler) Run(ctx context.Context) {
 	s.SampleCPUMem(ctx)
 	s.SampleDisk(ctx)
+	go s.runProcs(ctx)
 	t := time.NewTicker(CPUMemInterval)
 	defer t.Stop()
 	n := 0
@@ -101,6 +129,22 @@ func (s *Sampler) Run(ctx context.Context) {
 			if n%int(DiskInterval/CPUMemInterval) == 0 {
 				s.SampleDisk(ctx)
 			}
+		}
+	}
+}
+
+// runProcs samples process CPU on its own ticker, so a slow `docker stats`
+// never delays the CPU and memory readings.
+func (s *Sampler) runProcs(ctx context.Context) {
+	s.SampleProcs(ctx)
+	t := time.NewTicker(CPUMemInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.SampleProcs(ctx)
 		}
 	}
 }
@@ -148,6 +192,112 @@ func (s *Sampler) SampleCPUMem(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	s.publish()
+}
+
+// share turns a percent-of-one-core figure into a share of the machine.
+func share(pctOfCore float64, ncpu int) float64 {
+	if ncpu < 1 {
+		ncpu = 1
+	}
+	return max(0, pctOfCore/float64(ncpu))
+}
+
+// smooth adds v to the window of key and returns the mean.
+func (s *Sampler) smooth(key string, v float64) float64 {
+	w := append(s.procWin[key], v)
+	if len(w) > cpuWindow {
+		w = w[len(w)-cpuWindow:]
+	}
+	s.procWin[key] = w
+	var sum float64
+	for _, x := range w {
+		sum += x
+	}
+	return sum / float64(len(w))
+}
+
+// treePct returns the CPU of a process tree since the previous call; ok is
+// false on the first reading or when the tree cannot be read.
+func (s *Sampler) treePct(ctx context.Context, key string, pid int, now time.Time, ncpu int) (float64, bool) {
+	sec, err := s.procs.TreeCPU(ctx, pid)
+	if err != nil {
+		delete(s.trees, key)
+		return 0, false
+	}
+	prev, had := s.trees[key]
+	s.trees[key] = treePrev{sec, now}
+	dt := now.Sub(prev.at).Seconds()
+	if !had || dt <= 0 || sec < prev.sec {
+		return 0, false
+	}
+	return s.smooth(key, share((sec-prev.sec)/dt*100, ncpu)), true
+}
+
+// SampleProcs takes one reading of the controller's and every job's CPU
+// share. Under no ProcProbe it does nothing.
+func (s *Sampler) SampleProcs(ctx context.Context) {
+	s.mu.Lock()
+	p, fn := s.procs, s.jobsFn
+	if p == nil {
+		s.mu.Unlock()
+		return
+	}
+	if s.trees == nil {
+		s.trees, s.procWin = map[string]treePrev{}, map[string][]float64{}
+	}
+	s.mu.Unlock()
+	var targets []JobTarget
+	if fn != nil {
+		targets = fn()
+	}
+	ncpu := p.NumCPU()
+	var names []string
+	for _, t := range targets {
+		if t.Container != "" {
+			names = append(names, t.Container)
+		}
+	}
+	// Probe without the lock: either call may be slow.
+	var dock map[string]float64
+	var derr error
+	if len(names) > 0 {
+		dock, derr = p.ContainerCPU(ctx, names)
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.warnOnce("docker-stats", derr)
+	s.ardVal, s.ardOK = s.treePct(ctx, "ard", os.Getpid(), now, ncpu)
+	jobs := map[string]JobCPU{}
+	for _, t := range targets {
+		switch {
+		case t.Container != "":
+			v, ok := dock[t.Container]
+			if derr != nil || !ok {
+				delete(s.procWin, t.ID)
+				jobs[t.ID] = JobCPU{}
+				continue
+			}
+			jobs[t.ID] = JobCPU{Pct: s.smooth(t.ID, share(v, ncpu)), OK: true}
+		case t.PID > 1:
+			v, ok := s.treePct(ctx, t.ID, t.PID, now, ncpu)
+			jobs[t.ID] = JobCPU{Pct: v, OK: ok}
+		default:
+			jobs[t.ID] = JobCPU{}
+		}
+	}
+	for k := range s.trees {
+		if _, ok := jobs[k]; !ok && k != "ard" {
+			delete(s.trees, k)
+		}
+	}
+	for k := range s.procWin {
+		if _, ok := jobs[k]; !ok && k != "ard" {
+			delete(s.procWin, k)
+		}
+	}
+	s.jobVal, s.procAt = jobs, now
+	s.publishLocked()
 }
 
 // SampleDisk takes one reading of every path, de-duplicated by filesystem.
@@ -203,6 +353,12 @@ func (s *Sampler) SampleDisk(ctx context.Context) {
 
 func (s *Sampler) publish() {
 	s.mu.Lock()
+	s.publishLocked()
+	s.mu.Unlock()
+}
+
+// publishLocked is publish with s.mu already held.
+func (s *Sampler) publishLocked() {
 	v := HostView{
 		Present: true, CPU: s.cpuVal, CPULevel: s.cpuT.level,
 		MemUsed: s.memUsed, MemTotal: s.memTotal, MemPct: pct(s.memUsed, s.memTotal), MemLevel: s.memT.level,
@@ -212,7 +368,13 @@ func (s *Sampler) publish() {
 	if s.worst >= 0 && s.worst < len(s.vols) {
 		v.Disk = s.vols[s.worst].Level
 	}
-	s.mu.Unlock()
+	if s.jobVal != nil {
+		v.Jobs = make(map[string]JobCPU, len(s.jobVal))
+		for k, j := range s.jobVal {
+			v.Jobs[k] = j
+		}
+	}
+	v.ArdCPU, v.ArdCPUOK = s.ardVal, s.ardOK
 	s.pub.Store(&v)
 }
 

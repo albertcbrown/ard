@@ -100,6 +100,10 @@ type RunningJob struct {
 	Model   string        // from the role config; "" is the agent's default
 	Elapsed time.Duration // since the job was created
 	Timeout time.Duration // from the role config; 0 when unknown
+	// CPU is the job's share of the machine's CPU, in percent; valid only
+	// when CPUKnown (the UI shows `-` otherwise).
+	CPU      float64
+	CPUKnown bool
 	// Title is the issue title from Sources.Title; "" when unknown.
 	Title string
 	// LiveCostUSD is the cost of the steps recorded so far (RecordStepUsage
@@ -527,6 +531,11 @@ func (t *Taker) runningViews(ctx context.Context, jobs []state.Job, held []pool.
 					rj.Model, rj.Timeout = r.Model, r.Timeout
 					break
 				}
+			}
+		}
+		if t.s.Host != nil {
+			if c, ok := t.s.Host.Host().Jobs[j.ID]; ok && c.OK {
+				rj.CPU, rj.CPUKnown = c.Pct, true
 			}
 		}
 		if t.s.Title != nil && j.Issue > 0 {
