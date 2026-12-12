@@ -114,31 +114,9 @@ func brandRows(m Model, w int) (string, string) {
 	return titleStyle.Render("Ard"), ver
 }
 
-// frameTop is the two header rows shared by every view.
+// frameTop is the two header rows shared by every view (see header.go).
 func frameTop(m Model, w int) []string {
-	s := m.snap
-	brand, ver := brandRows(m, w)
-	v := m.view
-	if v < 1 || v > 5 {
-		v = 3
-	}
-	l1 := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, viewNames[v-1])
-	if s.Config.HostUntrusted {
-		l1 += "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
-	}
-	today := fmt.Sprintf("today $%.2f", s.Spend.RepoUSD)
-	if s.Spend.RepoCap > 0 {
-		today += fmt.Sprintf("/$%.2f", s.Spend.RepoCap)
-	}
-	l2 := fmt.Sprintf("%s  %s  %s", healthWord(s), tz().DateTimeSec(s.TakenAt), today)
-	var lim []string
-	for _, x := range s.Limits.Windows {
-		lim = append(lim, fmt.Sprintf("%s %.0f%%", Clean(x.Window), x.Utilization*100))
-	}
-	if len(lim) > 0 {
-		l2 += "  limits " + strings.Join(lim, " ")
-	}
-	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
+	return []string{header1(m, w), header2(m, w, "")}
 }
 
 const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
@@ -350,6 +328,10 @@ var helpText = []string{
 	"Views",
 	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
 	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
+	"",
+	"Header meters (top right)",
+	"  cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red critical, - unknown",
+	"  disk shows the fullest volume; c config lists the thresholds; none are shown under executor k8s",
 	"",
 	"Act on the selected issue",
 	"  a                 approve: add ard:approved (asks y/N)",

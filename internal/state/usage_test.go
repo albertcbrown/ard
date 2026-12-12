@@ -1,6 +1,8 @@
 package state
 
 import (
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -244,5 +246,68 @@ func TestRoleTokensSurviveReopen(t *testing.T) {
 	got, err := s.RoleTokens(ctx, t0.Truncate(24*time.Hour))
 	if err != nil || got[RoleKey{"worker", "engineer"}] != 18 {
 		t.Fatalf("tokens = %v, %v", got, err)
+	}
+}
+
+func TestSpendPeriods(t *testing.T) {
+	ctx := tctx(t)
+	s, c := newStoreClock(t, t.TempDir())
+	now := time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC)
+	eng, _ := s.CreateJob(ctx, NewJob{Stage: "worker", Role: "engineer", Issue: 7})
+	tri, _ := s.CreateJob(ctx, NewJob{Stage: "triage", Role: "engineer", Issue: 7})
+	n := 0
+	rec := func(at time.Time, id string, cost *float64) {
+		t.Helper()
+		n++
+		c.t = at
+		if _, err := s.RecordStepUsage(ctx, id, fmt.Sprintf("s%d", n), StepUsage{CostUSD: cost}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bounds := []PeriodBounds{{"24h", now.Add(-24 * time.Hour)}, {"7d", now.Add(-7 * 24 * time.Hour)}, {"30d", now.Add(-30 * 24 * time.Hour)}}
+	per, repo, err := s.SpendPeriods(ctx, bounds)
+	if err != nil || len(per) != 0 || len(repo) != 3 || repo[0] != (Spend{}) {
+		t.Fatalf("empty: %v %v %v", per, repo, err)
+	}
+	rec(now.Add(-24*time.Hour), eng.ID, fp(1))                   // in all
+	rec(now.Add(-24*time.Hour-time.Second), eng.ID, fp(10))      // 7d, 30d
+	rec(now.Add(-30*24*time.Hour), eng.ID, fp(100))              // 30d only
+	rec(now.Add(-30*24*time.Hour-time.Second), eng.ID, fp(1000)) // none
+	rec(now.Add(-time.Hour), eng.ID, nil)                        // unpriced, all
+	rec(now.Add(-time.Hour), tri.ID, fp(2))                      // same role, other stage
+	per, repo, err = s.SpendPeriods(ctx, bounds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[RoleKey][]Spend{
+		{"worker", "engineer"}: {{1, 1}, {11, 1}, {111, 1}},
+		{"triage", "engineer"}: {{2, 0}, {2, 0}, {2, 0}},
+	}
+	if !reflect.DeepEqual(per, want) {
+		t.Errorf("per = %v, want %v", per, want)
+	}
+	if !reflect.DeepEqual(repo, []Spend{{3, 1}, {13, 1}, {113, 1}}) {
+		t.Errorf("repo = %v", repo)
+	}
+}
+
+func TestEarliestUsage(t *testing.T) {
+	ctx := tctx(t)
+	s, c := newStoreClock(t, t.TempDir())
+	if _, ok, err := s.EarliestUsage(ctx); err != nil || ok {
+		t.Fatalf("empty: ok=%v err=%v", ok, err)
+	}
+	j, _ := s.CreateJob(ctx, NewJob{Stage: "worker", Role: "engineer", Issue: 7})
+	a := time.Date(2026, 3, 5, 1, 2, 3, 0, time.UTC)
+	c.t = a.Add(time.Hour)
+	for _, st := range []string{"a", "b"} {
+		if _, err := s.RecordStepUsage(ctx, j.ID, st, StepUsage{CostUSD: fp(1)}); err != nil {
+			t.Fatal(err)
+		}
+		c.t = a
+	}
+	got, ok, err := s.EarliestUsage(ctx)
+	if err != nil || !ok || !got.Equal(a) {
+		t.Errorf("got %v %v %v, want %v", got, ok, err, a)
 	}
 }

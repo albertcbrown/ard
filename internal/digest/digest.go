@@ -1,5 +1,5 @@
 // Package digest posts the daily status-issue digest: queue depth by label,
-// jobs run, failures and spend for the previous UTC day.
+// jobs run, failures and spend for the previous day in the display zone.
 package digest
 
 import (
@@ -52,7 +52,7 @@ type Deps struct {
 	Now         func() time.Time
 }
 
-// Loop posts one digest comment per UTC day. The digest event written after
+// Loop posts one digest comment per display-zone day. The digest event written after
 // the comment is the marker that keeps a restart from posting it again.
 type Loop struct {
 	d  Deps
@@ -116,7 +116,7 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	if err != nil {
 		return err
 	}
-	nWaiting := 0
+	nWaiting, nDeps := 0, 0
 	for _, is := range issues {
 		if is.IsPR {
 			continue
@@ -125,6 +125,9 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 			nWaiting++
 		}
 		for _, lb := range is.Labels {
+			if lb == labels.Waiting {
+				nDeps++
+			}
 			if strings.HasPrefix(lb, labels.Prefix) {
 				queue[lb]++
 			}
@@ -138,7 +141,7 @@ func (l *Loop) Tick(ctx context.Context, _ controller.Env) error {
 	if err != nil {
 		return fmt.Errorf("digest: read spend: %w", err)
 	}
-	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, Jobs: jobs, Spend: perSpend, Total: spend}
+	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, WaitingDeps: nDeps, Jobs: jobs, Spend: perSpend, Total: spend}
 	if l.d.Effects.DryRun() {
 		l.d.Log.Info("digest.notice", "day", day)
 		return nil

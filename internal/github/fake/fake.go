@@ -52,26 +52,28 @@ type item struct {
 }
 
 type state struct {
-	mu       sync.Mutex
-	identity github.Identity
-	now      func() time.Time
-	next     int
-	nextID   int64
-	items    map[int]*item
-	labels   map[string]github.Label
-	perms    map[string]github.Permission
-	branches map[string]bool
-	pinned   map[int]bool
-	writes   []Call
-	fail     map[string][]error
-	required map[string]github.RequiredChecksResult
-	runs     map[string][]github.CheckRun
-	statuses map[string][]github.CommitStatus
-	apps     map[string]int64
-	appInfo  map[string]github.AppInfo
-	rulesets []github.Ruleset
-	merge    github.MergeSettings
-	vars     map[string]string
+	mu           sync.Mutex
+	identity     github.Identity
+	now          func() time.Time
+	next         int
+	nextID       int64
+	items        map[int]*item
+	labels       map[string]github.Label
+	perms        map[string]github.Permission
+	branches     map[string]bool
+	pinned       map[int]bool
+	writes       []Call
+	fail         map[string][]error
+	required     map[string]github.RequiredChecksResult
+	runs         map[string][]github.CheckRun
+	statuses     map[string][]github.CommitStatus
+	apps         map[string]int64
+	appInfo      map[string]github.AppInfo
+	rulesets     []github.Ruleset
+	merge        github.MergeSettings
+	vars         map[string]string
+	blocked      map[int][]github.IssueRef
+	blockedCalls map[int]int
 }
 
 // Fake implements github.Client. Methods on the value returned by As attribute
@@ -86,23 +88,25 @@ var _ github.Client = (*Fake)(nil)
 // New returns an empty fake repository.
 func New(opts ...Option) *Fake {
 	s := &state{
-		identity: github.Identity{Login: "ard-test[bot]", ID: 1000, Kind: github.AuthApp},
-		now:      time.Now,
-		next:     1,
-		nextID:   1,
-		items:    map[int]*item{},
-		labels:   map[string]github.Label{},
-		perms:    map[string]github.Permission{},
-		branches: map[string]bool{},
-		pinned:   map[int]bool{},
-		fail:     map[string][]error{},
-		required: map[string]github.RequiredChecksResult{},
-		runs:     map[string][]github.CheckRun{},
-		statuses: map[string][]github.CommitStatus{},
-		apps:     map[string]int64{"github-actions": 15368},
-		appInfo:  map[string]github.AppInfo{},
-		merge:    github.MergeSettings{AllowRebaseMerge: true, AllowSquashMerge: true, AllowMergeCommit: true},
-		vars:     map[string]string{},
+		identity:     github.Identity{Login: "ard-test[bot]", ID: 1000, Kind: github.AuthApp},
+		now:          time.Now,
+		next:         1,
+		nextID:       1,
+		items:        map[int]*item{},
+		labels:       map[string]github.Label{},
+		perms:        map[string]github.Permission{},
+		branches:     map[string]bool{},
+		pinned:       map[int]bool{},
+		fail:         map[string][]error{},
+		required:     map[string]github.RequiredChecksResult{},
+		runs:         map[string][]github.CheckRun{},
+		statuses:     map[string][]github.CommitStatus{},
+		apps:         map[string]int64{"github-actions": 15368},
+		appInfo:      map[string]github.AppInfo{},
+		merge:        github.MergeSettings{AllowRebaseMerge: true, AllowSquashMerge: true, AllowMergeCommit: true},
+		vars:         map[string]string{},
+		blocked:      map[int][]github.IssueRef{},
+		blockedCalls: map[int]int{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -622,6 +626,43 @@ func (f *Fake) ListTimeline(ctx context.Context, n int) ([]github.TimelineEvent,
 		return nil, fmt.Errorf("github: list timeline %d: %w", n, err)
 	}
 	return append([]github.TimelineEvent(nil), it.timeline...), nil
+}
+
+// SetBlockedBy sets the issues that block n. A blocker in this repository
+// that exists in the fake is reported with its live state; others are
+// reported as given.
+func (f *Fake) SetBlockedBy(n int, refs ...github.IssueRef) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	f.s.blocked[n] = append([]github.IssueRef(nil), refs...)
+}
+
+// BlockedByCalls reports how many times BlockedBy was called for n.
+func (f *Fake) BlockedByCalls(n int) int {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	return f.s.blockedCalls[n]
+}
+
+// BlockedBy returns the blockers set with SetBlockedBy; same-repository
+// blockers seeded in the fake carry their current state and reason.
+func (f *Fake) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) {
+	unlock, err := f.beginRead("BlockedBy")
+	defer unlock()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.s.get(n); err != nil {
+		return nil, fmt.Errorf("github: blocked by %d: %w", n, err)
+	}
+	f.s.blockedCalls[n]++
+	out := append([]github.IssueRef(nil), f.s.blocked[n]...)
+	for i, r := range out {
+		if it, ok := f.s.items[r.Number]; ok && r.Repo == "" {
+			out[i].State, out[i].StateReason = it.issue.State, it.issue.StateReason
+		}
+	}
+	return out, nil
 }
 
 // ListLabels returns every seeded label, sorted by name.

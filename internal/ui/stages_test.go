@@ -31,7 +31,7 @@ func busyStages() snapshot.Snapshot {
 			MedianDur: 590 * time.Second, MedianOK: true, ETA: snapshot.ETA{At: t0.Add(9 * time.Minute), Known: true}},
 		{JobID: "b", Issue: 240, PR: 7, Stage: "review", Role: "eng-review", Title: "limits: pause/resume", Elapsed: 96 * time.Second},
 	}
-	s.Queued = []snapshot.QueuedETAView{{Class: "reviewer", Role: "eng-review", Count: 1}}
+	s.Queued = []snapshot.QueuedETAView{{Class: "review", Role: "eng-review", Count: 1}}
 	s.Queue = []snapshot.QueueItem{
 		{Issue: 659, Title: "flaky lock test -race", Role: "engineer", PlanURL: "https://github.com/o/r/blob/main/.ard/659/plan.md"},
 		{Issue: 660, Title: "committer: push retry", Role: "engineer"},
@@ -480,5 +480,53 @@ func TestStagesJobPageRoundTrip(t *testing.T) {
 	m, _ = send(m, "esc")
 	if m.detail || m.view != 2 || m.cardIssue() != 660 {
 		t.Fatalf("second esc: detail %v view %d issue %d", m.detail, m.view, m.cardIssue())
+	}
+}
+
+func TestCardRole(t *testing.T) {
+	for _, c := range []struct {
+		stage, role string
+		col         int
+		want        string
+	}{
+		{"triage", "lead", stIntake, "lead"},
+		{"worker", "engineer", stWork, "engineer"},
+		{"review", "eng-review", stReview, "eng-review"},
+		{"merge", "merger", stMerge, "merger"},
+		{"scanner", "cve", stIntake, "scanner:cve"},
+		{"unknown", "x", stWork, "unknown:x"},
+		{"worker", "engineer", stReview, "worker:engineer"},
+		{"worker", "", stWork, ""},
+		{"", "x", stWork, "x"},
+	} {
+		if got := cardRole(c.stage, c.role, c.col); got != c.want {
+			t.Errorf("cardRole(%q,%q,%d) = %q, want %q", c.stage, c.role, c.col, got, c.want)
+		}
+	}
+}
+
+func TestBuildStagesRolePrefix(t *testing.T) {
+	s := snapshot.Snapshot{
+		Running: []snapshot.RunningJob{
+			{Issue: 1, Stage: "scanner", Role: "cve"},
+			{Issue: 2, Stage: "worker", Role: "engineer"},
+		},
+		Queued: []snapshot.QueuedETAView{{Class: "review", Role: "eng-review", Count: 1}, {Class: "triage", Role: "lead", Count: 1}},
+	}
+	cols := buildStages(s, s.TakenAt)
+	got := func(col int) (w []string) {
+		for _, c := range cols[col].Cards {
+			w = append(w, c.Worker)
+		}
+		return
+	}
+	if g := got(stIntake); len(g) != 1 || g[0] != "scanner:cve" {
+		t.Errorf("intake: %v", g)
+	}
+	if g := got(stWork); len(g) != 2 || g[0] != "engineer" || g[1] != "triage:lead" {
+		t.Errorf("work: %v", g)
+	}
+	if g := got(stReview); len(g) != 1 || g[0] != "eng-review" {
+		t.Errorf("review: %v", g)
 	}
 }

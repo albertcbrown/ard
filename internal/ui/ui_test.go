@@ -221,12 +221,12 @@ func TestRunningHeading(t *testing.T) {
 }
 
 func TestFrameBrandAndView(t *testing.T) {
-	rows := strings.Split(ansi.Strip(Render(model(80, 24, fixed()))), "\n")
-	if !strings.HasSuffix(strings.TrimRight(rows[0], " "), "Ard") || !strings.HasSuffix(strings.TrimRight(rows[1], " "), "v0.1.2") {
-		t.Errorf("brand/version missing:\n%q\n%q", rows[0], rows[1])
+	rows := strings.Split(ansi.Strip(Render(model(120, 24, fixed()))), "\n")
+	if !strings.HasPrefix(rows[0], "Ard v0.1.2  ") {
+		t.Errorf("brand/version missing: %q", rows[0])
 	}
-	if out := ansi.Strip(Render(model(79, 24, fixed()))); strings.Contains(out, "v0.1.2") || strings.Contains(out, " Ard") {
-		t.Error("brand must hide below 80 columns")
+	if out := ansi.Strip(Render(model(99, 24, fixed()))); strings.Contains(out, "v0.1.2") || !strings.HasPrefix(out, "Ard  ") {
+		t.Error("version must drop below 100 columns and Ard must stay")
 	}
 	for i := 1; i <= 5; i++ {
 		m := model(100, 24, fixed())

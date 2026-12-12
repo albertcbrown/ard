@@ -2,12 +2,14 @@ package snapshot
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/state"
 )
@@ -30,11 +32,14 @@ type RecentJobsSource interface {
 // OpenIssue is a cached open issue with its blocking reason (nil when
 // nothing blocks it), its job timeline (oldest first) and last close-out.
 type OpenIssue struct {
-	Number   int
-	Title    string // raw; the UI cleans it
-	Labels   []string
-	Body     string // raw; the UI cleans it
-	Block    *BlockReason
+	Number int
+	Title  string // raw; the UI cleans it
+	Labels []string
+	Body   string // raw; the UI cleans it
+	Block  *BlockReason
+	// Blockers are the native "Blocked by" issues, with their state, when the
+	// issue is waiting on them.
+	Blockers []Blocker
 	Timeline []TimelineEntry
 	Closeout Closeout
 }
@@ -49,7 +54,7 @@ type PRHold struct {
 
 // NeedsItem is something only a person can clear.
 type NeedsItem struct {
-	Code  string // "approval", "needs-human", "failed", "needs-approval", "host-untrusted"
+	Code  string // "approval", "needs-human", "failed", "needs-approval", "host-untrusted", "disk-low"
 	Issue int    // issue or PR number; 0 for a standing warning
 	Title string // raw
 	Text  string
@@ -89,6 +94,14 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 		}
 		if b, ok := Blocking(facts); ok {
 			o.Block = &b
+		}
+		if has(c.Labels, labels.Waiting) {
+			o.Blockers = c.Blockers
+			if o.Block != nil && o.Block.Code == BlockWaiting {
+				b := *o.Block
+				b.Text = waitingText(c.Blockers)
+				o.Block = &b
+			}
 		}
 		if has(c.Labels, labels.NeedsHuman) {
 			needsHuman++
@@ -151,6 +164,7 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	host := t.hostUntrusted
 	t.mu.Unlock()
 	snap.Config = t.configView(snap, cfg, host)
+	t.deriveHost(snap)
 
 	snap.NeedsYou = sortNeeds(snap.NeedsYou)
 
@@ -175,4 +189,25 @@ func sortNeeds(in []NeedsItem) []NeedsItem {
 		out = append(out, it)
 	}
 	return out
+}
+
+// deriveHost fills snap.Host. Under executor k8s the meters are hidden (the
+// host is not where jobs run). A red disk adds a disk-low NeedsYou item;
+// CPU and RAM never do.
+func (t *Taker) deriveHost(snap *Snapshot) {
+	if t.s.Host == nil {
+		return
+	}
+	snap.Host = t.s.Host.Host()
+	if snap.Config.ExecutorMode == ModeK8s {
+		snap.Host.Hidden = true
+		return
+	}
+	if snap.Host.Disk == hoststat.LevelCrit {
+		if v, ok := snap.Host.WorstVolume(); ok {
+			snap.NeedsYou = append(snap.NeedsYou, NeedsItem{Code: "disk-low", Title: v.Path,
+				Text:  fmt.Sprintf("disk almost full: %.1f GiB free on %s", float64(v.Free)/hoststat.GiB, v.Path),
+				Clear: "free disk space (old worktrees, Docker images, logs under ~/.ard)"})
+		}
+	}
 }

@@ -1,5 +1,5 @@
 ard › o/r › #3  review failed                                                                        esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (3 of 5)
-! BLOCKED  review failed · 18:28:04                                                                                                                             
+! BLOCKED  review failed · 18:28 PST                                                                                                                            
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      review failed: The eng-review job failed before a verdict.                         ┃│ ard:review:eng-review:failed                                 │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘

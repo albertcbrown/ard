@@ -49,7 +49,7 @@ func TestBlockingNone(t *testing.T) {
 }
 
 func TestGlossaryCoversEveryCode(t *testing.T) {
-	if len(Glossary) != 11 {
+	if len(Glossary) != 12 {
 		t.Fatalf("glossary has %d entries", len(Glossary))
 	}
 	for _, g := range Glossary {
@@ -80,5 +80,35 @@ func TestTimeline(t *testing.T) {
 	}
 	if tl, co := Timeline(nil); tl != nil || co.JobID != "" {
 		t.Fatal("empty timeline not empty")
+	}
+}
+
+func TestBlockingWaiting(t *testing.T) {
+	b, ok := Blocking(IssueFacts{Labels: []string{"ard:waiting"}})
+	if !ok || b.Code != BlockWaiting {
+		t.Fatalf("waiting: %+v %v", b, ok)
+	}
+	b, _ = Blocking(IssueFacts{Labels: []string{"ard:waiting", "ard:needs-human"}})
+	if b.Code != BlockNeedsHuman {
+		t.Fatalf("needs-human wins: %+v", b)
+	}
+	if got := waitingText([]Blocker{{Name: "#745", State: "open"}, {Name: "#741", State: "closed"}, {Name: "o/r#3"}}); got != "waiting #745,o/r#3" {
+		t.Fatalf("text: %q", got)
+	}
+}
+
+func TestIssueCacheBlockers(t *testing.T) {
+	c := NewIssueCache()
+	now := time.Now()
+	c.SetBlockers(7, []Blocker{{Name: "#1", State: "open"}})
+	c.Add(now, CachedIssue{Number: 7, Labels: []string{"ard:waiting"}})
+	v, _ := c.View(now)
+	if len(v) != 1 || len(v[0].Blockers) != 1 {
+		t.Fatalf("blockers after add: %+v", v)
+	}
+	c.SetBlockers(7, nil)
+	v, _ = c.View(now)
+	if len(v[0].Blockers) != 0 {
+		t.Fatalf("not cleared: %+v", v)
 	}
 }

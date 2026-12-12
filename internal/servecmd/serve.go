@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -192,6 +193,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
 	}
 	timefmt.Set(zone)
+	dz := &displayZone{env: os.Getenv("ARD_TIMEZONE"), local: time.Local, set: timefmt.Set, zone: zone}
 	var (
 		baseLog = e.Log.Handler()
 		errOut  = e.Stderr
@@ -331,12 +333,10 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		log.Error("serve.config_unavailable", "error", cfgErr, "hint", "starting paused; will retry every tick")
 		logZone(log, zone)
 	} else {
-		zone, err = timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), cfg.Display.Timezone, time.Local)
-		if err != nil {
+		if err := dz.apply(cfg); err != nil {
 			return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
 		}
-		timefmt.Set(zone)
-		logZone(log, zone)
+		logZone(log, dz.current())
 		w.MaxPods = cfg.MaxPods
 		w.cfg.Store(cfg)
 		// A k8s serve that cannot build its executor (a PAT cannot mint
@@ -362,7 +362,6 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		return err
 	}
 	log.Info("serve.loops", "selected", loopNames(selected))
-	var zoneWarned atomic.Bool
 	cc, err := controller.New(controller.Deps{
 		Log: log,
 		Config: func(ctx context.Context) (*config.Resolved, error) {
@@ -374,7 +373,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 				return nil, err
 			}
 			w.cfg.Store(c)
-			warnZoneChange(log, zone, c, &zoneWarned)
+			dz.reload(log, c)
 			if p := w.pool.Load(); p != nil {
 				p.SetMax(w.reloadMax(c.MaxPods)) // a reload may change max_pods; a runtime override holds until it does (#415)
 			}
@@ -439,6 +438,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return fmt.Errorf("ard serve: %w", err)
 	}
+	w.host = w.startHostSampler(ctx, cfg, clone, log)
 	w.snap = w.newSnapshotTaker(cc, events)
 	w.ctl.Store(cc)
 	startSHA := ""
@@ -524,6 +524,8 @@ type wiring struct {
 	bgt              *budget.Gate
 	// snap takes snapshots for the command center (#413); nothing renders it yet.
 	snap *snapshot.Taker
+	// host samples CPU, memory and disk for the header; nil under executor k8s.
+	host *hoststat.Sampler
 	// slots is the runtime max_pods override (#415).
 	slots slotOverride
 	// budgetNow is the budget gate's clock; nil means time.Now (tests set it).
@@ -834,7 +836,9 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	loops = append(loops, digestLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 		return w.Reader.SearchIssues(ctx, q, o)
-	}, Wake: w.wakeLoops, Paused: w.Paused})
+	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
+		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
+		Wake:    w.wakeLoops, Paused: w.Paused})
 	return loops
 }
 
@@ -1030,13 +1034,61 @@ func logZone(log *slog.Logger, z timefmt.Zone) {
 	log.Info("display.timezone", "source", z.Source, "zone", z.Name())
 }
 
-// warnZoneChange logs when a reloaded config would pick another display
-// zone than the one chosen at startup. The zone is fixed for the run so the
-// UI and the budget day do not move mid-run.
-func warnZoneChange(log *slog.Logger, start timefmt.Zone, c *config.Resolved, warned *atomic.Bool) {
-	z, err := timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), c.Display.Timezone, time.Local)
-	if err != nil || z.Name() == start.Name() || warned.Swap(true) {
+// displayZone is serve's display zone. The first config that loads sets it:
+// at startup, or at the first successful reload when startup could not load
+// the config (serve is still paused then). After that it is fixed for the
+// run so the UI and the budget day do not move mid-run; a reload that would
+// pick another zone only warns, once, that a restart is needed.
+type displayZone struct {
+	env   string             // ARD_TIMEZONE
+	local *time.Location     // the system zone
+	set   func(timefmt.Zone) // installs the zone process-wide (timefmt.Set)
+
+	mu      sync.Mutex
+	zone    timefmt.Zone
+	applied bool // a config has set the zone
+	warned  bool
+}
+
+func (d *displayZone) current() timefmt.Zone {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.zone
+}
+
+// apply resolves the zone from c and installs it.
+func (d *displayZone) apply(c *config.Resolved) error {
+	z, err := timefmt.Resolve(d.env, c.Display.Timezone, d.local)
+	if err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.zone, d.applied = z, true
+	d.set(z)
+	return nil
+}
+
+// reload handles a reloaded config: the first one sets the zone, later ones
+// that would change it warn once. A bad name does not pass config
+// validation, so a resolve error is only logged.
+func (d *displayZone) reload(log *slog.Logger, c *config.Resolved) {
+	z, err := timefmt.Resolve(d.env, c.Display.Timezone, d.local)
+	if err != nil {
+		log.Warn("display.timezone.invalid", "error", err)
 		return
 	}
-	log.Warn("display.timezone.changed", "from", start.Name(), "to", z.Name(), "restart_required", true)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.applied {
+		d.zone, d.applied = z, true
+		d.set(z)
+		logZone(log, z)
+		return
+	}
+	if z.Name() == d.zone.Name() || d.warned {
+		return
+	}
+	d.warned = true
+	log.Warn("display.timezone.changed", "from", d.zone.Name(), "to", z.Name(), "restart_required", true)
 }

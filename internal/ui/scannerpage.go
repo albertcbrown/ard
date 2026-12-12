@@ -293,7 +293,7 @@ func renderScannerPage(m Model, bodyH int) []string {
 			{"Issues", "", g.light, scannerIssueLines(m, w-4)},
 		}, w, bodyH)
 	}
-	return append([]string{l1, "scanner " + Trunc(m.scName, w-10)}, padTo(body, bodyH)...)
+	return append([]string{l1, withMeters(m, "scanner "+Trunc(m.scName, w-10), w)}, padTo(body, bodyH)...)
 }
 
 func scannerFactLines(m Model, w int) []string {

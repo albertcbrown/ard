@@ -1,5 +1,5 @@
-ard serve  o/r  [1 Dashboard]                                                                                                                                Ard
-ok  2026-12-08 18:28:04 PST  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                                                        v0.1.2
+Ard v0.1.2  o/r  [1 Dashboard]                                                                                                                                  
+ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%                                                                                                                  
 ┏━ Issues · 4 open ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Running 0/3 ───────────── pool  + / - ─┐┌─ Next tick ────────────────────────────────────┐
 ┃▸ ! #56   needs-human    kimi agent adapter                 $4.00┃│○ ○ ○  3 slots free                      ││triage       0:52  every 2m                     │
 ┃  ? #659  not-approved   flaky lock test under -race        $0.22┃│nothing running: no issue is approved    ││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
@@ -21,18 +21,18 @@ ok  2026-12-08 18:28:04 PST  today $1.03/$50.00  limits five_hour 9% seven_day 1
 ┃                                                                 ┃│                                         ││                                                │
 ┃                                                                 ┃└─────────────────────────────────────────┘│                                                │
 ┃                                                                 ┃┌─ Budget & limits ───────────────────────┐│                                                │
-┃                                                                 ┃│spend today                              ││                                                │
-┃                                                                 ┃│ ░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50      ││                                                │
-┃                                                                 ┃│five_hour                                ││                                                │
-┃                                                                 ┃│ ██░░░░░░░░░░░░░░░░░░░░░   9%  ok        ││                                                │
-┃                                                                 ┃│   resets 17:28                          ││                                                │
-┃                                                                 ┃│seven_day                                ││                                                │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ ███░░░░░░░░░░░░░░░░░░░░  11%  ok        ││                                                │
-┌─ #56 kimi agent adapter ────────────────────────── enter: open ─┐│   resets 02:28                          ││                                                │
-│state    needs-human                                             ││paused work  none                        ││                                                │
+┃                                                                 ┃│LIMITS                   used   resets in││                                                │
+┃                                                                 ┃│5-hour    █░░░░░░░░░░░░░░░   9%     reset││                                                │
+┃                                                                 ┃│weekly    ██░░░░░░░░░░░░░░  11%     8h 0m││                                                │
+┃                                                                 ┃│                                         ││                                                │
+┃                                                                 ┃│SPEND                                    ││                                                │
+┃                                                                 ┃│session                             $1.03││                                                │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│last 24h                            $4.10││                                                │
+┌─ #56 kimi agent adapter ────────────────────────── enter: open ─┐│last 7d                            $18.20││                                                │
+│state    needs-human                                             ││last 30d                           $61.75││                                                │
 │why      diff guard hold: the worker diff writes deploy/chart/va…││                                         ││                                                │
-│you do   land the deploy/ change in your own PR                  ││                                         ││                                                │
-│cost     $4.00 lifetime                                          ││                                         ││                                                │
+│you do   land the deploy/ change in your own PR                  ││today     ░░░░░░░░░░░░░░░░░░░ $1.03 / $50││                                                │
+│cost     $4.00 lifetime                                          ││paused                               none││                                                │
 │                                                                 ││                                         ││                                                │
 │                                                                 ││                                         ││                                                │
 │                                                                 ││                                         ││                                                │

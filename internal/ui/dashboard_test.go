@@ -33,10 +33,10 @@ func dashIdle() snapshot.Snapshot {
 			{Loop: "scanners", End: t0.Add(-100 * time.Second), NextAt: t0.Add(-2 * time.Second)},
 		},
 		Limits: snapshot.LimitsView{Windows: []snapshot.WindowView{
-			{Window: "five_hour", Utilization: 0.09, Status: "ok", ResetsAt: t0.Add(-time.Hour)},
-			{Window: "seven_day", Utilization: 0.11, Status: "ok", ResetsAt: t0.Add(8 * time.Hour)},
+			{Window: "five_hour", Utilization: 0.09, Status: "allowed", ResetsAt: t0.Add(-time.Hour)},
+			{Window: "seven_day", Utilization: 0.11, Status: "allowed", ResetsAt: t0.Add(8 * time.Hour)},
 		}},
-		Spend:  snapshot.SpendView{RepoUSD: 1.03, RepoCap: 50, Today: snapshot.SpendPeriod{USD: 1.03, Any: true}, Session: snapshot.SpendPeriod{USD: 1.03, Any: true}},
+		Spend:  snapshot.SpendView{RepoUSD: 1.03, RepoCap: 50, Today: snapshot.SpendPeriod{USD: 1.03, Any: true}, Session: snapshot.SpendPeriod{USD: 1.03, Any: true}, Last24h: snapshot.SpendPeriod{USD: 4.10, Any: true}, Last7d: snapshot.SpendPeriod{USD: 18.20, Any: true}, Last30d: snapshot.SpendPeriod{USD: 61.75, Any: true}},
 		Events: []snapshot.Event{{Time: t0.Add(-71 * time.Second), Level: slog.LevelWarn, Msg: "executor.host_untrusted", Attrs: "eng-review can read a key file"}, {Time: t0.Add(-54 * time.Second), Level: slog.LevelInfo, Msg: "approvals", Attrs: "3 issues await ard:approved"}},
 		Open: []snapshot.OpenIssue{
 			{Number: 56, Title: "kimi agent adapter", Labels: []string{"ard:needs-human"}, Block: blk(snapshot.BlockNeedsHuman, "diff guard hold: the worker diff writes deploy/chart/values.yaml", "land the deploy/ change in your own PR")},
@@ -74,7 +74,7 @@ func dashModel(w, h int, s snapshot.Snapshot) Model {
 func TestDashboardGolden(t *testing.T) {
 	fx := map[string]snapshot.Snapshot{"idle": dashIdle(), "busy": dashBusy()}
 	for name, s := range fx {
-		for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
+		for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}, {200, 60}} {
 			n := fmt.Sprintf("dashboard-%s-%dx%d", name, sz[0], sz[1])
 			t.Run(n, func(t *testing.T) {
 				out := Render(dashModel(sz[0], sz[1], s))
@@ -509,6 +509,26 @@ func TestDashRows(t *testing.T) {
 	for _, n := range m.issueNumbers() {
 		if n == 6 || n == 8 {
 			t.Errorf("issueNumbers has unlabelled #%d", n)
+		}
+	}
+}
+
+func TestDashboardWaitingRow(t *testing.T) {
+	s := dashIdle()
+	s.Open = append(s.Open, snapshot.OpenIssue{
+		Number: 760, Title: "gated", Labels: []string{"ard:waiting"},
+		Block:    blk(snapshot.BlockWaiting, "waiting #741,#745", "close them"),
+		Blockers: []snapshot.Blocker{{Name: "#741", State: "open"}, {Name: "#745", State: "closed", Reason: "completed"}},
+	})
+	out := ansi.Strip(Render(dashModel(120, 40, s)))
+	if !strings.Contains(out, "~ #760") || !strings.Contains(out, "waiting #741") {
+		t.Errorf("waiting row missing in\n%s", out)
+	}
+	lines := ardSaid(&s.Open[len(s.Open)-1], 80)
+	joined := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"#741  open", "#745  closed (completed)"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("detail missing %q in\n%s", want, joined)
 		}
 	}
 }

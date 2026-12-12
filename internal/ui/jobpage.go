@@ -200,7 +200,7 @@ func renderJobPage(m Model, bodyH int) []string {
 			{"Output files", "", g.light, jobFileLines(m, g, w-4)},
 		}, w, bodyH)
 	}
-	return append([]string{l1, "job " + Trunc(m.jobID, w-8)}, padTo(body, bodyH)...)
+	return append([]string{l1, withMeters(m, "job "+Trunc(m.jobID, w-8), w)}, padTo(body, bodyH)...)
 }
 
 func jobTime(t time.Time) string {
