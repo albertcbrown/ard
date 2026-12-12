@@ -219,3 +219,54 @@ func TestRebuildStateRefusesLegacyStateDir(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func blankGitHubEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	for _, n := range github.EnvNames {
+		t.Setenv(n, "")
+	}
+}
+
+func TestBuildReaderNoCredentials(t *testing.T) {
+	blankGitHubEnv(t)
+	var out bytes.Buffer
+	e := rebuildEnv(t, scannerRepo(t), true, &out)
+	rd, closeFn, err := buildReader(context.Background(), e, github.Repo{Owner: "o", Name: "r"})
+	if !errors.Is(err, github.ErrNoCredentials) {
+		t.Fatalf("err = %v, want ErrNoCredentials", err)
+	}
+	if !strings.HasPrefix(err.Error(), "ard rebuild-state:") {
+		t.Errorf("err = %q, want ard rebuild-state: prefix", err)
+	}
+	if rd != nil || closeFn != nil {
+		t.Errorf("reader and close func should be nil on error")
+	}
+}
+
+func TestBuildReaderWithToken(t *testing.T) {
+	blankGitHubEnv(t)
+	t.Setenv("ARD_GITHUB_TOKEN", "ghp_"+strings.Repeat("a", 36))
+	var out bytes.Buffer
+	e := rebuildEnv(t, scannerRepo(t), true, &out)
+	rd, closeFn, err := buildReader(context.Background(), e, github.Repo{Owner: "o", Name: "r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rd == nil {
+		t.Error("reader is nil")
+	}
+	if closeFn != nil {
+		t.Error("close func should be nil")
+	}
+}
+
+func TestRebuildStateHandlerUnknownScanner(t *testing.T) {
+	blankGitHubEnv(t)
+	var out bytes.Buffer
+	e := rebuildEnv(t, scannerRepo(t), true, &out)
+	err := RebuildState(context.Background(), e, "nosuch")
+	if err == nil || !strings.Contains(err.Error(), "is not a configured scanner") {
+		t.Fatalf("err = %v, want not a configured scanner", err)
+	}
+}
