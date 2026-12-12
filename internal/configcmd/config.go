@@ -45,7 +45,7 @@ func Check(ctx context.Context, e *cli.Env, o cli.ConfigCheckOpts) error {
 	} else if res, loadErr, err = loadRef(ctx, root, o.Ref); err != nil {
 		return err
 	}
-	fmt.Fprintln(e.Stderr, "ard config check: github auth: "+authSummary())
+	_, _ = fmt.Fprintln(e.Stderr, "ard config check: github auth: "+authSummary())
 	agentImage := os.Getenv("ARD_AGENT_IMAGE")
 	if agentImage != "" {
 		if ie := executor.CheckImageRef(agentImage); ie != nil {
@@ -62,21 +62,21 @@ func Check(ctx context.Context, e *cli.Env, o cli.ConfigCheckOpts) error {
 		for _, r := range res.HostUntrustedWith(agentImage != "") {
 			local.WarnHostRole(e.Log, string(r.Kind), r.Name)
 			// Loud: also straight to stderr, whatever --log-level says.
-			fmt.Fprint(e.Stderr, local.HostRoleText(string(r.Kind), r.Name))
+			_, _ = fmt.Fprint(e.Stderr, local.HostRoleText(string(r.Kind), r.Name))
 		}
 		for _, r := range res.HostUntrustedWith(agentImage != "") {
 			if r.Network {
-				fmt.Fprint(e.Stderr, local.HostNetworkText(string(r.Kind), r.Name))
+				_, _ = fmt.Fprint(e.Stderr, local.HostNetworkText(string(r.Kind), r.Name))
 			}
 		}
 		if res.Executor == "k8s" {
-			fmt.Fprintln(e.Stderr, "ard config check: note: executor k8s: cluster settings come from `ard serve` flags")
+			_, _ = fmt.Fprintln(e.Stderr, "ard config check: note: executor k8s: cluster settings come from `ard serve` flags")
 		}
 		if allReviewersGated(res) {
-			fmt.Fprintln(e.Stderr, "ard config check: warning: every reviewer has a when: rule, so a PR that matches none of them gets no review and stays a draft")
+			_, _ = fmt.Fprintln(e.Stderr, "ard config check: warning: every reviewer has a when: rule, so a PR that matches none of them gets no review and stays a draft")
 		}
 		if yamlErr := res.WriteYAML(e.Stdout); yamlErr != nil {
-			fmt.Fprintf(e.Stderr, "ard config check: rendering resolved config: %v\n", yamlErr)
+			_, _ = fmt.Fprintf(e.Stderr, "ard config check: rendering resolved config: %v\n", yamlErr)
 		}
 	}
 	return loadErr
@@ -117,7 +117,7 @@ func loadRef(ctx context.Context, root, ref string) (res *config.Resolved, loadE
 	if err != nil {
 		return nil, nil, fmt.Errorf("ard config check: %w", err)
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	snap := filepath.Join(tmp, "x")
 	if err := g.ExportPaths(ctx, root, sha, snap, config.SourcePaths()...); err != nil {
 		return nil, nil, fmt.Errorf("ard config check: --ref %s: %w", ref, err)
