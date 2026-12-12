@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -391,4 +392,46 @@ func TestWriteKeyFallbackAndSymlink(t *testing.T) {
 	if _, err := os.Stat(target); err == nil {
 		t.Error("symlink target created")
 	}
+}
+
+func openerName() string {
+	if runtime.GOOS == "darwin" {
+		return "open"
+	}
+	return "xdg-open"
+}
+
+func TestOpenBrowser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows is unsupported")
+	}
+	t.Run("runs opener", func(t *testing.T) {
+		dir := t.TempDir()
+		marker := filepath.Join(dir, "arg")
+		script := "#!/bin/sh\necho \"$1\" > '" + marker + "'\n"
+		if err := os.WriteFile(filepath.Join(dir, openerName()), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		if err := openBrowser("https://example.test/x"); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			b, _ := os.ReadFile(marker)
+			if strings.TrimSpace(string(b)) == "https://example.test/x" {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("opener did not receive url; got %q", b)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	t.Run("missing opener", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		if err := openBrowser("https://example.test/x"); err == nil {
+			t.Error("want error")
+		}
+	})
 }

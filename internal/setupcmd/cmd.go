@@ -157,12 +157,18 @@ func confirm(in *os.File, out io.Writer) func(string) (bool, error) {
 		if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
 			return false, nil
 		}
-		fmt.Fprintf(out, "%s [y/N] ", prompt)
-		line, err := bufio.NewReader(in).ReadString('\n')
-		if err != nil && line == "" {
-			return false, err
-		}
-		a := strings.ToLower(strings.TrimSpace(line))
-		return a == "y" || a == "yes", nil
+		return ask(in, out, prompt)
 	}
+}
+
+// ask prints the prompt, reads one line and reports whether it was a yes.
+// It returns the read error only when nothing was read.
+func ask(in io.Reader, out io.Writer, prompt string) (bool, error) {
+	fmt.Fprintf(out, "%s [y/N] ", prompt)
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && line == "" {
+		return false, err
+	}
+	a := strings.ToLower(strings.TrimSpace(line))
+	return a == "y" || a == "yes", nil
 }
