@@ -270,7 +270,7 @@ func (s *Source) fetchShared(ctx context.Context, rr config.Sidecar) (string, er
 func (s *Source) mergeShared(ctx context.Context, rsha, dir string) error {
 	ex := filepath.Join(s.o.CacheDir, filepath.Base(dir)+"-shared")
 	_ = os.RemoveAll(ex)
-	defer os.RemoveAll(ex)
+	defer func() { _ = os.RemoveAll(ex) }()
 	if err := s.o.Git.ExportPaths(ctx, s.o.SharedDir, rsha, ex, config.SharedSourcePaths()...); err != nil {
 		return fmt.Errorf("roles_repo: %w", err)
 	}
