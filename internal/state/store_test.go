@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -486,5 +487,81 @@ func TestPendingPR(t *testing.T) {
 	}
 	if _, _, ok, _ := s.LatestPendingPR(ctx, 7, "eng", "other"); ok {
 		t.Error("a superseded record was returned")
+	}
+}
+
+func TestCloseoutsOf(t *testing.T) {
+	ctx := tctx(t)
+	s, c := newStoreClock(t, t.TempDir())
+	mk := func(stage string, issue int, plan bool) string {
+		t.Helper()
+		c.add(time.Minute)
+		j, err := s.CreateJob(ctx, NewJob{Stage: stage, Role: "r", Issue: issue})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan {
+			if err := s.SetCloseout(ctx, j.ID, "prepared", json.RawMessage(`{}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Complete(ctx, j.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	a := mk("triage", 1, true)
+	b := mk("triage", 1, true)
+	mk("triage", 1, false)
+	mk("triage", 2, true)
+	mk("worker", 1, true)
+
+	got, err := s.CloseoutsOf(ctx, 1, "triage")
+	if err != nil || len(got) != 2 || got[0].ID != a || got[1].ID != b {
+		t.Fatalf("CloseoutsOf = %+v, %v", got, err)
+	}
+	got, err = s.CloseoutsOf(ctx, 9, "triage")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("CloseoutsOf none = %+v, %v", got, err)
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.CloseoutsOf(cctx, 1, "triage"); err == nil {
+		t.Error("CloseoutsOf with a cancelled context returned no error")
+	}
+}
+
+func TestScannerJobs(t *testing.T) {
+	ctx := tctx(t)
+	s, c := newStoreClock(t, t.TempDir())
+	mk := func(stage, role string) string {
+		t.Helper()
+		c.add(time.Minute)
+		j, err := s.CreateJob(ctx, NewJob{Stage: stage, Role: role, Issue: map[bool]int{true: 0, false: 3}[stage == "scanner"]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Complete(ctx, j.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	old := mk("scanner", "lint")
+	mk("scanner", "other")
+	mid := mk("scanner", "lint")
+	mk("triage", "lint")
+	newest := mk("scanner", "lint")
+
+	got, err := s.ScannerJobs(ctx, "lint", 10)
+	if err != nil || len(got) != 3 || got[0].ID != newest || got[1].ID != mid || got[2].ID != old {
+		t.Fatalf("ScannerJobs = %+v, %v", got, err)
+	}
+	got, err = s.ScannerJobs(ctx, "lint", 2)
+	if err != nil || len(got) != 2 || got[0].ID != newest || got[1].ID != mid {
+		t.Fatalf("ScannerJobs limit 2 = %+v, %v", got, err)
+	}
+	got, err = s.ScannerJobs(ctx, "nope", 10)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ScannerJobs unknown = %+v, %v", got, err)
 	}
 }
