@@ -1,5 +1,5 @@
-ard serve  o/r  [1 Dashboard]                                                                                        Ard
-ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11%                                   v0.1.2
+Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
+ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┌─ Issues · 5 open ───────────────────────────────── j/k  enter ─┐┌─ Next tick ────────────────────────────────────────┐
 │▸ ● #659  running        flaky lock test under -race       $0.22││  loop              next  every                     │
 │  ● #643  running        lint: errcheck in internal/lim…       -││  triage             52s     2m                     │
@@ -22,15 +22,15 @@ ok  2026-12-09 02:28:04Z  today $1.03/$50.00  limits five_hour 9% seven_day 11% 
 │                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘
 │                                                                │┌─ Budget & limits ──────────────────────────────────┐
-│                                                                ││spend today                                         │
-└────────────────────────────────────────────────────────────────┘│ █░░░░░░░░░░░░░░░░░░░░░░░░░░░  $1.03/$50            │
-┌─ #659 flaky lock test under -race ─────────────── enter: open ─┐│five_hour                                           │
-│state    running                                                ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░   9%  ok              │
-│why      a job is running on it                                 ││   resets 01:28Z                                    │
-│cost     $0.22 lifetime                                         ││seven_day                                           │
-│                                                                ││ ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%  ok              │
-│                                                                ││   resets 10:28Z                                    │
-│                                                                ││paused limit opus until 03:28Z                      │
+│                                                                ││LIMIT                                      resets in│
+└────────────────────────────────────────────────────────────────┘│5-hour    ██░░░░░░░░░░░░░░░░░░░   9% ok        reset│
+┌─ #659 flaky lock test under -race ─────────────── enter: open ─┐│weekly    ██░░░░░░░░░░░░░░░░░░░  11% ok        8h 0m│
+│state    running                                                ││                                                    │
+│why      a job is running on it                                 ││            session       24h        7d          30d│
+│cost     $0.22 lifetime                                         ││              $1.03     $4.10    $18.20       $61.75│
+│                                                                ││                                                    │
+│                                                                ││today     █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ $1.03 / $50│
+│                                                                ││paused                 opus  limit, resumes in 1h 0m│
 │                                                                ││                                                    │
 └────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
 ┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐

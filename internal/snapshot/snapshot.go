@@ -18,6 +18,7 @@ import (
 	"github.com/albertcbrown/ard/internal/budget"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/state"
@@ -67,6 +68,9 @@ type Snapshot struct {
 	// Config is how this serve is set up; standing facts such as host mode
 	// live here, not in NeedsYou.
 	Config Config
+	// Host is the machine's CPU, memory and disk readings; zero (all unknown)
+	// when no HostSource is wired. Host.Hidden is set under executor k8s.
+	Host hoststat.HostView
 }
 
 // PoolView is the slot pool.
@@ -189,6 +193,9 @@ const (
 	PeriodSession = "session"
 	PeriodToday   = "today"
 	PeriodTotal   = "total"
+	PeriodLast24h = "24h"
+	PeriodLast7d  = "7d"
+	PeriodLast30d = "30d"
 )
 
 // SpendPeriod is spend over one period. Any is false before the first step
@@ -206,11 +213,17 @@ func spendPeriod(period string, s state.Spend) SpendPeriod {
 
 // SpendView is spend for the session and today, against the daily caps.
 type SpendView struct {
-	RepoUSD   float64 // today; same as Today.USD
-	RepoCap   float64 // 0 when no config
-	Unpriced  int     // today
-	Today     SpendPeriod
-	Session   SpendPeriod // since serve start; zero value when the start is unknown
+	RepoUSD  float64 // today; same as Today.USD
+	RepoCap  float64 // 0 when no config
+	Unpriced int     // today
+	Today    SpendPeriod
+	Session  SpendPeriod // since serve start; zero value when the start is unknown
+	Last24h  SpendPeriod // rolling, ending at TakenAt
+	Last7d   SpendPeriod
+	Last30d  SpendPeriod
+	// Since30d is the time of the earliest recorded step when the data covers
+	// less than 30 days; zero when it covers 30 days or more, or there is none.
+	Since30d  time.Time
 	Roles     []RoleSpend
 	CappedNow []budget.Cap
 }
@@ -221,6 +234,9 @@ type RoleSpend struct {
 	USD         float64 // today
 	Today       SpendPeriod
 	Session     SpendPeriod
+	Last24h     SpendPeriod
+	Last7d      SpendPeriod
+	Last30d     SpendPeriod
 }
 
 // PoolSource is the slot pool; *pool.Pool satisfies it.
@@ -242,6 +258,8 @@ type StateSource interface {
 	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
 	IssueUsage(ctx context.Context, issue int) (map[string]state.JobUsage, error)
 	SpendSince(ctx context.Context, dayStart time.Time) (map[state.RoleKey]state.Spend, state.Spend, error)
+	SpendPeriods(ctx context.Context, bounds []state.PeriodBounds) (map[state.RoleKey][]state.Spend, []state.Spend, error)
+	EarliestUsage(ctx context.Context) (time.Time, bool, error)
 	RoleDurations(ctx context.Context, k state.RoleKey, limit int) ([]time.Duration, error)
 }
 
@@ -283,7 +301,12 @@ type Sources struct {
 	// ScannerLast returns when a scanner last started a run (optional).
 	ScannerLast func(ctx context.Context, name string) (time.Time, bool)
 	Now         func() time.Time
+	// Host supplies host CPU, memory and disk readings (optional).
+	Host HostSource
 }
+
+// HostSource gives the latest host readings. Host must never block.
+type HostSource interface{ Host() hoststat.HostView }
 
 // Taker takes snapshots. It is safe for concurrent use.
 type Taker struct {
@@ -402,6 +425,9 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 				addSession(&snap.Spend, sper, srepo)
 			}
 		}
+	}
+	if err == nil {
+		t.addRolling(ctx, &snap, fail)
 	}
 	if t.s.Caps != nil {
 		caps, _, err := t.s.Caps.Capped(ctx)
@@ -636,6 +662,63 @@ func (t *Taker) addOverride(v *PoolView) {
 	if t.s.Override != nil {
 		_, v.Override = t.s.Override()
 	}
+}
+
+// addRolling fills the rolling 24h, 7d and 30d figures and the partial-30d
+// marker, from one SpendPeriods query.
+func (t *Taker) addRolling(ctx context.Context, snap *Snapshot, fail func(string, error)) {
+	now := snap.TakenAt
+	bounds := []state.PeriodBounds{
+		{Name: PeriodLast24h, From: now.Add(-24 * time.Hour)},
+		{Name: PeriodLast7d, From: now.Add(-7 * 24 * time.Hour)},
+		{Name: PeriodLast30d, From: now.Add(-30 * 24 * time.Hour)},
+	}
+	per, repo, err := t.s.State.SpendPeriods(ctx, bounds)
+	if err != nil {
+		fail("rolling spend", err)
+		return
+	}
+	addPeriods(&snap.Spend, bounds, per, repo)
+	first, ok, err := t.s.State.EarliestUsage(ctx)
+	if err != nil {
+		fail("earliest usage", err)
+		return
+	}
+	if ok && first.After(bounds[2].From) {
+		snap.Spend.Since30d = first.UTC()
+	}
+}
+
+// addPeriods fills the rolling figures of v. A role with no spend today or in
+// the session but some in a rolling period is added.
+func addPeriods(v *SpendView, bounds []state.PeriodBounds, per map[state.RoleKey][]state.Spend, repo []state.Spend) {
+	set := func(dst *[3]*SpendPeriod, sp []state.Spend) {
+		for i, d := range dst {
+			if d != nil && i < len(sp) {
+				*d = spendPeriod(bounds[i].Name, sp[i])
+			}
+		}
+	}
+	set(&[3]*SpendPeriod{&v.Last24h, &v.Last7d, &v.Last30d}, repo)
+	idx := map[state.RoleKey]int{}
+	for i, r := range v.Roles {
+		idx[state.RoleKey{Stage: r.Stage, Role: r.Role}] = i
+	}
+	for k, sp := range per {
+		i, ok := idx[k]
+		if !ok {
+			v.Roles = append(v.Roles, RoleSpend{Stage: k.Stage, Role: k.Role, Today: spendPeriod(PeriodToday, state.Spend{})})
+			i = len(v.Roles) - 1
+		}
+		r := &v.Roles[i]
+		set(&[3]*SpendPeriod{&r.Last24h, &r.Last7d, &r.Last30d}, sp)
+	}
+	sort.Slice(v.Roles, func(i, j int) bool {
+		if v.Roles[i].Stage != v.Roles[j].Stage {
+			return v.Roles[i].Stage < v.Roles[j].Stage
+		}
+		return v.Roles[i].Role < v.Roles[j].Role
+	})
 }
 
 // addSession fills the session figures of v from the session's SpendSince

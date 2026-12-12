@@ -122,7 +122,7 @@ func kindOf(o snapshot.OpenIssue, running map[int]bool) markKind {
 	switch o.Block.Code {
 	case snapshot.BlockNotApproved, snapshot.BlockAwaiting, snapshot.BlockNeedsApproval:
 		return kNeeds
-	case snapshot.BlockChecksPending, snapshot.BlockReviewsStale, snapshot.BlockReviewsPending:
+	case snapshot.BlockWaiting, snapshot.BlockChecksPending, snapshot.BlockReviewsStale, snapshot.BlockReviewsPending:
 		return kWait
 	}
 	return kBlocked
@@ -148,6 +148,9 @@ func dashRows(s snapshot.Snapshot) []dashRow {
 			r.Reason = "running"
 		case o.Block != nil:
 			r.Reason = o.Block.Code
+			if o.Block.Code == snapshot.BlockWaiting {
+				r.Reason = o.Block.Text // "waiting #741,#745"
+			}
 		default:
 			r.Reason, _ = idleReason(o)
 		}
@@ -460,39 +463,6 @@ func jobsRows(m Model, g dashGlyphs) []string {
 	return out
 }
 
-func limitRows(m Model, g dashGlyphs, w int, short bool) []string {
-	s := m.snap
-	bw := max(min(w-18, 28), 4)
-	var out []string
-	today := "-"
-	if s.Spend.Today.Any {
-		today = fmt.Sprintf("$%.2f", s.Spend.Today.USD)
-	}
-	frac := 0.0
-	if s.Spend.RepoCap > 0 {
-		today += fmt.Sprintf("/$%.0f", s.Spend.RepoCap)
-		frac = s.Spend.Today.USD / s.Spend.RepoCap
-	}
-	out = append(out, "spend today", " "+dashBar(frac, bw, g.bfill, g.bempty)+"  "+today)
-	for _, x := range s.Limits.Windows {
-		out = append(out, Trunc(x.Window, 10), fmt.Sprintf(" %s %3.0f%%  %s", dashBar(x.Utilization, bw, g.bfill, g.bempty), x.Utilization*100, Trunc(x.Status, 10)))
-		if !short {
-			out = append(out, "   resets "+x.ResetsAt.UTC().Format("15:04Z"))
-		}
-	}
-	if len(s.Limits.Windows) == 0 {
-		out = append(out, dimStyle.Render("no limit readings"))
-	}
-	if len(s.Paused) == 0 {
-		out = append(out, "paused work  none")
-	}
-	for _, p := range s.Paused {
-		who := Trunc(p.Family+p.Role, 20)
-		out = append(out, fmt.Sprintf("paused %s %s until %s", Trunc(p.Kind, 8), who, p.At.UTC().Format("15:04Z")))
-	}
-	return out
-}
-
 func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	s := m.snap
 	paused := map[string]bool{}
@@ -608,7 +578,12 @@ func renderDashboard(m Model, bodyH int) []string {
 		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m, g), pw, ph, m.focus == boxJobs)
 	}
 	panels.limits = func(pw, ph int) []string {
-		return dashBox(g, "Budget & limits", "", limitRows(m, g, pw-2, ph < 9), pw, ph, m.focus == boxLimits)
+		rows, paused := limitRows(m, g, pw-2, ph-2)
+		right := ""
+		if paused > 0 {
+			right = fmt.Sprintf("%d paused", paused)
+		}
+		return dashBox(g, "Budget & limits", right, rows, pw, ph, m.focus == boxLimits)
 	}
 	panels.tick = func(pw, ph int) []string {
 		return dashBox(g, "Next tick", "", tickRows(m, g, pw-2, ph-2), pw, ph, m.focus == boxTick)

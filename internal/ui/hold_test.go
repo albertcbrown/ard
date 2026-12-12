@@ -167,8 +167,7 @@ func TestHoldLabelCall(t *testing.T) {
 	var calls []holdCall
 	m, _ := press(holdModel(3, &calls, []string{"ard:hold"}), "H")
 	m, cmd := press(m, "y")
-	n, _ := m.Update(cmd())
-	m = n.(Model)
+	_, _ = m.Update(cmd())
 	if len(calls) != 1 || calls[0] != (holdCall{7, "ard:hold", true}) {
 		t.Fatalf("calls %v", calls)
 	}

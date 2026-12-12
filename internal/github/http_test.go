@@ -1049,3 +1049,40 @@ func TestMergeSettingsAppAndVariable(t *testing.T) {
 		t.Errorf("DENIED err = %v", err)
 	}
 }
+
+func TestBlockedByMapping(t *testing.T) {
+	body := `[{"number":4,"state":"open"},
+	 {"number":5,"state":"closed","state_reason":"not_planned"},
+	 {"number":6,"state":"closed","state_reason":"completed","pull_request":{}},
+	 {"number":9,"state":"open","repository":{"full_name":"o/other"}},
+	 {"number":10,"state":"open","repository":{"full_name":"O/R"}}]`
+	s := newStubAPI(t, map[string]http.HandlerFunc{"GET /repos/o/r/issues/7/dependencies/blocked_by": respond(200, body),
+		"GET /repos/o/r/issues/8/dependencies/blocked_by": respond(404, `{"message":"Not Found"}`),
+		"GET /repos/o/r/issues/3/dependencies/blocked_by": respond(403, `{"message":"Forbidden"}`)})
+	h := newTestHTTP(t, s, nil)
+	got, err := h.BlockedBy(context.Background(), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []IssueRef{
+		{Number: 4, State: StateOpen},
+		{Number: 5, State: StateClosed, StateReason: ReasonNotPlanned},
+		{Number: 6, IsPR: true, State: StateClosed, StateReason: ReasonCompleted},
+		{Number: 9, State: StateOpen, Repo: "o/other"},
+		{Number: 10, State: StateOpen},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if _, err := h.BlockedBy(context.Background(), 8); !errors.Is(err, ErrNotFound) {
+		t.Errorf("404 err = %v", err)
+	}
+	if _, err := h.BlockedBy(context.Background(), 3); !errors.Is(err, ErrForbidden) {
+		t.Errorf("403 err = %v", err)
+	}
+}

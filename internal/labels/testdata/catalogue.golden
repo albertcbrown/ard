@@ -46,6 +46,7 @@ ard:triage:lead:running	0b4a8f	ard: triage lead running
 ard:triage:product-manager	1d76db	ard: triage product-manager requested
 ard:triage:product-manager:done	c5def5	ard: triage product-manager done
 ard:triage:product-manager:running	0b4a8f	ard: triage product-manager running
+ard:waiting	fbca04	ard: waiting on a blocking issue; ard starts the worker when it closes
 ard:worker:engineer	5319e7	ard: worker engineer requested
 ard:worker:engineer:done	d4c5f9	ard: worker engineer done
 ard:worker:engineer:running	3b0f9e	ard: worker engineer running

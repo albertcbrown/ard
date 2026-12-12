@@ -35,6 +35,7 @@ var staticStyles = map[string]style{
 	Hold:           {"f9a03f", "ard: controller ignores this issue or PR"},
 	Approved:       {"bfdadc", "ard: human go-ahead for the worker to start"},
 	Keep:           {"cfd3d7", "ard: keep failed-job resources past 24 h"},
+	Waiting:        {"fbca04", "ard: waiting on a blocking issue; ard starts the worker when it closes"},
 	Pause:          {"5c5c5c", "ard: on the status issue, stops all new claims"},
 	P0:             {"b60205", "ard priority 0 (highest); unlabelled counts as P2"},
 	P1:             {"d93f0b", "ard priority 1; unlabelled counts as P2"},
