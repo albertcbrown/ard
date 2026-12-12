@@ -49,3 +49,16 @@ func TestHostHiddenUnderK8s(t *testing.T) {
 		t.Fatal("volumes kept for the config screen")
 	}
 }
+
+func TestHostCPUClearedUnderK8s(t *testing.T) {
+	v := hostView(hoststat.LevelOK)
+	v.ArdCPU, v.ArdCPUOK, v.Jobs = 18, true, map[string]hoststat.JobCPU{"j": {Pct: 5, OK: true}}
+	snap := New(Sources{Host: fakeHost{v}, Info: func() Config { return Config{ExecutorMode: ModeK8s} }}).Take(context.Background())
+	if snap.Host.ArdCPUOK || snap.Host.Jobs != nil {
+		t.Fatalf("k8s keeps ard cpu: %+v", snap.Host)
+	}
+	snap = New(Sources{Host: fakeHost{v}}).Take(context.Background())
+	if !snap.Host.ArdCPUOK || snap.Host.Jobs["j"].Pct != 5 {
+		t.Fatalf("local drops ard cpu: %+v", snap.Host)
+	}
+}
