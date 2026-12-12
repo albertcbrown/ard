@@ -444,6 +444,7 @@ func TestLiveForwarding(t *testing.T) {
 		{"UpdateIssue", "UpdateIssue3v", func(l *Live) error { return l.UpdateIssue(ctx, 3, github.IssueUpdate{Body: &s}) }},
 		{"UpdateIssueBody", "UpdateIssue3v", func(l *Live) error { return l.UpdateIssueBody(ctx, 3, s) }},
 		{"PinIssue", "PinIssue3", func(l *Live) error { return l.PinIssue(ctx, 3) }},
+		{"AddBlockedBy", "AddBlockedBy3 5", func(l *Live) error { return l.AddBlockedBy(ctx, 3, 5) }},
 		{"AddLabels", "AddLabels3 [a b]", func(l *Live) error { return l.AddLabels(ctx, 3, "a", "b") }},
 		{"RemoveLabel", "RemoveLabel3a", func(l *Live) error { return l.RemoveLabel(ctx, 3, "a") }},
 		{"CreateLabel", "CreateLabelx", func(l *Live) error { return l.CreateLabel(ctx, github.Label{Name: "x"}) }},
@@ -483,7 +484,7 @@ func TestLiveForwarding(t *testing.T) {
 			var errs []error
 			errs = append(errs,
 				l.UpdateIssue(ctx, n, github.IssueUpdate{}), l.UpdateIssueBody(ctx, n, "b"),
-				l.PinIssue(ctx, n), l.AddLabels(ctx, n, "a"), l.RemoveLabel(ctx, n, "a"),
+				l.PinIssue(ctx, n), l.AddBlockedBy(ctx, n, 5), l.AddBlockedBy(ctx, 3, n), l.AddLabels(ctx, n, "a"), l.RemoveLabel(ctx, n, "a"),
 				l.UpdatePR(ctx, n, github.PRUpdate{}), l.MarkReady(ctx, n),
 				l.UpdateBranch(ctx, n, "s"))
 			_, e0 := l.CreateReview(ctx, n, github.ReviewInput{})
