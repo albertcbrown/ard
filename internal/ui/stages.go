@@ -300,27 +300,6 @@ func scannerOf(ls []string) string {
 	return ""
 }
 
-// stageRunNow handles n in view 2: on a Scanners card it asks to run that
-// scanner, on a Triage card it wakes the triage loop.
-func (m *Model) stageRunNow() tea.Cmd {
-	if m.runNow == nil || m.stage != stIntake {
-		return nil
-	}
-	cols := buildStages(m.snap, m.clock())
-	c := cols[stIntake]
-	if m.card < 0 || m.card >= len(c.Cards) {
-		return nil
-	}
-	if m.card < c.Split {
-		if name := c.Cards[m.card].Scanner; name != "" {
-			m.confirmRunNow = &runNowPrompt{Name: name}
-			m.status = ""
-		}
-		return nil
-	}
-	return m.runNowCmd("loop", "triage")
-}
-
 func (m *Model) clampStage(cols [stageCount]stageCol) {
 	m.stage = max(0, min(m.stage, stageCount-1))
 	m.card = max(0, min(m.card, len(cols[m.stage].Cards)-1))
@@ -360,6 +339,66 @@ func (m Model) cardIssue() int {
 	return 0
 }
 
+// cardPR is the PR number of the focused card in view 2, or 0.
+func (m Model) cardPR() int {
+	cols := buildStages(m.snap, m.clock())
+	st := max(0, min(m.stage, stageCount-1))
+	if m.card >= 0 && m.card < len(cols[st].Cards) {
+		return cols[st].Cards[m.card].PR
+	}
+	return 0
+}
+
+// stageLoops maps a stage column to the loop that feeds it. Intake is split
+// by section in stageWake: Scanners wakes `scanners`, Triage `triage`.
+var stageLoops = map[int]string{stIntake: "triage", stWork: "workers", stReview: "reviewers", stMerge: "merger"}
+
+// stageWake handles n in view 2: it wakes the focused column's loop, like n on
+// the Dashboard. In Intake's Scanners box it asks to run the selected
+// scanner now, or wakes the scanners loop when the card names no scanner.
+func (m *Model) stageWake() tea.Cmd {
+	if m.runNow == nil {
+		return nil
+	}
+	st := max(0, min(m.stage, stageCount-1))
+	if st == stIntake {
+		c := buildStages(m.snap, m.clock())[stIntake]
+		if m.card >= 0 && m.card < c.Split {
+			if name := c.Cards[m.card].Scanner; name != "" {
+				m.confirmRunNow = &runNowPrompt{Name: name}
+				m.status = ""
+				return nil
+			}
+			return m.runNowCmd("loop", scannersLoop)
+		}
+	}
+	name, ok := stageLoops[st]
+	if !ok {
+		m.setToast("no loop for this column")
+		return nil
+	}
+	return m.runNowCmd("loop", name)
+}
+
+// stagesFooter is the footer of view 2: the top keys, cut to fit 80 cells.
+func (m Model) stagesFooter() string {
+	parts := []string{"←/→ stage", "j/k move"}
+	if m.cardIssue() == 0 {
+		parts = append(parts, "enter: nothing to open")
+	} else {
+		parts = append(parts, "enter open")
+	}
+	if m.hold != nil {
+		parts = append(parts, "h human", "H hold")
+	}
+	if m.approve != nil {
+		parts = append(parts, "a approve")
+	}
+	// #744 adds "f filter" and "/ search" here.
+	parts = append(parts, "R reload", "? help")
+	return strings.Join(parts, "  ")
+}
+
 // stageKey handles the keys of view 2 that differ from the other views. It
 // reports whether it took the key.
 func (m *Model) stageKey(key string) bool {
@@ -382,12 +421,17 @@ func (m *Model) stageKey(key string) bool {
 		m.cardWhy = !m.cardWhy
 	case "a":
 		if n := m.cardIssue(); m.approve != nil && n > 0 {
+			found := false
 			for _, q := range m.snap.Queue {
 				if q.Issue == n {
 					q := q
 					m.confirmApprove = &q
 					m.status = ""
+					found = true
 				}
+			}
+			if !found {
+				m.setToast(fmt.Sprintf("#%d has no plan waiting for approval", n))
 			}
 		}
 		return true
@@ -401,8 +445,13 @@ func (m *Model) stageKey(key string) bool {
 		m.retryKey(m.cardIssue())
 		return true
 	case "o":
-		if n := m.cardIssue(); n > 0 && m.open != nil {
-			_ = m.open(IssueURL(m.Repo, n))
+		if m.open == nil {
+			return true
+		}
+		if n := m.cardIssue(); n > 0 {
+			m.openURL(n, IssueURL(m.Repo, n))
+		} else if pr := m.cardPR(); pr > 0 {
+			m.openURL(pr, PRURL(m.Repo, pr))
 		}
 		return true
 	default:

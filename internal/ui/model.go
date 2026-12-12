@@ -142,6 +142,7 @@ func (m *Model) setToast(s string) {
 
 type approveDoneMsg struct {
 	n    int
+	role string
 	line string
 	err  error
 }
@@ -261,6 +262,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("approve #%d failed: %s", msg.n, Clean(msg.err.Error()))
 		} else {
 			m.status = Clean(msg.line)
+			if !strings.HasPrefix(m.status, "dry-run") && msg.role != "" {
+				m.status = fmt.Sprintf("approved #%d; %s starts on the next workers tick", msg.n, Clean(msg.role))
+			}
 		}
 	case holdDoneMsg:
 		if msg.err != nil {
@@ -281,6 +285,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						line = fmt.Sprintf("held #%d; the running worker job finishes first", msg.n)
 						break
 					}
+				}
+			}
+			if !strings.HasPrefix(line, "dry-run") && !strings.HasPrefix(line, "held #") {
+				switch {
+				case msg.label == labels.NeedsHuman && !msg.release:
+					line = fmt.Sprintf("#%d marked: needs a person", msg.n)
+				case msg.label == labels.NeedsHuman:
+					line = fmt.Sprintf("#%d cleared: ard can work on it again", msg.n)
+				case msg.release && msg.label != labels.ExecutorFailed:
+					line = fmt.Sprintf("released #%d", msg.n)
 				}
 			}
 			m.setToast(line)

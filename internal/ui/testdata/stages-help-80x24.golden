@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Issues (view 2): every ard issue by stage. Keys act on the selected card.    ║
+║ Anything that changes GitHub asks first.                              v0.1.2 ║
+║                                                                              ║
+║ Move                                                                         ║
+║   left/right     previous / next stage column                                ║
+║   j/k  down/up   next / previous card                                        ║
+║ Look                                                                         ║
+║   enter          open the issue page (esc comes back here)                   ║
+║   w              show why this card is waiting, and how to clear it          ║
+║   o              open the issue (or PR) in the browser                       ║
+║ Change the issue (asks y/N)                                                  ║
+║   h              needs a person: add or remove ard:needs-human               ║
+║   H              hold: add or remove ard:hold (ard stops starting work on i… ║
+║   a              approve the plan (cards waiting for approval only)          ║
+║   t              retry a failed issue: clear ard:executor:failed             ║
+║ Choose what you see                                                          ║
+║   n              wake this column's loop (Scanners: run the scanner, y/N)    ║
+║   R              reload the issues from GitHub now                           ║
+║ Everywhere                                                                   ║
+║   1-5 tab        switch view     c  config     p  pause / unpause            ║
+║   + / -          more / fewer job slots       r  redraw     q  quit          ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
