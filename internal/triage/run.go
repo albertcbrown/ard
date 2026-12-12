@@ -40,6 +40,16 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	untrusted := []string{agentjob.InputDir(n) + "/issue.md"}
 	inputs = append(inputs, executor.File{Path: agentjob.InputDir(n) + "/comments.md", Data: agentjob.Comments(comments)})
 	untrusted = append(untrusted, agentjob.InputDir(n)+"/comments.md")
+	// The other open issues, so the role can spot dependencies (#757). Untrusted.
+	if d.OpenIssues != nil {
+		if list, err := d.OpenIssues(ctx, n); err != nil {
+			log.Warn("triage.open_issues_unreadable", "error", err)
+		} else {
+			path := agentjob.InputDir(n) + "/open-issues.md"
+			inputs = append(inputs, executor.File{Path: path, Data: agentjob.OpenIssues(list)})
+			untrusted = append(untrusted, path)
+		}
+	}
 	// A bounced worker's network request, from the close-out record only.
 	if needs, ok, err := closeout.NetworkRequest(ctx, d.Store, n); err != nil {
 		log.Warn("triage.network_request_unreadable", "error", err)

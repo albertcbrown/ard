@@ -31,6 +31,7 @@ func labelNames(ls []*gogh.Label) []string {
 func issueFrom(i *gogh.Issue) Issue {
 	is := Issue{
 		Number:      i.GetNumber(),
+		ID:          i.GetID(),
 		NodeID:      i.GetNodeID(),
 		Title:       i.GetTitle(),
 		Body:        i.GetBody(),

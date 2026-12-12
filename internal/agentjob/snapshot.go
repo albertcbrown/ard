@@ -88,3 +88,48 @@ func Comments(cs []github.Comment) []byte {
 	}
 	return []byte(b.String())
 }
+
+// OpenIssue is one other open ard: issue and the files its plan names.
+type OpenIssue struct {
+	Number int
+	Title  string // untrusted
+	Files  []string
+}
+
+// Caps of the open-issues input.
+const (
+	MaxOpenIssues     = 50
+	MaxOpenIssueFiles = 20
+)
+
+// OpenIssues renders the other open ard: issues as an untrusted input file,
+// for the triage roles to spot dependencies. Pure; never committed or posted.
+func OpenIssues(list []OpenIssue) []byte {
+	var b strings.Builder
+	b.WriteString(UntrustedHeader)
+	b.WriteString("\n## Other open ard: issues\n")
+	if len(list) == 0 {
+		b.WriteString("\nNone.\n")
+	}
+	for i, o := range list {
+		if i == MaxOpenIssues {
+			fmt.Fprintf(&b, "\n(%d more omitted)\n", len(list)-i)
+			break
+		}
+		title := strings.Join(strings.Fields(o.Title), " ")
+		fmt.Fprintf(&b, "\n### #%d %s\n", o.Number, clip(title, 200))
+		files := o.Files
+		if len(files) > MaxOpenIssueFiles {
+			files = files[:MaxOpenIssueFiles]
+		}
+		if len(files) == 0 {
+			b.WriteString("Files: none named (no plan yet).\n")
+			continue
+		}
+		b.WriteString("Files named by its plan:\n")
+		for _, f := range files {
+			b.WriteString("- " + f + "\n")
+		}
+	}
+	return []byte(b.String())
+}

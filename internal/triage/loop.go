@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
@@ -97,6 +98,10 @@ type Deps struct {
 	// PlanExists reports whether .ard/<issue>/plan.md exists on main. The
 	// fan-in gate refuses to ask for approval without it. nil skips the check.
 	PlanExists func(ctx context.Context, issue int) (bool, error)
+	// OpenIssues lists the other open ard: issues and the files their plans
+	// name, for the lead's and engineer's open-issues.md input. Optional: nil
+	// leaves the file out.
+	OpenIssues func(ctx context.Context, except int) ([]agentjob.OpenIssue, error)
 	// MainSHA fetches main and returns its SHA. The gate calls it at most once
 	// per tick, and only for a network round. MainEntry reads one path's tree
 	// entry at that SHA (no content). nil for either holds a network round.

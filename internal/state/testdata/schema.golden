@@ -29,11 +29,25 @@ CREATE TABLE cost_tables(
   marked_at INTEGER NOT NULL,
   written_at INTEGER,
   failures INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE dep_comments(
+  issue INTEGER PRIMARY KEY,
+  body TEXT NOT NULL,
+  posted_at INTEGER NOT NULL
+);
 CREATE TABLE events(
   id INTEGER PRIMARY KEY,
   ts INTEGER NOT NULL, kind TEXT NOT NULL,
   job_id TEXT, issue INTEGER, stage TEXT, role TEXT,
   data TEXT);
+CREATE TABLE issue_deps(
+  issue INTEGER NOT NULL,
+  blocker INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  why TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK(state IN ('added','removed')),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(issue, blocker)
+);
 CREATE TABLE jobs(
   id TEXT PRIMARY KEY,
   stage TEXT NOT NULL CHECK(stage IN ('scanner','triage','worker','review')),
