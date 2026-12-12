@@ -1,16 +1,25 @@
 ---
 role: eng-review
 status: done
-attempt: 1
+attempt: 2
 verdict: approve
+findings:
+  - file: "internal/reaper/finish.go"
+    line: 292
+    severity: low
+    blocking: false
+    message: |
+      The "until" log attribute still uses `cause.ResetsAt.UTC()`, so this value in serve.log stays UTC while the record time follows the display zone.
+      Use `timefmt.Current().In(...)` if this line counts as user-facing. It is not blocking.
 ---
-Both earlier findings are fixed: serve now applies display.timezone at the first successful config load, and the zone wiring has a test. The change matches the issue, so this is approved.
+The change adds the zone resolution package, the `display.timezone` config key with load-time validation, an `ARD_TIMEZONE` override, and switches the UI, comment, digest and log call sites to it. The targeted tests pass and I found no blocking problems.
 
 ## Checks
-- Lint: not run this round; I read the changed code instead.
-- Tests: `go test ./internal/servecmd ./internal/timefmt ./internal/ui` pass.
-- Diff coverage: no profile run. By reading, `displayZone.reload` is covered by `internal/servecmd/zone_test.go`. `apply` and `logZone` are only exercised through serve startup.
+- Lint: `make lint` could not complete here, because it stopped while downloading modules. I used the fallback: `go vet` on timefmt, servecmd and ui reports nothing, and `gofmt -l internal` lists no files.
+- Tests: `go test` on timefmt, ui, config, budget, digest, servecmd and roles passes.
+- Grep: no `.UTC()` call is left in `internal/ui` outside tests. The remaining `.UTC()` calls in closeout/usage.go are RFC3339 values for storage, so they should stay UTC.
+- Diff coverage: no profile run. The new timefmt, config, budget, digest, servecmd and ui zone tests cover the new code by reading.
 
 ## Previous findings
-- internal/servecmd/serve.go (late config load never applies display.timezone): resolved. `displayZone.reload` sets the zone on the first config load and warns once on later changes.
-- internal/servecmd/serve.go (zone wiring has no test): resolved. `zone_test.go` covers `displayZone.reload`.
+- internal/servecmd/serve.go (zone applied at first config load): resolved.
+- internal/servecmd/serve.go (zone wiring untested): resolved.
