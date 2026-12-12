@@ -80,6 +80,20 @@ func TestPath(t *testing.T) {
 	}
 }
 
+func TestName(t *testing.T) {
+	if got := newDB(t).Name(); got != "cve" {
+		t.Errorf("Name() = %q, want %q", got, "cve")
+	}
+	d, err := Open(tctx(t), t.TempDir(), "stale-2", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if got := d.Name(); got != "stale-2" {
+		t.Errorf("Name() = %q, want %q", got, "stale-2")
+	}
+}
+
 func TestApply(t *testing.T) {
 	ctx := tctx(t)
 	d := newDB(t)
