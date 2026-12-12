@@ -1,0 +1,24 @@
+Ard  albertcbrown/ard  [1 Dashboard]  host           cpu 93%  mem 85%  disk 120G
+paused  12:00 UTC  today $3.50/$20  5h 92% · 7d 11%                             
+┏━ Issues · 0 open ━━━━━━━━━━━━━━━━━━━ j/k  enter ━┓┌─ Next tick ──────────────┐
+┃no open issues                                    ┃│  loop            next    │
+┃                                                  ┃│  triage        3m 12s    │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┃                                                  ┃│                          │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────┘
+┌─ Running 2/4 ────────────────────── pool  + / - ─┐┌─ Budget & limits ────────┐
+│● ● ○ ○  2 slots free                             ││5h  ████████░  92%       -│
+│#414 worker:engineer 5m00s $1.25 12%              ││wk  █░░░░░░░░  11%       -│
+│#415 review:eng-review 5m00s $1.25 -              ││sess       -  24h        -│
+│queued  none                                      ││7d         -  30d        -│
+│ETA all clear  ~?                                 ││cap ░░░░░░░░░░░░░░░ $-/$20│
+│                                                  ││paused                none│
+└──────────────────────────────────────────────────┘└──────────────────────────┘
+12:00:00  serve.start repo=o/r                                                  
+                                                                                
+1-5 views  tab  ? help  c config  left/right box  j/k select  enter open  o ope…

@@ -195,6 +195,7 @@ func (w *wiring) jobTargets(ctx context.Context) []hoststat.JobTarget {
 	}
 	jobs, err := w.Store.RunningJobs(ctx)
 	if err != nil {
+		w.Log.Warn("hoststat.job_targets_failed", "err", fmt.Errorf("list running jobs for cpu: %w", err))
 		return nil
 	}
 	var out []hoststat.JobTarget

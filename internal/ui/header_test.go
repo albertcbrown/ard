@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -169,6 +170,24 @@ func TestHeaderGoldens(t *testing.T) {
 	k := alerts
 	k.Host.Hidden = true
 	goldenFile(t, "header-k8s-120x40", Render(longRepo(model(120, 40, k))))
+}
+
+func TestArdCPUGoldens(t *testing.T) {
+	s := hostSnap(hoststat.LevelOK, hoststat.LevelOK, hoststat.LevelOK)
+	s.Host.ArdCPU, s.Host.ArdCPUOK = 18, true
+	if len(s.Running) > 0 {
+		s.Running[0].CPU, s.Running[0].CPUKnown = 12.4, true
+		// A second job whose first reading is not in yet shows `-`.
+		j := s.Running[0]
+		j.JobID, j.Issue, j.Stage, j.Role, j.CPU, j.CPUKnown = j.JobID+"-2", j.Issue+1, "review", "eng-review", 0, false
+		s.Running = append(s.Running, j)
+	}
+	// View 1 shows the Running box with its CPU column.
+	for _, sz := range [][2]int{{80, 24}, {160, 45}, {200, 60}} {
+		m := longRepo(dashModel(sz[0], sz[1], s))
+		checkFrame(t, Render(m), sz[0], sz[1])
+		goldenFile(t, fmt.Sprintf("ardcpu-%dx%d", sz[0], sz[1]), Render(m))
+	}
 }
 
 func TestHeaderArdCPU(t *testing.T) {
