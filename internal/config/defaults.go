@@ -32,6 +32,7 @@ const (
 	defaultIntervalMerger    = Duration(5 * time.Minute)
 	defaultIntervalPRWatch   = Duration(5 * time.Minute)
 	defaultIntervalApprovals = Duration(1 * time.Minute)
+	defaultIntervalIssues    = Duration(5 * time.Minute)
 
 	defaultPRWatchPendingTimeout = Duration(2 * time.Hour)
 	maxPRWatchPendingTimeout     = Duration(7 * 24 * time.Hour)
@@ -78,6 +79,7 @@ func newResolved(repoRoot string) *Resolved {
 			Merger:    defaultIntervalMerger,
 			PRWatch:   defaultIntervalPRWatch,
 			Approvals: defaultIntervalApprovals,
+			Issues:    defaultIntervalIssues,
 		},
 		PRWatch: PRWatch{PendingTimeout: defaultPRWatchPendingTimeout},
 		Intake:  Intake{Mode: defaultIntakeMode},
@@ -159,6 +161,7 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 	res.Intervals.Merger = intervalOr(raw.intervals.merger, res.Intervals.Merger)
 	res.Intervals.PRWatch = intervalOr(raw.intervals.prwatch, res.Intervals.PRWatch)
 	res.Intervals.Approvals = intervalOr(raw.intervals.approvals, res.Intervals.Approvals)
+	res.Intervals.Issues = intervalOr(raw.intervals.issues, res.Intervals.Issues)
 	for _, iv := range []struct {
 		key string
 		d   Duration
@@ -170,6 +173,7 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		{"intervals.merger", res.Intervals.Merger},
 		{"intervals.prwatch", res.Intervals.PRWatch},
 		{"intervals.approvals", res.Intervals.Approvals},
+		{"intervals.issues", res.Intervals.Issues},
 	} {
 		if iv.d < minLoopInterval {
 			errs = append(errs, &Error{File: cfgPath, Key: iv.key, Msg: fmt.Sprintf("must be at least 1m (the Reaper alone runs every minute), got %s", iv.d)})

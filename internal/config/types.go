@@ -51,6 +51,9 @@ type Intervals struct {
 	// Approvals is the approval watch poll: one cheap search that wakes the
 	// loop owning an approved or unblocked item (#406); default 1m.
 	Approvals Duration
+	// Issues is the issues loop poll: it lists open issues from GitHub and
+	// replaces the command center cache (#745); default 5m.
+	Issues Duration
 }
 
 // Merge configures the merger loop beyond merge.protected_paths.

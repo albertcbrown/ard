@@ -30,6 +30,7 @@ const (
 	ReasonSlot    = "slot"    // ready, waiting for a free slot
 	ReasonLimited = "limited" // account or model family is out of quota
 	ReasonBudget  = "budget"  // a daily cap is reached
+	ReasonDisk    = "disk"    // free disk is low
 )
 
 // Snapshot is a point-in-time view. Errors holds one line per source that
@@ -41,6 +42,9 @@ type Snapshot struct {
 	DayFrom         time.Time // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
+	// SessionJobs counts the jobs that ended this session, per role, sorted
+	// by stage and role. Empty when SessionFrom is zero.
+	SessionJobs []RoleJobs
 	Pool        PoolView
 	Running     []RunningJob
 	Pause       []PauseView
@@ -86,7 +90,7 @@ type PoolView struct {
 type Waiting struct {
 	Class  string
 	Role   string
-	Reason string // ReasonSlot, ReasonLimited or ReasonBudget
+	Reason string // ReasonSlot, ReasonLimited, ReasonBudget or ReasonDisk
 	Count  int
 	Oldest time.Duration // slot waits only
 }
@@ -229,6 +233,12 @@ type SpendView struct {
 	CappedNow []budget.Cap
 }
 
+// RoleJobs is the number of jobs of one role that ended this session.
+type RoleJobs struct {
+	Stage, Role  string
+	Done, Failed int
+}
+
 // RoleSpend is one role's spend today and in this session.
 type RoleSpend struct {
 	Stage, Role string
@@ -261,6 +271,7 @@ type StateSource interface {
 	SpendSince(ctx context.Context, dayStart time.Time) (map[state.RoleKey]state.Spend, state.Spend, error)
 	SpendPeriods(ctx context.Context, bounds []state.PeriodBounds) (map[state.RoleKey][]state.Spend, []state.Spend, error)
 	EarliestUsage(ctx context.Context) (time.Time, bool, error)
+	CountEndedSince(ctx context.Context, since, until time.Time) (map[state.RoleKey]state.JobCounts, error)
 	RoleDurations(ctx context.Context, k state.RoleKey, limit int) ([]time.Duration, error)
 }
 
@@ -304,6 +315,14 @@ type Sources struct {
 	Now         func() time.Time
 	// Host supplies host CPU, memory and disk readings (optional).
 	Host HostSource
+	// Disk reports the low-disk pool gate (optional).
+	Disk DiskSource
+}
+
+// DiskSource reports whether the pool has paused new jobs for low disk, with
+// the lowest free bytes and that volume's path. It must not block long.
+type DiskSource interface {
+	DiskPaused() (paused bool, free uint64, path string)
 }
 
 // HostSource gives the latest host readings. Host must never block.
@@ -427,6 +446,22 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 			}
 		}
 	}
+	if !snap.SessionFrom.IsZero() {
+		counts, err := t.s.State.CountEndedSince(ctx, snap.SessionFrom, snap.TakenAt.Add(time.Second))
+		if err != nil {
+			fail("session jobs", err)
+		}
+		for k, c := range counts {
+			snap.SessionJobs = append(snap.SessionJobs, RoleJobs{Stage: k.Stage, Role: k.Role, Done: c.Done, Failed: c.Failed})
+		}
+		sort.Slice(snap.SessionJobs, func(i, j int) bool {
+			a, b := snap.SessionJobs[i], snap.SessionJobs[j]
+			if a.Stage != b.Stage {
+				return a.Stage < b.Stage
+			}
+			return a.Role < b.Role
+		})
+	}
 	if err == nil {
 		t.addRolling(ctx, &snap, fail)
 	}
@@ -457,8 +492,11 @@ func poolView(st pool.Stats) PoolView {
 	for c, rs := range st.RefusedBy {
 		for _, r := range rs {
 			reason := ReasonLimited
-			if r.Reason == pool.DeniedBudget {
+			switch r.Reason {
+			case pool.DeniedBudget:
 				reason = ReasonBudget
+			case pool.DeniedDisk:
+				reason = ReasonDisk
 			}
 			v.Waiting = append(v.Waiting, Waiting{Class: c.String(), Role: r.Role, Reason: reason, Count: r.Count})
 		}

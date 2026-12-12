@@ -193,7 +193,7 @@ func TestDefaultLoopsIncludeTheScannersLoop(t *testing.T) {
 	}
 	defer w.Scanners.Close()
 	loops := registerLoops(w)
-	if len(loops) != 15 || loops[0].Name() != "scanners" || loops[1].Name() != "stale" || loops[2].Name() != "triage" || loops[3].Name() != "workers" || loops[4].Name() != "reviewers" || loops[5].Name() != "reviewfix" || loops[6].Name() != "merger" || loops[7].Name() != "prwatch" || loops[8].Name() != "janitor" || loops[9].Name() != "reaper" || loops[10].Name() != "costs" || loops[11].Name() != "budget" || loops[12].Name() != "limits" || loops[12].Claims() || loops[13].Name() != "digest" || loops[14].Name() != "approvals" || loops[14].Claims() ||
+	if len(loops) != 17 || loops[0].Name() != "scanners" || loops[1].Name() != "stale" || loops[2].Name() != "triage" || loops[3].Name() != "workers" || loops[4].Name() != "reviewers" || loops[5].Name() != "reviewfix" || loops[6].Name() != "merger" || loops[7].Name() != "prwatch" || loops[8].Name() != "janitor" || loops[9].Name() != "reaper" || loops[10].Name() != "costs" || loops[11].Name() != "budget" || loops[12].Name() != "disk" || loops[12].Claims() || loops[13].Name() != "limits" || loops[13].Claims() || loops[14].Name() != "digest" || loops[15].Name() != "approvals" || loops[15].Claims() || loops[16].Name() != "issues" || loops[16].Claims() ||
 		!loops[0].Claims() || !loops[1].Claims() || !loops[2].Claims() || !loops[3].Claims() || !loops[4].Claims() || !loops[5].Claims() || !loops[6].Claims() || !loops[7].Claims() || !loops[8].Claims() || loops[9].Claims() || loops[10].Claims() {
 		t.Fatalf("loops = %v: the scanners, stale, triage, workers, reviewers and merger loops must exist and be skipped while paused, and the Reaper and the costs loop must keep running", loops)
 	}

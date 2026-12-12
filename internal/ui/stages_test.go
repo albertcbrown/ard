@@ -82,7 +82,7 @@ func TestStagesBreakpoints(t *testing.T) {
 	for _, c := range []struct {
 		w    int
 		want string
-	}{{140, "┏━ Intake"}, {139, "┏━ Intake"}, {100, "┏━ Intake"}, {99, "[ Triage 0 ]"}} {
+	}{{140, "┏━ Waiting on you"}, {139, "┏━ Waiting on you"}, {100, "┏━ Waiting on you"}, {99, "[ You 3 ]"}} {
 		out := ansi.Strip(Render(stagesModel(c.w, 40, busyStages())))
 		if !strings.Contains(out, c.want) {
 			t.Errorf("w=%d: want %q in\n%s", c.w, c.want, out)
@@ -105,13 +105,14 @@ func TestStagesBreakpoints(t *testing.T) {
 func TestStagesKeys(t *testing.T) {
 	m := stagesModel(160, 45, busyStages())
 	m, _ = send(m, "left")
-	if m.stage != 0 {
+	if m.stage != stYou {
 		t.Fatalf("left clamp: %d", m.stage)
 	}
 	m, _ = send(m, "right")
-	if m.stage != stYou {
+	if m.stage != stIntake {
 		t.Fatalf("right: %d", m.stage)
 	}
+	m, _ = send(m, "left")
 	m, _ = send(m, "j", "j", "j", "j", "j")
 	if m.card != 2 {
 		t.Fatalf("j clamp: %d", m.card)
@@ -493,7 +494,7 @@ func TestCardRole(t *testing.T) {
 		{"worker", "engineer", stWork, "engineer"},
 		{"review", "eng-review", stReview, "eng-review"},
 		{"merge", "merger", stMerge, "merger"},
-		{"scanner", "cve", stIntake, "scanner:cve"},
+		{"scanner", "cve", stIntake, "scanner:cve"}, // buildStages shows the bare name in Scanners
 		{"unknown", "x", stWork, "unknown:x"},
 		{"worker", "engineer", stReview, "worker:engineer"},
 		{"worker", "", stWork, ""},
@@ -520,7 +521,7 @@ func TestBuildStagesRolePrefix(t *testing.T) {
 		}
 		return
 	}
-	if g := got(stIntake); len(g) != 1 || g[0] != "scanner:cve" {
+	if g := got(stIntake); len(g) != 1 || g[0] != "cve" {
 		t.Errorf("intake: %v", g)
 	}
 	if g := got(stWork); len(g) != 2 || g[0] != "engineer" || g[1] != "triage:lead" {
@@ -528,5 +529,132 @@ func TestBuildStagesRolePrefix(t *testing.T) {
 	}
 	if g := got(stReview); len(g) != 1 || g[0] != "eng-review" {
 		t.Errorf("review: %v", g)
+	}
+}
+
+func TestStageOfIntakeSplit(t *testing.T) {
+	for _, c := range []struct {
+		stage string
+		col   int
+		scan  bool
+	}{
+		{"scanner", stIntake, true}, {"scan-cve", stIntake, true}, {"triage", stIntake, false},
+		{"worker", stWork, false}, {"review", stReview, false}, {"merge", stMerge, false}, {"unknown", stWork, false},
+	} {
+		if got := stageOf(c.stage); got != c.col {
+			t.Errorf("stageOf(%q) = %d, want %d", c.stage, got, c.col)
+		}
+		if c.col == stIntake && isScanStage(c.stage) != c.scan {
+			t.Errorf("isScanStage(%q) = %v", c.stage, !c.scan)
+		}
+	}
+}
+
+func intakeSnap() snapshot.Snapshot {
+	s := idleStages()
+	s.Running = []snapshot.RunningJob{
+		{JobID: "a", Stage: "scanner", Role: "cve", Title: "scan"},
+		{JobID: "b", Issue: 10, Stage: "triage", Role: "lead", Title: "plan"},
+	}
+	s.Open = []snapshot.OpenIssue{
+		{Number: 10, Title: "running triage", Labels: []string{"ard:pending", "ard:triage:lead:running"}},
+		{Number: 11, Title: "pending", Labels: []string{"ard:pending"}},
+		{Number: 12, Title: "scanner filed", Labels: []string{"ard:pending", "ard:scanner:cve"}},
+		{Number: 13, Title: "claimed", Labels: []string{"ard:pending", "ard:triage:engineer:running"}},
+		{Number: 14, Title: "not ard"},
+	}
+	return s
+}
+
+func TestIntakeCardPlacement(t *testing.T) {
+	s := intakeSnap()
+	c := buildStages(s, s.TakenAt)[stIntake]
+	var got []string
+	for _, cd := range c.Cards {
+		got = append(got, fmt.Sprintf("%d/%d/%s", cd.Issue, 0, cd.Worker))
+	}
+	want := []string{"0/0/cve", "12/0/cve", "10/0/lead", "11/0/-"}
+	if strings.Join(got, " ") != strings.Join(want, " ") || c.Split != 2 {
+		t.Fatalf("cards %v split %d, want %v split 2", got, c.Split, want)
+	}
+	if c.ScanCountdown == c.TriageCountdown && c.ScanCountdown == "-" {
+		t.Error("countdowns missing")
+	}
+}
+
+func TestIntakeHeights(t *testing.T) {
+	for _, c := range []struct{ h, ns, nt, top, bottom int }{
+		{20, 0, 0, 10, 10}, {21, 0, 0, 11, 10},
+		{20, 0, 4, 3, 17}, {20, 4, 0, 17, 3},
+		{20, 1, 1, 10, 10}, {20, 1, 3, 6, 14}, {26, 1, 3, 8, 18},
+		{6, 5, 5, 3, 3}, {5, 1, 1, 3, 2}, {2, 1, 1, 1, 1},
+	} {
+		top, bottom := intakeHeights(c.h, c.ns, c.nt)
+		if top != c.top || bottom != c.bottom || top+bottom != c.h {
+			t.Errorf("intakeHeights(%d,%d,%d) = %d,%d want %d,%d", c.h, c.ns, c.nt, top, bottom, c.top, c.bottom)
+		}
+	}
+}
+
+func TestIntakeJKCrossesSections(t *testing.T) {
+	m := stagesModel(160, 45, intakeSnap())
+	m.stage = stIntake
+	if !strings.Contains(ansi.Strip(Render(m)), "┏━ Scanners (2)") {
+		t.Fatal("Scanners box not heavy")
+	}
+	m, _ = send(m, "j")
+	m, _ = send(m, "j")
+	if m.card != 2 || !strings.Contains(ansi.Strip(Render(m)), "┏━ Triage (2)") {
+		t.Fatalf("j into Triage: card %d", m.card)
+	}
+	m, _ = send(m, "j", "j", "j")
+	if m.card != 3 {
+		t.Fatalf("j clamp: %d", m.card)
+	}
+	m, _ = send(m, "k", "k")
+	if m.card != 1 || !strings.Contains(ansi.Strip(Render(m)), "┏━ Scanners (2)") {
+		t.Fatalf("k back: %d", m.card)
+	}
+}
+
+func TestColumnOrder(t *testing.T) {
+	for _, w := range []int{160, 120} {
+		out := ansi.Strip(Render(stagesModel(w, 40, intakeSnap())))
+		y, s, tr := strings.Index(out, "Waiting on you"), strings.Index(out, "Scanners (2)"), strings.Index(out, "Triage (2)")
+		if y < 0 || s < 0 || tr < 0 || !(y < s && s < tr) {
+			t.Errorf("w=%d: order You %d Scanners %d Triage %d\n%s", w, y, s, tr, out)
+		}
+	}
+	out := ansi.Strip(Render(stagesModel(80, 24, intakeSnap())))
+	if !strings.Contains(out, "[ You 0 ] › Scan 2 › Triage 2 › Work") {
+		t.Errorf("narrow strip:\n%s", out)
+	}
+}
+
+func TestRunNowOnIntake(t *testing.T) {
+	var kind, name string
+	m := stagesModel(160, 45, intakeSnap()).WithRunNow(func(k, n string) (string, error) { kind, name = k, n; return "", nil })
+	m.stage = stIntake
+	m, cmd := send(m, "n")
+	if cmd != nil || m.confirmRunNow == nil || m.confirmRunNow.Name != "cve" {
+		t.Fatalf("scanner card: %+v", m.confirmRunNow)
+	}
+	m.confirmRunNow, m.card = nil, 2
+	m, cmd = send(m, "n")
+	if cmd == nil {
+		t.Fatal("triage card: no cmd")
+	}
+	cmd()
+	if kind != "loop" || name != "triage" {
+		t.Fatalf("ran %s %s", kind, name)
+	}
+	m.stage, m.card = stWork, 0
+	if _, cmd = send(m, "n"); cmd != nil {
+		t.Fatal("n on Work must do nothing")
+	}
+	m = stagesModel(160, 45, intakeSnap())
+	m.stage = stIntake
+	if _, cmd = send(m, "n"); cmd != nil {
+		t.Fatal("nil runNow must do nothing")
 	}
 }

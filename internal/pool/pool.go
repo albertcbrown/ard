@@ -26,9 +26,10 @@ const (
 	DeniedLimited           // its account or model family is out of quota until a reset time
 	DeniedBudget            // a daily dollar or token cap is reached
 	DeniedSerial            // a Serial candidate while another Agent job is held or granted earlier in the batch
+	DeniedDisk              // free disk is low; no new job starts until it recovers
 )
 
-var verdictNames = [...]string{"granted", "full", "outranked", "issue-busy", "duplicate", "invalid", "limited", "budget", "serial"}
+var verdictNames = [...]string{"granted", "full", "outranked", "issue-busy", "duplicate", "invalid", "limited", "budget", "serial", "disk"}
 
 // String returns the verdict's log name.
 func (v Verdict) String() string {
@@ -68,6 +69,11 @@ type Options struct {
 	// reason. nil disables the check. A refused candidate takes no slot and
 	// reserves no demand; a job already held is never affected.
 	Budget func(c Candidate) (denied bool, reason string)
+	// Disk reports whether low free disk forbids starting c, with the reason.
+	// nil disables the check. A refused candidate takes no slot and reserves no
+	// demand; a job already held is never affected. It runs under the pool's
+	// lock and must not block for long.
+	Disk func(c Candidate) (denied bool, reason string)
 	// Annotate, when non-nil, is applied to every offered candidate and every
 	// Held entry to set Agent and Serial, so loops need not know the usage
 	// policy. It runs under the pool's lock and must not block or call the pool.
@@ -84,6 +90,7 @@ type Pool struct {
 	starveAfter time.Duration
 	limited     func(c Candidate) time.Time
 	budget      func(c Candidate) (bool, string)
+	disk        func(c Candidate) (bool, string)
 	annotate    func(c Candidate) Candidate
 	held        map[string]*Slot
 	demand      map[string]*loopDemand
@@ -102,6 +109,7 @@ func New(o Options) *Pool {
 		starveAfter: o.StarveAfter,
 		limited:     o.Limited,
 		budget:      o.Budget,
+		disk:        o.Disk,
 		annotate:    o.Annotate,
 		held:        map[string]*Slot{},
 		demand:      map[string]*loopDemand{},
@@ -229,6 +237,13 @@ func (p *Pool) Offer(loop string, ttl time.Duration, cands []Candidate) []Decisi
 			if denied, why := p.budget(c); denied {
 				decisions[i].Verdict, decisions[i].Reason = DeniedBudget, why
 				p.noteRefusalLocked(c, DeniedBudget, now)
+				continue
+			}
+		}
+		if p.disk != nil {
+			if denied, why := p.disk(c); denied {
+				decisions[i].Verdict, decisions[i].Reason = DeniedDisk, why
+				p.noteRefusalLocked(c, DeniedDisk, now)
 				continue
 			}
 		}

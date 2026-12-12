@@ -111,7 +111,7 @@ func loopNames(loops []controller.Loop) []string {
 // knownLoops are the names registerLoops' loops report (Loop.Name), in the
 // order they register. "budget" selects the status-issue notice loop; the
 // claim gate itself is built into the pool whatever --loops says.
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName}
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName, issuesName}
 
 // selectLoops keeps the loops named in want, in registration order; an empty
 // want keeps every loop. A name that is not a known loop is a usage error
@@ -329,6 +329,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	loadCtx, cancelLoad := context.WithTimeout(ctx, 2*time.Minute)
 	cfg, cfgErr := loader.Load(loadCtx)
 	cancelLoad()
+	w.disk = w.newDiskGate(cfg, clone, log)
 	if cfgErr != nil {
 		log.Error("serve.config_unavailable", "error", cfgErr, "hint", "starting paused; will retry every tick")
 		logZone(log, zone)
@@ -411,7 +412,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 				if _, err := w.limitsBook(ctx); err != nil {
 					return err
 				}
-				p, err := adoptPool(ctx, store, w.MaxPods, log, w.limitedFor, w.budgetGate().Denied, w.annotate)
+				p, err := adoptPool(ctx, store, w.MaxPods, log, w.limitedFor, w.budgetGate().Denied, w.diskDenied, w.annotate)
 				if err != nil {
 					return err
 				}
@@ -526,6 +527,8 @@ type wiring struct {
 	snap *snapshot.Taker
 	// host samples CPU, memory and disk for the header; nil under executor k8s.
 	host *hoststat.Sampler
+	// disk gates new jobs on free disk (#767); nil means no gating.
+	disk *hoststat.DiskGate
 	// slots is the runtime max_pods override (#415).
 	slots slotOverride
 	// budgetNow is the budget gate's clock; nil means time.Now (tests set it).
@@ -832,13 +835,14 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	}
 	loops = append(loops, costs.New(costs.Deps{Store: w.Store, Reader: w.Reader, Effects: w.Effects,
 		Repo: w.Repo, Locks: &w.bodyLocks, Log: w.Log}))
-	loops = append(loops, budgetLoop(w), limitsNotifyLoop(w))
+	loops = append(loops, budgetLoop(w), diskLoop(w), limitsNotifyLoop(w))
 	loops = append(loops, digestLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
 		return w.Reader.SearchIssues(ctx, q, o)
 	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
 		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
 		Wake:    w.wakeLoops, Paused: w.Paused})
+	loops = append(loops, issuesLoop(w))
 	return loops
 }
 

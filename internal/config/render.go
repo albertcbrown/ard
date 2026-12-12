@@ -52,6 +52,7 @@ type intervalsYAML struct {
 	Merger    Duration `yaml:"merger"`
 	PRWatch   Duration `yaml:"prwatch"`
 	Approvals Duration `yaml:"approvals"`
+	Issues    Duration `yaml:"issues"`
 }
 
 type limitsYAML struct {
@@ -162,6 +163,7 @@ func (r *Resolved) render() resolvedYAML {
 			Merger:    r.Intervals.Merger,
 			PRWatch:   r.Intervals.PRWatch,
 			Approvals: r.Intervals.Approvals,
+			Issues:    r.Intervals.Issues,
 		},
 		Limits: limitsYAML{StopWorkersPct: r.Limits.StopWorkersPct, StopAllPct: r.Limits.StopAllPct,
 			WeeklyStopWorkersPctByDay: r.Limits.WeeklyStopWorkersPctByDay, WeeklyStopAllPct: r.Limits.WeeklyStopAllPct},

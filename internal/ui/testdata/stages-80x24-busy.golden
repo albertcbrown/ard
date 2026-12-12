@@ -1,12 +1,12 @@
 Ard  o/r  [2 Issues]                                                            
 ok  18:34 PST  today $0.00                                                      
- [ Triage 0 ] › You 3 › Work 1 › Review 2 › Merge·CI 1 › Done 1                 
- h/l switch stage                                                               
-┏━ Intake · triage (0) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ triage in 1:30 · scanners in 1:30                                            ┃
-┃                                                                              ┃
-┃ nothing                                                                      ┃
-┃                                                                              ┃
+ [ You 3 ] › Scan 0 › Triage 0 › Work 1 › Review 2 › Merge·CI 1 › Done 1        
+ ←/→ switch stage                                                               
+┏━ Waiting on you (3) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ a approve · enter open                                                       ┃
+┃ > ? #659  engineer  not approved  -  flaky lock test -race                   ┃
+┃   ? #660  engineer  not approved  -  committer: push retry                   ┃
+┃   ? #622  engineer  not approved  -  missing-tests: budget                   ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┃                                                                              ┃
@@ -21,4 +21,4 @@ ok  18:34 PST  today $0.00
 ┃                                                                              ┃
 ┃                                                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter: nothing to open  …
+1-5 views  tab  ? help  c config  ←/→ stage  j/k card  enter detail  w why  a a…

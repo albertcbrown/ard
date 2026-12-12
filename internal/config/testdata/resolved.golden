@@ -15,6 +15,7 @@ intervals:
   merger: 5m
   prwatch: 10m
   approvals: 1m
+  issues: 5m
 limits:
   stop_workers_pct: 75
   stop_all_pct: 90

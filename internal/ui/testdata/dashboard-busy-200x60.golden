@@ -11,15 +11,15 @@ ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%
 ┃                                                                                  ┃│                                                    ││                                                            │
 ┃                                                                                  ┃│                                                    ││                                                            │
 ┃                                                                                  ┃└────────────────────────────────────────────────────┘│                                                            │
-┃                                                                                  ┃┌─ Jobs · this session ────────────────────── $1.03 ─┐│                                                            │
-┃                                                                                  ┃│#659 worker:engineer 4m00s $0.41                    ││                                                            │
-┃                                                                                  ┃│#643 review:eng-review 1m30s -                      ││                                                            │
-┃                                                                                  ┃│session  $1.03                                      ││                                                            │
+┃                                                                                  ┃┌─ Jobs · this session ──────────────────── 10 jobs ─┐│                                                            │
+┃                                                                                  ┃│ROLE              jobs session   24h     7d    30d  ││                                                            │
+┃                                                                                  ┃│worker:engineer      3   $0.82 $2.90 $12.10 $40.20  ││                                                            │
+┃                                                                                  ┃│review:eng-review 4 1!   $0.21 $1.20  $6.10 $21.55  ││                                                            │
+┃                                                                                  ┃│scanner:deps         -       -     -  $0.40 $1.80+  ││                                                            │
+┃                                                                                  ┃│triage:engineer      1       - $0.00  $0.00  $0.00  ││                                                            │
 ┃                                                                                  ┃│                                                    ││                                                            │
-┃                                                                                  ┃│                                                    ││                                                            │
-┃                                                                                  ┃│                                                    ││                                                            │
-┃                                                                                  ┃│                                                    ││                                                            │
-┃                                                                                  ┃│                                                    ││                                                            │
+┃                                                                                  ┃│jobs = ended this session; 1! = 1 failed            ││                                                            │
+┃                                                                                  ┃│running now: 2 (see Running)                        ││                                                            │
 ┃                                                                                  ┃│                                                    ││                                                            │
 ┃                                                                                  ┃│                                                    ││                                                            │
 ┃                                                                                  ┃│                                                    ││                                                            │
