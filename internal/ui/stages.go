@@ -302,7 +302,7 @@ func (m Model) stagesFooter() string {
 		parts = append(parts, "a approve")
 	}
 	// #744 adds "f filter" and "/ search" here.
-	parts = append(parts, "? all keys")
+	parts = append(parts, "R reload", "? help")
 	return strings.Join(parts, "  ")
 }
 

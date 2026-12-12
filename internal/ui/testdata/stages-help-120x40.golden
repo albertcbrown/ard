@@ -16,6 +16,7 @@
 ║   t              retry a failed issue: clear ard:executor:failed                                                     ║
 ║ Choose what you see                                                                                                  ║
 ║   n              wake this column's loop now                                                                         ║
+║   R              reload the issues from GitHub now                                                                   ║
 ║ Everywhere                                                                                                           ║
 ║   1-5 tab        switch view     c  config     p  pause / unpause                                                    ║
 ║   + / -          more / fewer job slots       r  redraw     q  quit                                                  ║

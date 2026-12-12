@@ -40,7 +40,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  r  ctrl+l         wipe and redraw the whole screen",
+	"  R / r  ctrl+l     R (view 2): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
 	"",
@@ -74,9 +74,10 @@ func helpFor(view int) []helpSection {
 			"  a              approve the plan (cards waiting for approval only)",
 			"  t              retry a failed issue: clear ard:executor:failed",
 		}},
-		// #744 and #745 add f/F, / and R to this group.
+		// #780 adds f/F and / to this group.
 		{Title: "Choose what you see", Rows: []string{
 			"  n              wake this column's loop now",
+			"  R              reload the issues from GitHub now",
 		}},
 		{Title: "Everywhere", Rows: []string{
 			"  1-5 tab        switch view     c  config     p  pause / unpause",

@@ -112,7 +112,7 @@ func TestStagesFooterWidths(t *testing.T) {
 		if ansi.StringWidth(f) > w {
 			t.Errorf("w=%d footer %d cells: %q", w, ansi.StringWidth(f), f)
 		}
-		if !strings.Contains(f, "? all keys") || !strings.Contains(f, "enter open") {
+		if !strings.Contains(f, "? help") || !strings.Contains(f, "enter open") {
 			t.Errorf("w=%d footer %q", w, f)
 		}
 	}

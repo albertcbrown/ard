@@ -165,6 +165,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.view == 2 && key == "n" {
 		return m, m.stageWake()
 	}
+	if key == "R" && m.view == 2 { // view 6 (issue list) joins in #780
+		return m, m.reloadKey()
+	}
 	if m.view == 2 && m.stageKey(key) {
 		return m, nil
 	}
