@@ -3,17 +3,23 @@ role: eng-review
 status: done
 attempt: 1
 verdict: approve
+findings:
+  - file: "internal/ui/dashboard.go"
+    line: 490
+    severity: info
+    message: |
+      The countdown uses the shared `remaining` formatter, which gives `1m 4s`. The issue sketched `4m05s` and `3h12m`. The docs in proposal.md describe the formatter's real output, so they are consistent. No action is needed unless the exact issue format is wanted.
 ---
-The change matches plan.md. The layout-bands test the previous round asked for now exists, and the zero-NextAt case is covered. The stray backup file deletion is gone from the patch. Approved.
+The change makes the Next tick box one aligned line per loop. It shares column layout with the scanner rows, computes the countdown from the clock at each redraw, and removes the bar code. The tests cover the layout bands, the countdown and the zero-NextAt case, and the docs are updated. Approved.
 
 ## Checks
-- Lint: `make lint` reports only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, which the change does not touch.
+- Lint: `gofmt -l internal/ui` and `go vet ./internal/ui/` report nothing. `make lint` was not re-run.
 - Tests: `go test ./internal/ui/` passes.
-- Diff coverage: `go test -cover -run Tick ./internal/ui/` passes. The percentage is not meaningful because the run is filtered, but the new `tickText`, `everyShort`, `loopCols` and `tickRows` paths are exercised by TestTickText, TestTickLayoutBands and TestTickCountdownAdvances.
-- Plan note: plan.md's step 1 (add `fmtCountdown`) is skipped. The change reuses the existing `remaining` formatter in `eta.go`, which the plan allows when an equivalent formatter already exists.
+- Diff coverage: not re-measured. `tickText`, `everyShort`, `loopCols` and `tickRows` are exercised by TestTickText, TestTickRowsLayout, TestTickLayoutBands and TestTickCountdownAdvances.
+- Removed code: `tickBar`, `tickTail` and the `fill`/`empty` fields of `dashGlyphs` are gone, and no other user of them remains.
 - Fetched files and checksums: not applicable.
 
 ## Previous findings
-- internal/ui/dashboard_test.go (layout-bands test): resolved. TestTickLayoutBands checks the shared next-column end across loop and scanner rows, the every-dropped and shortened bands, the minimum width, and the `> ` marker on selected rows.
+- internal/ui/dashboard_test.go (layout-bands test): resolved. TestTickLayoutBands is present.
 - internal/ui/dashboard_test.go (TestTickText zero NextAt): resolved. It asserts `now`.
-- docs/proposal.md-e: no longer applicable. The patch no longer touches that file.
+- docs/proposal.md-e: no longer applicable. The patch does not touch that file.
