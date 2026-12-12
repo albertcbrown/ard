@@ -17,7 +17,7 @@ func parseFile(t *testing.T, name string, exit int) (agent.Result, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return New(Options{}).Parse(f, exit)
 }
 
