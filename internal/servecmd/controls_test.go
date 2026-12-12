@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/pool"
 )
 
 func TestPauseUnpauseFile(t *testing.T) {
@@ -46,5 +49,65 @@ func TestSlotKeyBeforePool(t *testing.T) {
 	c := &controls{w: &wiring{}}
 	if msg, err := c.step(1); err != nil || msg != "pool not ready" {
 		t.Errorf("%q %v", msg, err)
+	}
+}
+
+func TestCfgMax(t *testing.T) {
+	c := &controls{w: &wiring{}}
+	if got := c.cfgMax(); got != config.DefaultMaxPods {
+		t.Errorf("no config: %d, want %d", got, config.DefaultMaxPods)
+	}
+	c.w.cfg.Store(&config.Resolved{MaxPods: 5})
+	if got := c.cfgMax(); got != 5 {
+		t.Errorf("config 5: %d", got)
+	}
+}
+
+func TestSlotUpDown(t *testing.T) {
+	w := &wiring{}
+	w.cfg.Store(&config.Resolved{MaxPods: 3})
+	c := &controls{w: w}
+
+	// Pool not ready: both report it and do not fail.
+	for name, f := range map[string]func() (string, error){"up": c.SlotUp, "down": c.SlotDown} {
+		if msg, err := f(); err != nil || msg != "pool not ready" {
+			t.Errorf("%s before pool: %q %v", name, msg, err)
+		}
+	}
+
+	p := pool.New(pool.Options{Max: 3})
+	w.pool.Store(p)
+
+	if msg, err := c.SlotUp(); err != nil || msg != "max_pods 4 (config 3)" {
+		t.Errorf("up: %q %v", msg, err)
+	}
+	if got := p.Stats().Max; got != 4 {
+		t.Errorf("pool max after up: %d", got)
+	}
+	if msg, err := c.SlotDown(); err != nil || msg != "max_pods 3 (config 3)" {
+		t.Errorf("down: %q %v", msg, err)
+	}
+	if got := p.Stats().Max; got != 3 {
+		t.Errorf("pool max after down: %d", got)
+	}
+
+	// Lower bound.
+	for i := 0; i < 2; i++ {
+		if _, err := c.SlotDown(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if msg, err := c.SlotDown(); err != nil || msg != "max_pods 1: at limit (1..6)" {
+		t.Errorf("down at limit: %q %v", msg, err)
+	}
+
+	// Upper bound.
+	for i := 0; i < 5; i++ {
+		if _, err := c.SlotUp(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if msg, err := c.SlotUp(); err != nil || msg != "max_pods 6: at limit (1..6)" {
+		t.Errorf("up at limit: %q %v", msg, err)
 	}
 }

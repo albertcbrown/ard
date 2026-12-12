@@ -60,6 +60,19 @@ func dashBusy() snapshot.Snapshot {
 		{JobID: "b", Issue: 643, Stage: "review", Role: "eng-review", Elapsed: 90 * time.Second},
 	}
 	s.Queued = []snapshot.QueuedETAView{{Class: "worker", Role: "engineer", Count: 2}}
+	sp := func(usd float64) snapshot.SpendPeriod { return snapshot.SpendPeriod{USD: usd, Any: true} }
+	s.SessionFrom = s.TakenAt.Add(-time.Hour)
+	s.Spend.Roles = []snapshot.RoleSpend{
+		{Stage: "worker", Role: "engineer", Session: sp(0.82), Last24h: sp(2.9), Last7d: sp(12.1), Last30d: sp(40.2)},
+		{Stage: "review", Role: "eng-review", Session: sp(0.21), Last24h: sp(1.2), Last7d: sp(6.1), Last30d: sp(21.55)},
+		{Stage: "triage", Role: "engineer", Last24h: sp(0), Last7d: sp(0), Last30d: sp(0)},
+		{Stage: "scanner", Role: "deps", Last7d: sp(0.4), Last30d: snapshot.SpendPeriod{USD: 1.8, Unpriced: 1, Any: true}},
+	}
+	s.SessionJobs = []snapshot.RoleJobs{
+		{Stage: "review", Role: "eng-review", Done: 3, Failed: 1},
+		{Stage: "triage", Role: "engineer", Done: 1},
+		{Stage: "worker", Role: "engineer", Done: 3},
+	}
 	s.Paused = []snapshot.PausedETA{{Kind: snapshot.PausedLimit, Family: "opus", At: s.TakenAt.Add(time.Hour)}}
 	s.Open = append(s.Open, snapshot.OpenIssue{Number: 240, Title: "limits: pause/resume notices", Labels: []string{"ard:tests:failed"}, Block: blk(snapshot.BlockTestsFailed, "tests failed", "fix and push")})
 	return s
@@ -227,21 +240,195 @@ func TestDashboardHostileAndTiny(t *testing.T) {
 	checkFrame(t, Render(dashModel(120, 40, s)), 120, 40)
 }
 
-func TestTickBar(t *testing.T) {
-	g := glyphSet(true)
+func TestTickText(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	tv := snapshot.TickView{End: t0, NextAt: t0.Add(time.Minute)}
-	if got := tickBar(g, tv, t0.Add(30*time.Second), 10); got != "#####-----" {
-		t.Errorf("half: %q", got)
-	}
-	if got := tickBar(g, tv, t0.Add(2*time.Minute), 10); got != "##########" {
-		t.Errorf("due: %q", got)
-	}
 	if !strings.Contains(tickText(tv, false, t0.Add(2*time.Minute)), "due") {
 		t.Error("past due loop must say due")
 	}
-	if got := tickBar(g, tv, t0, 0); got != "" {
-		t.Errorf("zero width: %q", got)
+	if got := tickText(snapshot.TickView{End: t0}, false, t0); got != "now" {
+		t.Errorf("zero NextAt: %q", got)
+	}
+	if got := tickText(tv, false, t0.Add(56*time.Second)); got != "4s" {
+		t.Errorf("countdown: %q", got)
+	}
+	if got := tickText(snapshot.TickView{NextAt: t0.Add(27 * time.Hour)}, false, t0); got != "1d 3h" {
+		t.Errorf("countdown uses the shared formatter: %q", got)
+	}
+	if got := tickText(tv, true, t0); got != "paused" {
+		t.Errorf("paused: %q", got)
+	}
+	tv.Active = true
+	if got := tickText(tv, false, t0); got != "running" {
+		t.Errorf("running: %q", got)
+	}
+	if got := everyShort(snapshot.TickView{End: t0, NextAt: t0.Add(5 * time.Minute)}); got != "5m" {
+		t.Errorf("every: %q", got)
+	}
+}
+
+func TestTickRowsLayout(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := dashBusy()
+	s.TakenAt = t0
+	s.Ticks = nil
+	for i := 0; i < 15; i++ {
+		s.Ticks = append(s.Ticks, snapshot.TickView{Loop: fmt.Sprintf("loop-%02d-with-a-very-long-name", i), End: t0.Add(-time.Minute), NextAt: t0.Add(6*time.Second + time.Duration(i)*time.Hour)})
+	}
+	s.Ticks = append(s.Ticks, snapshot.TickView{Loop: "x"})
+	for _, w := range []int{80, 26, 20, 12, 40, 60} {
+		m := dashModel(200, 60, s)
+		for _, r := range tickRows(m, glyphSet(false), w, 100) {
+			if ansi.StringWidth(r) > w {
+				t.Errorf("w=%d row %q is %d wide", w, r, ansi.StringWidth(r))
+			}
+		}
+	}
+	// no blank line between loops
+	for _, r := range tickRows(dashModel(200, 60, s), glyphSet(false), 60, 100) {
+		if strings.TrimSpace(r) == "" {
+			t.Errorf("blank line in loop-only box")
+		}
+	}
+}
+
+// fieldEnds is the display column where each space-separated field of a
+// stripped row ends. A leading "> " marker is read as the gutter it replaces.
+func fieldEnds(row string) (fields []string, ends []int, marked bool) {
+	if strings.HasPrefix(row, "> ") {
+		row, marked = "  "+row[2:], true
+	}
+	col, in := 0, false
+	var cur []rune
+	for _, r := range row {
+		if r == ' ' {
+			if in {
+				fields, ends = append(fields, string(cur)), append(ends, col)
+				cur, in = nil, false
+			}
+		} else {
+			cur, in = append(cur, r), true
+		}
+		col += ansi.StringWidth(string(r))
+	}
+	if in {
+		fields, ends = append(fields, string(cur)), append(ends, col)
+	}
+	return fields, ends, marked
+}
+
+// TestTickLayoutBands checks the Next tick table at each width band: loop and
+// scanner rows (and their headers) end the next column in the same place,
+// every is dropped first, then names are shortened with an ellipsis, and a
+// selected row keeps its columns with the "> " marker.
+func TestTickLayoutBands(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := dashBusy()
+	s.TakenAt = t0
+	s.Pause = nil
+	s.Ticks = []snapshot.TickView{
+		{Loop: "workers", End: t0.Add(-5 * time.Minute), NextAt: t0.Add(6 * time.Second)},
+		{Loop: scannersLoop, End: t0.Add(-time.Hour), NextAt: t0.Add(9 * time.Second)},
+		{Loop: "x", End: t0.Add(-time.Hour)},
+	}
+	s.Scanners = []snapshot.ScannerView{
+		{Name: "lint-findings", LastRun: t0.Add(-2 * time.Minute), NextDue: t0.Add(3 * time.Minute), Every: 10 * time.Minute},
+		{Name: "deps"},
+	}
+	// The longest name is 13 wide ("lint-findings"); a full row is 2+13+3*7 = 36.
+	for _, tt := range []struct {
+		name      string
+		w         int
+		every     bool
+		shortened bool
+	}{
+		{"wide", 60, true, false},
+		{"exact fit", 36, true, false},
+		{"every dropped", 35, false, false},
+		{"every dropped, full names", 29, false, false},
+		{"names shortened", 24, false, true},
+		{"minimum", 20, false, true},
+	} {
+		for _, sel := range []int{-1, 0, 3} {
+			m := dashModel(200, 60, s)
+			m.now = func() time.Time { return t0 }
+			if sel >= 0 {
+				m.focus = boxTick
+				m.boxSel[boxTick] = sel
+			}
+			rows := tickRows(m, glyphSet(false), tt.w, 100)
+			// Each non-blank row in order: which field holds next, and the
+			// expected next and every values. Scanner rows carry last first; the
+			// scanner header has no name.
+			want := []struct {
+				nextAt      int
+				next, every string
+			}{
+				{1, "next", "every"}, // loop header
+				{1, "6s", "5m"},      // workers
+				{1, "9s", "1h"},      // scanners loop
+				{1, "next", "every"}, // scanner header
+				{2, "3m", "10m"},     // lint-findings
+				{2, "now", "0s"},     // deps, never run
+				{1, "now", ""},       // x, zero NextAt and no every
+			}
+			var got []string
+			for _, r := range rows {
+				if strings.TrimSpace(ansi.Strip(r)) != "" {
+					got = append(got, r)
+				}
+			}
+			if len(got) != len(want) {
+				t.Fatalf("%s sel=%d: %d rows, want %d:\n%s", tt.name, sel, len(got), len(want), ansi.Strip(strings.Join(rows, "\n")))
+			}
+			nextEnd, marked := -1, 0
+			for i, r := range got {
+				plain := ansi.Strip(r)
+				if w := ansi.StringWidth(r); w > tt.w {
+					t.Errorf("%s sel=%d: row %q is %d wide, box %d", tt.name, sel, plain, w, tt.w)
+				}
+				f, ends, mk := fieldEnds(plain)
+				if mk {
+					marked++
+				}
+				wr := want[i]
+				cols := wr.nextAt + 1
+				if tt.every && wr.every != "" {
+					cols++
+				}
+				if len(f) != cols || f[wr.nextAt] != wr.next || (cols > wr.nextAt+1 && f[cols-1] != wr.every) {
+					t.Errorf("%s sel=%d: row %q: fields %q, want next %q every %q (every shown %v)", tt.name, sel, plain, f, wr.next, wr.every, tt.every)
+					continue
+				}
+				if nextEnd < 0 {
+					nextEnd = ends[wr.nextAt]
+				} else if ends[wr.nextAt] != nextEnd {
+					t.Errorf("%s sel=%d: next column of %q ends at %d, want %d", tt.name, sel, plain, ends[wr.nextAt], nextEnd)
+				}
+				if strings.HasPrefix(f[0], "lint") && strings.HasSuffix(f[0], "…") != tt.shortened {
+					t.Errorf("%s: name %q, want shortened %v", tt.name, f[0], tt.shortened)
+				}
+			}
+			if wantMarked := map[bool]int{true: 1, false: 0}[sel >= 0]; marked != wantMarked {
+				t.Errorf("%s sel=%d: %d marked rows, want %d", tt.name, sel, marked, wantMarked)
+			}
+		}
+	}
+}
+
+func TestTickCountdownAdvances(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := dashBusy()
+	s.TakenAt = t0
+	s.Pause = nil
+	s.Ticks = []snapshot.TickView{{Loop: "workers", End: t0.Add(-time.Minute), NextAt: t0.Add(6 * time.Second)}}
+	m := dashModel(120, 40, s)
+	m.now = func() time.Time { return t0 }
+	first := ansi.Strip(strings.Join(tickRows(m, glyphSet(false), 40, 20), "\n"))
+	m.now = func() time.Time { return t0.Add(time.Second) }
+	second := ansi.Strip(strings.Join(tickRows(m, glyphSet(false), 40, 20), "\n"))
+	if !strings.Contains(first, "  6s") || !strings.Contains(second, "  5s") {
+		t.Errorf("countdown did not advance:\n%s\n---\n%s", first, second)
 	}
 }
 
@@ -352,7 +539,7 @@ func TestDashEnterTargets(t *testing.T) {
 		{boxIssues, 1, rows[1].Issue, ""},
 		{boxSelected, 1, rows[1].Issue, ""},
 		{boxRunning, 0, 7, ""},
-		{boxJobs, 0, 7, ""},
+		{boxJobs, 0, 0, ""},
 		{boxRunning, 1, 0, "no issue for this job"},
 		{boxEvents, 0, 0, "no issue in this event"}, // newest first
 		{boxEvents, 1, 5, ""},
@@ -369,6 +556,9 @@ func TestDashEnterTargets(t *testing.T) {
 		m, _ = press(m, "enter")
 		if c.want == 0 && m.detail || c.want > 0 && (!m.detail || m.detailIssue != c.want) {
 			t.Errorf("box %d sel %d: detail=%v issue=%d, want %d", c.box, c.sel, m.detail, m.detailIssue, c.want)
+		}
+		if c.box == boxJobs && m.toast != "" {
+			t.Errorf("jobs box toast %q", m.toast)
 		}
 		if c.toast != "" && m.toast != c.toast {
 			t.Errorf("box %d sel %d: toast %q, want %q", c.box, c.sel, m.toast, c.toast)
@@ -402,22 +592,22 @@ func TestDashEscRestores(t *testing.T) {
 	s.Running = []snapshot.RunningJob{{Issue: 7}, {Issue: 8}}
 	m := dashModel(120, 40, s)
 	m, _ = press(m, "esc") // empty stack: no-op
-	m.focus = boxJobs
+	m.focus = boxRunning
 	m, _ = send(m, "j")
 	m, _ = press(m, "enter")
 	if !m.detail || m.detailIssue != 8 {
 		t.Fatalf("detail=%v issue=%d", m.detail, m.detailIssue)
 	}
 	m, _ = press(m, "esc")
-	if m.detail || m.focus != boxJobs || m.boxSel[boxJobs] != 1 || len(m.dashNav) != 0 {
-		t.Errorf("not restored: focus %d sel %d", m.focus, m.boxSel[boxJobs])
+	if m.detail || m.focus != boxRunning || m.boxSel[boxRunning] != 1 || len(m.dashNav) != 0 {
+		t.Errorf("not restored: focus %d sel %d", m.focus, m.boxSel[boxRunning])
 	}
 	// the snapshot shrinks while the detail is open
 	m, _ = press(m, "enter")
 	m.snap.Running = m.snap.Running[:1]
 	m, _ = press(m, "esc")
-	if m.boxSel[boxJobs] != 0 {
-		t.Errorf("not clamped: %d", m.boxSel[boxJobs])
+	if m.boxSel[boxRunning] != 0 {
+		t.Errorf("not clamped: %d", m.boxSel[boxRunning])
 	}
 }
 

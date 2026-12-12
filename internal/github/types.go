@@ -36,6 +36,7 @@ const (
 // Issue is a GitHub issue (or, when IsPR, the issue view of a PR).
 type Issue struct {
 	Number      int
+	ID          int64  // numeric id (AddBlockedBy)
 	NodeID      string // for GraphQL (PinIssue)
 	Title, Body string // Body is untrusted
 	State       State
