@@ -110,7 +110,7 @@ func loopNames(loops []controller.Loop) []string {
 // knownLoops are the names registerLoops' loops report (Loop.Name), in the
 // order they register. "budget" selects the status-issue notice loop; the
 // claim gate itself is built into the pool whatever --loops says.
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName}
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName, issuesName}
 
 // selectLoops keeps the loops named in want, in registration order; an empty
 // want keeps every loop. A name that is not a known loop is a usage error
@@ -824,6 +824,7 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
 		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
 		Wake:    w.wakeLoops, Paused: w.Paused})
+	loops = append(loops, issuesLoop(w))
 	return loops
 }
 
