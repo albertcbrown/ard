@@ -47,7 +47,7 @@ func AcquireLeader(path string) (*Leader, error) {
 		return nil, fmt.Errorf("leader lock: open %s: %w", path, err)
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, fmt.Errorf("%w: %s", ErrLeaderHeld, holder(path))
 		}
@@ -55,7 +55,8 @@ func AcquireLeader(path string) (*Leader, error) {
 	}
 	host, _ := os.Hostname()
 	if err := f.Truncate(0); err == nil {
-		fmt.Fprintf(f, "pid=%d host=%s started=%s\n", os.Getpid(), host, time.Now().UTC().Format(time.RFC3339))
+		// Best effort: holder metadata is advisory; the flock is what matters.
+		_, _ = fmt.Fprintf(f, "pid=%d host=%s started=%s\n", os.Getpid(), host, time.Now().UTC().Format(time.RFC3339))
 	}
 	return &Leader{f: f, path: path}, nil
 }
