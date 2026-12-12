@@ -3,19 +3,17 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds the CPU share of the ard controller and of each running agent job (host process trees via gopsutil, Docker jobs via executor-side `docker stats`), shown in the header at 160+ columns, the Host section and a Running column. k8s shows none. This round makes the process-tree probe run without the sampler lock.
+Adds the CPU share of the ard controller and of each running agent job (host process trees via gopsutil, Docker jobs via executor-side `docker stats`), shown in the header at 160+ columns, the Host section and a Running column. k8s shows none. This round resolves the merge of main into the branch.
 
 ## Changes
-- internal/hoststat/sampler.go: `SampleProcs` now reads `TreeCPU` for "ard" and every PID job before taking `s.mu`; `treePct` only updates state under the lock, so `Latest` never waits on a slow probe.
-- internal/hoststat/sampler_test.go: the fake signals when `TreeCPU` blocks, and the non-blocking test waits for that before calling `Latest`.
-- Earlier rounds (unchanged): hoststat types/probe, executor CPUStats, servecmd wiring, snapshot, UI header/config/dashboard, goldens, docs/proposal.md.
+- internal/hoststat, internal/executor, internal/servecmd, internal/snapshot, internal/ui, docs/proposal.md, goldens: unchanged from earlier rounds.
+- internal/snapshot/host_test.go: merge conflict resolved (see below).
 
 ## Testing
-`go vet` and `go test -race -count=3 ./internal/hoststat` pass. The full `make lint test` was not rerun this round.
+`go build ./...` and `go test ./internal/...` pass after the merge. Lint was not rerun.
 
-## Review findings
-- internal/hoststat/sampler.go:270: fixed: tree probes moved outside the lock.
-- internal/hoststat/sampler_test.go:248: fixed: the test now waits until the probe is blocked, then checks `Latest`.
+## Conflicts
+- internal/snapshot/host_test.go: both sides appended tests at the same spot; kept both (`TestHostCPUClearedUnderK8s` from this branch, `fakeDiskSrc`, `TestDiskPausedNeedsItem`, `TestPoolViewDiskReason` from main) and removed the markers.
 
 ## Open issues
 None.
