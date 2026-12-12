@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -15,8 +16,8 @@ import (
 
 // Stage columns of view 2 (Issues).
 const (
-	stIntake = iota
-	stYou
+	stYou = iota
+	stIntake
 	stWork
 	stReview
 	stMerge
@@ -24,8 +25,8 @@ const (
 	stageCount
 )
 
-var stageNames = [stageCount]string{"Intake · triage", "Waiting on you", "Work", "Review", "Merge · CI", "Done · today"}
-var stageShort = [stageCount]string{"Triage", "You", "Work", "Review", "Merge·CI", "Done"}
+var stageNames = [stageCount]string{"Waiting on you", "Intake", "Work", "Review", "Merge · CI", "Done · today"}
+var stageShort = [stageCount]string{"You", "Intake", "Work", "Review", "Merge·CI", "Done"}
 
 // Marks: ! blocked, ? needs approval, ~ waiting, ● running, + done.
 type stageCard struct {
@@ -36,12 +37,18 @@ type stageCard struct {
 	Worker    string   // the role on the issue now, with its stage only when that is not the column's; "" when unknown
 	Cost      *float64 // the issue's total spend, or the running job's live cost
 	Why       string   // shown by enter
+	Scanner   string   // the scanner a Scanners card belongs to; "" otherwise
 }
 
 type stageCol struct {
 	Name      string
 	Countdown string
 	Cards     []stageCard
+	// Intake only: the first Split cards are the Scanners section, the rest
+	// the Triage section, each with its own countdown.
+	Split           int
+	ScanCountdown   string
+	TriageCountdown string
 }
 
 var stageMarkStyle = map[rune]lipgloss.Style{
@@ -63,6 +70,10 @@ func stageOf(stage string) int {
 	}
 	return stWork
 }
+
+// isScanStage reports whether a stage name belongs to the Scanners section of
+// Intake (every other intake stage is Triage).
+func isScanStage(stage string) bool { return strings.Contains(stage, "scan") }
 
 // stageLabel is the stage name a column stands for ("" for columns that hold
 // no single stage).
@@ -124,7 +135,8 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		}
 		return strings.Join(parts, " · ")
 	}
-	cols[stIntake].Countdown = pick("", "triage", "scanners")
+	cols[stIntake].ScanCountdown = pick("", "scanners")
+	cols[stIntake].TriageCountdown = pick("", "triage")
 	cols[stWork].Countdown = pick("", "workers")
 	cols[stReview].Countdown = pick("", "reviewers")
 	cols[stMerge].Countdown = pick("", "merger")
@@ -154,6 +166,8 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		return live
 	}
 
+	var scanCards, triageCards []stageCard
+	hasCard := map[int]bool{}
 	for _, r := range s.Running {
 		c := stageCard{Issue: r.Issue, PR: r.PR, Mark: '●', State: "running", Title: r.Title,
 			Cost: cost(r.Issue, r.LiveCostUSD)}
@@ -163,6 +177,18 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		c.Why = "running " + remaining(r.Elapsed) + " of timeout " + remaining(r.Timeout)
 		i := stageOf(r.Stage)
 		c.Worker = cardRole(r.Stage, r.Role, i)
+		if r.Issue > 0 {
+			hasCard[r.Issue] = true
+		}
+		if i == stIntake {
+			if isScanStage(r.Stage) {
+				c.Worker, c.Scanner = r.Role, r.Role
+				scanCards = append(scanCards, c)
+			} else {
+				triageCards = append(triageCards, c)
+			}
+			continue
+		}
 		cols[i].Cards = append(cols[i].Cards, c)
 	}
 	for _, q := range s.Queued {
@@ -208,6 +234,30 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 				Worker: lastRole[o.Number], Cost: cost(o.Number, nil), Why: o.Block.Text + " -> " + o.Block.Clear})
 		}
 	}
+	// Issues still waiting for triage: ard:pending and no claim (a running
+	// label), not already a card, and not waiting on the owner.
+	for _, o := range s.Open {
+		if hasCard[o.Number] || !hasLabel(o.Labels, labels.Pending) || claimed(o.Labels) {
+			continue
+		}
+		dup := false
+		for _, c := range cols[stYou].Cards {
+			dup = dup || c.Issue == o.Number
+		}
+		if dup {
+			continue
+		}
+		c := stageCard{Issue: o.Number, Mark: '~', State: "pending", Title: o.Title, Worker: "-",
+			Cost: cost(o.Number, nil), Why: "ready for triage, not yet claimed"}
+		if name := scannerOf(o.Labels); name != "" {
+			c.Worker, c.Scanner = name, name
+			scanCards = append(scanCards, c)
+			continue
+		}
+		triageCards = append(triageCards, c)
+	}
+	cols[stIntake].Cards = append(scanCards, triageCards...)
+	cols[stIntake].Split = len(scanCards)
 	for _, x := range s.Issues {
 		if strings.HasSuffix(x.State, " done") {
 			role := strings.TrimSuffix(x.State, " done")
@@ -219,6 +269,56 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		}
 	}
 	return cols
+}
+
+func hasLabel(ls []string, name string) bool {
+	for _, l := range ls {
+		if strings.EqualFold(l, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// claimed reports whether a role's running label is on the issue.
+func claimed(ls []string) bool {
+	for _, l := range ls {
+		if p, ok := labels.Parse(l); ok && p.Kind == labels.KindRole && p.State == labels.StateRunning {
+			return true
+		}
+	}
+	return false
+}
+
+// scannerOf is the name of the scanner that filed the issue, or "".
+func scannerOf(ls []string) string {
+	for _, l := range ls {
+		if p, ok := labels.Parse(l); ok && p.Kind == labels.KindScanner {
+			return p.Role
+		}
+	}
+	return ""
+}
+
+// stageRunNow handles n in view 2: on a Scanners card it asks to run that
+// scanner, on a Triage card it wakes the triage loop.
+func (m *Model) stageRunNow() tea.Cmd {
+	if m.runNow == nil || m.stage != stIntake {
+		return nil
+	}
+	cols := buildStages(m.snap, m.clock())
+	c := cols[stIntake]
+	if m.card < 0 || m.card >= len(c.Cards) {
+		return nil
+	}
+	if m.card < c.Split {
+		if name := c.Cards[m.card].Scanner; name != "" {
+			m.confirmRunNow = &runNowPrompt{Name: name}
+			m.status = ""
+		}
+		return nil
+	}
+	return m.runNowCmd("loop", "triage")
 }
 
 func (m *Model) clampStage(cols [stageCount]stageCol) {
@@ -467,41 +567,111 @@ func (m Model) box(title string, lines []string, w, h int, heavy bool) []string 
 	return append(out, bl+strings.Repeat(hz, inner)+br)
 }
 
-func (m Model) colLines(cols [stageCount]stageCol, i, w int) []string {
-	c := cols[i]
-	lines := []string{dimStyle.Render(Trunc(c.Countdown, w))}
-	if len(c.Cards) == 0 {
-		return append(lines, "", dimStyle.Render("nothing"))
+// sectionLines draws a section's countdown and cards. sel is the selected
+// card (-1 for none); empty is the text of an empty section.
+func (m Model) sectionLines(cards []stageCard, countdown string, sel, w, h int, empty string) []string {
+	lines := []string{dimStyle.Render(Trunc(countdown, w))}
+	if len(cards) == 0 {
+		if h-2 < 3 {
+			return []string{dimStyle.Render(empty)}
+		}
+		return append(lines, "", dimStyle.Render(empty))
 	}
-	fw := colWidths(c.Cards)
-	for j, cd := range c.Cards {
-		rows := m.cardLines(cd, fw, w-1, i == m.stage && j == m.card, m.cardWhy)
+	fw := colWidths(cards)
+	for j, cd := range cards {
+		rows := m.cardLines(cd, fw, w-1, j == sel, m.cardWhy)
 		lines = append(lines, rows...)
 		if len(rows) > 1 { // 1-row cards form a dense list
 			lines = append(lines, "")
 		}
 	}
-	// keep the focused card on screen: skip whole lines from the top of the cards
 	return lines
 }
 
-func (m Model) colBox(cols [stageCount]stageCol, i, w, h int) []string {
-	title := fmt.Sprintf("%s (%d)", stageNames[i], len(cols[i].Cards))
-	lines := m.colLines(cols, i, w-2)
-	if i == m.stage && h-2 < len(lines) {
-		// scroll so the selected card's first line is visible
-		first := 0
-		for _, l := range lines {
-			if strings.HasPrefix(ansi.Strip(l), "> ") {
-				break
-			}
-			first++
-		}
-		if first < len(lines) && first >= h-2 && h >= 5 {
-			lines = append(lines[:1:1], lines[first-(h-4):]...)
-		}
+// scrollTo keeps the selected card on screen in a box of height h.
+func scrollTo(lines []string, h int) []string {
+	if h-2 >= len(lines) {
+		return lines
 	}
-	return m.box(title, lines, w, h, i == m.stage)
+	first := 0
+	for _, l := range lines {
+		if strings.HasPrefix(ansi.Strip(l), "> ") {
+			break
+		}
+		first++
+	}
+	if first < len(lines) && first >= h-2 && h >= 5 {
+		lines = append(lines[:1:1], lines[first-(h-4):]...)
+	}
+	return lines
+}
+
+func (m Model) sectionBox(title string, cards []stageCard, countdown string, sel, w, h int, heavy bool, empty string) []string {
+	lines := m.sectionLines(cards, countdown, sel, w-2, h, empty)
+	if sel >= 0 {
+		lines = scrollTo(lines, h)
+	}
+	return m.box(fmt.Sprintf("%s (%d)", title, len(cards)), lines, w, h, heavy)
+}
+
+// intakeHeights divides an Intake column of height h between the Scanners
+// box (top) and the Triage box (bottom): at least 3 rows each, an empty
+// section collapses to 3, the rest goes in proportion to the card counts.
+func intakeHeights(h, nScan, nTriage int) (top, bottom int) {
+	const minH = 3
+	if h < 2*minH {
+		return (h + 1) / 2, h / 2
+	}
+	switch {
+	case nScan == 0 && nTriage == 0:
+		return (h + 1) / 2, h / 2
+	case nScan == 0:
+		return minH, h - minH
+	case nTriage == 0:
+		return h - minH, minH
+	}
+	rest := h - 2*minH
+	total := nScan + nTriage
+	extra := (rest*nTriage + total/2) / total // Triage's share, rounded
+	return h - minH - extra, minH + extra
+}
+
+// intakeSel splits the selected card of the Intake column into a Scanners
+// index and a Triage index (-1 for none).
+func (m Model) intakeSel(c stageCol) (scan, triage int) {
+	scan, triage = -1, -1
+	if m.stage != stIntake {
+		return
+	}
+	if m.card < c.Split {
+		return m.card, -1
+	}
+	return -1, m.card - c.Split
+}
+
+func (m Model) scanBox(c stageCol, w, h int) []string {
+	scan, _ := m.intakeSel(c)
+	heavy := m.stage == stIntake && m.card < c.Split
+	return m.sectionBox("Scanners", c.Cards[:c.Split], c.ScanCountdown, scan, w, h, heavy, "none")
+}
+
+func (m Model) triageBox(c stageCol, w, h int) []string {
+	_, tri := m.intakeSel(c)
+	heavy := m.stage == stIntake && m.card >= c.Split
+	return m.sectionBox("Triage", c.Cards[c.Split:], c.TriageCountdown, tri, w, h, heavy, "none")
+}
+
+func (m Model) colBox(cols [stageCount]stageCol, i, w, h int) []string {
+	c := cols[i]
+	if i == stIntake {
+		top, bottom := intakeHeights(h, c.Split, len(c.Cards)-c.Split)
+		return append(m.scanBox(c, w, top), m.triageBox(c, w, bottom)...)
+	}
+	sel := -1
+	if i == m.stage {
+		sel = m.card
+	}
+	return m.sectionBox(stageNames[i], c.Cards, c.Countdown, sel, w, h, i == m.stage, "nothing")
 }
 
 func stageRow(boxes ...[]string) []string {
@@ -553,15 +723,32 @@ func renderStages(m Model, bodyH int) []string {
 func (m Model) narrowStages(cols [stageCount]stageCol, bodyH int) []string {
 	w := m.width
 	sep := " " + glyph(m.ascii, "›", ">") + " "
+	ic := cols[stIntake]
+	scanFocus := m.stage == stIntake && m.card < ic.Split
 	var strip, under []string
-	for i := 0; i < stageCount; i++ {
-		s := fmt.Sprintf("%s %d", stageShort[i], len(cols[i].Cards))
-		if i == m.stage {
+	add := func(name string, n int, focus bool) {
+		s := fmt.Sprintf("%s %d", name, n)
+		if focus {
 			s = "[ " + s + " ]"
 		}
 		strip = append(strip, s)
 	}
+	for i := 0; i < stageCount; i++ {
+		if i == stIntake {
+			add("Scan", ic.Split, scanFocus)
+			add("Triage", len(ic.Cards)-ic.Split, m.stage == stIntake && !scanFocus)
+			continue
+		}
+		add(stageShort[i], len(cols[i].Cards), i == m.stage)
+	}
 	line := strings.Join(strip, sep)
-	under = append(under, " "+Trunc(line, w-1), dimStyle.Render(" h/l switch stage"))
-	return append(under, m.colBox(cols, m.stage, w, max(bodyH-len(under), 2))...)
+	under = append(under, " "+Trunc(line, w-1), dimStyle.Render(" ←/→ switch stage"))
+	h := max(bodyH-len(under), 2)
+	if m.stage == stIntake {
+		if scanFocus {
+			return append(under, m.scanBox(ic, w, h)...)
+		}
+		return append(under, m.triageBox(ic, w, h)...)
+	}
+	return append(under, m.colBox(cols, m.stage, w, h)...)
 }

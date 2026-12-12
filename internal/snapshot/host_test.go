@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/albertcbrown/ard/internal/hoststat"
+	"github.com/albertcbrown/ard/internal/pool"
 )
 
 type fakeHost struct{ v hoststat.HostView }
@@ -60,5 +61,31 @@ func TestHostCPUClearedUnderK8s(t *testing.T) {
 	snap = New(Sources{Host: fakeHost{v}}).Take(context.Background())
 	if !snap.Host.ArdCPUOK || snap.Host.Jobs["j"].Pct != 5 {
 		t.Fatalf("local drops ard cpu: %+v", snap.Host)
+	}
+}
+
+type fakeDiskSrc struct{ paused bool }
+
+func (f fakeDiskSrc) DiskPaused() (bool, uint64, string) { return f.paused, 1 << 30, "/x" }
+
+func TestDiskPausedNeedsItem(t *testing.T) {
+	k8s := func() Config { return Config{ExecutorMode: ModeK8s} }
+	for _, c := range []struct {
+		name   string
+		paused bool
+		info   func() Config
+	}{{"local paused", true, nil}, {"k8s paused", true, k8s}, {"not paused", false, nil}} {
+		snap := New(Sources{Disk: fakeDiskSrc{c.paused}, Info: c.info}).Take(context.Background())
+		if got := hasCode(snap, "disk-paused"); got != c.paused {
+			t.Errorf("%s: item present = %v", c.name, got)
+		}
+	}
+}
+
+func TestPoolViewDiskReason(t *testing.T) {
+	v := poolView(pool.Stats{RefusedBy: map[pool.Class][]pool.Refusal{
+		pool.ClassWorker: {{Role: "engineer", Reason: pool.DeniedDisk, Count: 2}}}})
+	if len(v.Waiting) != 1 || v.Waiting[0].Reason != ReasonDisk {
+		t.Errorf("waiting = %+v", v.Waiting)
 	}
 }

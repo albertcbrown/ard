@@ -40,7 +40,7 @@ func budgetWiring(t *testing.T, dir string, clk *budgetClock) (*wiring, *state.S
 
 func budgetPool(t *testing.T, w *wiring, st *state.Store) *pool.Pool {
 	t.Helper()
-	p, err := adoptPool(context.Background(), st, 4, w.Log, nil, w.budgetGate().Denied)
+	p, err := adoptPool(context.Background(), st, 4, w.Log, nil, w.budgetGate().Denied, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

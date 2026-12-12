@@ -1,11 +1,9 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                                                                     
 ok  02:34 UTC  today $0.00                                                                                                                                      
-┏━ Intake · triage (0) ━━━┓┌─ Waiting on you (0) ────┐┌─ Work (0) ──────────────┐┌─ Review (0) ────────────┐┌─ Merge · CI (0) ───────┐┌─ Done · today (0) ─────┐
-┃ triage in 1:30 · scanne…┃│ a approve · enter open  ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
+┏━ Waiting on you (0) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (0) ──────────────┐┌─ Review (0) ────────────┐┌─ Merge · CI (0) ───────┐┌─ Done · today (0) ─────┐
+┃ a approve · enter open  ┃│ scanners in 1:30        ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃ nothing                 ┃│ nothing                 ││ nothing                 ││ nothing                 ││ nothing                ││ nothing                │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃ nothing                 ┃│ none                    ││ nothing                 ││ nothing                 ││ nothing                ││ nothing                │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
@@ -22,9 +20,11 @@ ok  02:34 UTC  today $0.00
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃                         ┃└─────────────────────────┘│                         ││                         ││                        ││                        │
+┃                         ┃┌─ Triage (0) ────────────┐│                         ││                         ││                        ││                        │
+┃                         ┃│ triage in 1:30          ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃                         ┃│ none                    ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │

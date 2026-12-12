@@ -66,7 +66,7 @@ const refusalTTL = 2 * time.Minute
 // and never feeds a grant decision.
 type Refusal struct {
 	Role   string
-	Reason Verdict // DeniedLimited or DeniedBudget
+	Reason Verdict // DeniedLimited, DeniedBudget or DeniedDisk
 	Count  int     // distinct candidates refused
 	Since  time.Time
 }
