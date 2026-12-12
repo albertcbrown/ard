@@ -70,6 +70,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		},
 		SessionStart: time.Now(),
 		Host:         hostSource(w.host),
+		Disk:         diskSource(w.disk),
 	})
 }
 
