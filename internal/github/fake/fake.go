@@ -959,6 +959,45 @@ func (f *Fake) PinIssue(ctx context.Context, n int) error {
 	return nil
 }
 
+// AddBlockedBy records that n is blocked by blocker. Unknown issues are an
+// error wrapping github.ErrNotFound; a link that exists is a no-op.
+func (f *Fake) AddBlockedBy(ctx context.Context, n, blocker int) error {
+	unlock, err := f.begin("AddBlockedBy", n, blocker)
+	defer unlock()
+	if err != nil {
+		return err
+	}
+	if _, err := f.s.get(n); err != nil {
+		return fmt.Errorf("github: add blocked by %d: %w", n, err)
+	}
+	b, err := f.s.get(blocker)
+	if err != nil {
+		return fmt.Errorf("github: add blocked by %d: %w", blocker, err)
+	}
+	for _, r := range f.s.blocked[n] {
+		if r.Repo == "" && r.Number == blocker {
+			return nil
+		}
+	}
+	f.s.blocked[n] = append(f.s.blocked[n], github.IssueRef{Number: blocker, IsPR: b.issue.IsPR, State: b.issue.State})
+	return nil
+}
+
+// RemoveBlockedBy drops the link n blocked by blocker, as a person removing it
+// in the sidebar would. A missing link is a no-op.
+func (f *Fake) RemoveBlockedBy(n, blocker int) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	var keep []github.IssueRef
+	for _, r := range f.s.blocked[n] {
+		if r.Repo == "" && r.Number == blocker {
+			continue
+		}
+		keep = append(keep, r)
+	}
+	f.s.blocked[n] = keep
+}
+
 // AddLabels adds the labels that the issue or pull request n does not already have, ignoring duplicates, and records each addition in the timeline. An unknown n is an error wrapping github.ErrNotFound.
 func (f *Fake) AddLabels(ctx context.Context, n int, labels ...string) error {
 	unlock, err := f.begin("AddLabels", n, labels)

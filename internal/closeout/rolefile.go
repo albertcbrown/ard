@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -92,6 +93,29 @@ type RoleFile struct {
 	// Inputs are the inputs a triage engineer declares for the worker. Only
 	// the triage engineer may have them (check).
 	Inputs []Input
+	// BlockedBy are the dependencies a triage engineer suggests (validated
+	// by blockedOf; only the triage engineer may have them).
+	BlockedBy []BlockedBy
+}
+
+// Dependency kinds of a BlockedBy entry.
+const (
+	KindPrerequisite = "prerequisite"
+	KindOverlap      = "overlap"
+	KindNaming       = "naming"
+	KindMigration    = "migration"
+
+	// MaxBlockedBy bounds the dependencies kept per issue.
+	MaxBlockedBy = 5
+	// MaxBlockedWhy bounds the why text, in runes.
+	MaxBlockedWhy = 200
+)
+
+// BlockedBy is one suggested "Blocked by" link: the issue that must go first.
+type BlockedBy struct {
+	Issue int
+	Kind  string
+	Why   string
 }
 
 // MaxInputs bounds the inputs of one engineer role file.
@@ -194,6 +218,15 @@ type rawFront struct {
 	Fetched  *[]rawFetched `yaml:"fetched"`
 	Network  *[]rawNetwork `yaml:"network"`
 	Inputs   *[]rawInput   `yaml:"inputs"`
+
+	BlockedBy *[]rawBlocked `yaml:"blocked_by"`
+}
+
+// rawBlocked is lenient on purpose: a bad entry is dropped, not fatal.
+type rawBlocked struct {
+	Issue any `yaml:"issue"`
+	Kind  any `yaml:"kind"`
+	Why   any `yaml:"why"`
 }
 
 func malformed(format string, a ...any) error {
@@ -285,6 +318,9 @@ func Parse(b []byte) (RoleFile, error) {
 			return RoleFile{}, err
 		}
 	}
+	if raw.BlockedBy != nil {
+		rf.BlockedBy = blockedOf(*raw.BlockedBy)
+	}
 	switch rf.Status {
 	case StatusDone, StatusBlocked, StatusNeedsHuman, StatusNeedsNetwork:
 	default:
@@ -328,6 +364,9 @@ func (rf RoleFile) check(j Job) error {
 	}
 	if len(rf.Inputs) > 0 && !(j.Stage == StageTriage && j.Role == "engineer") {
 		return malformed("inputs is allowed only for triage:engineer")
+	}
+	if len(rf.BlockedBy) > 0 && !(j.Stage == StageTriage && j.Role == "engineer") {
+		return malformed("blocked_by is allowed only for triage:engineer")
 	}
 	if rf.Status == StatusNeedsNetwork && j.Stage != StageWorker {
 		return malformed("needs-network is allowed only on a worker")
@@ -504,6 +543,52 @@ func inputsOf(raw []rawInput) ([]Input, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// blockedOf validates the suggested dependencies. A bad entry (unknown kind,
+// non-positive or non-integer issue, wrong types) is dropped with a log line;
+// entries past MaxBlockedBy are cut. The caller drops self-references, closed
+// and unlabelled targets, which need GitHub state.
+func blockedOf(raw []rawBlocked) []BlockedBy {
+	var out []BlockedBy
+	for i, r := range raw {
+		n, ok := r.Issue.(int)
+		kind, _ := r.Kind.(string)
+		why, _ := r.Why.(string)
+		switch {
+		case !ok || n <= 0:
+			slog.Warn("closeout: blocked_by entry dropped", "entry", i+1, "reason", "issue is not a positive integer")
+			continue
+		case kind != KindPrerequisite && kind != KindOverlap && kind != KindNaming && kind != KindMigration:
+			slog.Warn("closeout: blocked_by entry dropped", "entry", i+1, "reason", "unknown kind", "kind", clip(kind, 40))
+			continue
+		}
+		if len(out) == MaxBlockedBy {
+			slog.Warn("closeout: blocked_by truncated", "max", MaxBlockedBy)
+			break
+		}
+		out = append(out, BlockedBy{Issue: n, Kind: kind, Why: cleanWhy(why)})
+	}
+	return out
+}
+
+// cleanWhy makes agent text safe for a comment: one line, no markdown or
+// mentions, at most MaxBlockedWhy runes.
+func cleanWhy(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch r {
+		case '@', '`', '<', '>', '[', ']', '*', '_', '#', '|':
+			return -1
+		case '\n', '\r', '\t':
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > MaxBlockedWhy {
+		s = string(r[:MaxBlockedWhy])
+	}
+	return s
 }
 
 func isSHA256(s string) bool {
