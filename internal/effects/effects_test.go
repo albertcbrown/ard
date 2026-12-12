@@ -40,6 +40,10 @@ func (c failClient) UpdateIssue(context.Context, int, github.IssueUpdate) error 
 	return nil
 }
 func (c failClient) PinIssue(context.Context, int) error { c.fail("PinIssue"); return nil }
+func (c failClient) AddBlockedBy(context.Context, int, int) error {
+	c.fail("AddBlockedBy")
+	return nil
+}
 func (c failClient) AddLabels(context.Context, int, ...string) error {
 	c.fail("AddLabels")
 	return nil
@@ -202,6 +206,7 @@ func TestDryRunPayloads(t *testing.T) {
 		{"RemoveLabel", func(d *DryRun) error { return d.RemoveLabel(ctx, 3, "ard:x") }, []string{`"label":"ard:x"`}},
 		{"CreateLabel", func(d *DryRun) error { return d.CreateLabel(ctx, github.Label{Name: "ard:n", Color: "aabbcc"}) }, []string{"ard:n", "aabbcc"}},
 		{"PinIssue", func(d *DryRun) error { return d.PinIssue(ctx, 3) }, []string{`"op":"PinIssue"`}},
+		{"AddBlockedBy", func(d *DryRun) error { return d.AddBlockedBy(ctx, 3, 2) }, []string{`"op":"AddBlockedBy"`, `"blocker":2`}},
 		{"CreateReview", func(d *DryRun) error {
 			_, err := d.CreateReview(ctx, 3, github.ReviewInput{Body: body, Comments: []github.InlineComment{{Path: "p.go", Line: 2, Body: body}}})
 			return err
@@ -391,6 +396,9 @@ func (r *recorder) UpdateIssue(_ context.Context, n int, u github.IssueUpdate) e
 	return r.rec("UpdateIssue", n, *u.Body)
 }
 func (r *recorder) PinIssue(_ context.Context, n int) error { return r.rec("PinIssue", n) }
+func (r *recorder) AddBlockedBy(_ context.Context, n, b int) error {
+	return r.rec("AddBlockedBy", n, b)
+}
 func (r *recorder) AddLabels(_ context.Context, n int, l ...string) error {
 	return r.rec("AddLabels", n, l)
 }
