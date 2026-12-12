@@ -44,14 +44,15 @@ type cachedEntry struct {
 	seen time.Time
 }
 
-// IssueCache is the controller-side cache of open issues. The loops' existing
-// searches fill it, so the UI never calls GitHub. It is bounded and safe for
+// IssueCache is the controller-side cache of open issues. The issues loop
+// replaces it from a full listing and the loops' existing searches add to it, so the UI never calls GitHub. It is bounded and safe for
 // concurrent use.
 type IssueCache struct {
-	mu   sync.Mutex
-	m    map[int]cachedEntry
-	deps map[int][]Blocker
-	asOf time.Time
+	mu     sync.Mutex
+	m      map[int]cachedEntry
+	closed map[int]CachedIssue
+	deps   map[int][]Blocker
+	asOf   time.Time
 }
 
 // NewIssueCache returns an empty cache.
@@ -68,26 +69,96 @@ func (c *IssueCache) Add(now time.Time, issues ...CachedIssue) {
 		if is.Number <= 0 {
 			continue
 		}
-		is.Title = cut(is.Title, maxTitleRunes)
-		is.Body = cut(is.Body, maxBodyRunes)
-		is.Labels = append([]string(nil), is.Labels...)
-		if is.Blockers == nil {
-			is.Blockers = c.deps[is.Number]
-		}
-		c.m[is.Number] = cachedEntry{CachedIssue: is, seen: now}
+		c.m[is.Number] = cachedEntry{CachedIssue: c.withBlockers(prepare(is)), seen: now}
 	}
 	if now.After(c.asOf) {
 		c.asOf = now
 	}
-	if len(c.m) > IssueCacheCap {
-		nums := make([]int, 0, len(c.m))
-		for n := range c.m {
-			nums = append(nums, n)
+	c.trim()
+}
+
+// prepare returns is with the title and body cuts applied and its labels copied.
+func prepare(is CachedIssue) CachedIssue {
+	is.Title = cut(is.Title, maxTitleRunes)
+	is.Body = cut(is.Body, maxBodyRunes)
+	is.Labels = append([]string(nil), is.Labels...)
+	return is
+}
+
+// withBlockers fills in the blockers last recorded for is when it carries
+// none. The caller holds c.mu.
+func (c *IssueCache) withBlockers(is CachedIssue) CachedIssue {
+	if is.Blockers == nil {
+		is.Blockers = c.deps[is.Number]
+	}
+	return is
+}
+
+// Replace swaps the whole open set for issues, all seen open at now: open
+// issues missing from the list leave the cache. Over the cap, the lowest
+// numbers are dropped. It sets the "as of" stamp to now.
+func (c *IssueCache) Replace(now time.Time, issues []CachedIssue) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.m = map[int]cachedEntry{}
+	for _, is := range issues {
+		if is.Number <= 0 {
+			continue
 		}
-		sort.Ints(nums)
-		for _, n := range nums[:len(nums)-IssueCacheCap] {
-			delete(c.m, n)
+		c.m[is.Number] = cachedEntry{CachedIssue: c.withBlockers(prepare(is)), seen: now}
+	}
+	c.trim()
+	c.asOf = now
+}
+
+// ReplaceClosed swaps the closed set for issues. It keeps at most
+// IssueCacheCap of them, the highest numbers first.
+func (c *IssueCache) ReplaceClosed(issues []CachedIssue) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = map[int]CachedIssue{}
+	for _, is := range issues {
+		if is.Number > 0 {
+			c.closed[is.Number] = prepare(is)
 		}
+	}
+	if len(c.closed) <= IssueCacheCap {
+		return
+	}
+	nums := make([]int, 0, len(c.closed))
+	for n := range c.closed {
+		nums = append(nums, n)
+	}
+	sort.Ints(nums)
+	for _, n := range nums[:len(nums)-IssueCacheCap] {
+		delete(c.closed, n)
+	}
+}
+
+// Closed returns the recently closed issues by number.
+func (c *IssueCache) Closed() []CachedIssue {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]CachedIssue, 0, len(c.closed))
+	for _, is := range c.closed {
+		out = append(out, is)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
+	return out
+}
+
+// trim drops the lowest numbers over the cap. The caller holds c.mu.
+func (c *IssueCache) trim() {
+	if len(c.m) <= IssueCacheCap {
+		return
+	}
+	nums := make([]int, 0, len(c.m))
+	for n := range c.m {
+		nums = append(nums, n)
+	}
+	sort.Ints(nums)
+	for _, n := range nums[:len(nums)-IssueCacheCap] {
+		delete(c.m, n)
 	}
 }
 
