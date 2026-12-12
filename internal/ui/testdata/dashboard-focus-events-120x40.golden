@@ -1,13 +1,13 @@
 Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
 ok  02:28 UTC  today $1.03/$50  5h 9% · 7d 11%                                                                          
 ┌─ Issues · 5 open ───────────────────────────────── j/k  enter ─┐┌─ Next tick ────────────────────────────────────────┐
-│▸ ● #659  running        flaky lock test under -race       $0.22││triage       0:52  every 2m                         │
-│  ● #643  running        lint: errcheck in internal/lim…       -││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
-│  ! #56   needs-human    kimi agent adapter                $4.00││                                                    │
-│  ! #240  tests-failed   limits: pause/resume notices          -││merger       1:03  every 2m                         │
-│  - #538  idle           docs: findings in github/query    $0.43││ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   │
+│▸ ● #659  running        flaky lock test under -race       $0.22││  loop              next  every                     │
+│  ● #643  running        lint: errcheck in internal/lim…       -││  triage             52s     2m                     │
+│  ! #56   needs-human    kimi agent adapter                $4.00││  merger           1m 3s     2m                     │
+│  ! #240  tests-failed   limits: pause/resume notices          -││  workers         1m 25s     3m                     │
+│  - #538  idle           docs: findings in github/query    $0.43││  scanners           due     1m                     │
 │                                                                ││                                                    │
-│                                                                ││workers      1:25  every 3m                         │
+│                                                                ││                                                    │
 │                                                                │└────────────────────────────────────────────────────┘
 │                                                                │┌─ Running 2/3 ──────────────────────── pool  + / - ─┐
 │                                                                ││● ● ○  1 slots free                                 │
