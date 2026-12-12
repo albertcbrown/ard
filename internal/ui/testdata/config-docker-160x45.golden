@@ -6,6 +6,9 @@
 ║ Executor                                                                                                                                                     ║
 ║   docker: agent image ghcr.io/albertcbrown/ard-agent @ sha256:0123456789ab                                                                                   ║
 ║                                                                                                                                                              ║
+║ Host                                                                                                                                                         ║
+║   no host sampler running                                                                                                                                    ║
+║                                                                                                                                                              ║
 ║ Model credentials                                                                                                                                            ║
 ║   ARD_AGENT_AUTH auto   in use CLAUDE_CODE_OAUTH_TOKEN  (names only)                                                                                         ║
 ║                                                                                                                                                              ║
@@ -25,9 +28,6 @@
 ║   scanner: lts claude                                                                                                                                        ║
 ║   worker: engineer claude/opus                                                                                                                               ║
 ║   run on the host (no Dockerfile): lts                                                                                                                       ║
-║                                                                                                                                                              ║
-║                                                                                                                                                              ║
-║                                                                                                                                                              ║
 ║                                                                                                                                                              ║
 ║                                                                                                                                                              ║
 ║                                                                                                                                                              ║

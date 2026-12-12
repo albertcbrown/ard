@@ -114,31 +114,9 @@ func brandRows(m Model, w int) (string, string) {
 	return titleStyle.Render("Ard"), ver
 }
 
-// frameTop is the two header rows shared by every view.
+// frameTop is the two header rows shared by every view (see header.go).
 func frameTop(m Model, w int) []string {
-	s := m.snap
-	brand, ver := brandRows(m, w)
-	v := m.view
-	if v < 1 || v > 5 {
-		v = 3
-	}
-	l1 := fmt.Sprintf("%s  %s  [%d %s]", titleStyle.Render("ard serve"), Clean(m.Repo), v, viewNames[v-1])
-	if s.Config.HostUntrusted {
-		l1 += "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
-	}
-	today := fmt.Sprintf("today $%.2f", s.Spend.RepoUSD)
-	if s.Spend.RepoCap > 0 {
-		today += fmt.Sprintf("/$%.2f", s.Spend.RepoCap)
-	}
-	l2 := fmt.Sprintf("%s  %s  %s", healthWord(s), s.TakenAt.UTC().Format("2006-01-02 15:04:05Z"), today)
-	var lim []string
-	for _, x := range s.Limits.Windows {
-		lim = append(lim, fmt.Sprintf("%s %.0f%%", Clean(x.Window), x.Utilization*100))
-	}
-	if len(lim) > 0 {
-		l2 += "  limits " + strings.Join(lim, " ")
-	}
-	return []string{joinEnds(l1, brand, w), joinEnds(l2, ver, w)}
+	return []string{header1(m, w), header2(m, w, "")}
 }
 
 const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"

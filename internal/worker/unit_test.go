@@ -301,3 +301,23 @@ func TestBodyFetched(t *testing.T) {
 		t.Errorf("section present without entries:\n%s", got)
 	}
 }
+
+func TestCheckBackupNames(t *testing.T) {
+	for _, p := range []string{"docs/proposal.md-e", "a.go.bak", "x.orig", "notes.txt~", "dir/sub/file.bak"} {
+		v := Check(7, []Change{rc(p), rc("ok.go")}, 1, false, defaultLines)
+		if !strings.Contains(v.Hold, p+": editor/sed backup file") || !strings.Contains(v.Hold, "sed -i ''") {
+			t.Errorf("%s: hold = %q", p, v.Hold)
+		}
+		if len(v.Commit) != 1 {
+			t.Errorf("%s: commit = %d, want 1", p, len(v.Commit))
+		}
+		if v := Check(7, []Change{{Path: p, Deleted: true}}, 1, false, defaultLines); v.Hold != "" || len(v.Commit) != 1 {
+			t.Errorf("%s deleted: hold = %q commit = %d", p, v.Hold, len(v.Commit))
+		}
+	}
+	for _, p := range []string{"internal/node", "make-e2e.sh", "backup.go", "origin.go", "x.bak/file.go"} {
+		if v := Check(7, []Change{rc(p)}, 1, false, defaultLines); v.Hold != "" || len(v.Commit) != 1 {
+			t.Errorf("%s: hold = %q commit = %d", p, v.Hold, len(v.Commit))
+		}
+	}
+}

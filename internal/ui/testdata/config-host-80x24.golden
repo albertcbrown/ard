@@ -11,14 +11,14 @@
 ║     - ~/.ard: controller state and the pause file                            ║
 ║   fix: set ARD_AGENT_IMAGE to run jobs in Docker (ARD_AGENT_IMAGE)           ║
 ║                                                                              ║
+║ Host                                                                         ║
+║   no host sampler running                                                    ║
+║                                                                              ║
 ║ Model credentials                                                            ║
 ║   ARD_AGENT_AUTH auto   in use CLAUDE_CODE_OAUTH_TOKEN  (names only)         ║
 ║                                                                              ║
 ║ Pool and pause                                                               ║
 ║   max_pods 3   override 5 (+/-)                                              ║
 ║   pause file present (paused)  ~/.ard/pause/o/r                              ║
-║                                                                              ║
-║ Loops and scanners                                                           ║
-║   every scanners 4h00m  triage 15m00s  workers 5m00s                         ║
-║ … rows 1-21 of 31  j/k scroll                                                ║
+║ … rows 1-21 of 34  j/k scroll                                                ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

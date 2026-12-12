@@ -2,6 +2,7 @@ package worker
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/committer"
@@ -159,6 +160,9 @@ func checkOne(issue int, c Change) []Reject {
 	if c.Binary {
 		out = append(out, Reject{Path: c.Path, Why: "binary file"})
 	}
+	if backupName(c.Path) {
+		out = append(out, Reject{Path: c.Path, Why: "editor/sed backup file; delete it (on macOS use sed -i '' or avoid in-place sed)"})
+	}
 	if c.ScanFailed {
 		out = append(out, Reject{Path: c.Path, Why: "secret scan could not run"})
 	}
@@ -169,6 +173,18 @@ func checkOne(issue int, c Change) []Reject {
 		out = append(out, Reject{Path: c.Path, Line: f.Line, Why: "secret scan rule " + f.Rule})
 	}
 	return out
+}
+
+// backupName reports whether the base name of p looks like an editor, patch or
+// BSD `sed -i -e` backup: it ends in -e, .bak, .orig or ~.
+func backupName(p string) bool {
+	b := path.Base(p)
+	for _, suf := range []string{"-e", ".bak", ".orig", "~"} {
+		if strings.HasSuffix(b, suf) {
+			return true
+		}
+	}
+	return false
 }
 
 // holdReason formats the first rejects as one line that never quotes content.

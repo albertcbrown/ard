@@ -211,7 +211,7 @@ func TestStagesHelpGolden(t *testing.T) {
 		m.help = true
 		out := Render(m)
 		checkFrame(t, out, sz[0], sz[1])
-		got := ansi.Strip(out) + "\n"
+		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
 		p := filepath.Join("testdata", fmt.Sprintf("stages-help-%dx%d.golden", sz[0], sz[1]))
 		if *update {
 			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
@@ -224,6 +224,37 @@ func TestStagesHelpGolden(t *testing.T) {
 		}
 		if got != string(want) {
 			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
+}
+
+// helpAboveGlossary drops the rows between a help frame's "Blocking
+// reasons" row and its bottom border, so the help goldens hold only the
+// page's own rows: a new glossary entry (snapshot.Glossary) does not make
+// them stale. TestHelpDrawsGlossary checks the glossary rows. A frame
+// without the heading is returned whole.
+func helpAboveGlossary(frame string) string {
+	lines := strings.Split(frame, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, "Blocking reasons") && i+1 < len(lines) {
+			return strings.Join(append(lines[:i+1:i+1], lines[len(lines)-1]), "\n")
+		}
+	}
+	return frame
+}
+
+func TestHelpDrawsGlossary(t *testing.T) {
+	for _, view := range []int{1, 2, 3, 4, 5} {
+		m := stagesModel(200, 120, busyStages())
+		m.view, m.help = view, true
+		out := ansi.Strip(Render(m))
+		if !strings.Contains(out, "Blocking reasons") {
+			t.Fatalf("view %d: help has no Blocking reasons heading", view)
+		}
+		for _, g := range snapshot.Glossary {
+			if !strings.Contains(out, g.Code+": ") {
+				t.Errorf("view %d: help does not list glossary code %q", view, g.Code)
+			}
 		}
 	}
 }

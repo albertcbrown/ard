@@ -250,11 +250,11 @@ func renderDetail(m Model, bodyH int) []string {
 	case block != nil && block.Code == snapshot.BlockWaiting:
 		status = blueStyle.Render("~ WAITING") + "  " + Clean(block.Text) + " · " + s.TakenAt.UTC().Format("15:04:05Z")
 	case block != nil:
-		status = warnStyle.Render("! BLOCKED") + "  " + Clean(block.Code) + " · " + s.TakenAt.UTC().Format("15:04:05Z")
+		status = warnStyle.Render("! BLOCKED") + "  " + Clean(block.Code) + " · " + clockText(s, true)
 	case oi != nil:
-		status = "open · not blocked · " + s.TakenAt.UTC().Format("15:04:05Z")
+		status = "open · not blocked · " + clockText(s, true)
 	}
-	head := []string{l1, status}
+	head := []string{l1, withMeters(m, status, w)}
 
 	if oi == nil && queued == nil {
 		body := []string{"", "  #" + fmt.Sprint(n) + " is no longer open. Press esc to go back."}
