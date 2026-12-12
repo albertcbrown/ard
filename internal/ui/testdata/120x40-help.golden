@@ -14,6 +14,10 @@
 ║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view                                                    ║
 ║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm                                    ║
 ║                                                                                                                      ║
+║ Header meters (top right)                                                                                            ║
+║   cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red critical, - unknown                         ║
+║   disk shows the fullest volume; c config lists the thresholds; none are shown under executor k8s                    ║
+║                                                                                                                      ║
 ║ Act on the selected issue                                                                                            ║
 ║   a                 approve: add ard:approved (asks y/N)                                                             ║
 ║   h                 needs-human: toggle ard:needs-human (asks y/N)                                                   ║
@@ -33,8 +37,4 @@
 ║ dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.          ║
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
-║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
-║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
-║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
-║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

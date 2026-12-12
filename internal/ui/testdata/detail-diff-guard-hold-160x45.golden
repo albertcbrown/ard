@@ -1,5 +1,5 @@
 ard › o/r › #2  diff guard hold                                                                      esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (2 of 5)
-! BLOCKED  diff-guard · 02:28:04Z                                                                                                                               
+! BLOCKED  diff-guard · 02:28 UTC                                                                                                                               
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      diff-guard: the diff guard held the change                                         ┃│ ard:needs-human                                              │
 ┃ Held      close-out done held diff guard: protected path deploy/                             ┃└──────────────────────────────────────────────────────────────┘

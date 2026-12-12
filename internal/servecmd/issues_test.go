@@ -3,11 +3,14 @@ package servecmd
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/effects"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -131,4 +134,52 @@ func TestIssuesLoopClaimsFalseAndInterval(t *testing.T) {
 	if l.Interval(cfg) != 7*time.Minute {
 		t.Errorf("Interval = %v", l.Interval(cfg))
 	}
+}
+
+// noWrites stands in for the effect layer (live or dry-run): any write would
+// call the nil embedded Effects and panic, failing the test.
+type noWrites struct {
+	effects.Effects
+}
+
+type alwaysPaused struct{}
+
+func (alwaysPaused) Check(context.Context, *config.Resolved) controller.PauseState {
+	return controller.PauseState{Paused: true, Reason: controller.ReasonPauseFile}
+}
+
+// TestIssuesLoopIgnoresPausedAndDryRun runs the loop as serve wires it under
+// a controller that is always paused: it still lists, and it writes nothing
+// through the effect layer, so --dry-run changes nothing for it.
+func TestIssuesLoopIgnoresPausedAndDryRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &listReader{open: []github.Issue{{Number: 7, State: github.StateOpen}}}
+		cache := snapshot.NewIssueCache()
+		loop := issuesLoop(&wiring{Reader: r, Effects: noWrites{}, issues: cache})
+		cfg := &config.Resolved{}
+		cfg.Intervals.Issues = config.Duration(time.Minute)
+		c, err := controller.New(controller.Deps{
+			Log:    slog.New(slog.DiscardHandler),
+			Config: func(context.Context) (*config.Resolved, error) { return cfg, nil },
+			Pause:  alwaysPaused{},
+			Rand:   func() float64 { return 0.5 },
+		}, loop)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- c.Run(ctx) }()
+		time.Sleep(3 * time.Minute)
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if len(r.calls) == 0 {
+			t.Fatal("the issues loop did not list while paused")
+		}
+		if got, _ := cache.View(time.Now()); len(got) != 1 || got[0].Number != 7 {
+			t.Errorf("cache = %+v, want #7", got)
+		}
+	})
 }

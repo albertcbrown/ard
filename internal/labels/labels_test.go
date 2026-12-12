@@ -88,8 +88,8 @@ func TestValidRoleName(t *testing.T) {
 }
 
 func TestStaticAreParsedStatic(t *testing.T) {
-	if len(Static()) != 13 {
-		t.Fatalf("Static() has %d labels, want 13", len(Static()))
+	if len(Static()) != 14 {
+		t.Fatalf("Static() has %d labels, want 14", len(Static()))
 	}
 	for _, s := range Static() {
 		if p, ok := Parse(s); !ok || p.Kind != KindStatic {

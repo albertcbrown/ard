@@ -227,6 +227,19 @@ func TestReplaceDropsMissingAndBounds(t *testing.T) {
 	}
 }
 
+// The issues loop's listing carries no blockers: Replace keeps the ones the
+// triage gate recorded, as Add does.
+func TestReplaceKeepsRecordedBlockers(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	c := NewIssueCache()
+	c.SetBlockers(5, []Blocker{{Name: "#4", State: "open"}})
+	c.Replace(now, []CachedIssue{{Number: 5}, {Number: 6}})
+	got, _ := c.View(now)
+	if len(got) != 2 || len(got[0].Blockers) != 1 || got[0].Blockers[0].Name != "#4" || got[1].Blockers != nil {
+		t.Fatalf("got %+v, want #5 blocked by #4 and #6 with none", got)
+	}
+}
+
 func TestReplaceClosedBounded(t *testing.T) {
 	c := NewIssueCache()
 	var in []CachedIssue
