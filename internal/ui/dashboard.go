@@ -449,28 +449,6 @@ func runningRows(m Model, g dashGlyphs, now time.Time) []string {
 	return out
 }
 
-func jobsRows(m Model, g dashGlyphs) []string {
-	s := m.snap.Spend
-	out := []string{}
-	for i, r := range m.snap.Running {
-		out = append(out, jobLine(m, g, boxJobs, i, r))
-	}
-	if len(out) == 0 {
-		out = append(out, dimStyle.Render("no job running"))
-	}
-	sess := "-"
-	if s.Session.Any {
-		sess = fmt.Sprintf("$%.2f", s.Session.USD)
-	}
-	out = append(out, "session  "+sess)
-	for _, r := range s.Roles {
-		if r.Session.Any {
-			out = append(out, fmt.Sprintf("  %s:%s $%.2f", Trunc(r.Stage, 12), Trunc(r.Role, 20), r.Session.USD))
-		}
-	}
-	return out
-}
-
 func tickRows(m Model, g dashGlyphs, w, h int) []string {
 	s := m.snap
 	paused := map[string]bool{}
@@ -564,10 +542,6 @@ func renderDashboard(m Model, bodyH int) []string {
 
 	issuesTitle := fmt.Sprintf("Issues · %d open", len(rows))
 	runTitle := runningHeading(s.Pool)
-	sessCost := "-"
-	if s.Spend.Session.Any {
-		sessCost = fmt.Sprintf("$%.2f", s.Spend.Session.USD)
-	}
 	panels := struct{ issues, detail, run, jobs, limits, tick func(w, h int) []string }{}
 	panels.issues = func(pw, ph int) []string {
 		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, m.focus == boxIssues)
@@ -583,7 +557,7 @@ func renderDashboard(m Model, bodyH int) []string {
 		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, m.clock()), pw, ph, m.focus == boxRunning)
 	}
 	panels.jobs = func(pw, ph int) []string {
-		return dashBox(g, "Jobs · this session", sessCost, jobsRows(m, g), pw, ph, m.focus == boxJobs)
+		return dashBox(g, "Jobs · this session", fmt.Sprintf("%d jobs", jobsTitleCount(s)), jobsRows(m, pw-2, ph-2), pw, ph, m.focus == boxJobs)
 	}
 	panels.limits = func(pw, ph int) []string {
 		rows, paused := limitRows(m, g, pw-2, ph-2)
