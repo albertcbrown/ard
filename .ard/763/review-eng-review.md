@@ -8,16 +8,15 @@ findings:
     line: 305
     severity: low
     message: |
-      stageRunNow rebuilds the whole stage model with buildStages on each `n` press.
-      It is cheap and correct, but it could reuse the model the render path already built.
-      The path where a Scanners card has an empty Scanner name is not tested. No action needed.
+      stageRunNow rebuilds the whole stage model with buildStages on each `n` press (the footer in view.go does the same on each redraw).
+      It is cheap and correct, but could reuse the model the render path already built. No action needed.
 ---
-The change matches plan.md and the issue: the column order is You, Intake (Scanners over Triage), Work, Review, Merge · CI and Done. Placement, heights, j/k across sections, the narrow strip, the footer and `n` are implemented and tested. I found no blocking problems.
+The change matches the issue: column order is You, Intake (Scanners over Triage), Work, Review, Merge · CI, Done. Placement, heights, j/k across sections, the narrow strip, the footer, `n` and the regenerated goldens are implemented and tested. I found no blocking problems.
 
 ## Checks
-- Lint: `gofmt -l internal/ui` and `go vet ./internal/ui/` are clean. I did not re-run `make lint`; last round it reported only a parse error in an untouched test fixture.
+- Lint: `gofmt -l internal/ui` and `go vet ./internal/ui/` are clean. I did not run `make lint`.
 - Tests: `go test -cover ./internal/ui/` passes, with 92.8% coverage.
-- Diff coverage: `stageRunNow` 91.7%, `narrowStages` 87.5%, `buildStages` 91.6%, and `intakeHeights`, `intakeSel` and `sectionLines` 100%. The uncovered lines are small guard branches.
+- Diff coverage: not re-profiled this round; the code is unchanged from the last round, where the uncovered lines were small guard branches.
 
 ## Previous findings
-- internal/ui/stages.go (stageRunNow rebuilds the stage model, low): still present. It is not blocking and needs no action.
+- internal/ui/stages.go (stageRunNow rebuilds the stage model, low): still present, non-blocking.
