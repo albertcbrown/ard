@@ -31,6 +31,20 @@ func OpenBrowser(url string) error {
 	return nil
 }
 
+// PRURL is the browser URL of pull request n; it is built from the integer only.
+func PRURL(repo string, n int) string {
+	return fmt.Sprintf("https://github.com/%s/pull/%d", repo, n)
+}
+
+// openURL opens url in the browser and tells the user how it went.
+func (m *Model) openURL(n int, url string) {
+	if err := m.open(url); err != nil {
+		m.setToast("could not open the browser: " + Clean(err.Error()))
+		return
+	}
+	m.setToast(fmt.Sprintf("opened #%d in the browser", n))
+}
+
 func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	key := k.String()
 	if key == "ctrl+c" {
@@ -79,11 +93,11 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if key != "y" || m.approve == nil {
 			return m, nil // default No: every other key cancels
 		}
-		n, run := it.Issue, m.approve
+		n, role, run := it.Issue, it.Role, m.approve
 		m.status = fmt.Sprintf("approving #%d...", n)
 		return m, func() tea.Msg {
 			line, err := run(n)
-			return approveDoneMsg{n: n, line: line, err: err}
+			return approveDoneMsg{n: n, role: role, line: line, err: err}
 		}
 	}
 	if p := m.confirmRunNow; p != nil {
@@ -148,8 +162,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
-	if key == "n" && m.view == 2 {
-		return m, m.stageRunNow()
+	if m.view == 2 && key == "n" {
+		return m, m.stageWake()
 	}
 	if key == "R" && m.view == 2 { // view 6 (issue list) joins in #780
 		return m, m.reloadKey()
@@ -227,7 +241,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.move(-1)
 	case "o":
 		if n := m.selectedIssue(); n > 0 && m.open != nil {
-			_ = m.open(IssueURL(m.Repo, n))
+			m.openURL(n, IssueURL(m.Repo, n))
 		}
 	case "[":
 		if m.view == 3 {
