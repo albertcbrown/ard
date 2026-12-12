@@ -128,12 +128,13 @@ func TestBlockingProbeDoesNotStallLatest(t *testing.T) {
 }
 
 type fakeProc struct {
-	mu    sync.Mutex
-	sec   map[int]float64 // pid -> cumulative seconds; missing = vanished
-	dock  map[string]float64
-	derr  error
-	ncpu  int
-	block chan struct{}
+	mu      sync.Mutex
+	sec     map[int]float64 // pid -> cumulative seconds; missing = vanished
+	dock    map[string]float64
+	derr    error
+	ncpu    int
+	block   chan struct{}
+	entered chan struct{} // signalled when TreeCPU blocks
 }
 
 func (f *fakeProc) NumCPU() int { return f.ncpu }
@@ -142,6 +143,9 @@ func (f *fakeProc) TreeCPU(_ context.Context, pid int) (float64, error) {
 	defer f.mu.Unlock()
 	if f.block != nil {
 		f.mu.Unlock()
+		if f.entered != nil {
+			f.entered <- struct{}{}
+		}
 		<-f.block
 		f.mu.Lock()
 	}
@@ -261,7 +265,9 @@ func TestSampleProcsStaleAndNonBlocking(t *testing.T) {
 		t.Fatalf("stale reading kept: %+v", v)
 	}
 	p.block = make(chan struct{})
+	p.entered = make(chan struct{})
 	go s.SampleProcs(context.Background())
+	<-p.entered
 	done := make(chan struct{})
 	go func() { s.Latest(); close(done) }()
 	select {

@@ -218,8 +218,8 @@ func (s *Sampler) smooth(key string, v float64) float64 {
 
 // treePct returns the CPU of a process tree since the previous call; ok is
 // false on the first reading or when the tree cannot be read.
-func (s *Sampler) treePct(ctx context.Context, key string, pid int, now time.Time, ncpu int) (float64, bool) {
-	sec, err := s.procs.TreeCPU(ctx, pid)
+// The probe read happens before, without the lock; this only updates state.
+func (s *Sampler) treePct(key string, sec float64, err error, now time.Time, ncpu int) (float64, bool) {
 	if err != nil {
 		delete(s.trees, key)
 		return 0, false
@@ -257,7 +257,22 @@ func (s *Sampler) SampleProcs(ctx context.Context) {
 			names = append(names, t.Container)
 		}
 	}
-	// Probe without the lock: either call may be slow.
+	// Probe without the lock: every call may be slow.
+	type reading struct {
+		sec float64
+		err error
+	}
+	reads := map[string]reading{}
+	rd := func(key string, pid int) {
+		sec, err := p.TreeCPU(ctx, pid)
+		reads[key] = reading{sec, err}
+	}
+	rd("ard", os.Getpid())
+	for _, t := range targets {
+		if t.Container == "" && t.PID > 1 {
+			rd(t.ID, t.PID)
+		}
+	}
 	var dock map[string]float64
 	var derr error
 	if len(names) > 0 {
@@ -267,7 +282,7 @@ func (s *Sampler) SampleProcs(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.warnOnce("docker-stats", derr)
-	s.ardVal, s.ardOK = s.treePct(ctx, "ard", os.Getpid(), now, ncpu)
+	s.ardVal, s.ardOK = s.treePct("ard", reads["ard"].sec, reads["ard"].err, now, ncpu)
 	jobs := map[string]JobCPU{}
 	for _, t := range targets {
 		switch {
@@ -280,7 +295,7 @@ func (s *Sampler) SampleProcs(ctx context.Context) {
 			}
 			jobs[t.ID] = JobCPU{Pct: s.smooth(t.ID, share(v, ncpu)), OK: true}
 		case t.PID > 1:
-			v, ok := s.treePct(ctx, t.ID, t.PID, now, ncpu)
+			v, ok := s.treePct(t.ID, reads[t.ID].sec, reads[t.ID].err, now, ncpu)
 			jobs[t.ID] = JobCPU{Pct: v, OK: ok}
 		default:
 			jobs[t.ID] = JobCPU{}
