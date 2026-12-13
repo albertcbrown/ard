@@ -125,9 +125,16 @@ func TestConfigKeyOpensAndClosesEverywhere(t *testing.T) {
 				t.Fatalf("%s: no config frame", name)
 			}
 			m, _ = press(m, "x") // inert
-			m, _ = press(m, "?")
 			if !m.cfgScreen || m.help {
 				t.Fatalf("%s: other keys must be inert", name)
+			}
+			m, _ = press(m, "?")
+			if !m.cfgScreen || !m.help {
+				t.Fatalf("%s: ? must open the config help", name)
+			}
+			m, _ = press(m, "esc")
+			if !m.cfgScreen || m.help {
+				t.Fatalf("%s: esc must return to the config screen", name)
 			}
 			m, _ = press(m, closer)
 			if m.cfgScreen {
@@ -184,4 +191,84 @@ func TestConfigScrollClamped(t *testing.T) {
 	if first == end {
 		t.Fatal("never scrolled")
 	}
+}
+
+// cfgEffect is the state a key can change on the config screen.
+func cfgEffect(m Model) string {
+	return fmt.Sprint(m.cfgScreen, m.cfgTop, m.help, m.view, m.stage, m.card, m.confirmQuit,
+		m.confirmApprove != nil, m.confirmHold != nil, m.detail, m.toast, m.status)
+}
+
+func TestConfigHelpMatchesHandler(t *testing.T) {
+	lines := helpLines(viewConfig)
+	base := func() Model {
+		m := model(80, 12, cfgSnap(true)) // short: the page scrolls
+		m.cfgScreen, m.cfgTop = true, 1
+		return m
+	}
+	// Handled keys: each changes state or returns a command, and is listed.
+	handled := []string{"c", "esc", "j", "down", "k", "up", "?", "r", "ctrl+l", "ctrl+c"}
+	for _, k := range handled {
+		m := base()
+		n, cmd := press(m, k)
+		if cfgEffect(n) == cfgEffect(m) && cmd == nil {
+			t.Errorf("key %q does nothing on the config screen", k)
+		}
+		if !helpListsKey(lines, k) {
+			t.Errorf("handled key %q is not in the config help", k)
+		}
+	}
+	inert := []string{"q", "o", "a", "h", "H", "t", "n", "p", "+", "-", "R", "w", "enter", "1", "2", "3", "4", "5", "tab", "left", "right"}
+	for _, k := range inert {
+		m := base()
+		n, cmd := press(m, k)
+		if cfgEffect(n) != cfgEffect(m) || cmd != nil {
+			t.Errorf("key %q must be inert on the config screen", k)
+		}
+		if helpListsKey(lines, k) {
+			t.Errorf("inert key %q is listed in the config help", k)
+		}
+	}
+}
+
+func TestConfigHelpOpensAndReturns(t *testing.T) {
+	m := model(80, 24, cfgSnap(true))
+	m, _ = press(m, "c")
+	m.cfgTop = 2
+	m, _ = press(m, "?")
+	out := ansi.Strip(Render(m))
+	if !strings.Contains(out, "Config (c)") || strings.Contains(out, "[ / ]") || strings.Contains(out, "Blocking reasons") {
+		t.Fatalf("config help wrong:\n%s", out)
+	}
+	m, _ = press(m, "x")
+	m, _ = press(m, "j") // inert while help is open
+	if !m.help || m.cfgTop != 2 {
+		t.Fatal("other keys must be inert in help")
+	}
+	m, _ = press(m, "esc")
+	if !m.cfgScreen || m.help || m.cfgTop != 2 {
+		t.Fatal("esc must return to the config screen and keep the scroll")
+	}
+	m, _ = press(m, "c")
+	if m.cfgScreen {
+		t.Fatal("c must close the config screen")
+	}
+}
+
+func TestConfigFooterWidthAndHelpGolden(t *testing.T) {
+	m := model(80, 24, cfgSnap(true))
+	m.cfgScreen = true
+	rows := strings.Split(Render(m), "\n")
+	last := ansi.Strip(rows[len(rows)-1])
+	if !strings.Contains(last, "? all keys") || ansi.StringWidth(last) != 80 {
+		t.Fatalf("footer %q (%d cells)", last, ansi.StringWidth(last))
+	}
+	m.help = true
+	out := Render(m)
+	for i, r := range strings.Split(out, "\n") {
+		if ansi.StringWidth(r) != 80 {
+			t.Fatalf("help row %d width %d", i, ansi.StringWidth(r))
+		}
+	}
+	goldenFile(t, "config-help-80x24", out)
 }
