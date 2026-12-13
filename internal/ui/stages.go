@@ -293,8 +293,16 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		if h.Block != nil {
 			state, why = h.Block.Code, h.Block.Text+" -> "+h.Block.Clear
 		}
-		cols[stMerge].Cards = append(cols[stMerge].Cards, stageCard{PR: h.PR, Mark: '~', State: state, Title: "held by " + h.Loop,
-			Why: why})
+		c := stageCard{Issue: h.Issue, PR: h.PR, Mark: '~', State: state, Title: "held by " + h.Loop, Why: why}
+		if h.Issue > 0 {
+			c.Worker = cardRole("merge", lastRole[h.Issue], stMerge)
+			c.Cost = cost(h.Issue, nil)
+			c.Title = h.Title
+			if t := titles[h.Issue]; t != "" {
+				c.Title = t
+			}
+		}
+		cols[stMerge].Cards = append(cols[stMerge].Cards, c)
 	}
 	for _, o := range s.Open {
 		if o.Block != nil && !inQueue[o.Number] && o.Block.Code != "not-approved" && o.Block.Code != "awaiting-approval" {
@@ -523,10 +531,10 @@ func (m *Model) stageKey(key string) bool {
 		if m.open == nil {
 			return true
 		}
-		if n := m.cardIssue(); n > 0 {
-			m.openURL(n, IssueURL(m.Repo, n))
-		} else if pr := m.cardPR(); pr > 0 {
+		if pr := m.cardPR(); pr > 0 {
 			m.openURL(pr, PRURL(m.Repo, pr))
+		} else if n := m.cardIssue(); n > 0 {
+			m.openURL(n, IssueURL(m.Repo, n))
 		}
 		return true
 	default:
@@ -563,29 +571,34 @@ const (
 	capWorker = 12
 	capStatus = 16
 	capCost   = 7
+	capPR     = 8
 	minTitle  = 10
 	cardPre   = 4 // cursor, mark and a space
 	fieldGap  = 2
 )
 
 // fieldWidths are a column's own widths for the card's meta fields.
-type fieldWidths struct{ ref, worker, status, cost int }
+type fieldWidths struct{ ref, pr, worker, status, cost int }
 
-func cardCells(c stageCard) (ref, worker, status, cost string) {
+func cardCells(c stageCard) (ref, pr, worker, status, cost string) {
 	ref = Trunc(cardRef(c), capRef)
+	if c.Issue > 0 && c.PR > 0 {
+		pr = Trunc("PR#"+strconv.Itoa(c.PR), capPR)
+	}
 	worker = Trunc(c.Worker, capWorker)
 	if worker == "" {
 		worker = "-"
 	}
-	return ref, worker, Trunc(c.State, capStatus), Trunc(usd(c.Cost), capCost)
+	return ref, pr, worker, Trunc(c.State, capStatus), Trunc(usd(c.Cost), capCost)
 }
 
 // colWidths is the widest value of each meta field among the cards.
 func colWidths(cards []stageCard) fieldWidths {
 	var fw fieldWidths
 	for _, c := range cards {
-		ref, worker, status, cost := cardCells(c)
+		ref, pr, worker, status, cost := cardCells(c)
 		fw.ref = max(fw.ref, ansi.StringWidth(ref))
+		fw.pr = max(fw.pr, ansi.StringWidth(pr))
 		fw.worker = max(fw.worker, ansi.StringWidth(worker))
 		fw.status = max(fw.status, ansi.StringWidth(status))
 		fw.cost = max(fw.cost, ansi.StringWidth(cost))
@@ -611,12 +624,22 @@ func cardRows(c stageCard, mark string, fw fieldWidths, W int, sel bool) []strin
 	}
 	pre += mark + " "
 	ind := strings.Repeat(" ", cardPre)
-	ref, worker, status, cost := cardCells(c)
+	ref, pr, worker, status, cost := cardCells(c)
 	title := Clean(c.Title)
 	gap := strings.Repeat(" ", fieldGap)
-	meta := cardPre + fw.ref + fieldGap + fw.worker + fieldGap + fw.status + fieldGap + fw.cost
+	prW := 0 // width of the PR cell with its gap
+	if fw.pr > 0 {
+		prW = fw.pr + fieldGap
+	}
+	refPR := func() string {
+		if prW == 0 {
+			return padRight(ref, fw.ref)
+		}
+		return padRight(ref, fw.ref) + gap + padRight(pr, fw.pr)
+	}
+	meta := cardPre + fw.ref + prW + fieldGap + fw.worker + fieldGap + fw.status + fieldGap + fw.cost
 	line1 := func() string {
-		return pre + padRight(ref, fw.ref) + gap + padRight(worker, fw.worker) + gap + padRight(status, fw.status) + gap + padLeft(cost, fw.cost)
+		return pre + refPR() + gap + padRight(worker, fw.worker) + gap + padRight(status, fw.status) + gap + padLeft(cost, fw.cost)
 	}
 	switch {
 	case W >= meta+fieldGap+minTitle:
@@ -631,15 +654,19 @@ func cardRows(c stageCard, mark string, fw fieldWidths, W int, sel bool) []strin
 			rows = append(rows, ind+Trunc(title, W-cardPre))
 		}
 		return rows
-	case W >= cardPre+fw.ref+fieldGap+fw.status+fieldGap+fw.cost:
-		rows := []string{joinEnds(pre+padRight(ref, fw.ref)+gap+status, cost, W), ind + Trunc(worker, W-cardPre)}
+	case W >= cardPre+fw.ref+prW+fieldGap+fw.status+fieldGap+fw.cost:
+		rows := []string{joinEnds(pre+refPR()+gap+status, cost, W), ind + Trunc(worker, W-cardPre)}
 		if title != "" {
 			rows = append(rows, ind+Trunc(title, W-cardPre))
 		}
 		return rows
 	}
-	rows := []string{pre + ref, ind + Trunc(worker, W-cardPre), ind + Trunc(cost, W-cardPre)}
-	if room := W - cardPre - ansi.StringWidth(ref) - fieldGap; room > 0 {
+	head := pre + ref
+	if pr != "" {
+		head += " " + pr
+	}
+	rows := []string{head, ind + Trunc(worker, W-cardPre), ind + Trunc(cost, W-cardPre)}
+	if room := W - cardPre - ansi.StringWidth(strings.TrimPrefix(head, pre)) - fieldGap; room > 0 {
 		rows[0] += gap + Trunc(status, room)
 	}
 	if title != "" {
