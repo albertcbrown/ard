@@ -9,11 +9,14 @@ findings:
     severity: info
     message: |
       When every control is wired, the five-key cap drops `a approve` (and `h human` on the Next tick box with `n run now`) from the footer.
-      This is intended by the "top 4-5 keys" ask, and the full list stays under `?`. No action needed.
+      This matches the "top 4-5 keys" ask, and the full list stays under `?`. No action needed.
 ---
-The Dashboard now has its own help (`dashHelp`) and footer (`dashFooter`). A table test checks every listed key has an effect and every working key is listed. Goldens and `docs/proposal.md` are updated, and the change matches the issue.
+The Dashboard has its own help (`dashHelp`) and footer (`dashFooter`). Table tests check that every listed key has an effect and every working key is listed. The goldens and `docs/proposal.md` are updated, and the change matches the issue and plan.md. Approved.
 
 ## Checks
-- Lint: `make lint` printed only a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a fixture the change did not touch. Nothing was reported on changed files.
-- Tests: `go test ./internal/ui` passes, including the new `TestDashKeyConsistency`, `TestDashFooterWidths` and `TestDashHelpGolden`.
-- Diff coverage: not measured. The new functions `dashHelp` and `dashFooter` are executed by the new tests and by the regenerated golden tests.
+- Lint: `go vet ./internal/ui` and `gofmt -l internal/ui` print nothing. I did not re-run `make lint`. The previous round's run reported only a parse error in an untouched fixture.
+- Tests: `go test ./internal/ui` passes, including `TestDashKeyConsistency`, `TestDashFooterWidths` and `TestDashHelpGolden`.
+- Diff coverage: not measured. The new functions `dashHelp` and `dashFooter` are executed by the new tests and the regenerated golden tests.
+
+## Previous findings
+- internal/ui/dashfocus.go (info, five-key footer cap): still present. It is intended and needs no action.
