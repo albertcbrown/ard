@@ -292,7 +292,7 @@ func TestEmbeddedLtsRoleLoadsAsScanner(t *testing.T) {
 		if r.Dockerfile != ".ard/scanners/lts/Dockerfile" {
 			t.Errorf("Dockerfile = %q", r.Dockerfile)
 		}
-		if !slices.Equal(r.Extra, []string{"eol.jq", "gemlock.jq", "gomod.jq", "npm.jq", "npmlock.jq", "outdated.jq", "products.json", "pylock.jq", "pymanifest.jq", "pypi.jq", "refs.jq", "rubygems.jq"}) {
+		if !slices.Equal(r.Extra, []string{"eol.jq", "gemlock.jq", "gomod.jq", "gradle.jq", "gradlescript.jq", "maven.jq", "mavenlatest.jq", "npm.jq", "npmlock.jq", "outdated.jq", "products.json", "pylock.jq", "pymanifest.jq", "pypi.jq", "refs.jq", "rubygems.jq"}) {
 			t.Errorf("Extra = %v", r.Extra)
 		}
 		return

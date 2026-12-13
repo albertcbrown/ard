@@ -36,14 +36,26 @@
 # lower bound is the current version and the finding body says so. A private
 # package index fails the run.
 #
-# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml or Pipfile exists,
+# Java / Kotlin: maven.jq reads each pom.xml and gradle.jq each Gradle version
+# catalog (gradle/libs.versions.toml) as data through yq, and literal coordinates
+# in build.gradle / build.gradle.kts by pattern (gradlescript.jq); mvn, gradle and gradlew never
+# run. mavenlatest.jq compares the direct dependencies with one Maven Central
+# maven-metadata.xml per distinct group:artifact, ignoring pre-releases;
+# severity medium on a new major, fingerprints outdated:maven:<dir>:<g:a> and
+# outdated:gradle:<dir>:<g:a>. Gradle scripts that are not literal are skipped
+# with a stderr line; a malformed pom or catalog, a registry failure (a 404
+# included) or bad metadata fails the run.
+#
+# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml, Pipfile, pom.xml or Gradle version catalog exists,
 # go (from the base image) only when a go.mod exists, and npm (with node), pnpm
 # or yarn only when a package.json needs them. Network:
 # https://endoflife.date/api/v1/products/<slug>, slugs from products.json
 # only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
 # yarn (no credentials, scripts off, caches in the temp dir);
 # https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems;
-# https://pypi.org/pypi/<name>/json for direct Python packages. Exit codes: 0 success, 1 failure, 2 a required tool is
+# https://pypi.org/pypi/<name>/json for direct Python packages;
+# https://repo1.maven.org/maven2/<group>/<artifact>/maven-metadata.xml for direct
+# Java / Kotlin dependencies. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -70,13 +82,17 @@ find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) 
   -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
   -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
   -o -name Gemfile -o -name Gemfile.lock \
-  -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \) -print > "$tmp/files.raw" \
+  -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \
+  -o -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name libs.versions.toml \) -print > "$tmp/files.raw" \
   || die "find failed"
-LC_ALL=C sort "$tmp/files.raw" > "$tmp/files.txt"
+# libs.versions.toml only counts as a Gradle version catalog inside a gradle/ directory.
+grep -v '/libs\.versions\.toml$' "$tmp/files.raw" > "$tmp/files.filtered" || true
+grep '/gradle/libs\.versions\.toml$' "$tmp/files.raw" >> "$tmp/files.filtered" || true
+LC_ALL=C sort "$tmp/files.filtered" > "$tmp/files.txt"
 
 need jq
 need curl
-if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile)$' "$tmp/files.txt"; then need yq; fi
+if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile|pom\.xml|libs\.versions\.toml)$' "$tmp/files.txt"; then need yq; fi
 if grep -q '/go\.mod$' "$tmp/files.txt"; then
   need go
   echo "lts: $(go version 2>&1 | head -n 1)" >&2
@@ -102,6 +118,7 @@ while IFS= read -r f; do
     Gemfile) continue ;;
     Gemfile.lock) continue ;;
     Pipfile|pyproject.toml|requirements*.txt) continue ;;
+    pom.xml|build.gradle|build.gradle.kts|libs.versions.toml) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -395,6 +412,81 @@ jq -c -n --slurpfile deps "$tmp/py.jsonl" --slurpfile pypi "$tmp/pypi.json" -f "
   || die "cannot evaluate outdated Python packages"
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/py.out" >&2 || die "split failed"
 jq -c 'select(.skip == null)' "$tmp/py.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 10. Outdated direct Java / Kotlin dependencies. pom.xml (XML) and the Gradle
+# version catalog gradle/libs.versions.toml (TOML) are read as data through yq;
+# build.gradle and build.gradle.kts are scanned for literal coordinates only.
+# mvn, gradle and gradlew never run, so no plugin or build script executes. A
+# malformed pom or catalog fails the run (it could hide dependencies); a Gradle
+# script that cannot be understood is skipped with a stderr line. Only Maven
+# Central is queried, one maven-metadata.xml per distinct group:artifact; any
+# failure, including a 404 (private artifact), fails the run.
+: > "$tmp/jv.jsonl"
+jn=0
+while IFS= read -r f; do
+  case ${f##*/} in
+    pom.xml) jkind=pom ;;
+    libs.versions.toml) jkind=catalog ;;
+    build.gradle|build.gradle.kts) jkind=script ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  jn=$((jn + 1))
+  case $jkind in
+    pom)
+      eco=maven
+      yq -p xml -o json '.' "$p" > "$tmp/jv.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      jq -c -n --arg dir "$d" --arg path "$p" --slurpfile in "$tmp/jv.json" -f "$dir/maven.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err" \
+        || die "cannot read dependencies of $p: $(head -n 1 "$tmp/jv.err" | cut -c1-300)" ;;
+    catalog)
+      eco=gradle
+      d=$(dirname -- "$d")
+      yq -p toml -o json '.' "$p" > "$tmp/jv.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      jq -c -n --arg dir "$d" --arg path "$p" --slurpfile in "$tmp/jv.json" -f "$dir/gradle.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err" \
+        || die "cannot read dependencies of $p: $(head -n 1 "$tmp/jv.err" | cut -c1-300)" ;;
+    script)
+      eco=gradle
+      if ! jq -c -n --arg dir "$d" --arg path "$p" --rawfile text "$p" -f "$dir/gradlescript.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err"; then
+        echo "lts: $p: Gradle script not parsed" >&2
+        continue
+      fi ;;
+  esac
+  jq -c --arg eco "$eco" 'if .skip != null then . else .ecosystem = $eco end' "$tmp/jv.$jn" >> "$tmp/jv.jsonl" \
+    || die "cannot read dependencies of $p"
+done < "$tmp/files.txt"
+mkdir "$tmp/maven"
+jq -r 'select(.skip == null) | .package' "$tmp/jv.jsonl" | LC_ALL=C sort -u > "$tmp/mvnames.txt"
+echo '{}' > "$tmp/maven.json"
+: > "$tmp/maven.lines"
+while IFS= read -r g; do
+  grp=${g%%:*} art=${g#*:}
+  for part in "$grp" "$art"; do
+    case $part in
+      ""|.*|*.|-*|*..*|*[!A-Za-z0-9_.-]*) die "invalid Maven coordinate \"$g\"" ;;
+    esac
+    [ ${#part} -le 100 ] || die "invalid Maven coordinate \"$g\""
+  done
+  gpath=$(printf '%s' "$grp" | tr . /)
+  n=$(printf '%s' "$g" | cksum | cut -d' ' -f1)
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/maven/$n.xml" -w '%{http_code}' \
+    "https://repo1.maven.org/maven2/$gpath/$art/maven-metadata.xml") || die "request for Maven artifact $g failed"
+  [ "$code" = 200 ] || die "repo1.maven.org answered $code for $g"
+  yq -p xml -o json '.' "$tmp/maven/$n.xml" > "$tmp/maven/$n.json" 2> "$tmp/yq.err" \
+    || die "Maven Central metadata for $g is not valid XML: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/maven/$n.json" >> "$tmp/maven.lines" \
+    || die "Maven Central metadata for $g is not valid"
+  rm -f "$tmp/maven/$n.xml" "$tmp/maven/$n.json"
+done < "$tmp/mvnames.txt"
+if [ -s "$tmp/maven.lines" ]; then
+  jq -s 'add' "$tmp/maven.lines" > "$tmp/maven.json" || die "cannot merge Maven Central responses"
+fi
+jq -c -n --slurpfile deps "$tmp/jv.jsonl" --slurpfile meta "$tmp/maven.json" -f "$dir/mavenlatest.jq" > "$tmp/jv.out" \
+  || die "cannot evaluate outdated Java / Kotlin dependencies"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.out" >&2 || die "split failed"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.jsonl" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/jv.out" >> "$tmp/deps.jsonl" || die "split failed"
 
 jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
   || die "cannot evaluate outdated dependencies"
