@@ -133,9 +133,9 @@ func (m Model) footer() string {
 		return footer
 	}
 	if m.jobPage {
-		footer := "esc back  ↑/↓ file  enter view  ? help  q quit"
+		footer := "esc back  ↑/↓ file  enter view  ? all keys  q quit"
 		if m.jobView {
-			footer = "esc back  pgup/pgdn scroll  ? help  q quit"
+			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
 		}
 		if m.confirmQuit {
 			footer = "quit? y/n"
@@ -303,6 +303,8 @@ func renderHelp(m Model) []string {
 	text0 := helpLinesFor(m)
 	if m.cfgScreen {
 		text0 = helpLines(viewConfig) // the config page has no blocking reasons
+	} else if m.jobPage {
+		text0 = helpLines(viewJobPage) // nor has the job page
 	} else {
 		text0 = append(text0, "", "Blocking reasons")
 		for _, g := range snapshot.Glossary {

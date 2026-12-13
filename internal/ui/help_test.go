@@ -858,6 +858,24 @@ func TestHelpForViewFiveGroups(t *testing.T) {
 	}
 }
 
+func TestJobPageHelpGroups(t *testing.T) {
+	var titles []string
+	for _, s := range helpFor(viewJobPage) {
+		if s.Title != "" {
+			titles = append(titles, s.Title)
+		}
+	}
+	if got := strings.Join(titles, ","); got != "Move,Look,Other" {
+		t.Errorf("groups = %s", got)
+	}
+	lines := helpLines(viewJobPage)
+	for _, k := range []string{"a", "h", "H", "t", "n", "o", "w", "R", "c", "p", "[", "]", "1-5", "tab", "+/-"} {
+		if helpListsKey(lines, k) {
+			t.Errorf("job help lists %q, which does nothing here", k)
+		}
+	}
+}
+
 func TestCalmKeyConsistency(t *testing.T) {
 	lines := helpLines(5)
 	text := strings.Join(lines, "\n")
@@ -1017,6 +1035,163 @@ func TestCalmHelpGolden(t *testing.T) {
 		}
 		if got != string(want) {
 			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
+}
+
+func jobEffect(m Model) string {
+	return fmt.Sprint(m.jobPage, m.jobView, m.jobFile, m.jobScroll, m.confirmQuit, m.help, m.cfgScreen,
+		m.detail, m.view, m.confirmApprove != nil, m.confirmHold != nil, m.toast, m.status, m.stage, m.card)
+}
+
+func TestJobPageKeyConsistency(t *testing.T) {
+	lines := helpLines(viewJobPage)
+	longFile := func(t *testing.T) Model {
+		src := baseJobs()
+		m := openedJob(t, 80, 24, src)
+		m.jobFile = 0
+		m, cmd := press(m, "enter")
+		m = jrun(m, cmd)
+		m.jobText = make([]string, 100)
+		m.jobScroll = 10
+		return m
+	}
+	listM := func(t *testing.T) Model {
+		m := openedJob(t, 80, 24, baseJobs())
+		m.jobFile = 1
+		return m
+	}
+	// Each listed key has an effect in the state where it is meant to work.
+	for _, tc := range []struct {
+		key  string
+		file bool
+	}{
+		{"down", false}, {"j", false}, {"up", false}, {"k", false}, {"enter", false},
+		{"esc", false}, {"esc", true}, {"pgup", true}, {"pgdown", true}, {"ctrl+u", true}, {"ctrl+d", true},
+		{"q", false}, {"?", false},
+	} {
+		m := listM(t)
+		if tc.file {
+			m = longFile(t)
+		}
+		if tc.key == "down" || tc.key == "j" {
+			m.jobFile = 0
+		}
+		before := jobEffect(m)
+		next, cmd := m.handleKey(jkeyMsg(tc.key))
+		if jobEffect(next) == before && cmd == nil {
+			t.Errorf("listed key %q (file view %v) has no effect", tc.key, tc.file)
+		}
+		k := tc.key
+		if k == "pgdown" {
+			k = "pgdn"
+		}
+		if !helpListsKey(lines, k) {
+			t.Errorf("key %q is handled but not listed", tc.key)
+		}
+	}
+	for _, k := range []string{"r", "ctrl+l"} {
+		if !helpListsKey(lines, k) {
+			t.Errorf("redraw key %q not listed", k)
+		}
+	}
+	// Every other key has no effect on the page, in the list or the file view.
+	listed := map[string]bool{"down": true, "j": true, "up": true, "k": true, "enter": true, "esc": true,
+		"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "q": true, "?": true, "r": true, "ctrl+l": true, "ctrl+c": true}
+	var keys []string
+	for _, r := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=_[]" {
+		keys = append(keys, string(r))
+	}
+	keys = append(keys, "tab", "shift+tab", "left", "right")
+	for _, k := range keys {
+		if listed[k] {
+			continue
+		}
+		for _, m := range []Model{listM(t), longFile(t)} {
+			before := jobEffect(m)
+			next, cmd := m.handleKey(jkeyMsg(k))
+			if jobEffect(next) != before || cmd != nil {
+				t.Errorf("unlisted key %q has an effect on the job page", k)
+			}
+		}
+	}
+	// enter with no files is inert.
+	src := baseJobs()
+	src.files = nil
+	m := openedJob(t, 80, 24, src)
+	if next, cmd := m.handleKey(jkeyMsg("enter")); cmd != nil || next.jobView {
+		t.Error("enter with no files must be inert")
+	}
+	if next, _ := m.handleKey(jkeyMsg("?")); !next.help {
+		t.Error("? must open help with no files")
+	}
+}
+
+func jkeyMsg(k string) tea.KeyPressMsg {
+	switch k {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	case "pgdown":
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "pgup":
+		return tea.KeyPressMsg{Code: tea.KeyPgUp}
+	case "ctrl+d":
+		return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
+	case "ctrl+u":
+		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	}
+	r := []rune(k)
+	return tea.KeyPressMsg{Code: r[0], Text: k}
+}
+
+func TestJobPageFooterWidth(t *testing.T) {
+	m := openedJob(t, 80, 24, baseJobs())
+	for _, view := range []bool{false, true} {
+		m.jobView = view
+		f := m.footer()
+		if ansi.StringWidth(f) > 80 || !strings.Contains(f, "? all keys") {
+			t.Errorf("footer %q", f)
+		}
+	}
+	m.confirmQuit = true
+	if m.footer() != "quit? y/n" {
+		t.Errorf("confirm footer %q", m.footer())
+	}
+}
+
+func TestJobPageHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := openedJob(t, sz[0], sz[1], baseJobs())
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := ansi.Strip(out) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("job-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("help differs from %s:\n%s", p, got)
 		}
 	}
 }
