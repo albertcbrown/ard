@@ -1,0 +1,12 @@
+[tool.poetry]
+name = "app"
+version = "0.1.0"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+requests = "^2.28"
+Flask = { version = "~2.0", extras = ["async"] }
+internal = { git = "https://example.invalid/internal.git" }
+
+[tool.poetry.group.dev.dependencies]
+django = "4.2.1"

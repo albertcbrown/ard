@@ -1,0 +1,13 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+requests = "==2.0.0"
+flask = "*"
+PyYAML = {version = ">=5.4", extras = ["x"]}
+internal = {git = "https://example.invalid/internal.git"}
+
+[dev-packages]
+django = ">=4.2,<5"

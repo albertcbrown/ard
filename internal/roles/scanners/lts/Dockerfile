@@ -9,6 +9,8 @@
 #
 # `go` comes from the base image; the scanner uses it only for `go list -u -m`
 # (outdated direct Go modules), with its own GOFLAGS and caches in its temp dir.
+# The Python check adds no tool: yq reads pyproject.toml, Pipfile and the TOML
+# lockfiles, and curl asks pypi.org; no pip or Python is installed.
 #
 # JavaScript / TypeScript: Node.js v26.13.1 (LTS, brings npm; checksums from
 # nodejs.org's SHASUMS256.txt), pnpm v12.24.0 (release tarball, checksums from

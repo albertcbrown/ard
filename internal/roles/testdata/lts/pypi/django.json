@@ -1,0 +1,138 @@
+{
+  "info": {
+    "name": "Django",
+    "version": "6.1.4"
+  },
+  "releases": {
+    "3.2": [
+      {
+        "filename": "Django-3.2-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "Django-3.2.tar.gz",
+        "yanked": false
+      }
+    ],
+    "4.2.1": [
+      {
+        "filename": "Django-4.2.1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "Django-4.2.1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "4.2.12": [
+      {
+        "filename": "Django-4.2.12-py3-none-any.whl",
+        "yanked": true
+      },
+      {
+        "filename": "Django-4.2.12.tar.gz",
+        "yanked": true
+      }
+    ],
+    "4.2.30": [
+      {
+        "filename": "django-4.2.30-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-4.2.30.tar.gz",
+        "yanked": false
+      }
+    ],
+    "5.0.14": [
+      {
+        "filename": "Django-5.0.14-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "Django-5.0.14.tar.gz",
+        "yanked": false
+      }
+    ],
+    "5.0.4": [
+      {
+        "filename": "Django-5.0.4-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "Django-5.0.4.tar.gz",
+        "yanked": false
+      }
+    ],
+    "5.0.5": [
+      {
+        "filename": "Django-5.0.5-py3-none-any.whl",
+        "yanked": true
+      },
+      {
+        "filename": "Django-5.0.5.tar.gz",
+        "yanked": true
+      }
+    ],
+    "6.0.9": [
+      {
+        "filename": "django-6.0.9-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.0.9.tar.gz",
+        "yanked": false
+      }
+    ],
+    "6.0rc1": [
+      {
+        "filename": "django-6.0rc1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.0rc1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "6.1.3": [
+      {
+        "filename": "django-6.1.3-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.1.3.tar.gz",
+        "yanked": false
+      }
+    ],
+    "6.1.4": [
+      {
+        "filename": "django-6.1.4-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.1.4.tar.gz",
+        "yanked": false
+      }
+    ],
+    "6.1b1": [
+      {
+        "filename": "django-6.1b1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.1b1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "6.1rc1": [
+      {
+        "filename": "django-6.1rc1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "django-6.1rc1.tar.gz",
+        "yanked": false
+      }
+    ]
+  }
+}
