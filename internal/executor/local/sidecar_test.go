@@ -325,7 +325,7 @@ func TestSidecarConcurrentPrepare(t *testing.T) {
 			t.Errorf("job %d: %v", i, errs[i])
 			continue
 		}
-		t.Cleanup(func() { sf.l.Cleanup(context.Background(), handles[i], executor.CleanupOptions{}) })
+		t.Cleanup(func() { _ = sf.l.Cleanup(context.Background(), handles[i], executor.CleanupOptions{}) })
 	}
 	ents, err := os.ReadDir(filepath.Dir(sf.cacheDir(t)))
 	if err != nil || len(ents) != 1 {

@@ -63,7 +63,7 @@ func TestPrepareDefaultImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if h.Kind != "docker" || h.Image != "sha256:0123456789ab" || h.Container != "ard-"+h.JobID {
 		t.Errorf("handle = %+v", h)
 	}
@@ -80,14 +80,14 @@ func TestPrepareDockerfileWins(t *testing.T) {
 	f := newFixture(t)
 	bin, _ := fakeDocker(t)
 	f.withAgentImage(t, bin, testDigestRef)
-	os.WriteFile(filepath.Join(f.roleDir, "Dockerfile"), []byte("FROM scratch\n"), 0o644)
+	mustOK(t, os.WriteFile(filepath.Join(f.roleDir, "Dockerfile"), []byte("FROM scratch\n"), 0o644))
 	j := f.job(time.Minute)
 	j.Dockerfile = filepath.Join(f.roleDir, "Dockerfile")
 	h, err := f.l.Prepare(context.Background(), j)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if h.Kind != "docker" || !strings.HasPrefix(h.Image, "ard-role-") {
 		t.Errorf("handle = %+v", h)
 	}
@@ -101,14 +101,14 @@ func TestRoleBuildPassesAgentBase(t *testing.T) {
 		f := newFixture(t)
 		bin, calls := fakeDocker(t, "inspect")
 		f.withAgentImage(t, bin, tc.image)
-		os.WriteFile(filepath.Join(f.roleDir, "Dockerfile"), []byte("FROM scratch\n"), 0o644)
+		mustOK(t, os.WriteFile(filepath.Join(f.roleDir, "Dockerfile"), []byte("FROM scratch\n"), 0o644))
 		j := f.job(time.Minute)
 		j.Dockerfile = filepath.Join(f.roleDir, "Dockerfile")
 		h, err := f.l.Prepare(context.Background(), j)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+		_ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
 		b, _ := os.ReadFile(calls)
 		var build string
 		for _, l := range strings.Split(string(b), "\n") {
@@ -135,7 +135,7 @@ func TestPrepareTrustedScannerStaysHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if h.Kind != "host" {
 		t.Errorf("kind = %q", h.Kind)
 	}
@@ -150,7 +150,7 @@ func TestPrepareUnsetUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if h.Kind != "host" {
 		t.Errorf("kind = %q", h.Kind)
 	}
@@ -176,7 +176,7 @@ func TestPrepareDockerDownNoFallback(t *testing.T) {
 func TestEnsurePulled(t *testing.T) {
 	ctx := context.Background()
 	log := filepath.Join(t.TempDir(), "log")
-	os.WriteFile(log, nil, 0o600)
+	mustOK(t, os.WriteFile(log, nil, 0o600))
 
 	bin, calls := fakeDocker(t)
 	l, _ := New(Options{Root: t.TempDir(), DockerBin: bin})
