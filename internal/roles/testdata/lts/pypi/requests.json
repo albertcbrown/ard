@@ -1,0 +1,118 @@
+{
+  "info": {
+    "name": "requests",
+    "version": "2.34.2"
+  },
+  "releases": {
+    "2.0.0": [
+      {
+        "filename": "requests-2.0.0-py2.py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.0.0.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.30.0": [
+      {
+        "filename": "requests-2.30.0-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.30.0.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.31.0": [
+      {
+        "filename": "requests-2.31.0-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.31.0.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.32.0": [
+      {
+        "filename": "requests-2.32.0-py3-none-any.whl",
+        "yanked": true
+      },
+      {
+        "filename": "requests-2.32.0.tar.gz",
+        "yanked": true
+      }
+    ],
+    "2.32.1": [
+      {
+        "filename": "requests-2.32.1-py3-none-any.whl",
+        "yanked": true
+      },
+      {
+        "filename": "requests-2.32.1.tar.gz",
+        "yanked": true
+      }
+    ],
+    "2.32.3": [
+      {
+        "filename": "requests-2.32.3-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.32.3.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.33.1": [
+      {
+        "filename": "requests-2.33.1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.33.1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.34.0": [
+      {
+        "filename": "requests-2.34.0-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.34.0.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.34.0.dev1": [
+      {
+        "filename": "requests-2.34.0.dev1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.34.0.dev1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.34.1": [
+      {
+        "filename": "requests-2.34.1-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.34.1.tar.gz",
+        "yanked": false
+      }
+    ],
+    "2.34.2": [
+      {
+        "filename": "requests-2.34.2-py3-none-any.whl",
+        "yanked": false
+      },
+      {
+        "filename": "requests-2.34.2.tar.gz",
+        "yanked": false
+      }
+    ]
+  }
+}

@@ -66,6 +66,13 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - `gems/rails_app/Gemfile.lock` is hand-written. Its current versions are chosen to give a mix against the captured latest versions: new major (`rails`, `rspec-rails`), minor (`pg`, `bootsnap`) and current (`puma`).
 - `regen.sh` re-records the `rubygems/` files; edit the lockfile, not the responses, to change the mix.
 
+## PyPI fixtures (`pypi/`, `python/`)
+
+- Captured on 2026-12-13 from `GET https://pypi.org/pypi/<name>/json` (HTTP 200) for `requests`, `django`, `flask` and `pyyaml` by `regen.sh`. PyPI publishes no checksum file for its JSON API, so each diff was reviewed by hand.
+- Each file is `jq .` output trimmed to `info.name`, `info.version` and a handful of releases, each reduced to `{filename, yanked}` for its first two files (the scanner reads only `.releases` and each file's `yanked`). The kept releases are listed in `regen.sh`.
+- Cases are real, nothing hand-edited: `requests` has 2.32.0 and 2.32.1 with every file yanked and the dev release 2.34.0.dev1; `django` has 5.0.5 with every file yanked and `6.0rc1`, `6.1b1`, `6.1rc1` pre-releases; `flask` has `2.0.0rc1` and `2.0.0rc2`; `pyyaml` (display name `PyYAML`, PEP 503 name `pyyaml`) has `6.0.2rc1` and `6.0b1`. A partly yanked release, a release with no files and a local version are synthetic and live in `lts_test.go`.
+- `python/` holds hand-written manifests and lockfiles (requirements, PEP 621, Poetry, uv, PDM, Pipfile); edit those, not the PyPI answers, to change a test's mix.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -78,3 +85,7 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://github.com/pnpm/pnpm/releases/download/v12.24.0/pnpm-linux-arm64.tar.gz` | 2026-12-13 | 200 | `25d9b8ba9f192fa645240f4070380db80ce69b329aebd2b10155683dbb3e10ff` | none (same) | Dockerfile `PNPM_SHA256_ARM64` |
 | `https://github.com/yarnpkg/yarn/releases/download/v1.22.22/yarn-v1.22.22.tar.gz` | 2026-12-13 | 200 | `88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0` | none (self-computed; only a GPG signature is published) | Dockerfile `YARN_SHA256` |
 | pnpm and yarn tool outputs | 2026-12-13 | n/a | n/a | none (captured locally; see above) | `npm/pnpm-outdated.json`, `npm/yarn-outdated.ndjson` |
+| `https://pypi.org/pypi/requests/json` | 2026-12-13 | 200 | `88e973576339a5ae2826ed73ff9447c9438774369dfaffe2094d32b8e79d907e` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/requests.json` |
+| `https://pypi.org/pypi/django/json` | 2026-12-13 | 200 | `b2b07b3df1a6eba2a93dfc44a3d4d91b68bf7633259ce76ddd35d6ce71758bbb` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/django.json` |
+| `https://pypi.org/pypi/flask/json` | 2026-12-13 | 200 | `86c5e4171d5af304684cabbc58e98964694877c729e8fcb2714814b07f2053a6` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/flask.json` |
+| `https://pypi.org/pypi/pyyaml/json` | 2026-12-13 | 200 | `699f9c3918811ad815b4cfac1e5bf3e33d92fbf55997f0f3049a9b6b316c3a60` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/pyyaml.json` |

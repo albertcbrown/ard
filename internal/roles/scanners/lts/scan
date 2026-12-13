@@ -27,13 +27,23 @@
 # gems with one rubygems.org latest.json answer per distinct gem; severity
 # medium on a new major. git/path gems are skipped with a stderr line.
 #
-# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml exists,
+# Python: pymanifest.jq reads requirements*.txt, pyproject.toml (PEP 621, Poetry,
+# PDM, uv) and Pipfile as data (TOML through yq; setup.py and build backends are
+# never run, nothing is installed), pylock.jq reads the lockfile next to it
+# (uv.lock, poetry.lock, pdm.lock, Pipfile.lock) and pypi.jq compares the direct
+# dependencies with one pypi.org JSON answer per distinct name, ignoring
+# pre-releases and yanked releases; without a lockfile or == pin the range's
+# lower bound is the current version and the finding body says so. A private
+# package index fails the run.
+#
+# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml or Pipfile exists,
 # go (from the base image) only when a go.mod exists, and npm (with node), pnpm
 # or yarn only when a package.json needs them. Network:
 # https://endoflife.date/api/v1/products/<slug>, slugs from products.json
 # only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
 # yarn (no credentials, scripts off, caches in the temp dir);
-# https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems. Exit codes: 0 success, 1 failure, 2 a required tool is
+# https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems;
+# https://pypi.org/pypi/<name>/json for direct Python packages. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -59,13 +69,14 @@ esac
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
   -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
   -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
-  -o -name Gemfile -o -name Gemfile.lock \) -print > "$tmp/files.raw" \
+  -o -name Gemfile -o -name Gemfile.lock \
+  -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \) -print > "$tmp/files.raw" \
   || die "find failed"
 LC_ALL=C sort "$tmp/files.raw" > "$tmp/files.txt"
 
 need jq
 need curl
-if grep -q '/Chart\.yaml$' "$tmp/files.txt"; then need yq; fi
+if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile)$' "$tmp/files.txt"; then need yq; fi
 if grep -q '/go\.mod$' "$tmp/files.txt"; then
   need go
   echo "lts: $(go version 2>&1 | head -n 1)" >&2
@@ -90,6 +101,7 @@ while IFS= read -r f; do
       continue ;;
     Gemfile) continue ;;
     Gemfile.lock) continue ;;
+    Pipfile|pyproject.toml|requirements*.txt) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -307,6 +319,82 @@ if [ -f "$tmp/latest.lines" ]; then
 fi
 jq -c -n --slurpfile gems "$tmp/gems.jsonl" --slurpfile latest "$tmp/latest.json" -f "$dir/rubygems.jq" >> "$tmp/deps.jsonl" \
   || die "cannot evaluate outdated gems"
+
+# 9. Outdated direct Python dependencies. Manifests are read as data (TOML via
+# yq, requirements as text); no pip, setup.py or build backend runs. The lock
+# next to a pyproject.toml (uv.lock, poetry.lock, pdm.lock) or Pipfile
+# (Pipfile.lock) supplies the current version; it is only consulted for names
+# the manifest declares. One pypi.org request per distinct normalised name; any
+# failure fails the run.
+: > "$tmp/py.jsonl"
+pn=0
+while IFS= read -r f; do
+  case ${f##*/} in
+    requirements*.txt) kind=requirements ;;
+    pyproject.toml) kind=pyproject ;;
+    Pipfile) kind=pipfile ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  pn=$((pn + 1))
+  if [ "$kind" = requirements ]; then
+    jq -c -R -s --arg dir "$d" --arg path "$p" '{kind: "requirements", dir: $dir, path: $path, text: .}' "$p" \
+      > "$tmp/py.in" || die "cannot read $p"
+  else
+    yq -p toml -o json '.' "$p" > "$tmp/py.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    jq -c --arg kind "$kind" --arg dir "$d" --arg path "$p" '{kind: $kind, dir: $dir, path: $path, json: .}' "$tmp/py.json" \
+      > "$tmp/py.in" || die "cannot read $p"
+  fi
+  jq -c -n --slurpfile in "$tmp/py.in" -f "$dir/pymanifest.jq" > "$tmp/py.$pn.deps" 2> "$tmp/py.err" \
+    || die "cannot read dependencies of $p: $(head -n 1 "$tmp/py.err" | cut -c1-300)"
+  lk= lkind=
+  if [ "$kind" = pyproject ]; then
+    for l in uv.lock poetry.lock pdm.lock; do
+      if [ -f "$d/$l" ] && [ ! -L "$d/$l" ]; then lk=$d/$l lkind=toml; break; fi
+    done
+  elif [ "$kind" = pipfile ] && [ -f "$d/Pipfile.lock" ] && [ ! -L "$d/Pipfile.lock" ]; then
+    lk=$d/Pipfile.lock lkind=pipfile
+  fi
+  if [ -z "$lk" ]; then
+    echo '{}' > "$tmp/py.lock.json"
+  else
+    if [ "$lkind" = toml ]; then
+      yq -p toml -o json '.' "$lk" > "$tmp/py.lock.raw" 2> "$tmp/yq.err" || die "cannot parse $lk: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    else
+      cp "$lk" "$tmp/py.lock.raw" || die "cannot read $lk"
+    fi
+    jq -c -n --arg kind "$lkind" --slurpfile in "$tmp/py.lock.raw" -f "$dir/pylock.jq" > "$tmp/py.lock.json" \
+      || die "cannot parse $lk"
+  fi
+  jq -c --slurpfile lock "$tmp/py.lock.json" \
+    'if .skip != null then . else . + {locked: ($lock[0][.package] // null)} end' "$tmp/py.$pn.deps" >> "$tmp/py.jsonl" \
+    || die "cannot combine $p with its lockfile"
+done < "$tmp/files.txt"
+mkdir "$tmp/pypi"
+jq -r 'select(.skip == null) | .package' "$tmp/py.jsonl" | LC_ALL=C sort -u > "$tmp/pynames.txt"
+echo '{}' > "$tmp/pypi.json"
+: > "$tmp/pypi.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|*-|*[!a-z0-9-]*) die "invalid Python package name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid Python package name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/pypi/$g.json" -w '%{http_code}' \
+    "https://pypi.org/pypi/$g/json") || die "request for Python package $g failed"
+  [ "$code" = 200 ] || die "pypi.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): {releases: (.releases | map_values([.[] | {yanked: (.yanked == true)}]))}}' "$tmp/pypi/$g.json" >> "$tmp/pypi.lines" \
+    || die "pypi.org response for $g is not valid"
+  rm -f "$tmp/pypi/$g.json"
+done < "$tmp/pynames.txt"
+if [ -s "$tmp/pypi.lines" ]; then
+  jq -s 'add' "$tmp/pypi.lines" > "$tmp/pypi.json" || die "cannot merge pypi.org responses"
+fi
+jq -c -n --slurpfile deps "$tmp/py.jsonl" --slurpfile pypi "$tmp/pypi.json" -f "$dir/pypi.jq" > "$tmp/py.out" \
+  || die "cannot evaluate outdated Python packages"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/py.out" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/py.out" >> "$tmp/deps.jsonl" || die "split failed"
 
 jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
   || die "cannot evaluate outdated dependencies"

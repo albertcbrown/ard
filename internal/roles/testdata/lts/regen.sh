@@ -1,6 +1,6 @@
 #!/bin/sh
 # Regenerates the real endoflife.date fixtures in api/ (go, nodejs, python,
-# debian, ubuntu, alpine-linux, redis, nginx, angular) and the rubygems ones. Run it inside the pinned
+# debian, ubuntu, alpine-linux, redis, nginx, angular) the rubygems ones and the pypi ones. Run it inside the pinned
 # lts image:
 #
 #   make lts-fixtures        # from the repo root; needs Docker and network
@@ -24,6 +24,25 @@ for g in rails pg puma bootsnap rspec-rails; do
   curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
     "https://rubygems.org/api/v1/versions/$g/latest.json" | jq . > "$here/rubygems/$g.json.new"
   mv "$here/rubygems/$g.json.new" "$here/rubygems/$g.json"
+done
+
+# PyPI JSON API responses in pypi/ (see CAPTURE.md): `jq .` of each response,
+# trimmed to info.{name,version} and a handful of releases, each release
+# reduced to {filename, yanked} per file, so the fixtures stay small.
+mkdir -p "$here/pypi"
+trim='{info: {name: .info.name, version: .info.version},
+  releases: (.releases | with_entries(select(.key as $k | $keep | index($k)))
+    | map_values([.[:2][] | {filename, yanked}]))}'
+for spec in \
+  'requests|2.0.0 2.30.0 2.31.0 2.32.0 2.32.1 2.32.3 2.33.1 2.34.0 2.34.0.dev1 2.34.1 2.34.2' \
+  'django|3.2 4.2.1 4.2.12 4.2.30 5.0.4 5.0.5 5.0.14 6.0.9 6.0rc1 6.1b1 6.1rc1 6.1.3 6.1.4' \
+  'flask|1.1.4 2.0.0rc1 2.0.0rc2 2.0.3 2.3.3 3.0.3 3.1.2 3.1.3' \
+  'pyyaml|5.4 5.4.1 6.0 6.0.1 6.0.2rc1 6.0.3 6.0.4 6.0b1'; do
+  p=${spec%%|*}
+  curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 -f -A ard-lts-scanner \
+    "https://pypi.org/pypi/$p/json" \
+    | jq --arg k "${spec#*|}" '($k | split(" ")) as $keep | '"$trim" > "$here/pypi/$p.json.new"
+  mv "$here/pypi/$p.json.new" "$here/pypi/$p.json"
 done
 
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real

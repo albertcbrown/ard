@@ -3,6 +3,7 @@ package roles
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -258,6 +259,7 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	}
 	api, _ := filepath.Abs(filepath.Join("testdata", "lts", "api"))
 	gems, _ := filepath.Abs(filepath.Join("testdata", "lts", "rubygems"))
+	pypi, _ := filepath.Abs(filepath.Join("testdata", "lts", "pypi"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -271,6 +273,14 @@ case $url in
     g=${url%/latest.json}; g=${g##*/}
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + gems + `/$g.json" ]; then printf 404; exit 0; fi
     cp "` + gems + `/$g.json" "$out"
+    printf 200
+    exit 0 ;;
+  https://pypi.org/pypi/*/json)
+    g=${url%/json}; g=${g##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + pypi + `/$g.json" ]; then printf 404; exit 0; fi
+    cp "` + pypi + `/$g.json" "$out"
     printf 200
     exit 0 ;;
 esac
@@ -554,6 +564,8 @@ func TestLtsScanHermetic(t *testing.T) {
 		{"private gem source", map[string]string{"Gemfile.lock": strings.Replace(string(railsLock), "https://rubygems.org/", "https://gems.example.com/", 1)}, nil, false, 1},
 		{"bad LTS_TODAY", nil, []string{"LTS_TODAY=tomorrow"}, false, 1},
 		{"Chart.yaml without yq", map[string]string{"c/Chart.yaml": "name: c\n"}, nil, false, 2},
+		{"pyproject.toml without yq", map[string]string{"pyproject.toml": "[project]\nname = \"x\"\n"}, nil, false, 2},
+		{"Pipfile without yq", map[string]string{"Pipfile": "[packages]\n"}, nil, false, 2},
 	}
 	for _, c := range failures {
 		t.Run(c.name, func(t *testing.T) {
@@ -1002,4 +1014,373 @@ func TestLtsRubygemsGolden(t *testing.T) {
 			t.Errorf("%v %v", got, err)
 		}
 	})
+}
+
+// pyRecord builds the one-line manifest record pymanifest.jq reads.
+func pyRecord(t *testing.T, kind, path, field string, body any) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"kind": kind, "dir": ".", "path": path, field: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeTemp(t, "in.json", string(b)+"\n")
+}
+
+func TestLtsPymanifestGolden(t *testing.T) {
+	needTools(t, "jq")
+	rec := func(pkg, c string) string {
+		return `{"ecosystem":"pypi","dir":".","path":"P","package":"` + pkg + `","constraint":"` + c + `"}`
+	}
+	cases := []struct {
+		name, kind string
+		text       string
+		json       string
+		want       []string
+	}{
+		{"requirements edge cases", "requirements", "# c\nRequests[security]>=2.0,<3 ; python_version<\"3.9\"\nPyYAML==6.0\n-r other.txt\n-e .\nfoo @ https://x/y.whl\nbar\nFoo_Bar.baz~=1.2 \\\n  --hash=sha256:ab\n--index-url https://pypi.org/simple/\n./local\n", "",
+			[]string{rec("requests", ">=2.0,<3"), rec("pyyaml", "==6.0"),
+				`{"skip":"P: option \"-r other.txt\" is not followed"}`, `{"skip":"P: editable requirement \"-e .\""}`,
+				`{"skip":"P: URL or path requirement \"foo @ https://x/y.whl\""}`, rec("bar", ""),
+				rec("foo-bar-baz", "~=1.2"), `{"skip":"P: URL or path requirement \"./local\""}`}},
+		{"pep621 groups", "pyproject", "", `{"project":{"dependencies":["requests>=2.31","Flask[async]>=2.0.3,<3 ; python_version >= '3.8'"],"optional-dependencies":{"web":["django>=4.2,<5"]}},"dependency-groups":{"dev":["pytest>=7",{"include-group":"web"}]},"tool":{"uv":{"dev-dependencies":["ruff>=0.1"],"sources":{"internal":{"git":"https://x"}}},"pdm":{"dev-dependencies":{"test":["mock>=4"]}}}}`,
+			[]string{rec("requests", ">=2.31"), rec("flask", ">=2.0.3,<3"), rec("django", ">=4.2,<5"), rec("pytest", ">=7"), rec("ruff", ">=0.1"), rec("mock", ">=4")}},
+		{"uv git source skipped", "pyproject", "", `{"project":{"dependencies":["internal>=1","requests>=2"]},"tool":{"uv":{"sources":{"internal":{"git":"https://x"}}}}}`,
+			[]string{`{"skip":"P: internal comes from a git/path source"}`, rec("requests", ">=2")}},
+		{"poetry", "pyproject", "", `{"tool":{"poetry":{"dependencies":{"python":"^3.10","requests":"^2.28","Flask":{"version":"~2.0","extras":["a"]},"internal":{"git":"https://x"},"nov":{"extras":["a"]},"star":"*"},"group":{"dev":{"dependencies":{"django":"4.2.1"}}},"dev-dependencies":{"pytest":">=7, <9"}}}}`,
+			[]string{rec("flask", "~2.0"), `{"skip":"P: internal comes from a git/path/url source"}`, `{"skip":"P: nov has no version constraint"}`, rec("requests", "^2.28"), rec("star", ""), rec("pytest", ">=7,<9"), rec("django", "==4.2.1")}},
+		{"pipfile", "pipfile", "", `{"packages":{"requests":"==2.0.0","flask":"*","PyYAML":{"version":">=5.4"},"internal":{"git":"https://x"}},"dev-packages":{"django":">=4.2,<5"}}`,
+			[]string{rec("pyyaml", ">=5.4"), rec("flask", ""), `{"skip":"P: internal comes from a git/path/url source"}`, rec("requests", "==2.0.0"), rec("django", ">=4.2,<5")}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var in string
+			if c.kind == "requirements" {
+				in = pyRecord(t, c.kind, "P", "text", c.text)
+			} else {
+				var j any
+				if err := json.Unmarshal([]byte(c.json), &j); err != nil {
+					t.Fatal(err)
+				}
+				in = pyRecord(t, c.kind, "P", "json", j)
+			}
+			got, err := ltsJQ(t, "pymanifest.jq", "--slurpfile", "in", in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+				t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+	failures := []struct {
+		name, kind, text string
+		json             any
+	}{
+		{"private index-url", "requirements", "--index-url https://pkgs.example.com/simple\nrequests==1\n", nil},
+		{"private extra index", "requirements", "--extra-index-url=https://pkgs.example.com/simple\n", nil},
+		{"unparsable requirement", "requirements", "requests >> 1\n", nil},
+		{"private poetry source", "pyproject", "", map[string]any{"tool": map[string]any{"poetry": map[string]any{"source": []any{map[string]any{"name": "x", "url": "https://pkgs.example.com/simple"}}}}}},
+		{"private uv index", "pyproject", "", map[string]any{"tool": map[string]any{"uv": map[string]any{"index": []any{map[string]any{"url": "https://pkgs.example.com/simple"}}}}}},
+		{"private pipfile source", "pipfile", "", map[string]any{"source": []any{map[string]any{"url": "https://pkgs.example.com/simple"}}}},
+	}
+	for _, c := range failures {
+		t.Run(c.name, func(t *testing.T) {
+			var in string
+			if c.kind == "requirements" {
+				in = pyRecord(t, c.kind, "P", "text", c.text)
+			} else {
+				in = pyRecord(t, c.kind, "P", "json", c.json)
+			}
+			if _, err := ltsJQ(t, "pymanifest.jq", "--slurpfile", "in", in); err == nil {
+				t.Fatal("want error")
+			}
+		})
+	}
+	t.Run("pypi.org index is fine", func(t *testing.T) {
+		in := pyRecord(t, "pipfile", "P", "json", map[string]any{"source": []any{map[string]any{"url": "https://pypi.org/simple"}}})
+		got, err := ltsJQ(t, "pymanifest.jq", "--slurpfile", "in", in)
+		if err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+}
+
+func TestLtsPylockGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	cases := []struct {
+		file, kind, want string
+	}{
+		{"poetry/poetry.lock", "toml", `{"requests":"2.28.1","flask":"2.0.3","django":"4.2.1","urllib3":"1.26.0"}`},
+		{"uv/uv.lock", "toml", `{"pyyaml":"5.4.1","requests":"2.28.1","urllib3":"1.26.0"}`},
+		{"pdm/pdm.lock", "toml", `{"flask":"2.3.3","django":"4.2.1","werkzeug":"2.0.0"}`},
+		{"pipfile/Pipfile.lock", "pipfile", `{"flask":"2.3.3","requests":"2.0.0","urllib3":"1.26.0","django":"4.2.1"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.file, func(t *testing.T) {
+			src := filepath.Join("testdata", "lts", "python", c.file)
+			if c.kind == "toml" {
+				out, err := exec.Command("yq", "-p", "toml", "-o", "json", ".", src).Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				src = writeTemp(t, "lock.json", string(out))
+			}
+			got, err := ltsJQ(t, "pylock.jq", "--arg", "kind", c.kind, "--slurpfile", "in", src)
+			if err != nil || len(got) != 1 || got[0] != c.want {
+				t.Errorf("got %v %v, want %s", got, err, c.want)
+			}
+		})
+	}
+	t.Run("bad shape", func(t *testing.T) {
+		in := writeTemp(t, "l.json", "[1]\n")
+		if _, err := ltsJQ(t, "pylock.jq", "--arg", "kind", "toml", "--slurpfile", "in", in); err == nil {
+			t.Error("want error")
+		}
+	})
+}
+
+func TestLtsPypiGolden(t *testing.T) {
+	needTools(t, "jq")
+	rel := func(yanked ...bool) string {
+		var fs []string
+		for _, y := range yanked {
+			fs = append(fs, fmt.Sprintf(`{"yanked":%v}`, y))
+		}
+		return "[" + strings.Join(fs, ",") + "]"
+	}
+	// Synthetic answer: 5.0rc1 is a pre-release, 4.2.1 the newest final, 4.3.0
+	// has only yanked files, 4.2.2 is partly yanked, 4.4.0+local is local, 4.5.0
+	// has no files and 5.0.dev1 is a dev release.
+	syn := `{"releases":{"3.2":` + rel(false) + `,"4.2.1":` + rel(false) + `,"4.2.2":` + rel(true, false) + `,"4.3.0":` + rel(true, true) + `,"4.4.0+local":` + rel(false) + `,"4.5.0":[],"5.0rc1":` + rel(false) + `,"5.0.dev1":` + rel(false) + `}}`
+	run := func(deps string, bodies string) ([]string, error) {
+		d := writeTemp(t, "deps.jsonl", deps+"\n")
+		p := writeTemp(t, "pypi.json", bodies)
+		return ltsJQ(t, "pypi.jq", "--slurpfile", "deps", d, "--slurpfile", "pypi", p)
+	}
+	dep := func(c, locked string) string {
+		l := "null"
+		if locked != "" {
+			l = `"` + locked + `"`
+		}
+		return `{"ecosystem":"pypi","dir":"a","path":"a/requirements.txt","package":"syn","constraint":"` + c + `","locked":` + l + `}`
+	}
+	cases := []struct {
+		name, dep, want string // want: substring of the record, "" for none
+	}{
+		{"pre-release, yanked, local and empty releases ignored", dep("==3.2", ""), `"current":"3.2","latest":"4.2.2","major":true,"blocked":true,"note":null`},
+		{"up to date", dep("==4.2.2", ""), ""},
+		{"lock beats range", dep(">=3.2", "4.2.1"), `"current":"4.2.1","latest":"4.2.2","major":false,"blocked":false,"note":null`},
+		{"range lower bound noted", dep(">=3.2", ""), `"current":"3.2","latest":"4.2.2","major":true,"blocked":false,"note":"There is no lockfile or`},
+		{"caret blocks", dep("^3.2", "3.2"), `"blocked":true`},
+		{"caret allows", dep("^4.0", "4.2.1"), `"blocked":false`},
+		{"tilde blocks", dep("~4.1", "4.1.0"), `"blocked":true`},
+		{"compatible release", dep("~=4.2.0", "4.2.1"), `"blocked":false`},
+		{"wildcard pin blocks", dep("==3.*", "3.2"), `"blocked":true`},
+		{"not equal", dep("!=4.2.2", "4.2.1"), `"blocked":true`},
+		{"or range not evaluated", dep("^3 || ^4", "3.2"), `"blocked":false`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := run(c.dep, `{"syn":`+syn+`}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.want == "" {
+				if len(got) != 0 {
+					t.Errorf("want none, got %v", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0], c.want) {
+				t.Errorf("got %v, want containing %s", got, c.want)
+			}
+		})
+	}
+	t.Run("only yanked newest is ignored with real data", func(t *testing.T) {
+		// recorded: requests 2.32.0 and 2.32.1 are fully yanked, 2.34.0.dev1 is a dev release.
+		b, _ := os.ReadFile(filepath.Join("testdata", "lts", "pypi", "requests.json"))
+		d := strings.Replace(dep("==2.32.0", ""), `"package":"syn"`, `"package":"requests"`, 1)
+		got, err := run(d, `{"requests":`+string(b)+`}`)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"current":"2.32.0","latest":"2.34.2"`) {
+			t.Errorf("%v %v", got, err)
+		}
+		if got, err := run(strings.Replace(d, "2.32.0", "2.34.2", 1), `{"requests":`+string(b)+`}`); err != nil || len(got) != 0 {
+			t.Errorf("up to date: %v %v", got, err)
+		}
+	})
+	t.Run("django new major and rc ignored", func(t *testing.T) {
+		b, _ := os.ReadFile(filepath.Join("testdata", "lts", "pypi", "django.json"))
+		d := strings.Replace(dep("", "6.0.9"), `"package":"syn"`, `"package":"django"`, 1)
+		got, err := run(d, `{"django":`+string(b)+`}`)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"latest":"6.1.4","major":false`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("one record per directory and package", func(t *testing.T) {
+		two := dep("==3.2", "") + "\n" + strings.Replace(dep(">=3.2", "3.2"), "a/requirements.txt", "a/pyproject.toml", 1)
+		got, err := run(two, `{"syn":`+syn+`}`)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"path":"a/requirements.txt"`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("no version information is skipped", func(t *testing.T) {
+		got, err := run(dep("", ""), `{"syn":`+syn+`}`)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"skip":"a/requirements.txt: syn has no locked version`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("fails closed", func(t *testing.T) {
+		for name, bodies := range map[string]string{
+			"missing answer":    `{}`,
+			"no releases":       `{"syn":{"info":{}}}`,
+			"all yanked":        `{"syn":{"releases":{"1.0":[{"yanked":true}]}}}`,
+			"only pre-releases": `{"syn":{"releases":{"1.0rc1":[{"yanked":false}]}}}`,
+		} {
+			if _, err := run(dep("==1.0", ""), bodies); err == nil {
+				t.Errorf("%s: want error", name)
+			}
+		}
+		if _, err := run(dep("", "banana"), `{"syn":`+syn+`}`); err == nil {
+			t.Error("unparsable current: want error")
+		}
+	})
+	t.Run("severity and body", func(t *testing.T) {
+		recs, err := run(dep(">=3.2", ""), `{"syn":`+syn+`}`)
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("%v %v", recs, err)
+		}
+		in := writeTemp(t, "deps.jsonl", recs[0]+"\n")
+		got, err := ltsJQ(t, "outdated.jq", "--slurpfile", "deps", in)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"severity":"medium"`) || !strings.Contains(got[0], "lower bound of the declared range") ||
+			!strings.Contains(got[0], `"title":"syn 3.2 → 4.2.2 (a/requirements.txt)"`) || !strings.Contains(got[0], `"fingerprint":"outdated:pypi:a:syn"`) ||
+			!strings.Contains(got[0], `"group":"pypi:a"`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+}
+
+func TestLtsScanPython(t *testing.T) {
+	needTools(t, "jq", "yq")
+	py := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "python", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	type fnd struct{ Severity, Title, Group, Body string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group, f.Body}
+		}
+		return m, errs
+	}
+	t.Run("requirements", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, errs := scan(t, map[string]string{"app/requirements.txt": py("req/requirements.txt")}, "CURL_LOG="+log)
+		// requests 2.0.0 -> minor (same major, pinned), flask and django are lower-bound majors, pyyaml is current.
+		if len(got) != 3 {
+			t.Fatalf("got %v", got)
+		}
+		r := got["outdated:pypi:app:requests"]
+		if r.Severity != "low" || !strings.HasPrefix(r.Title, "requests 2.0.0 → 2.34.2 (app/requirements.txt)") || r.Group != "pypi:app" || !strings.Contains(r.Body, "constraint blocks") {
+			t.Errorf("requests: %+v", r)
+		}
+		if d := got["outdated:pypi:app:django"]; d.Severity != "medium" || !strings.Contains(d.Body, "lower bound") {
+			t.Errorf("django: %+v", d)
+		}
+		if f := got["outdated:pypi:app:flask"]; f.Severity != "medium" || !strings.Contains(f.Body, "constraint blocks") {
+			t.Errorf("flask: %+v", f)
+		}
+		if !strings.Contains(errs, `option "-r other.txt"`) {
+			t.Errorf("stderr: %s", errs)
+		}
+		b, _ := os.ReadFile(log)
+		for _, u := range []string{"https://pypi.org/pypi/requests/json", "https://pypi.org/pypi/django/json", "https://pypi.org/pypi/flask/json", "https://pypi.org/pypi/pyyaml/json"} {
+			if !strings.Contains(string(b), u+"\n") {
+				t.Errorf("curl log lacks %s: %s", u, b)
+			}
+		}
+	})
+	t.Run("lockfile projects", func(t *testing.T) {
+		got, _ := scan(t, map[string]string{
+			"poetry/pyproject.toml": py("poetry/pyproject.toml"), "poetry/poetry.lock": py("poetry/poetry.lock"),
+			"uv/pyproject.toml": py("uv/pyproject.toml"), "uv/uv.lock": py("uv/uv.lock"),
+			"pdm/pyproject.toml": py("pdm/pyproject.toml"), "pdm/pdm.lock": py("pdm/pdm.lock"),
+			"pipfile/Pipfile": py("pipfile/Pipfile"), "pipfile/Pipfile.lock": py("pipfile/Pipfile.lock"),
+			"pep621/pyproject.toml": py("pep621/pyproject.toml"),
+		})
+		for _, fp := range []string{
+			"outdated:pypi:poetry:requests", "outdated:pypi:poetry:flask", "outdated:pypi:poetry:django",
+			"outdated:pypi:uv:requests", "outdated:pypi:uv:pyyaml",
+			"outdated:pypi:pdm:flask", "outdated:pypi:pdm:django",
+			"outdated:pypi:pipfile:requests", "outdated:pypi:pipfile:flask", "outdated:pypi:pipfile:django", "outdated:pypi:pipfile:pyyaml",
+			"outdated:pypi:pep621:requests", "outdated:pypi:pep621:flask", "outdated:pypi:pep621:django",
+		} {
+			if _, ok := got[fp]; !ok {
+				t.Errorf("missing %s (got %v)", fp, got)
+			}
+		}
+		for fp := range got {
+			for _, bad := range []string{"urllib3", "werkzeug", "internal", "pytest"} {
+				if strings.HasSuffix(fp, ":"+bad) {
+					t.Errorf("unexpected %s", fp)
+				}
+			}
+		}
+		if f := got["outdated:pypi:poetry:requests"]; f.Severity != "low" || !strings.HasPrefix(f.Title, "requests 2.28.1 → 2.34.2 ") || strings.Contains(f.Body, "lower bound") {
+			t.Errorf("poetry requests: %+v", f)
+		}
+		if f := got["outdated:pypi:poetry:flask"]; f.Severity != "medium" || !strings.Contains(f.Body, "constraint blocks") || !strings.HasPrefix(f.Title, "flask 2.0.3 → 3.1.3 ") {
+			t.Errorf("poetry flask: %+v", f)
+		}
+		if f := got["outdated:pypi:uv:pyyaml"]; !strings.HasPrefix(f.Title, "pyyaml 5.4.1 → 6.0.4 ") || f.Severity != "medium" {
+			t.Errorf("uv pyyaml: %+v", f)
+		}
+		if f := got["outdated:pypi:pipfile:flask"]; !strings.HasPrefix(f.Title, "flask 2.3.3 → 3.1.3 ") {
+			t.Errorf("pipfile flask (constraint *): %+v", f)
+		}
+	})
+	t.Run("skipped directories and nothing outdated", func(t *testing.T) {
+		out, _, code := newLtsEnv(t, true).run(t, map[string]string{
+			"vendor/requirements.txt": "requests==2.0.0\n", "node_modules/x/requirements.txt": "requests==2.0.0\n",
+			"testdata/requirements.txt": "requests==2.0.0\n", "requirements-dev.txt": "PyYAML==6.0.4\n",
+		})
+		if code != 0 || out != "" {
+			t.Errorf("code %d out %q", code, out)
+		}
+	})
+	failures := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"pypi 404", map[string]string{"requirements.txt": "requests==2.0.0\n"}, []string{"CURL_404=requests"}},
+		{"pypi 500", map[string]string{"requirements.txt": "requests==2.0.0\n"}, []string{"CURL_500=requests"}},
+		{"pypi not json", map[string]string{"requirements.txt": "requests==2.0.0\n"}, []string{"CURL_BADJSON=requests"}},
+		{"curl error", map[string]string{"requirements.txt": "requests==2.0.0\n"}, []string{"CURL_FAIL=1"}},
+		{"unknown package", map[string]string{"requirements.txt": "no-such-package==1.0\n"}, nil},
+		{"invalid package name", map[string]string{"pyproject.toml": "[project]\ndependencies = [\"a_b/../c==1\"]\n"}, nil},
+		{"unparsable toml", map[string]string{"pyproject.toml": "[project\n"}, nil},
+		{"unparsable lock", map[string]string{"pyproject.toml": py("uv/pyproject.toml"), "uv.lock": "[[package\n"}, nil},
+		{"private index", map[string]string{"requirements.txt": "--index-url https://pkgs.example.com/simple\nrequests==2.0.0\n"}, nil},
+		{"private poetry source", map[string]string{"pyproject.toml": "[tool.poetry.dependencies]\nrequests = \"1\"\n[[tool.poetry.source]]\nname = \"p\"\nurl = \"https://pkgs.example.com/simple\"\n"}, nil},
+	}
+	for _, c := range failures {
+		t.Run(c.name, func(t *testing.T) {
+			out, _, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d (want 1), stdout %q", code, out)
+			}
+		})
+	}
 }
