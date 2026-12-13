@@ -168,6 +168,9 @@ func (m Model) footer() string {
 	if m.view == 4 {
 		footer = m.timelineFooter()
 	}
+	if m.view == 5 {
+		footer = m.calmFooter()
+	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
 	}

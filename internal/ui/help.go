@@ -73,8 +73,8 @@ var configHelp = []helpSection{
 }
 
 // helpFor returns the help sections of a view. Views 1 (Dashboard), 2
-// (Issues), 3 (Master-detail) and 4 (Timeline) list only their own keys;
-// every other view keeps the shared text.
+// (Issues), 3 (Master-detail), 4 (Timeline) and 5 (Calm) list only their own
+// keys.
 func helpFor(view int) []helpSection {
 	switch view {
 	case viewConfig:
@@ -87,6 +87,8 @@ func helpFor(view int) []helpSection {
 		return masterDetailHelp()
 	case 4:
 		return timelineHelp()
+	case 5:
+		return calmHelp()
 	}
 	return []helpSection{{Rows: helpText}}
 }
@@ -226,6 +228,45 @@ func timelineHelp() []helpSection {
 			"  + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now",
 			"  ?  close help",
 			"  Unlike view 2: enter explains instead of opening the issue; n, R, w, left/right do nothing.",
+		}},
+	}
+}
+
+// calmHelp is the help of view 5 (Calm): exactly the keys that work there.
+func calmHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Calm (view 5): what needs you, then what is running.",
+			"Keys act on the selected Do next item. Anything that changes GitHub asks first.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  j/k  down/up   select the next / previous Do next item",
+			"  1-5  tab/shift+tab   switch view / next or previous view",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          open or close the card details (not the issue page, as in view 2)",
+			"  esc            close the card details",
+			"  o              open the issue in the browser (needs a selection)",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: toggle ard:needs-human (needs a selection)",
+			"  H              hold: toggle ard:hold (needs a selection)",
+			"  t              retry a failed issue (needs a failed issue selected)",
+			"  a              approve the plan (needs an issue waiting for approval)",
+		}},
+		// #744/#780 add Filter here; no filter key works on view 5.
+		{Title: "Run", Rows: []string{
+			"  p              pause / unpause",
+			"  + / -          more / fewer job slots",
+		}},
+		{Title: "Other", Rows: []string{
+			"  c              config",
+			"  r  ctrl+l      redraw the screen",
+			"  q              quit (asks)",
+			"  ctrl+c         stop now",
+			"  ?              close help",
+			"  Here: n, R, w, [ ] and left/right do nothing.",
 		}},
 	}
 }
