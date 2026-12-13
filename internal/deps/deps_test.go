@@ -146,7 +146,11 @@ func newEnv(t *testing.T, dry bool) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close state store: %v", err)
+		}
+	})
 	return &env{f, st, &fx{f: f, dry: dry}}
 }
 
