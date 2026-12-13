@@ -1,0 +1,229 @@
+package ui
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestNormalizeKey_Table(t *testing.T) {
+	ok := map[string]string{
+		"a": "a", "H": "H", "7": "7", "/": "/", "?": "?", "[": "[",
+		"enter": "enter", "esc": "esc", "tab": "tab", "shift+tab": "shift+tab",
+		"space": "space", " ": "space", "backspace": "backspace", "delete": "delete",
+		"up": "up", "down": "down", "left": "left", "right": "right",
+		"pgup": "pgup", "pgdown": "pgdown", "home": "home", "end": "end",
+		"f1": "f1", "f12": "f12", "ctrl+l": "ctrl+l", "ctrl+d": "ctrl+d",
+		"alt+enter": "alt+enter", "alt+j": "alt+j",
+		// case rules
+		"Enter": "enter", "ESC": "esc", "Ctrl+L": "ctrl+l", "PgDown": "pgdown", "Shift+Tab": "shift+tab",
+	}
+	for in, want := range ok {
+		got, err := NormalizeKey(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeKey(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if a, _ := NormalizeKey("h"); a == "H" {
+		t.Error("h and H must differ")
+	}
+	for _, in := range []string{"f13", "f0", "f01", "foo", "", "ctrl+", "ctrl+ab", "shift+enter", "\n"} {
+		if got, err := NormalizeKey(in); err == nil {
+			t.Errorf("NormalizeKey(%q) = %q; want error", in, got)
+		}
+	}
+	_, err := NormalizeKey("shift+h")
+	if err == nil || !strings.Contains(err.Error(), `"H"`) {
+		t.Errorf("shift+h: want error with hint to write H, got %v", err)
+	}
+}
+
+func TestParseKeys_StringOrList(t *testing.T) {
+	good := []struct {
+		in   any
+		want string
+	}{
+		{"Enter", "enter"},
+		{[]string{"j", "Down"}, "j,down"},
+		{[]any{"j", "j", "k"}, "j,k"},
+	}
+	for _, c := range good {
+		got, err := ParseKeys(c.in)
+		if err != nil || strings.Join(got, ",") != c.want {
+			t.Errorf("ParseKeys(%v) = %v, %v; want %s", c.in, got, err, c.want)
+		}
+	}
+	for _, in := range []any{[]string{}, []any{"j", "shift+h"}, []any{1}, 5, map[string]any{}, nil, ""} {
+		if got, err := ParseKeys(in); err == nil {
+			t.Errorf("ParseKeys(%v) = %v; want error", in, got)
+		}
+	}
+}
+
+func TestResolve_LookupOrder(t *testing.T) {
+	k, err := newKeyMap(map[Screen]map[string][]string{
+		ScreenGlobal: {"quit": {"x"}},
+		ScreenAgents: {"needs_human": {"x"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := k.Resolve(ScreenAgents, "x"); n != "needs_human" {
+		t.Errorf("screen must beat global, got %q", n)
+	}
+	if n, _ := k.Resolve(ScreenDashboard, "x"); n != "quit" {
+		t.Errorf("global fallback, got %q", n)
+	}
+	if _, ok := k.Resolve(ScreenAgents, "q"); ok {
+		t.Error("default key of a remapped action must stop resolving")
+	}
+	if _, ok := k.Resolve(ScreenAgents, "h"); ok {
+		t.Error("rebound-for-screen action keeps no global key on that screen")
+	}
+	if n, _ := k.Resolve(ScreenDashboard, "h"); n != "needs_human" {
+		t.Errorf("other screens keep the global default, got %q", n)
+	}
+	if _, ok := k.Resolve(ScreenDashboard, "w"); ok {
+		t.Error("agents-only default must not resolve on dashboard")
+	}
+	if n, ok := k.Resolve(ScreenAgents, "w"); !ok || n != "why" {
+		t.Errorf("agents w = %q", n)
+	}
+	if _, ok := k.Resolve(ScreenAgents, "zz"); ok {
+		t.Error("unmapped key must not resolve")
+	}
+}
+
+func TestValidate_Conflicts(t *testing.T) {
+	type ov = map[Screen]map[string][]string
+	cases := []struct {
+		name string
+		ov   ov
+		want []string // substrings of the error
+	}{
+		{"same screen", ov{ScreenAgents: {"why": {"n"}}}, []string{"wake", "why"}},
+		{"global pair", ov{ScreenGlobal: {"pause": {"q"}}}, []string{"quit", "pause"}},
+		{"hides global", ov{ScreenIssueList: {"sort": {"p"}}}, []string{"sort", "pause"}},
+		{"esc", ov{ScreenGlobal: {"quit": {"esc"}}}, []string{"esc", "back"}},
+		{"ctrl+c", ov{ScreenAgents: {"why": {"Ctrl+C"}}}, []string{"ctrl+c"}},
+		{"question", ov{ScreenGlobal: {"pause": {"?"}}}, []string{"?", "help"}},
+		{"unbind esc", ov{ScreenGlobal: {"back": {"b"}}}, []string{"can't be unbound"}},
+		{"unbind help", ov{ScreenGlobal: {"help": {"F1"}}}, []string{"can't be unbound"}},
+	}
+	for _, c := range cases {
+		_, err := NewKeyMap(c.ov)
+		if err == nil {
+			t.Errorf("%s: want error", c.name)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: error %q lacks %q", c.name, err, w)
+			}
+		}
+	}
+	good := []ov{
+		{ScreenAgents: {"open": {"enter", "l"}}},                         // same action on a screen
+		{ScreenAgents: {"why": {"x"}}, ScreenIssueList: {"sort": {"x"}}}, // same key, different screens
+		{ScreenGlobal: {"help": {"?", "F1"}}},
+		{ScreenIssueList: {"sort": {"s", "o"}}}, // o hides open_browser? checked below
+	}
+	for i, o := range good[:3] {
+		if _, err := NewKeyMap(o); err != nil {
+			t.Errorf("good[%d]: %v", i, err)
+		}
+	}
+	if _, err := NewKeyMap(good[3]); err == nil {
+		t.Error("sort on o must hide open_browser")
+	}
+	for _, o := range []ov{
+		{"nope": {"quit": {"q"}}},
+		{ScreenGlobal: {"nope": {"q"}}},
+		{ScreenAgents: {"nope": {"q"}}},
+		{ScreenGlobal: {"quit": {"shift+q"}}},
+		{ScreenGlobal: {"quit": {}}},
+	} {
+		if _, err := NewKeyMap(o); err == nil {
+			t.Errorf("%v: want error", o)
+		}
+	}
+}
+
+func TestRegistry_Defaults(t *testing.T) {
+	name := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	seen := map[string]bool{}
+	used := map[Screen]bool{}
+	for _, a := range actionTable {
+		id := string(a.Screen) + "/" + a.Name
+		if seen[id] {
+			t.Errorf("duplicate action %s", id)
+		}
+		seen[id] = true
+		used[a.Screen] = true
+		if !name.MatchString(a.Name) {
+			t.Errorf("%s: name is not snake_case", id)
+		}
+		if a.Desc == "" || len(a.Keys) == 0 {
+			t.Errorf("%s: needs a description and a key", id)
+		}
+		if !knownScreen(a.Screen) {
+			t.Errorf("%s: unknown screen", id)
+		}
+		for _, key := range a.Keys {
+			if n, err := NormalizeKey(key); err != nil || n != key {
+				t.Errorf("%s: default key %q: %q, %v", id, key, n, err)
+			}
+		}
+	}
+	for _, s := range allScreens {
+		if !used[s] {
+			t.Errorf("screen %s has no actions", s)
+		}
+	}
+	k, err := NewKeyMap(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := k.Validate(); len(errs) != 0 {
+		t.Errorf("defaults conflict: %v", errs)
+	}
+	for key, action := range fixedKeys {
+		if n, _ := k.Resolve(ScreenGlobal, key); n != action {
+			t.Errorf("fixed key %s resolves to %q, want %s", key, n, action)
+		}
+	}
+}
+
+func TestRegistry_MatchesHandlers(t *testing.T) {
+	k, err := NewKeyMap(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		screen Screen
+		key    string
+		want   string
+	}{
+		{ScreenAgents, "h", "needs_human"}, {ScreenAgents, "H", "hold"}, {ScreenAgents, "t", "retry"},
+		{ScreenAgents, "a", "approve"}, {ScreenAgents, "w", "why"}, {ScreenAgents, "R", "reload"},
+		{ScreenAgents, "enter", "open"}, {ScreenAgents, "left", "move_left"},
+		{ScreenGlobal, "tab", "next_view"}, {ScreenGlobal, "shift+tab", "prev_view"},
+		{ScreenGlobal, "ctrl+l", "redraw"}, {ScreenGlobal, "=", "slot_up"}, {ScreenGlobal, "_", "slot_down"},
+		{ScreenDashboard, "n", "run_now"}, {ScreenDashboard, "j", "move_down"},
+		{ScreenMasterDetail, "]", "next_tab"}, {ScreenMasterDetail, "end", "follow"},
+		{ScreenMasterDetail, "ctrl+u", "page_up"},
+		{ScreenIssueList, "/", "search"}, {ScreenIssueList, "F", "state_prev"},
+		{ScreenIssueList, "S", "sort_reverse"}, {ScreenIssueList, "l", "filter_bar"},
+		{ScreenIssueDetail, "j", "next_blocked"}, {ScreenIssueDetail, "down", "move_down"},
+		{ScreenJob, "k", "move_up"}, {ScreenScanner, "pgdown", "page_down"},
+		{ScreenConfig, "c", "config"}, {ScreenTimeline, "esc", "back"},
+	}
+	for _, c := range cases {
+		if got, _ := k.Resolve(c.screen, c.key); got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.screen, c.key, got, c.want)
+		}
+	}
+	if got := k.Keys(ScreenAgents, "hold"); len(got) != 1 || got[0] != "H" {
+		t.Errorf("Keys = %v", got)
+	}
+}
