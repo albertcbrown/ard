@@ -285,3 +285,22 @@ func TestReplaceClosedKeepsCloseFields(t *testing.T) {
 		t.Fatalf("closed = %+v", got)
 	}
 }
+
+func TestIssueCacheKeepsAuthorAndPR(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	c := NewIssueCache()
+	c.Add(now, CachedIssue{Number: 1, Author: "al", PR: 4})
+	c.Replace(now, []CachedIssue{{Number: 2, Author: long, PR: 5}})
+	c.ReplaceClosed([]CachedIssue{{Number: 3, Author: "zed", PR: 6}})
+	open, _ := c.View(now)
+	if len(open) != 1 || open[0].PR != 5 || len([]rune(open[0].Author)) != maxAuthorRunes {
+		t.Errorf("open = %+v", open)
+	}
+	if cl := c.Closed(); len(cl) != 1 || cl[0].Author != "zed" || cl[0].PR != 6 {
+		t.Errorf("closed = %+v", cl)
+	}
+	c.Add(now, CachedIssue{Number: 7, Author: "al", PR: 4})
+	if open, _ = c.View(now); open[len(open)-1].Author != "al" || open[len(open)-1].PR != 4 {
+		t.Errorf("Add lost fields: %+v", open)
+	}
+}

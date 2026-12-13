@@ -21,6 +21,8 @@ func (f fakeJobs) JobUsage(context.Context, string) (state.JobUsage, error) {
 	return state.JobUsage{}, nil
 }
 
+func (f fakeJobs) IssueJobs(context.Context, int) ([]state.Job, error) { return nil, nil }
+
 type fakeCommitted struct {
 	content string
 	ok      bool

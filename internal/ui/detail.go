@@ -28,6 +28,7 @@ func (m *Model) openDetail(n int) {
 // closeDetail leaves the detail and restores the view and the selection.
 func (m *Model) closeDetail() {
 	m.detail = false
+	m.detailJobs, m.detailJobsFor, m.detailJobsErr = nil, 0, ""
 	m.view, m.selected = m.back.view, m.back.selected
 	if m.view == 1 {
 		m.popDash()
