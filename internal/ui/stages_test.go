@@ -46,7 +46,7 @@ func busyStages() snapshot.Snapshot {
 	}
 	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}, {PR: 644, Issue: 701, Title: "raw hold title", Loop: "merger", Reason: "conflict"}}
 	s.Issues = []snapshot.IssueView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2}}
-	s.Finished = []snapshot.FinishedView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2, EndedAt: t0.Add(-2*time.Hour - 5*time.Minute)}}
+	s.Finished = []snapshot.FinishedView{{Issue: 538, Title: "docs: github/query", Jobs: 2, StageJobs: map[string]int{"worker": 1, "review": 1}, CostUSD: &c2, ClosedAt: t0.Add(-2*time.Hour - 5*time.Minute), FirstJobAt: t0.Add(-5*time.Hour - 17*time.Minute), MergedPR: 761}}
 	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}, {Number: 700, Title: "retry the webhook"}, {Number: 701, Title: "docs: view 2"}}
 	return s
 }
@@ -724,29 +724,40 @@ func TestDoneColumnRolling24h(t *testing.T) {
 		t.Errorf("names = %q, %q", stageNames[stDone], stageShort[stDone])
 	}
 	s := idleStages()
-	cost := 0.5
+	cost := 4.12
+	first := s.TakenAt.Add(-3*time.Hour - 12*time.Minute - 2*time.Hour)
 	s.Finished = []snapshot.FinishedView{
-		{Issue: 1, State: "worker:engineer done", Jobs: 1, CostUSD: &cost, EndedAt: s.TakenAt.Add(-59 * time.Minute)},
-		{Issue: 2, State: "worker:engineer done", Jobs: 2, EndedAt: s.TakenAt.Add(-2 * time.Hour)},
-		{Issue: 3, State: "merger:merger done", Jobs: 1, CostUSD: &cost, EndedAt: s.TakenAt.Add(-23*time.Hour - 59*time.Minute)},
-		{Issue: 4, State: "merger:merger done", Jobs: 1, EndedAt: s.TakenAt.Add(time.Minute)}, // clock skew
+		{Issue: 1, Title: "one", Jobs: 9, StageJobs: map[string]int{"review": 4, "worker": 3, "triage": 2}, CostUSD: &cost,
+			ClosedAt: s.TakenAt.Add(-2 * time.Hour), FirstJobAt: first, MergedPR: 761},
+		{Issue: 2, Title: "two", Jobs: 1, StageJobs: map[string]int{"triage": 1}, ClosedAt: s.TakenAt.Add(-5 * time.Hour)},
 	}
 	cards := buildStages(s, s.TakenAt)[stDone].Cards
-	want := []struct {
-		issue int
-		state string
-		nilC  bool
-	}{{1, "59m 0s ago", false}, {2, "2h 0m ago", true}, {3, "23h 59m ago", false}, {4, "0s ago", true}}
-	if len(cards) != len(want) {
-		t.Fatalf("cards = %d, want %d", len(cards), len(want))
+	if len(cards) != 2 {
+		t.Fatalf("cards = %d, want 2", len(cards))
 	}
-	for i, w := range want {
-		if cards[i].Issue != w.issue || cards[i].State != w.state || (cards[i].Cost == nil) != w.nilC {
-			t.Errorf("card %d = %+v, want %+v", i, cards[i], w)
-		}
+	c := cards[0]
+	if c.Issue != 1 || c.PR != 761 || c.State != "done" || c.Mark != '+' || c.Worker != "" || c.Cost == nil || c.Title != "one" {
+		t.Errorf("card 1 = %+v", c)
+	}
+	if want := "took 3h 12m · closed 2h 0m ago · total $4.12 · 9 jobs: 2 triage, 3 worker, 4 review · PR#761"; c.Why != want {
+		t.Errorf("why = %q, want %q", c.Why, want)
+	}
+	ref, pr, _, _, _ := cardCells(cards[1])
+	if ref != "#2" || pr != "-" {
+		t.Errorf("no-PR card cells = %q, %q", ref, pr)
+	}
+	if want := "closed 5h 0m ago · total - · 1 job: 1 triage · no PR"; cards[1].Why != want {
+		t.Errorf("why = %q, want %q (no took without a first job)", cards[1].Why, want)
 	}
 	if n := len(buildStages(idleStages(), idleStages().TakenAt)[stDone].Cards); n != 0 {
 		t.Errorf("empty snapshot has %d done cards", n)
+	}
+}
+
+func TestJobBreakdownOrder(t *testing.T) {
+	x := snapshot.FinishedView{Jobs: 6, StageJobs: map[string]int{"zeta": 1, "review": 1, "alpha": 1, "worker": 1, "triage": 1, "merge": 1}}
+	if got, want := jobBreakdown(x), "6 jobs: 1 triage, 1 worker, 1 review, 1 merge, 1 alpha, 1 zeta"; got != want {
+		t.Errorf("breakdown = %q, want %q", got, want)
 	}
 }
 

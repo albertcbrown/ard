@@ -152,7 +152,11 @@ func cachedIssue(h github.Issue) snapshot.CachedIssue {
 			ard = append(ard, l)
 		}
 	}
-	return snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard}
+	c := snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard, StateReason: string(h.StateReason)}
+	if h.ClosedAt != nil {
+		c.ClosedAt = *h.ClosedAt
+	}
+	return c
 }
 
 // startHostSampler starts the host CPU, memory and disk sampler for ~/.ard

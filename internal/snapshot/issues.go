@@ -28,6 +28,10 @@ type CachedIssue struct {
 	// Blockers are the issue's native "Blocked by" dependencies as the triage
 	// gate last read them. Empty when none are known.
 	Blockers []Blocker
+	// ClosedAt and StateReason are set for closed issues only: when it was
+	// closed and why ("completed", "not_planned", "duplicate").
+	ClosedAt    time.Time
+	StateReason string
 }
 
 // Blocker is one issue this issue is blocked by. Name is "#741" or

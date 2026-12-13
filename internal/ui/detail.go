@@ -209,6 +209,11 @@ func renderDetail(m Model, bodyH int) []string {
 	g := mdGlyphs(m.ascii)
 	oi := findOpen(s, n)
 	title := detailTitle(s, n, oi)
+	for _, x := range s.Finished {
+		if title == "" && x.Issue == n {
+			title = x.Title
+		}
+	}
 
 	blocked := blockedIssues(s)
 	pos := ""
@@ -257,6 +262,17 @@ func renderDetail(m Model, bodyH int) []string {
 	head := []string{l1, withMeters(m, status, w)}
 
 	if oi == nil && queued == nil {
+		for _, x := range s.Finished {
+			if x.Issue != n {
+				continue
+			}
+			body := []string{"", "  Finished: closed as completed", ""}
+			for _, f := range finishedFacts(x, s.TakenAt) {
+				body = append(body, "  "+Clean(f))
+			}
+			body = append(body, "", "  Press esc to go back.")
+			return append(head, padTo(body, bodyH)...)
+		}
 		body := []string{"", "  #" + fmt.Sprint(n) + " is no longer open. Press esc to go back."}
 		return append(head, padTo(body, bodyH)...)
 	}

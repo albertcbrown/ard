@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ type stageCard struct {
 	Worker    string   // the role on the issue now, with its stage only when that is not the column's; "" when unknown
 	Cost      *float64 // the issue's total spend, or the running job's live cost
 	Why       string   // shown by enter
+	Done      bool     // a Done card: shows "-" when there is no PR
 	Scanner   string   // the scanner a Scanners card belongs to; "" otherwise
 }
 
@@ -342,14 +344,8 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 	cols[stIntake].Cards = append(scanCards, triageCards...)
 	cols[stIntake].Split = len(scanCards)
 	for _, x := range s.Finished {
-		{
-			role := strings.TrimSuffix(x.State, " done")
-			if _, r, ok := strings.Cut(role, ":"); ok {
-				role = r
-			}
-			cols[stDone].Cards = append(cols[stDone].Cards, stageCard{Issue: x.Issue, Mark: '+', State: remaining(s.TakenAt.Sub(x.EndedAt)) + " ago", Title: titles[x.Issue],
-				Worker: role, Cost: x.CostUSD, Why: fmt.Sprintf("%d jobs, last %s, finished %s", x.Jobs, x.State, absTime(x.EndedAt))})
-		}
+		cols[stDone].Cards = append(cols[stDone].Cards, stageCard{Issue: x.Issue, PR: x.MergedPR, Done: true, Mark: '+', State: "done",
+			Title: x.Title, Cost: x.CostUSD, Why: strings.Join(finishedFacts(x, s.TakenAt), " · ")})
 	}
 	return cols
 }
@@ -584,6 +580,8 @@ func cardCells(c stageCard) (ref, pr, worker, status, cost string) {
 	ref = Trunc(cardRef(c), capRef)
 	if c.Issue > 0 && c.PR > 0 {
 		pr = Trunc("PR#"+strconv.Itoa(c.PR), capPR)
+	} else if c.Done {
+		pr = "-"
 	}
 	worker = Trunc(c.Worker, capWorker)
 	if worker == "" {
@@ -923,4 +921,55 @@ func (m Model) narrowStages(cols [stageCount]stageCol, bodyH int) []string {
 		return append(under, m.triageBox(ic, w, h)...)
 	}
 	return append(under, m.colBox(cols, m.stage, w, h)...)
+}
+
+// stageOrder ranks the job stages in the breakdown; others follow alphabetically.
+var stageOrder = map[string]int{"intake": 0, "triage": 0, "worker": 1, "review": 2, "merge": 3}
+
+// jobBreakdown is `9 jobs: 2 triage, 3 worker, 4 review`.
+func jobBreakdown(x snapshot.FinishedView) string {
+	if x.Jobs == 0 {
+		return "no jobs"
+	}
+	names := make([]string, 0, len(x.StageJobs))
+	for n := range x.StageJobs {
+		names = append(names, n)
+	}
+	rank := func(n string) int {
+		if r, ok := stageOrder[n]; ok {
+			return r
+		}
+		return 4
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if ri, rj := rank(names[i]), rank(names[j]); ri != rj {
+			return ri < rj
+		}
+		return names[i] < names[j]
+	})
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		parts = append(parts, fmt.Sprintf("%d %s", x.StageJobs[n], Clean(n)))
+	}
+	unit := "jobs"
+	if x.Jobs == 1 {
+		unit = "job"
+	}
+	return fmt.Sprintf("%d %s: %s", x.Jobs, unit, strings.Join(parts, ", "))
+}
+
+// finishedFacts are the facts of a finished issue, one string each: time to
+// complete (when known), when it closed, total cost, jobs and the PR.
+func finishedFacts(x snapshot.FinishedView, now time.Time) []string {
+	var out []string
+	if !x.FirstJobAt.IsZero() && !x.ClosedAt.Before(x.FirstJobAt) {
+		out = append(out, "took "+remaining(x.ClosedAt.Sub(x.FirstJobAt)))
+	}
+	out = append(out, "closed "+remaining(now.Sub(x.ClosedAt))+" ago", "total "+usd(x.CostUSD), jobBreakdown(x))
+	if x.MergedPR > 0 {
+		out = append(out, "PR#"+strconv.Itoa(x.MergedPR))
+	} else {
+		out = append(out, "no PR")
+	}
+	return out
 }
