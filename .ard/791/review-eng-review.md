@@ -1,24 +1,27 @@
 ---
 role: eng-review
 status: done
-attempt: 1
+attempt: 2
 verdict: approve
 findings:
   - file: "internal/snapshot/open.go"
     line: 159
     severity: low
     message: |
-      The issue asks for the PR title as the title fallback, but PRHold has no PR title. A hold whose issue is not cached shows `held by merger` (or the empty cached title). Nothing blocks on this; the docs describe the actual behaviour. Consider a follow-up if the PR title is available to the merger loop.
+      The issue names the PR title as the title fallback, but PRHold carries no PR title, so a hold whose issue is not cached shows `held by merger`. The docs describe this. Consider a follow-up if the merger loop can supply the PR title.
   - file: "internal/ui/stages_test.go"
-    line: 780
+    line: 287
     severity: low
     message: |
-      TestStagesMergeCardKeys covers `o` (opens the PR) but not `enter` opening the issue detail on a Merge card. `enter` uses the unchanged issue path, so the risk is small. A one-line assertion would pin the "Done when" item.
+      TestStagesMergeCardKeys covers `o` but not `enter` on a Merge card. The `enter` path is unchanged, so the risk is small. One assertion would pin the "Done when" item.
 ---
-The change follows the plan. PR holds now carry the linked issue and title, and Merge · CI cards use the standard row with a PR cell. `o` opens the PR and the other keys act on the issue. Tests and goldens are updated and pass.
+The change matches plan.md and the issue. PR holds carry the linked issue and title, Merge · CI cards use the standard row with a PR cell, and `o` opens the PR. Tests cover each width band, and the goldens are updated. Approved.
 
 ## Checks
-- Lint: `make lint` failed on `internal/roles/testdata/docs/skips/src/_x.go` (a parse error in a testdata file the change does not touch). It reported nothing on the changed files.
-- Tests: `go test ./internal/ui ./internal/snapshot -cover` passes, with 94.3% and 93.4% coverage. The new snapshot test, the width-band test and the key test run the added code.
-- Docs: `docs/proposal.md` was updated for view 2.
-- The change also shows `PR#n` on running and pending cards that have both an issue and a PR. The issue marks this optional, and the docs and goldens cover it.
+- Lint: I did not re-run `make lint`. Last round it failed on an unchanged testdata file and reported nothing on the changed files.
+- Tests: `go test ./internal/ui ./internal/snapshot` passes.
+- Diff coverage: the new snapshot, width-band and key tests execute the added lines. Last round's figures were 94.3% for ui and 93.4% for snapshot.
+
+## Previous findings
+- internal/snapshot/open.go (PR title fallback): still present, low, non-blocking.
+- internal/ui/stages_test.go (`enter` assertion): still present, low, non-blocking.
