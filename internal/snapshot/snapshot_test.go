@@ -50,7 +50,7 @@ type fakeState struct {
 	repo           state.Spend
 	err            error
 	issueCalls     atomic.Int32
-	since          time.Time
+	since, since24 time.Time
 	durs           map[state.RoleKey][]time.Duration
 	periods        map[state.RoleKey][]state.Spend
 	periodsRepo    []state.Spend
@@ -64,7 +64,10 @@ type fakeState struct {
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
 func (f *fakeState) EndedSince(_ context.Context, since time.Time) ([]state.Job, error) {
-	f.since = since
+	if f.since.IsZero() {
+		f.since = since // the first call is the display-zone day
+	}
+	f.since24 = since
 	var out []state.Job
 	for _, j := range f.ended {
 		if !j.EndedAt.Before(since) {
@@ -295,23 +298,23 @@ func TestIssuesAndCache(t *testing.T) {
 		t.Errorf("issue 3 = %+v", i)
 	}
 	// Finished issue is cached; the running one is re-read each time.
-	if n := fs.issueCalls.Load(); n != 2 {
-		t.Fatalf("first take: IssueUsage calls = %d, want 2", n)
+	if n := fs.issueCalls.Load(); n != 3 {
+		t.Fatalf("first take: IssueUsage calls = %d, want 3 (running #3, #5, and #6 which finished within 24h)", n)
 	}
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 3 {
-		t.Errorf("second take: IssueUsage calls = %d, want 3 (only the running issue)", n)
+	if n := fs.issueCalls.Load(); n != 4 {
+		t.Errorf("second take: IssueUsage calls = %d, want 4 (only the running issue)", n)
 	}
 	tk.Invalidate(5)
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 5 {
-		t.Errorf("after Invalidate: IssueUsage calls = %d, want 5", n)
+	if n := fs.issueCalls.Load(); n != 6 {
+		t.Errorf("after Invalidate: IssueUsage calls = %d, want 6", n)
 	}
 	// A changed job invalidates the cache on its own.
 	fs.ended[0].UpdatedAt = now
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 7 {
-		t.Errorf("after job update: IssueUsage calls = %d, want 7", n)
+	if n := fs.issueCalls.Load(); n != 8 {
+		t.Errorf("after job update: IssueUsage calls = %d, want 8", n)
 	}
 }
 
@@ -542,5 +545,47 @@ func TestPoolWaitingItems(t *testing.T) {
 	}
 	if w.Items[0].Issue != 1 || w.Items[0].Priority != "p1" || w.Items[49].Issue != 50 {
 		t.Errorf("order: %+v ... %+v", w.Items[0], w.Items[49])
+	}
+}
+
+func TestFinishedWindow(t *testing.T) {
+	// Just after midnight, so the in-window jobs ended the previous calendar day.
+	at := time.Date(2026, 3, 10, 0, 30, 0, 0, time.UTC)
+	job := func(id string, issue int, st state.Status, ago time.Duration) state.Job {
+		return state.Job{ID: id, Stage: "worker", Role: "engineer", Issue: issue, Status: st, EndedAt: at.Add(-ago), UpdatedAt: at.Add(-ago)}
+	}
+	fs := &fakeState{
+		running: []state.Job{{ID: "R", Stage: "worker", Role: "engineer", Issue: 4, Status: state.StatusRunning, UpdatedAt: at}},
+		ended: []state.Job{
+			job("A", 1, state.StatusDone, 23*time.Hour+59*time.Minute),
+			job("B", 2, state.StatusDone, 24*time.Hour),
+			job("C", 3, state.StatusDone, 24*time.Hour+time.Minute),
+			job("D", 4, state.StatusDone, time.Hour), // a later job is running
+			job("E", 5, state.StatusDone, 5*time.Hour),
+			job("F", 5, state.StatusFailed, 2*time.Hour), // latest failed
+			job("G", 6, state.StatusDone, 2*time.Hour),
+		},
+	}
+	tk := New(Sources{State: fs, Now: func() time.Time { return at }})
+	snap := tk.Take(context.Background())
+	if want := at.Add(-DoneWindow); !fs.since24.Equal(want) {
+		t.Errorf("window start = %v, want %v", fs.since24, want)
+	}
+	var got []int
+	for _, v := range snap.Finished {
+		got = append(got, v.Issue)
+	}
+	// Newest first: 6 (2h), 4 excluded (running), 1 (23h59m), 2 (24h, boundary in); 3 out; 5 failed.
+	want := []int{6, 1, 2}
+	if len(got) != len(want) {
+		t.Fatalf("finished = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("finished = %v, want %v", got, want)
+		}
+	}
+	if !snap.DayFrom.Equal(time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("DayFrom = %v: budget day must stay the display-zone day", snap.DayFrom)
 	}
 }
