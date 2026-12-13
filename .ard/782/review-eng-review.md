@@ -4,15 +4,18 @@ status: done
 attempt: 1
 verdict: approve
 findings:
-  - file: "internal/snapshot/snapshot.go"
-    line: 487
+  - file: "internal/ui/stages.go"
+    line: 337
     severity: low
     message: |
-      The Done column now makes a second EndedSince query per snapshot, and the fake state records only the first call as the day window. That test coupling to call order is fragile; consider two distinct fake fields keyed by explicit window.
+      A bare `{` block is left where the old `if strings.HasSuffix(...)` was. It does nothing and adds nesting. Remove the braces and dedent the body.
 ---
-The Done column is now a rolling 24h window from the snapshot time. It is newest first, shows "Xh Ym ago" and cost, and the title and strip label are renamed. The boundary cases (23h59m in, 24h01m out, across midnight) are tested with a fixed clock, and budget "today" is unchanged. The docs and goldens were updated.
+The Done column is now a rolling 24h window from the snapshot time. It is newest first, and the window boundary, a running later job, a failed latest job and the unchanged budget day are tested. Only a cosmetic leftover remains, so this is approved.
 
 ## Checks
-- Lint: `make lint` printed only a parse error in internal/roles/testdata/docs/skips/src/_x.go, which the change did not touch. Its other output was cut off by my tail, so I did not confirm the run completed.
+- Lint: not re-run in full. `go vet` and `gofmt -l` on internal/snapshot and internal/ui are clean.
 - Tests: `go test ./internal/snapshot ./internal/ui` passes.
-- Diff coverage: not run. The new `finishedViews` and `issueCost` are exercised by TestFinishedWindow and TestIssuesAndCache, and the UI card building by TestDoneColumnRolling24h and the goldens.
+- Diff coverage: not run. `finishedViews` and `issueCost` are exercised by TestFinishedWindow and TestIssuesAndCache, and the card building by TestDoneColumnRolling24h and the goldens.
+
+## Previous findings
+- internal/snapshot/snapshot.go (fake state coupled to EndedSince call order): resolved. The fake now keeps separate `since` and `since24` fields, and TestFinishedWindow checks the window start.
