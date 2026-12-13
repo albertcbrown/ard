@@ -26,7 +26,7 @@ ok  18:34 PST  today $0.00
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 ┌─ Merge · CI (2) ─────────────────────────────────────────┐┌─ Done · 24h (1) ─────────────────────────────────────────┐
 │ merger in 1:30                                           ││ costs in 1:30                                            │
-│   ~ PR#643          -  checks-pending  -  held by merger ││   + #538  merger  2h 5m ago  $0.43  docs: github/query   │
+│   ~ PR#643          -  checks-pending  -  held by merger ││   + #538  PR#761  -  done  $0.43  docs: github/query     │
 │   ~ #701    PR#644  -  conflict        -  docs: view 2   ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

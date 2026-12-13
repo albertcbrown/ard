@@ -749,6 +749,55 @@ func (s *Store) EndedSince(ctx context.Context, since time.Time) ([]Job, error) 
 	return collectJobs(rows, "ended")
 }
 
+// IssueJobStats summarises the jobs run on one issue (scanner jobs excluded).
+// PR is the PR of the newest job that has one; 0 means none.
+type IssueJobStats struct {
+	FirstAt time.Time
+	ByStage map[string]int
+	Total   int
+	PR      int
+}
+
+// IssueJobStats returns the first job time, the job count per stage and the
+// newest PR of the jobs on issue.
+func (s *Store) IssueJobStats(ctx context.Context, issue int) (IssueJobStats, error) {
+	out := IssueJobStats{ByStage: map[string]int{}}
+	rows, err := s.db.QueryContext(ctx, `SELECT stage, COUNT(*), MIN(created_at) FROM jobs
+		WHERE issue = ? AND stage != 'scanner' GROUP BY stage`, issue)
+	if err != nil {
+		return out, fmt.Errorf("job stats for issue %d: %w", issue, err)
+	}
+	defer rows.Close()
+	var first int64
+	for rows.Next() {
+		var stage string
+		var n int
+		var min int64
+		if err := rows.Scan(&stage, &n, &min); err != nil {
+			return out, fmt.Errorf("scan job stats for issue %d: %w", issue, err)
+		}
+		out.ByStage[stage] = n
+		out.Total += n
+		if first == 0 || min < first {
+			first = min
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("job stats for issue %d: %w", issue, err)
+	}
+	if first > 0 {
+		out.FirstAt = time.Unix(first, 0).UTC()
+	}
+	var pr sql.NullInt64
+	err = s.db.QueryRowContext(ctx, `SELECT pr FROM jobs WHERE issue = ? AND stage != 'scanner' AND pr > 0
+		ORDER BY created_at DESC, id DESC LIMIT 1`, issue).Scan(&pr)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, fmt.Errorf("job stats PR for issue %d: %w", issue, err)
+	}
+	out.PR = int(pr.Int64)
+	return out, nil
+}
+
 // JobCounts counts ended jobs by outcome: Done is every ended job that is not
 // failed.
 type JobCounts struct{ Done, Failed int }

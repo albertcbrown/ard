@@ -186,3 +186,18 @@ func TestDetailEdges(t *testing.T) {
 		t.Errorf("nil costs:\n%s", out)
 	}
 }
+
+func TestDetailFinishedBlock(t *testing.T) {
+	s := detailSnap()
+	cost := 4.12
+	s.Finished = []snapshot.FinishedView{{Issue: 742, Title: "card row", Jobs: 3, StageJobs: map[string]int{"triage": 1, "worker": 2},
+		CostUSD: &cost, ClosedAt: s.TakenAt.Add(-2 * time.Hour), FirstJobAt: s.TakenAt.Add(-5*time.Hour - 12*time.Minute), MergedPR: 761}}
+	m := model(160, 45, s)
+	m.detail, m.detailIssue = true, 742
+	out := ansi.Strip(strings.Join(renderDetail(m, 30), "\n"))
+	for _, want := range []string{"Finished", "took 3h 12m", "total $4.12", "3 jobs: 1 triage, 2 worker", "PR#761", "card row"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("detail lacks %q:\n%s", want, out)
+		}
+	}
+}

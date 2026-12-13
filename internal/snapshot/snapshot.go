@@ -39,7 +39,7 @@ type Snapshot struct {
 	// RequireApproval is the config setting that a worker request needs ard:approved.
 	RequireApproval bool
 	TakenAt         time.Time
-	Finished        []FinishedView // Done column: finished in the last DoneWindow, newest first
+	Finished        []FinishedView // Done column: closed as completed in the last DoneWindow, newest closed first
 	DayFrom         time.Time      // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
@@ -225,13 +225,17 @@ type IssueView struct {
 // the snapshot time. It is not the display-zone day used by budget "today".
 const DoneWindow = 24 * time.Hour
 
-// FinishedView is an issue whose latest job ended done within DoneWindow.
+// FinishedView is an issue closed as completed within DoneWindow. Title is
+// raw and untrusted: the UI cleans it.
 type FinishedView struct {
-	Issue   int
-	State   string // "<stage>:<role> done" of the latest job
-	Jobs    int
-	CostUSD *float64
-	EndedAt time.Time
+	Issue      int
+	Title      string
+	Jobs       int
+	StageJobs  map[string]int // job count per jobs.stage
+	CostUSD    *float64       // the issue's total over every job and stage
+	ClosedAt   time.Time
+	FirstJobAt time.Time // zero when no job is recorded
+	MergedPR   int       // 0: closed without a PR
 }
 
 // QueueItem is an issue in the approval queue: triage finished and the gate
@@ -323,6 +327,7 @@ type StateSource interface {
 	EndedSince(ctx context.Context, since time.Time) ([]state.Job, error)
 	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
 	IssueUsage(ctx context.Context, issue int) (map[string]state.JobUsage, error)
+	IssueJobStats(ctx context.Context, issue int) (state.IssueJobStats, error)
 	SpendSince(ctx context.Context, dayStart time.Time) (map[state.RoleKey]state.Spend, state.Spend, error)
 	SpendPeriods(ctx context.Context, bounds []state.PeriodBounds) (map[state.RoleKey][]state.Spend, []state.Spend, error)
 	EarliestUsage(ctx context.Context) (time.Time, bool, error)
@@ -487,11 +492,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	}
 	snap.Issues = t.issueViews(ctx, running, ended, fail)
 
-	ended24, err := t.s.State.EndedSince(ctx, now.Add(-DoneWindow))
-	if err != nil {
-		fail("ended jobs 24h", err)
-	}
-	snap.Finished = t.finishedViews(ctx, running, ended24, snap.Issues, fail)
+	snap.Finished = t.finishedViews(ctx, now, fail)
 
 	per, repo, err := t.s.State.SpendSince(ctx, snap.DayFrom)
 	if err != nil {
@@ -732,58 +733,34 @@ func (t *Taker) issueCost(ctx context.Context, n int, key string, cacheable bool
 	return total
 }
 
-// finishedViews lists issues whose latest job ended done within the window
-// (ended is already limited to it), newest first. An issue with a running job
-// is not finished. The cost of an issue already in today is taken from it, so
-// the shared cost cache is not keyed by two different job sets.
-func (t *Taker) finishedViews(ctx context.Context, running, ended []state.Job, today []IssueView, fail func(string, error)) []FinishedView {
-	type agg struct {
-		jobs   int
-		latest state.Job
-		key    string
-	}
-	by := map[int]*agg{}
-	add := func(j state.Job) {
-		if j.Issue == 0 {
-			return
-		}
-		a := by[j.Issue]
-		if a == nil {
-			a = &agg{}
-			by[j.Issue] = a
-		}
-		a.jobs++
-		if j.UpdatedAt.After(a.latest.UpdatedAt) || a.latest.ID == "" {
-			a.latest = j
-		}
-		a.key += fmt.Sprintf("%s@%d;", j.ID, j.UpdatedAt.UnixNano())
-	}
-	for _, j := range ended {
-		add(j)
-	}
-	for _, j := range running {
-		add(j)
-	}
-	known := map[int]*float64{}
-	for _, v := range today {
-		known[v.Issue] = v.CostUSD
+// finishedViews lists issues closed as completed within the window ending at
+// now, newest closed first. An issue counts when it carries an ard: label or
+// has job records. Cost is the issue's total over all jobs and stages.
+func (t *Taker) finishedViews(ctx context.Context, now time.Time, fail func(string, error)) []FinishedView {
+	if t.s.Issues == nil {
+		return nil
 	}
 	var out []FinishedView
-	for n, a := range by {
-		if a.latest.Status != state.StatusDone {
+	for _, c := range t.s.Issues.Closed() {
+		if c.StateReason != "completed" || c.ClosedAt.IsZero() ||
+			!c.ClosedAt.After(now.Add(-DoneWindow)) || c.ClosedAt.After(now) {
 			continue
 		}
-		cost, ok := known[n]
-		if !ok {
-			cost = t.issueCost(ctx, n, a.key, true, fail)
+		st, err := t.s.State.IssueJobStats(ctx, c.Number)
+		if err != nil {
+			fail(fmt.Sprintf("job stats #%d", c.Number), err)
+			continue
 		}
-		out = append(out, FinishedView{Issue: n, Jobs: a.jobs, EndedAt: a.latest.EndedAt,
-			State:   fmt.Sprintf("%s:%s %s", a.latest.Stage, a.latest.Role, a.latest.Status),
-			CostUSD: cost})
+		if len(c.Labels) == 0 && st.Total == 0 {
+			continue
+		}
+		key := fmt.Sprintf("closed:%d@%d", st.Total, st.FirstAt.UnixNano())
+		out = append(out, FinishedView{Issue: c.Number, Title: c.Title, Jobs: st.Total, StageJobs: st.ByStage,
+			CostUSD: t.issueCost(ctx, c.Number, key, true, fail), ClosedAt: c.ClosedAt, FirstJobAt: st.FirstAt, MergedPR: st.PR})
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if !out[i].EndedAt.Equal(out[j].EndedAt) {
-			return out[i].EndedAt.After(out[j].EndedAt)
+		if !out[i].ClosedAt.Equal(out[j].ClosedAt) {
+			return out[i].ClosedAt.After(out[j].ClosedAt)
 		}
 		return out[i].Issue < out[j].Issue
 	})

@@ -275,3 +275,13 @@ func TestPRHoldsLinkIssue(t *testing.T) {
 		t.Errorf("unlinked hold = %+v", h)
 	}
 }
+
+func TestReplaceClosedKeepsCloseFields(t *testing.T) {
+	c := NewIssueCache()
+	at := time.Date(2026, 3, 10, 1, 2, 3, 0, time.UTC)
+	c.ReplaceClosed([]CachedIssue{{Number: 5, ClosedAt: at, StateReason: "completed"}})
+	got := c.Closed()
+	if len(got) != 1 || !got[0].ClosedAt.Equal(at) || got[0].StateReason != "completed" {
+		t.Fatalf("closed = %+v", got)
+	}
+}

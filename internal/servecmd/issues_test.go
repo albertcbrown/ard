@@ -183,3 +183,14 @@ func TestIssuesLoopIgnoresPausedAndDryRun(t *testing.T) {
 		}
 	})
 }
+
+func TestCachedIssueKeepsCloseFields(t *testing.T) {
+	at := time.Date(2026, 3, 10, 1, 2, 3, 0, time.UTC)
+	c := cachedIssue(github.Issue{Number: 4, StateReason: github.ReasonCompleted, ClosedAt: &at})
+	if !c.ClosedAt.Equal(at) || c.StateReason != "completed" {
+		t.Errorf("cached = %+v", c)
+	}
+	if o := cachedIssue(github.Issue{Number: 5}); !o.ClosedAt.IsZero() || o.StateReason != "" {
+		t.Errorf("open = %+v", o)
+	}
+}

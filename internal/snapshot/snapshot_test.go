@@ -3,6 +3,7 @@ package snapshot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/build"
 	"io"
 	"log/slog"
@@ -60,6 +61,7 @@ type fakeState struct {
 	counts         map[state.RoleKey]state.JobCounts
 	countsErr      error
 	countCalls     int
+	stats          map[int]state.IssueJobStats
 }
 
 func (f *fakeState) RunningJobs(context.Context) ([]state.Job, error) { return f.running, nil }
@@ -85,6 +87,9 @@ func (f *fakeState) IssueUsage(_ context.Context, n int) (map[string]state.JobUs
 		return nil, f.err
 	}
 	return f.issue[n], nil
+}
+func (f *fakeState) IssueJobStats(_ context.Context, n int) (state.IssueJobStats, error) {
+	return f.stats[n], nil
 }
 func (f *fakeState) SpendSince(context.Context, time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
 	return f.per, f.repo, nil
@@ -298,23 +303,23 @@ func TestIssuesAndCache(t *testing.T) {
 		t.Errorf("issue 3 = %+v", i)
 	}
 	// Finished issue is cached; the running one is re-read each time.
-	if n := fs.issueCalls.Load(); n != 3 {
-		t.Fatalf("first take: IssueUsage calls = %d, want 3 (running #3, #5, and #6 which finished within 24h)", n)
+	if n := fs.issueCalls.Load(); n != 2 {
+		t.Fatalf("first take: IssueUsage calls = %d, want 2 (#3 and #5)", n)
 	}
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 4 {
-		t.Errorf("second take: IssueUsage calls = %d, want 4 (only the running issue)", n)
+	if n := fs.issueCalls.Load(); n != 3 {
+		t.Errorf("second take: IssueUsage calls = %d, want 3 (only the running issue)", n)
 	}
 	tk.Invalidate(5)
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 6 {
-		t.Errorf("after Invalidate: IssueUsage calls = %d, want 6", n)
+	if n := fs.issueCalls.Load(); n != 5 {
+		t.Errorf("after Invalidate: IssueUsage calls = %d, want 5", n)
 	}
 	// A changed job invalidates the cache on its own.
 	fs.ended[0].UpdatedAt = now
 	tk.Take(context.Background())
-	if n := fs.issueCalls.Load(); n != 8 {
-		t.Errorf("after job update: IssueUsage calls = %d, want 8", n)
+	if n := fs.issueCalls.Load(); n != 7 {
+		t.Errorf("after job update: IssueUsage calls = %d, want 7", n)
 	}
 }
 
@@ -548,42 +553,49 @@ func TestPoolWaitingItems(t *testing.T) {
 	}
 }
 
-func TestFinishedWindow(t *testing.T) {
-	// Just after midnight, so the in-window jobs ended the previous calendar day.
+func TestFinishedViews(t *testing.T) {
 	at := time.Date(2026, 3, 10, 0, 30, 0, 0, time.UTC)
-	job := func(id string, issue int, st state.Status, ago time.Duration) state.Job {
-		return state.Job{ID: id, Stage: "worker", Role: "engineer", Issue: issue, Status: st, EndedAt: at.Add(-ago), UpdatedAt: at.Add(-ago)}
+	ic := NewIssueCache()
+	closed := func(n int, reason string, ago time.Duration, lbl ...string) CachedIssue {
+		return CachedIssue{Number: n, Title: "t", Labels: lbl, StateReason: reason, ClosedAt: at.Add(-ago)}
 	}
+	ic.ReplaceClosed([]CachedIssue{
+		closed(1, "completed", 23*time.Hour+59*time.Minute, "ard:done"),
+		closed(2, "completed", 24*time.Hour+time.Minute, "ard:done"),
+		closed(3, "not_planned", time.Hour, "ard:done"),
+		closed(4, "duplicate", time.Hour, "ard:done"),
+		closed(5, "completed", 2*time.Hour),             // no label, no jobs
+		closed(6, "completed", time.Hour),               // jobs only, no label
+		closed(7, "completed", 30*time.Minute, "ard:x"), // newest, no PR
+	})
+	first := at.Add(-5 * time.Hour)
 	fs := &fakeState{
-		running: []state.Job{{ID: "R", Stage: "worker", Role: "engineer", Issue: 4, Status: state.StatusRunning, UpdatedAt: at}},
-		ended: []state.Job{
-			job("A", 1, state.StatusDone, 23*time.Hour+59*time.Minute),
-			job("B", 2, state.StatusDone, 24*time.Hour),
-			job("C", 3, state.StatusDone, 24*time.Hour+time.Minute),
-			job("D", 4, state.StatusDone, time.Hour), // a later job is running
-			job("E", 5, state.StatusDone, 5*time.Hour),
-			job("F", 5, state.StatusFailed, 2*time.Hour), // latest failed
-			job("G", 6, state.StatusDone, 2*time.Hour),
+		// Open issue 8 has a done task in the window; it must not appear.
+		ended: []state.Job{{ID: "O", Stage: "worker", Role: "engineer", Issue: 8, Status: state.StatusDone, EndedAt: at.Add(-time.Hour), UpdatedAt: at.Add(-time.Hour)}},
+		stats: map[int]state.IssueJobStats{
+			1: {Total: 9, FirstAt: first, PR: 761, ByStage: map[string]int{"triage": 2, "worker": 3, "review": 4}},
+			6: {Total: 1, FirstAt: first, PR: 3, ByStage: map[string]int{"worker": 1}},
+			7: {Total: 1, FirstAt: first, ByStage: map[string]int{"triage": 1}},
+		},
+		issue: map[int]map[string]state.JobUsage{
+			1: {"T": {CostUSD: f64(0.5)}, "W": {CostUSD: f64(1)}, "R": {CostUSD: f64(0.25)}, "F": {CostUSD: f64(0.25)}},
 		},
 	}
-	tk := New(Sources{State: fs, Now: func() time.Time { return at }})
+	tk := New(Sources{State: fs, Issues: ic, Now: func() time.Time { return at }})
 	snap := tk.Take(context.Background())
-	if want := at.Add(-DoneWindow); !fs.since24.Equal(want) {
-		t.Errorf("window start = %v, want %v", fs.since24, want)
-	}
 	var got []int
 	for _, v := range snap.Finished {
 		got = append(got, v.Issue)
 	}
-	// Newest first: 6 (2h), 4 excluded (running), 1 (23h59m), 2 (24h, boundary in); 3 out; 5 failed.
-	want := []int{6, 1, 2}
-	if len(got) != len(want) {
-		t.Fatalf("finished = %v, want %v", got, want)
+	if want := []int{7, 6, 1}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("finished = %v, want %v (newest closed first)", got, want)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("finished = %v, want %v", got, want)
-		}
+	v := snap.Finished[2]
+	if v.CostUSD == nil || *v.CostUSD != 2 || v.MergedPR != 761 || v.Jobs != 9 || v.StageJobs["review"] != 4 || !v.FirstJobAt.Equal(first) {
+		t.Errorf("issue 1 = %+v", v)
+	}
+	if v := snap.Finished[0]; v.MergedPR != 0 || v.CostUSD != nil {
+		t.Errorf("issue 7 = %+v, want no PR and no cost", v)
 	}
 	if !snap.DayFrom.Equal(time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("DayFrom = %v: budget day must stay the display-zone day", snap.DayFrom)
