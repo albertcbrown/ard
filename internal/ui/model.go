@@ -41,7 +41,8 @@ type Model struct {
 	focus          dashBoxID      // view 1: the focused box
 	boxSel         [boxCount]int  // view 1: selected row of each box
 	dashNav        []dashNavEntry // view 1: focus and selections to restore on esc
-	view           int            // active view, 1..5
+	view           int            // active view, 1..6
+	il             ilState        // view 6: issue list search, filters, sort and selection
 	calmSel        int            // selected item of the calm view
 	calmOpen       bool           // calm view card expanded
 	sized          bool           // a WindowSizeMsg has arrived
@@ -195,7 +196,7 @@ type snapMsg snapshot.Snapshot
 const RefreshEvery = time.Second
 
 // viewNames are the names of views 1..5.
-var viewNames = [5]string{"Dashboard", "Issues", "Master-detail", "Timeline", "Calm"}
+var viewNames = [6]string{"Dashboard", "Agents", "Master-detail", "Timeline", "Calm", "Issue list"}
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {

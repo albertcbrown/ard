@@ -1,5 +1,5 @@
 ╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
-║ Issues (view 2): every ard issue by stage. Keys act on the selected card.    ║
+║ Agents (view 2): what each agent does, by stage. Keys act on the selected c… ║
 ║ Anything that changes GitHub asks first.                              v0.1.2 ║
 ║                                                                              ║
 ║ Move                                                                         ║
@@ -15,10 +15,10 @@
 ║   a              approve the plan (cards waiting for approval only)          ║
 ║   t              retry a failed issue: clear ard:executor:failed             ║
 ║ Choose what you see                                                          ║
+║   /              search and filter issues: jumps to the Issue list (view 6)  ║
 ║   n              wake this column's loop (Scanners: run the scanner, y/N)    ║
 ║   R              reload the issues from GitHub now                           ║
 ║ Everywhere                                                                   ║
-║   1-5 tab        switch view     c  config     p  pause / unpause            ║
+║   1-6 tab        switch view     c  config     p  pause / unpause            ║
 ║   + / -          more / fewer job slots       r  redraw     q  quit          ║
-║                                                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

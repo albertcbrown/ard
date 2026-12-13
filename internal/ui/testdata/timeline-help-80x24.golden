@@ -15,7 +15,7 @@
 ║   a              approve the plan (needs an issue waiting for approval)      ║
 ║   These four act on the issue selected in views 2 and 3, not the highlighte… ║
 ║ Other                                                                        ║
-║   1-5  tab/shift+tab   switch view     c  config     p  pause / unpause      ║
+║   1-6  tab/shift+tab   switch view     c  config     p  pause / unpause      ║
 ║   + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  sto… ║
 ║   ?  close help                                                              ║
 ║   Unlike view 2: enter explains instead of opening the issue; n, R, w, left… ║

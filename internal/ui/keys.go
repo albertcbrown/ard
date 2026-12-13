@@ -50,6 +50,11 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.view == 6 && (m.il.searching || m.il.bar) && !m.cfgScreen && !m.help && !m.detail && !m.jobPage && !m.scPage &&
+		!m.confirmQuit && m.confirmHold == nil && m.confirmApprove == nil && m.confirmRunNow == nil && !m.confirmUnpause {
+		m.issueListKey(k) // search and the filter bar swallow every key: q and digits are text
+		return m, nil
+	}
 	if key == "r" || key == "ctrl+l" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}
@@ -173,8 +178,15 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.view == 2 && key == "n" {
 		return m, m.stageWake()
 	}
-	if key == "R" && m.view == 2 { // view 6 (issue list) joins in #780
+	if key == "R" && (m.view == 2 || m.view == 6) {
 		return m, m.reloadKey()
+	}
+	if m.view == 2 && key == "/" { // search lives on the issue list
+		m.view, m.il.searching = 6, true
+		return m, nil
+	}
+	if m.view == 6 && m.issueListKey(k) {
+		return m, nil
 	}
 	if m.view == 2 && m.stageKey(key) {
 		return m, nil
@@ -210,12 +222,12 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	switch key {
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6":
 		m.view = int(key[0] - '0')
 	case "tab":
-		m.view = m.view%5 + 1
+		m.view = m.view%6 + 1
 	case "shift+tab":
-		m.view = (m.view+3)%5 + 1
+		m.view = (m.view+4)%6 + 1
 	case "p":
 		m.pauseKey()
 	case "+", "=":
@@ -313,6 +325,9 @@ func (m *Model) retryKey(n int) {
 // selectedIssue is the issue the keys act on: the Do next card's item in view
 // 5, the selected row of the issue list otherwise. 0 means none.
 func (m Model) selectedIssue() int {
+	if m.view == 6 {
+		return m.ilSelected()
+	}
 	if m.view == 5 {
 		items := calmItems(m.snap)
 		if len(items) == 0 {

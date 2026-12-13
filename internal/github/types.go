@@ -43,6 +43,7 @@ type Issue struct {
 	StateReason StateReason
 	Author      string // login
 	Labels      []string
+	Assignees   []string // logins
 	IsPR        bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

@@ -35,6 +35,9 @@ func (m *Model) closeDetail() {
 	if m.view == 2 {
 		m.selectCardIssue(m.detailIssue)
 	}
+	if m.view == 6 {
+		m.selectListIssue(m.detailIssue)
+	}
 	m.move(0)
 }
 

@@ -28,6 +28,17 @@ func labelNames(ls []*gogh.Label) []string {
 	return out
 }
 
+// assigneeLogins returns the logins of the assignees, nil when there are none.
+func assigneeLogins(us []*gogh.User) []string {
+	var out []string
+	for _, u := range us {
+		if l := u.GetLogin(); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 func issueFrom(i *gogh.Issue) Issue {
 	is := Issue{
 		Number:      i.GetNumber(),
@@ -39,6 +50,7 @@ func issueFrom(i *gogh.Issue) Issue {
 		StateReason: StateReason(i.GetStateReason()),
 		Author:      login(i.User),
 		Labels:      labelNames(i.Labels),
+		Assignees:   assigneeLogins(i.Assignees),
 		IsPR:        i.IsPullRequest(),
 		CreatedAt:   i.GetCreatedAt().Time,
 		UpdatedAt:   i.GetUpdatedAt().Time,

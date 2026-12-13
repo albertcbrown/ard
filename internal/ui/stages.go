@@ -15,7 +15,7 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
-// Stage columns of view 2 (Issues).
+// Stage columns of view 2 (Agents).
 const (
 	stYou = iota
 	stIntake
@@ -473,7 +473,6 @@ func (m Model) stagesFooter() string {
 	if m.approve != nil {
 		parts = append(parts, "a approve")
 	}
-	// #744 adds "f filter" and "/ search" here.
 	parts = append(parts, "R reload", "? help")
 	return strings.Join(parts, "  ")
 }
@@ -856,7 +855,7 @@ func stageRow(boxes ...[]string) []string {
 	return out
 }
 
-// renderStages draws view 2 (Issues): wide at 140+ columns, two-column stack at 100,
+// renderStages draws view 2 (Agents): wide at 140+ columns, two-column stack at 100,
 // the stage strip below that.
 func renderStages(m Model, bodyH int) []string {
 	cols := buildStages(m.snap, m.clock())

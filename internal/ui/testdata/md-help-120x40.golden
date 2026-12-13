@@ -4,7 +4,7 @@
 ║                                                                                                                      ║
 ║ Move                                                                                                                 ║
 ║   j/k  down/up   next / previous issue (on the Log tab only j/k move)                                                ║
-║   1-5  tab/shift+tab   switch view / next or previous view                                                           ║
+║   1-6  tab/shift+tab   switch view / next or previous view                                                           ║
 ║ Look                                                                                                                 ║
 ║   enter          open the issue page; esc comes back (needs an issue)                                                ║
 ║   [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)                                           ║

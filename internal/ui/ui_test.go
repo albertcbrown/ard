@@ -240,8 +240,8 @@ func TestFrameBrandAndView(t *testing.T) {
 		t.Error("default view is not 3")
 	}
 	m = model(120, 24, fixed())
-	m.view = 6 // views 1-5 have their own footers
-	for _, want := range []string{"1-5 views", "tab", "? help", "c config", "r redraw"} {
+	m.view = 7 // views 1-6 have their own footers
+	for _, want := range []string{"1-6 views", "tab", "? help", "c config", "r redraw"} {
 		if !strings.Contains(Render(m), want) {
 			t.Errorf("hint %q missing", want)
 		}
@@ -520,21 +520,21 @@ func TestViewAndRedrawKeys(t *testing.T) {
 	if m.view != 3 {
 		t.Fatalf("default view %d", m.view)
 	}
-	for _, k := range []string{"1", "2", "3", "4", "5"} {
+	for _, k := range []string{"1", "2", "3", "4", "5", "6"} {
 		m, _ = send(m, k)
 		if want := int(k[0] - '0'); m.view != want {
 			t.Errorf("%s: view %d", k, m.view)
 		}
 	}
 	m.view = 3
-	for _, want := range []int{4, 5, 1, 2} {
+	for _, want := range []int{4, 5, 6, 1} {
 		m, _ = press2(m, tea.KeyPressMsg{Code: tea.KeyTab})
 		if m.view != want {
 			t.Errorf("tab: view %d, want %d", m.view, want)
 		}
 	}
 	m.view = 3
-	for _, want := range []int{2, 1, 5, 4} {
+	for _, want := range []int{2, 1, 6, 5} {
 		m, _ = press2(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 		if m.view != want {
 			t.Errorf("shift+tab: view %d, want %d", m.view, want)
@@ -639,7 +639,7 @@ func sharedBody(m Model) string {
 }
 
 func TestHeaderViewNames(t *testing.T) {
-	want := []string{"[1 Dashboard]", "[2 Issues]", "[3 Master-detail]", "[4 Timeline]", "[5 Calm]"}
+	want := []string{"[1 Dashboard]", "[2 Agents]", "[3 Master-detail]", "[4 Timeline]", "[5 Calm]", "[6 Issue list]"}
 	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 45}} {
 		for i, label := range want {
 			m := model(sz[0], sz[1], fixed())
@@ -653,8 +653,8 @@ func TestHeaderViewNames(t *testing.T) {
 
 func TestHelpNamesViews(t *testing.T) {
 	m := model(120, 40, fixed())
-	m.view, m.help = 6, true // no page help: the shared text
-	if out := ansi.Strip(Render(m)); !strings.Contains(out, "2 Issues") {
+	m.view, m.help = 7, true // no page help: the shared text
+	if out := ansi.Strip(Render(m)); !strings.Contains(out, "2 Agents") {
 		t.Errorf("help does not name view 2:\n%s", out)
 	}
 }
