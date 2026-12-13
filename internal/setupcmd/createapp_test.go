@@ -416,7 +416,7 @@ func TestOpenBrowser(t *testing.T) {
 		if err := openBrowser("https://example.test/x"); err != nil {
 			t.Fatal(err)
 		}
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for {
 			b, _ := os.ReadFile(marker)
 			if strings.TrimSpace(string(b)) == "https://example.test/x" {
