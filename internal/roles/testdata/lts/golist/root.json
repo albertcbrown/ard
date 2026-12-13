@@ -1,0 +1,38 @@
+{
+	"Path": "example.com/app",
+	"Main": true,
+	"Dir": "/repo",
+	"GoMod": "/repo/go.mod",
+	"GoVersion": "1.21"
+}
+{
+	"Path": "github.com/x/y",
+	"Version": "v1.2.0",
+	"Time": "2024-01-02T03:04:05Z",
+	"Update": {
+		"Path": "github.com/x/y",
+		"Version": "v1.3.1",
+		"Time": "2024-06-02T03:04:05Z"
+	}
+}
+{
+	"Path": "github.com/ind/irect",
+	"Version": "v0.1.0",
+	"Update": {
+		"Path": "github.com/ind/irect",
+		"Version": "v0.2.0"
+	},
+	"Indirect": true
+}
+{
+	"Path": "github.com/cur/rent",
+	"Version": "v2.0.0"
+}
+{
+	"Path": "github.com/loc/al",
+	"Version": "v0.0.0-00010101000000-000000000000",
+	"Replace": {
+		"Path": "../al",
+		"Dir": "/repo/../al"
+	}
+}
