@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,12 @@ func busyStages() snapshot.Snapshot {
 		{JobID: "b", Issue: 240, PR: 7, Stage: "review", Role: "eng-review", Title: "limits: pause/resume", Elapsed: 96 * time.Second},
 	}
 	s.Queued = []snapshot.QueuedETAView{{Class: "review", Role: "eng-review", Count: 1}}
+	s.Pool.Waiting = []snapshot.Waiting{
+		{Class: "worker", Role: "engineer", Reason: snapshot.ReasonSlot, Count: 2, Items: []snapshot.WaitingItem{
+			{Issue: 700, Since: t0.Add(-5 * time.Minute), Priority: "p1"}, {Issue: 701, Since: t0.Add(-90 * time.Minute), Priority: "p2"}}},
+		{Class: "worker", Role: "engineer", Reason: snapshot.ReasonBudget, Count: 1, Items: []snapshot.WaitingItem{{Issue: 702, Since: t0.Add(-30 * time.Second)}}},
+		{Class: "review", Role: "eng-review", Reason: snapshot.ReasonSlot, Count: 1, More: 4, Items: []snapshot.WaitingItem{{PR: 9, Since: t0.Add(-2 * time.Minute)}}},
+	}
 	s.Queue = []snapshot.QueueItem{
 		{Issue: 659, Title: "flaky lock test -race", Role: "engineer", PlanURL: "https://github.com/o/r/blob/main/.ard/659/plan.md"},
 		{Issue: 660, Title: "committer: push retry", Role: "engineer"},
@@ -39,7 +46,7 @@ func busyStages() snapshot.Snapshot {
 	}
 	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}}
 	s.Issues = []snapshot.IssueView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2}}
-	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}}
+	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}, {Number: 700, Title: "retry the webhook"}, {Number: 701, Title: "docs: view 2"}}
 	return s
 }
 
@@ -231,14 +238,14 @@ func TestCardRows(t *testing.T) {
 		W     int
 		lines int
 	}{
-		{"w20", c(nil), 20, 4}, {"w36", c(nil), 36, 4}, {"w37", c(nil), 37, 3}, {"w50", c(nil), 50, 3},
-		{"w51", c(nil), 51, 2}, {"w62", c(nil), 62, 2}, {"w63", c(nil), 63, 1}, {"w77", c(nil), 77, 1}, {"w120", c(nil), 120, 1},
+		{"w20", c(nil), 20, 4}, {"w38", c(nil), 38, 4}, {"w39", c(nil), 39, 3}, {"w52", c(nil), 52, 3},
+		{"w53", c(nil), 53, 2}, {"w64", c(nil), 64, 2}, {"w65", c(nil), 65, 1}, {"w77", c(nil), 77, 1}, {"w120", c(nil), 120, 1},
 		{"long", long, 120, 1}, {"long-w40", long, 40, 3},
 		{"6digit", c(func(x *stageCard) { x.Issue = 123456 }), 77, 1},
 		{"pr", c(func(x *stageCard) { x.Issue, x.PR = 0, 12345 }), 77, 1},
 		{"noworker", c(func(x *stageCard) { x.Worker = "" }), 77, 1},
 		{"nocost", c(func(x *stageCard) { x.Cost = nil }), 77, 1},
-		{"status20", c(func(x *stageCard) { x.State = strings.Repeat("s", 20) }), 77, 1},
+		{"status30", c(func(x *stageCard) { x.State = strings.Repeat("s", 30) }), 77, 1},
 		{"hostile", hostile, 45, 3}, {"hostile-wide", hostile, 100, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -263,9 +270,9 @@ func TestCardRows(t *testing.T) {
 	if got := plainRows(c(nil), fw, 22, false); strings.Join(got, "|") != "  ● #56  running|    engineer|    $0.09|    kimi agent adapter" {
 		t.Errorf("4-row: %q", got)
 	}
-	dash := c(func(x *stageCard) { x.Worker, x.Cost = "", nil; x.State = strings.Repeat("s", 20) })
+	dash := c(func(x *stageCard) { x.Worker, x.Cost = "", nil; x.State = strings.Repeat("s", 30) })
 	got := plainRows(dash, colWidths([]stageCard{dash}), 77, false)
-	if !strings.Contains(got[0], "#56  -  "+strings.Repeat("s", 13)+"…  -  ") {
+	if !strings.Contains(got[0], "#56  -  "+strings.Repeat("s", 15)+"…  -  ") {
 		t.Errorf("dashes and status cut: %q", got[0])
 	}
 	got = plainRows(long, colWidths([]stageCard{long}), 40, false)
@@ -365,7 +372,7 @@ func TestStagesBands(t *testing.T) {
 	// W is the Work column's content width: its box width minus 3. Bands come
 	// from the column's own field widths, so the busy fixture's short fields
 	// get more room than the worst case (the 4-row band is in TestCardRows).
-	for _, c := range []struct{ w, rows int }{{80, 1}, {120, 1}, {160, 3}, {200, 3}} {
+	for _, c := range []struct{ w, rows int }{{80, 1}, {120, 1}, {160, 4}, {200, 4}} {
 		cols := buildStages(busyStages(), busyStages().TakenAt)
 		cw := c.w
 		switch {
@@ -512,7 +519,10 @@ func TestBuildStagesRolePrefix(t *testing.T) {
 			{Issue: 1, Stage: "scanner", Role: "cve"},
 			{Issue: 2, Stage: "worker", Role: "engineer"},
 		},
-		Queued: []snapshot.QueuedETAView{{Class: "review", Role: "eng-review", Count: 1}, {Class: "triage", Role: "lead", Count: 1}},
+		Pool: snapshot.PoolView{Waiting: []snapshot.Waiting{
+			{Class: "review", Role: "eng-review", Reason: snapshot.ReasonSlot, Count: 1, Items: []snapshot.WaitingItem{{PR: 5}}},
+			{Class: "triage", Role: "lead", Reason: snapshot.ReasonSlot, Count: 1, Items: []snapshot.WaitingItem{{Issue: 3}}},
+		}},
 	}
 	cols := buildStages(s, s.TakenAt)
 	got := func(col int) (w []string) {
@@ -521,10 +531,10 @@ func TestBuildStagesRolePrefix(t *testing.T) {
 		}
 		return
 	}
-	if g := got(stIntake); len(g) != 1 || g[0] != "cve" {
+	if g := got(stIntake); len(g) != 2 || g[0] != "cve" || g[1] != "lead" {
 		t.Errorf("intake: %v", g)
 	}
-	if g := got(stWork); len(g) != 2 || g[0] != "engineer" || g[1] != "triage:lead" {
+	if g := got(stWork); len(g) != 1 || g[0] != "engineer" {
 		t.Errorf("work: %v", g)
 	}
 	if g := got(stReview); len(g) != 1 || g[0] != "eng-review" {
@@ -660,5 +670,50 @@ func TestRunNowOnIntake(t *testing.T) {
 	m.stage = stIntake
 	if _, cmd = send(m, "n"); cmd != nil {
 		t.Fatal("nil runNow must do nothing")
+	}
+}
+
+func TestStagesPendingCards(t *testing.T) {
+	s := busyStages()
+	cols := buildStages(s, s.TakenAt)
+	want := map[int][]string{
+		stWork:   {"#700 pending 1st", "#701 pending 2nd", "#702 pending · budget"},
+		stReview: {"PR#9 pending 1st", "queue +4 more"},
+	}
+	for col, w := range want {
+		var got []string
+		for _, c := range cols[col].Cards {
+			if c.Mark == '~' {
+				got = append(got, cardRef(c)+" "+c.State)
+			}
+			if strings.Contains(c.State, "queued") || strings.Contains(c.Title, "waiting for a slot") {
+				t.Errorf("grouped card left: %+v", c)
+			}
+		}
+		if strings.Join(got, "|") != strings.Join(w, "|") {
+			t.Errorf("col %d: %v, want %v", col, got, w)
+		}
+	}
+	if c := cols[stWork].Cards[1]; c.Title != "waited 5m · retry the webhook" {
+		t.Errorf("title = %q", c.Title)
+	}
+	if got := sectionTitle("Work", cols[stWork].Cards); got != "Work (1 running · 3 pending)" {
+		t.Errorf("title = %q", got)
+	}
+	if stageMarkStyle['~'].GetForeground() == stageMarkStyle['●'].GetForeground() || stageMarkStyle['~'].GetForeground() == stageMarkStyle['!'].GetForeground() {
+		t.Error("pending, running and failed marks share a colour")
+	}
+	m := stagesModel(200, 60, s)
+	m.stage, m.card = stWork, 1
+	if m.cardIssue() != 700 {
+		t.Errorf("cardIssue = %d", m.cardIssue())
+	}
+	if !strings.Contains(ansi.Strip(Render(m)), "Work (1 running · 3 pending)") {
+		t.Error("column title lacks counts")
+	}
+	for i, w := range map[int]string{0: "1st", 1: "2nd", 10: "11th", 21: "22nd", 112: "113th"} {
+		if got := ordinal(i + 1); got != strconv.Itoa(i+1)+w[len(w)-2:] {
+			t.Errorf("ordinal(%d) = %q", i+1, got)
+		}
 	}
 }
