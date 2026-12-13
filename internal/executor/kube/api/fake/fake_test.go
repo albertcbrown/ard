@@ -17,6 +17,13 @@ func pod(name string, labels map[string]string) *api.Pod {
 	return &api.Pod{Meta: api.ObjectMeta{Name: name, Labels: labels}}
 }
 
+func mustCreate(t *testing.T, f *Fake, ns string, p *api.Pod) {
+	t.Helper()
+	if _, err := f.CreatePod(ctx, ns, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	f := New()
 	p, err := f.CreatePod(ctx, "ns", pod("a", nil))
@@ -62,7 +69,7 @@ func TestSecrets(t *testing.T) {
 
 func TestEvict(t *testing.T) {
 	f := New()
-	f.CreatePod(ctx, "ns", pod("a", nil))
+	mustCreate(t, f, "ns", pod("a", nil))
 	if err := f.Evict("ns", "a"); err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +81,13 @@ func TestEvict(t *testing.T) {
 
 func TestSetContainer(t *testing.T) {
 	f := New()
-	f.CreatePod(ctx, "ns", pod("a", nil))
-	f.SetContainer("ns", "a", "agent", api.ContainerState{Running: &api.StateRunning{}})
-	f.SetContainer("ns", "a", "agent", api.ContainerState{Terminated: &api.StateTerminated{ExitCode: 3}})
+	mustCreate(t, f, "ns", pod("a", nil))
+	if err := f.SetContainer("ns", "a", "agent", api.ContainerState{Running: &api.StateRunning{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetContainer("ns", "a", "agent", api.ContainerState{Terminated: &api.StateTerminated{ExitCode: 3}}); err != nil {
+		t.Fatal(err)
+	}
 	p, _ := f.GetPod(ctx, "ns", "a")
 	if len(p.Status.ContainerStatuses) != 1 || p.Status.ContainerStatuses[0].State.Terminated.ExitCode != 3 {
 		t.Fatalf("status %+v", p.Status)
@@ -85,7 +96,11 @@ func TestSetContainer(t *testing.T) {
 
 func readAll(t *testing.T, rc io.ReadCloser) string {
 	t.Helper()
-	defer rc.Close()
+	defer func() {
+		if err := rc.Close(); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	}()
 	b, _ := io.ReadAll(rc)
 	return string(b)
 }
@@ -93,7 +108,7 @@ func readAll(t *testing.T, rc io.ReadCloser) string {
 func TestLogsResume(t *testing.T) {
 	f := New()
 	f.LogLimit = 2
-	f.CreatePod(ctx, "ns", pod("a", nil))
+	mustCreate(t, f, "ns", pod("a", nil))
 	f.SetLogs("ns", "a", "agent", []string{"one", "two", "three"})
 	rc, err := f.PodLogs(ctx, "ns", "a", "agent", time.Time{})
 	if err != nil {
@@ -118,11 +133,13 @@ func TestInjectedErrAndCalls(t *testing.T) {
 	f := New()
 	boom := errors.New("boom")
 	f.Err["GetPod"] = boom
-	f.CreatePod(ctx, "ns", pod("a", nil))
+	mustCreate(t, f, "ns", pod("a", nil))
 	if _, err := f.GetPod(ctx, "ns", "a"); err != boom {
 		t.Fatalf("err %v", err)
 	}
-	f.ListPods(ctx, "ns", "")
+	if _, err := f.ListPods(ctx, "ns", ""); err != nil {
+		t.Fatal(err)
+	}
 	got := strings.Join(f.Calls(), ",")
 	if got != "CreatePod,GetPod,ListPods" {
 		t.Fatalf("calls %s", got)
@@ -131,9 +148,9 @@ func TestInjectedErrAndCalls(t *testing.T) {
 
 func TestListSelector(t *testing.T) {
 	f := New()
-	f.CreatePod(ctx, "ns", pod("a", map[string]string{"app": "ard", "job": "1"}))
-	f.CreatePod(ctx, "ns", pod("b", map[string]string{"app": "ard", "job": "2"}))
-	f.CreatePod(ctx, "other", pod("c", map[string]string{"app": "ard"}))
+	mustCreate(t, f, "ns", pod("a", map[string]string{"app": "ard", "job": "1"}))
+	mustCreate(t, f, "ns", pod("b", map[string]string{"app": "ard", "job": "2"}))
+	mustCreate(t, f, "other", pod("c", map[string]string{"app": "ard"}))
 	for sel, want := range map[string]int{"": 2, "app=ard": 2, "app=ard,job=2": 1, "job=3": 0} {
 		got, err := f.ListPods(ctx, "ns", sel)
 		if err != nil || len(got) != want {
