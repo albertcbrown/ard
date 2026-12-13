@@ -861,6 +861,21 @@ func (s *Store) RecentJobs(ctx context.Context, limit int) ([]Job, error) {
 	return collectJobs(rows, "recent")
 }
 
+// IssueJobs returns every job of one issue, oldest first, with no cap
+// (RecentJobs loses older jobs of a long-lived issue). It returns nil for an
+// issue number that is not positive.
+func (s *Store) IssueJobs(ctx context.Context, issue int) ([]Job, error) {
+	if issue <= 0 {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs
+		WHERE issue = ? ORDER BY created_at ASC, id ASC`, issue)
+	if err != nil {
+		return nil, fmt.Errorf("list issue jobs: %w", err)
+	}
+	return collectJobs(rows, "issue")
+}
+
 // ScannerJobs returns the newest limit jobs of stage scanner and the given
 // role, newest first. It is a read-only query for the scanner page.
 func (s *Store) ScannerJobs(ctx context.Context, role string, limit int) ([]Job, error) {

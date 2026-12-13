@@ -21,6 +21,15 @@ type fakeJobs struct {
 	err   error
 	ferr  error
 	calls []string
+	// issueJobs is what IssueJobs returns; issueCalls counts its calls.
+	issueJobs  []IssueJob
+	issueErr   error
+	issueCalls []int
+}
+
+func (f *fakeJobs) IssueJobs(_ context.Context, n int) ([]IssueJob, error) {
+	f.issueCalls = append(f.issueCalls, n)
+	return f.issueJobs, f.issueErr
 }
 
 func (f *fakeJobs) Job(_ context.Context, id string) (JobFacts, []JobFile, error) {
@@ -91,7 +100,7 @@ func jpress(m Model, key string) (Model, tea.Cmd) {
 
 func jobModel(w, h int, src JobSource) Model {
 	m := pageModel(w, h, 3, "body").WithJobs(src)
-	m.detailJob = 2
+	m.detailJob, m.detailJobsFor = 2, 7 // the detail's issue jobs are not under test here
 	return m
 }
 
@@ -146,6 +155,7 @@ func TestJobPageInert(t *testing.T) {
 		t.Error("enter without a source must be inert")
 	}
 	m = pageModel(120, 40, 0, "b").WithJobs(baseJobs())
+	m.detailJobsFor = 7 // already loaded: only enter is under test
 	m, cmd = press(m, "enter")
 	if m.jobPage || cmd != nil {
 		t.Error("enter without jobs must be inert")
@@ -318,4 +328,62 @@ func TestJobPageGolden(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDetailLoadsIssueJobsOnOpenOnly(t *testing.T) {
+	src := baseJobs()
+	src.issueJobs = []IssueJob{{JobID: "a", Stage: "triage", Role: "lead", Status: "done", Attempt: 1}, {JobID: "b", Stage: "worker", Role: "engineer", Status: "running"}}
+	m := model(120, 40, detailSnap()).WithJobs(src)
+	m.view = 6
+	m, cmd := m.loadDetailJobs()
+	if cmd != nil || len(src.issueCalls) != 0 {
+		t.Fatal("no detail open: nothing to load")
+	}
+	m.openDetail(2)
+	m, cmd = m.loadDetailJobs()
+	if cmd == nil {
+		t.Fatal("opening the detail must start a load")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if len(src.issueCalls) != 1 || src.issueCalls[0] != 2 || len(m.detailJobs) != 2 {
+		t.Fatalf("calls %v, jobs %d", src.issueCalls, len(m.detailJobs))
+	}
+	// a snapshot tick and another key on the same page load nothing more
+	next, cmd = m.Update(snapMsg(m.snap))
+	m = next.(Model)
+	if cmd != nil {
+		if _, ok := cmd().(tickMsg); !ok && len(src.issueCalls) != 1 {
+			t.Error("snapshot tick loaded issue jobs")
+		}
+	}
+	m, cmd = m.loadDetailJobs()
+	if cmd != nil || len(src.issueCalls) != 1 {
+		t.Errorf("repeat load: calls %v", src.issueCalls)
+	}
+	// a stale message for another issue is ignored
+	next, _ = m.Update(issueJobsLoadedMsg{issue: 99, jobs: []IssueJob{{JobID: "z"}}})
+	m = next.(Model)
+	if len(m.detailJobs) != 2 {
+		t.Errorf("stale message replaced the jobs: %+v", m.detailJobs)
+	}
+	// closing resets, so reopening loads again
+	m.closeDetail()
+	if m.detailJobs != nil {
+		t.Error("closeDetail kept the jobs")
+	}
+}
+
+func TestDetailIssueJobsErrorHeld(t *testing.T) {
+	src := baseJobs()
+	src.issueErr = errors.New("db down")
+	m := model(120, 40, detailSnap()).WithJobs(src)
+	m.openDetail(2)
+	m, cmd := m.loadDetailJobs()
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.detailJobsErr != "db down" || m.detailJobs != nil {
+		t.Errorf("err %q jobs %v", m.detailJobsErr, m.detailJobs)
+	}
+	_ = m.View()
 }
