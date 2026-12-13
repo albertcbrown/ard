@@ -31,3 +31,30 @@ Download URL: `https://github.com/mikefarah/yq/releases/download/v4.54.3/<asset>
 
 - Hand-written, no network needed, in the documented shape of `go list -u -m -json all`: a stream of JSON objects with `Path`, `Version`, `Update{Path,Version}`, `Main`, `Indirect` and `Replace`. `root.json` is served for a `go.mod` at the repository root and `api.json` for the directory named `api`; the fake `go` in `internal/roles/lts_test.go` picks the file by the directory's base name.
 - A real capture is optional: run `go list -u -m -json all` in a small module and review it by hand before replacing a fixture.
+
+## JavaScript / TypeScript fixtures (`npm/`)
+
+- `pnpm-outdated.json` and `yarn-outdated.ndjson` are real outputs of `pnpm outdated --format json` (pnpm 12.28.0) and `yarn outdated --json` (yarn 1.22.22) on 2026-12-13, run without `node_modules` in a project with `left-pad@1.0.0` and `semver@^6.0.0`, so the tools do work from the lockfile alone. An undeclared `ms` entry was added by hand to test that names the manifest does not declare are ignored.
+- `npm outdated --json` is NOT used: without `node_modules` it omits `current` and skipped `semver` entirely in the same run. For npm projects the scanner reads the installed version from `package-lock.json` and asks the registry with `npm view <pkg> dist-tags.latest --json` and `npm view <pkg>@<range> version --json` (the last element is the version the range allows).
+- `registry.json` is hand-written: for each package, the `latest` dist-tag and the `wanted` result (a string, or an array as npm prints for several matches) that the fake `npm view` in `internal/roles/lts_test.go` serves. `package-lock.json` is a hand-written lockfile v3 in the documented shape.
+- A real capture is optional: rerun the commands above in a small project and review the diff by hand.
+
+## Node.js, pnpm and yarn pins (for `scanners/lts/Dockerfile`)
+
+Chosen on 2026-12-13 as the newest release at least two weeks old.
+
+| Tool | Version | Published | Checksum source |
+|---|---|---|---|
+| Node.js (with npm) | v26.13.1 (LTS Lithium) | 2026-11-10 | `https://nodejs.org/dist/v26.13.1/SHASUMS256.txt`, `node-v26.13.1-linux-{x64,arm64}.tar.xz` |
+| pnpm | v12.24.0 | 2026-11-26 | the `digest` field GitHub shows for each release asset (`pnpm-linux-{x64,arm64}.tar.gz`); pnpm publishes no checksum file. Also verified against the downloaded files. |
+| yarn classic | v1.22.22 | 2024 release | yarn publishes only GPG signatures, no checksum file. The sha256 is of `yarn-v1.22.22.tar.gz`, computed from the download on 2026-12-13. A reviewer should compare it with the signature or an independent download. |
+
+| Asset | SHA-256 |
+|---|---|
+| `node-v26.13.1-linux-x64.tar.xz` | `5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864` |
+| `node-v26.13.1-linux-arm64.tar.xz` | `89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd` |
+| `pnpm-linux-x64.tar.gz` | `1c67021e5203fb4c9cf11d9a4ade225417b299e6ef0316203e15b85cbe374585` |
+| `pnpm-linux-arm64.tar.gz` | `25d9b8ba9f192fa645240f4070380db80ce69b329aebd2b10155683dbb3e10ff` |
+| `yarn-v1.22.22.tar.gz` | `88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0` |
+
+bun is not pinned: the scanner skips bun projects with a stderr line.

@@ -18,10 +18,17 @@
 # go.mod directory, fingerprint outdated:go:<dir>:<module>, severity low (go
 # list -u only reports same-major updates).
 #
+# JavaScript / TypeScript works the same way (npm.jq, npmlock.jq): outdated direct
+# dependencies of each package.json directory, severity medium when a newer major
+# exists, fingerprint outdated:npm:<dir>:<package>. npm, pnpm and yarn classic are
+# supported; yarn berry and bun are skipped with a stderr line.
+#
 # Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml exists,
-# and go (from the base image) only when a go.mod exists. Network:
+# go (from the base image) only when a go.mod exists, and npm (with node), pnpm
+# or yarn only when a package.json needs them. Network:
 # https://endoflife.date/api/v1/products/<slug>, slugs from products.json
-# only; proxy.golang.org and sum.golang.org for `go list`. Exit codes: 0 success, 1 failure, 2 a required tool is
+# only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
+# yarn (no credentials, scripts off, caches in the temp dir). Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -132,6 +139,118 @@ while IFS= read -r f; do
     || die "go list failed in $d: $(head -n 1 "$tmp/golist.err" | cut -c1-300)"
   jq -c -n --arg dir "$d" --arg path "$p" --slurpfile gl "$tmp/golist.$n" -f "$dir/gomod.jq" >> "$tmp/deps.jsonl" \
     || die "cannot parse go list output for $p"
+done < "$tmp/files.txt"
+# 7. Outdated direct JavaScript / TypeScript dependencies, per package.json
+# directory (each workspace member is its own manifest). The package manager
+# comes from the nearest lockfile in the directory or an ancestor inside the
+# repository: package-lock.json / npm-shrinkwrap.json -> npm, pnpm-lock.yaml ->
+# pnpm, yarn.lock -> yarn classic. Yarn berry (.yarnrc.yml) and bun are skipped
+# with a stderr line, not a failure. Nothing is installed and no lifecycle
+# script runs: scripts are disabled, project .pnpmfile.cjs and .yarnrc (yarn-path)
+# are ignored, and corepack is unused. npm: `npm outdated` needs node_modules
+# to see the installed version, so the installed version is read from
+# package-lock.json and only registry metadata comes from `npm view`, run in an
+# empty directory so a project .npmrc is not read. Without any lockfile the
+# declared range is compared with the registry's latest. Tools exit 1 when
+# something is outdated: 0 or 1 with JSON on stdout is accepted, anything else
+# fails the run.
+jsenv() {
+  env -u NPM_TOKEN -u NODE_AUTH_TOKEN -u NPM_CONFIG_USERCONFIG \
+    HOME="$tmp/home" npm_config_cache="$tmp/npm-cache" npm_config_store_dir="$tmp/pnpm-store" \
+    YARN_CACHE_FOLDER="$tmp/yarn-cache" COREPACK_HOME="$tmp/corepack" \
+    npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false \
+    npm_config_update_notifier=false NO_UPDATE_NOTIFIER=1 \
+    npm_config_registry=https://registry.npmjs.org/ npm_config_userconfig="$tmp/npmrc.user" \
+    npm_config_globalconfig="$tmp/npmrc.global" npm_config_manage_package_manager_versions=false \
+    COREPACK_ENABLE_AUTO_PIN=0 CI=true "$@"
+}
+
+# jsrun <max exit> <label> <dir> <out> <cmd...>: run in <dir>, stdout to <out>.
+# Exit codes above <max exit>, and output that is not JSON, fail the run; exit 1
+# without any output does too.
+jsrun() {
+  maxrc=$1 label=$2 wd=$3 out=$4
+  shift 4
+  rc=0
+  ( cd "$wd" && jsenv "$@" > "$out" 2> "$tmp/js.err" ) || rc=$?
+  bad=0
+  [ "$rc" -le "$maxrc" ] || bad=1
+  [ "$rc" = 0 ] || [ -s "$out" ] || bad=1
+  [ ! -s "$out" ] || jq . "$out" >/dev/null 2>&1 || bad=1
+  [ "$bad" = 0 ] || die "$label failed (exit $rc): $(head -n 1 "$tmp/js.err" | cut -c1-300)"
+}
+
+# jslock <dir>: sets lockdir and lockfile to the nearest lockfile, or returns 1.
+jslock() {
+  l=$1
+  while :; do
+    for lf in package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb; do
+      if [ -f "$l/$lf" ] && [ ! -L "$l/$lf" ]; then lockdir=$l lockfile=$lf; return 0; fi
+    done
+    [ "$l" != . ] || return 1
+    l=$(dirname -- "$l")
+  done
+}
+
+mkdir -p "$tmp/home" "$tmp/neutral"
+: > "$tmp/npmrc.user"
+: > "$tmp/npmrc.global"
+nj=0
+while IFS= read -r f; do
+  case $f in */package.json) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  nj=$((nj + 1))
+  jq -e 'type == "object"' "$p" >/dev/null 2>&1 || die "cannot parse $p"
+  if jslock "$d"; then
+    case $lockfile in
+      package-lock.json|npm-shrinkwrap.json) mgr=npm ;;
+      pnpm-lock.yaml) mgr=pnpm ;;
+      yarn.lock) mgr=yarn ;;
+      *) echo "lts: skip $p: bun is not supported" >&2; continue ;;
+    esac
+    if [ "$mgr" = yarn ] && [ -f "$lockdir/.yarnrc.yml" ]; then
+      echo "lts: skip $p: yarn berry is not supported" >&2
+      continue
+    fi
+  else
+    mgr=registry lockdir=. lockfile=
+  fi
+  out="$tmp/js.$nj.json"
+  case $mgr in
+    pnpm)
+      need pnpm
+      jsrun 1 "pnpm outdated in $d" "$d" "$out" pnpm outdated --format json --ignore-pnpmfile --registry https://registry.npmjs.org/ ;;
+    yarn)
+      need yarn
+      jsrun 1 "yarn outdated in $d" "$d" "$out" yarn --no-default-rc --ignore-scripts --registry https://registry.npmjs.org/ outdated --json ;;
+    npm|registry)
+      if [ "$mgr" = npm ]; then
+        if [ "$lockdir" = "$d" ]; then rel=; else rel=${d#"$lockdir"/}; [ "$d" != . ] || rel=; fi
+        lj=$lockdir/$lockfile lockless=false
+      else
+        rel= lj=/dev/null lockless=true
+      fi
+      jq -c -n --arg rel "$rel" --argjson lockless "$lockless" --slurpfile m "$p" --slurpfile l "$lj" \
+        -f "$dir/npmlock.jq" > "$tmp/js.$nj.want" || die "cannot read dependencies of $p"
+      : > "$tmp/js.$nj.rows"
+      if [ -s "$tmp/js.$nj.want" ]; then need npm; fi
+      while IFS= read -r row; do
+        name=$(printf '%s' "$row" | jq -r .name)
+        cur=$(printf '%s' "$row" | jq -r .current)
+        range=$(printf '%s' "$row" | jq -r .range)
+        jsrun 0 "npm view $name" "$tmp/neutral" "$tmp/js.latest" npm view "$name" dist-tags.latest --json
+        jsrun 0 "npm view $name@$range" "$tmp/neutral" "$tmp/js.wanted" npm view "$name@$range" version --json
+        jq -c -n --arg name "$name" --arg cur "$cur" --slurpfile l "$tmp/js.latest" --slurpfile w "$tmp/js.wanted" \
+          '{name: $name, current: $cur, latest: ($l[0] // ""), wanted: (($w[0] // "") | if type == "array" then (last // "") else . end)}' \
+          >> "$tmp/js.$nj.rows" || die "unexpected npm view output for $name"
+      done < "$tmp/js.$nj.want"
+      jq -s 'map({(.name): {current, wanted, latest}}) | add // {}' "$tmp/js.$nj.rows" > "$out" \
+        || die "cannot combine registry data for $p"
+      ;;
+  esac
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile o "$out" --slurpfile m "$p" -f "$dir/npm.jq" >> "$tmp/deps.jsonl" \
+    || die "cannot parse outdated output for $p"
 done < "$tmp/files.txt"
 jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
   || die "cannot evaluate outdated dependencies"

@@ -288,6 +288,44 @@ esac
 	if err := os.WriteFile(filepath.Join(e.bin, "go"), []byte(gobin), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	nj, _ := filepath.Abs(filepath.Join("testdata", "lts", "npm"))
+	// The fake package managers log their environment and arguments, and serve
+	// the fixtures: pnpm and yarn print their outdated output (exit 1, as the
+	// real tools do when something is outdated), npm answers `npm view`.
+	jsHead := `#!/bin/sh
+tool=$(basename "$0")
+[ -z "${JS_ENVLOG:-}" ] || echo "$tool|$PWD|$npm_config_cache|$npm_config_ignore_scripts|$HOME|${NPM_TOKEN:-}|$npm_config_registry|$*" >> "$JS_ENVLOG"
+case " $* " in *" install "*|*" add "*|*" ci "*) echo "$tool: install called" >&2; exit 9 ;; esac
+`
+	jsOut := jsHead + `[ -z "${JS_FAIL:-}" ] || { echo "$tool: boom" >&2; exit 2; }
+[ -z "${JS_BAD:-}" ] || { echo "not json"; exit 1; }
+[ -z "${JS_BAD0:-}" ] || { echo "not json"; exit 0; }
+[ -z "${JS_EMPTY:-}" ] || exit 0
+[ -z "${JS_SHAPE:-}" ] || { echo '[1,2]'; exit 1; }
+cat "` + nj + `/EXT"
+exit "${JS_EXIT:-1}"
+`
+	for tool, ext := range map[string]string{"pnpm": "pnpm-outdated.json", "yarn": "yarn-outdated.ndjson"} {
+		if err := os.WriteFile(filepath.Join(e.bin, tool), []byte(strings.Replace(jsOut, "EXT", ext, 1)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	npmbin := jsHead + `[ -z "${NPM_FAIL:-}" ] || { echo "npm error code E401" >&2; echo '{"error":{"code":"E401"}}'; exit 1; }
+[ "$1" = view ] || exit 9
+spec=$2
+case $spec in
+  @*) rest=${spec#@}; case $rest in *@*) name=@${rest%%@*} ;; *) name=$spec ;; esac ;;
+  *@*) name=${spec%%@*} ;;
+  *) name=$spec ;;
+esac
+if [ "$3" = dist-tags.latest ]; then field=latest; else field=wanted; fi
+out=$(jq -c --arg n "$name" --arg f "$field" '.[$n][$f] // empty' "` + nj + `/registry.json")
+[ -n "$out" ] || { echo '{"error":{"code":"E404"}}'; exit 1; }
+echo "$out"
+`
+	if err := os.WriteFile(filepath.Join(e.bin, "npm"), []byte(npmbin), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 
@@ -529,6 +567,245 @@ func TestLtsOutdatedGolden(t *testing.T) {
 			if _, err := parse(writeTemp(t, "bad.json", in), "."); err == nil {
 				t.Errorf("want error for %s", in)
 			}
+		}
+	})
+}
+
+func TestLtsNpmGolden(t *testing.T) {
+	needTools(t, "jq")
+	fx := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "npm", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, name, string(b))
+	}
+	pj := `{"dependencies":{"left-pad":"1.0.0"},"devDependencies":{"semver":"^6.0.0"},"peerDependencies":{"react":"^17"},"optionalDependencies":{"fsevents":"^1"}}`
+	parse := func(o, m, dir string) ([]string, error) {
+		return ltsJQ(t, "npm.jq", "--arg", "dir", dir, "--arg", "path", dir+"/package.json", "--slurpfile", "o", o, "--slurpfile", "m", writeTemp(t, "package.json", m))
+	}
+	for _, name := range []string{"pnpm-outdated.json", "yarn-outdated.ndjson"} {
+		t.Run(name, func(t *testing.T) {
+			got, err := parse(fx(name), pj, "web")
+			if err != nil || len(got) != 2 {
+				t.Fatalf("%v %v", got, err)
+			}
+			// undeclared "ms" is ignored; semver is a new major, left-pad is not.
+			want := map[string]string{
+				"left-pad": `{"ecosystem":"npm","dir":"web","path":"web/package.json","package":"left-pad","current":"1.0.0","latest":"1.3.0","major":false,"blocked":true}`,
+				"semver":   `{"ecosystem":"npm","dir":"web","path":"web/package.json","package":"semver","current":"6.3.2","latest":"7.8.6","major":true,"blocked":true}`,
+			}
+			for _, g := range got {
+				var r struct{ Package string }
+				if err := json.Unmarshal([]byte(g), &r); err != nil || want[r.Package] != g {
+					t.Errorf("got %s", g)
+				}
+			}
+		})
+	}
+	t.Run("dev peer and optional are included", func(t *testing.T) {
+		o := writeTemp(t, "o.json", `{"a":{"current":"1.0.0","latest":"1.1.0","wanted":"1.1.0"},"b":{"current":"1.0.0","latest":"1.0.1","wanted":"1.0.1"},"c":{"current":"2.0.0","latest":"3.0.0","wanted":"2.0.0"},"d":{"current":"1.0.0","latest":"1.0.0","wanted":"1.0.0"},"e":{"latest":"1.0.0"}}`)
+		got, err := parse(o, `{"devDependencies":{"a":"^1"},"peerDependencies":{"b":"^1"},"optionalDependencies":{"c":"^2","d":"1","e":"1"}}`, ".")
+		if err != nil || len(got) != 3 {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("empty means nothing outdated", func(t *testing.T) {
+		got, err := parse(writeTemp(t, "o.json", ""), pj, ".")
+		if err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("unexpected shape errors", func(t *testing.T) {
+		for _, in := range []string{`[1,2]`, `{"a":1}`, `"x"`, `{"a":{}} {"b":{}}`} {
+			if _, err := parse(writeTemp(t, "o.json", in), pj, "."); err == nil {
+				t.Errorf("want error for %s", in)
+			}
+		}
+	})
+	t.Run("lock lookup", func(t *testing.T) {
+		lock := fx("package-lock.json")
+		look := func(rel, m string, lockless bool, l string) []string {
+			args := []string{"--arg", "rel", rel, "--argjson", "lockless", "false", "--slurpfile", "m", writeTemp(t, "package.json", m), "--slurpfile", "l", l}
+			if lockless {
+				args[5] = "true"
+			}
+			got, err := ltsJQ(t, "npmlock.jq", args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		got := look("packages/a", `{"dependencies":{"semver":"^5","left-pad":"1.0.0","missing":"1","alias":"npm:x@1","g":"github:a/b","f":"file:../x","@scope/lib":"^1","Bad Name":"1"}}`, false, lock)
+		want := []string{`{"name":"@scope/lib","current":"1.4.0","range":"^1"}`, `{"name":"left-pad","current":"1.0.0","range":"1.0.0"}`, `{"name":"semver","current":"5.7.2","range":"^5"}`}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("got %v", got)
+		}
+		got = look("", `{"dependencies":{"a":"^1.2.3","b":"~2.0.0","c":"3.0.0","d":"^1","e":"*","f":">=1.0.0","g":"1.2.3-beta"}}`, true, "/dev/null")
+		if len(got) != 3 || !strings.Contains(got[0], `"current":"1.2.3"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+}
+
+func TestLtsScanJS(t *testing.T) {
+	needTools(t, "jq")
+	pj := `{"name":"x","dependencies":{"left-pad":"1.0.0"},"devDependencies":{"semver":"^6.0.0"}}`
+	fps := func(t *testing.T, out string) map[string]string {
+		t.Helper()
+		m := map[string]string{}
+		for _, f := range decode(t, []byte(out)) {
+			m[f.Fingerprint] = f.Severity
+		}
+		return m
+	}
+	for _, c := range []struct{ name, lock string }{{"pnpm", "pnpm-lock.yaml"}, {"yarn", "yarn.lock"}} {
+		t.Run(c.name+" project", func(t *testing.T) {
+			env := filepath.Join(t.TempDir(), "env.log")
+			out, errs, code := newLtsEnv(t, false).run(t, map[string]string{"package.json": pj, c.lock: "x\n"}, "JS_ENVLOG="+env)
+			if code != 0 {
+				t.Fatalf("code %d: %s", code, errs)
+			}
+			got := fps(t, out)
+			if len(got) != 2 || got["outdated:npm:.:left-pad"] != "low" || got["outdated:npm:.:semver"] != "medium" {
+				t.Errorf("got %v", got)
+			}
+			if !strings.Contains(out, `"title":"semver 6.3.2 → 7.8.6 (package.json)"`) || !strings.Contains(out, `"group":"npm:."`) || !strings.Contains(out, "constraint blocks") {
+				t.Errorf("out %s", out)
+			}
+			log, _ := os.ReadFile(env)
+			if !strings.Contains(string(log), "|true|") || strings.Contains(string(log), "install") || !strings.Contains(string(log), "https://registry.npmjs.org/") {
+				t.Errorf("env log %s", log)
+			}
+		})
+	}
+	t.Run("nothing outdated", func(t *testing.T) {
+		out, _, code := newLtsEnv(t, false).run(t, map[string]string{"package.json": pj, "pnpm-lock.yaml": "x\n"}, "JS_EMPTY=1")
+		if code != 0 || out != "" {
+			t.Errorf("code %d out %q", code, out)
+		}
+	})
+	t.Run("npm project reads the lockfile", func(t *testing.T) {
+		env := filepath.Join(t.TempDir(), "env.log")
+		lock, _ := os.ReadFile(filepath.Join("testdata", "lts", "npm", "package-lock.json"))
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{
+			"package.json":      `{"dependencies":{"left-pad":"1.0.0","semver":"^6.0.0","ms":"^2","@scope/lib":"^1.0.0","transitive-not-declared":"1"},"devDependencies":{"tiny":"1.2.0"}}`,
+			"package-lock.json": string(lock),
+		}, "JS_ENVLOG="+env, "NPM_TOKEN=secret-value")
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		got := fps(t, out)
+		// ms and tiny are current; @scope/lib has a new major blocked by its range.
+		if len(got) != 3 || got["outdated:npm:.:left-pad"] != "low" || got["outdated:npm:.:semver"] != "medium" || got["outdated:npm:.:@scope/lib"] != "medium" {
+			t.Errorf("got %v\n%s", got, errs)
+		}
+		if !strings.Contains(out, "constraint blocks") {
+			t.Errorf("no blocked note: %s", out)
+		}
+		log, _ := os.ReadFile(env)
+		l := string(log)
+		if strings.Contains(l, "secret-value") || strings.Contains(l, "|/nonexistent|") {
+			t.Errorf("token leaked or HOME not redirected: %s", l)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(l), "\n") {
+			f := strings.Split(line, "|")
+			if len(f) < 8 || !strings.Contains(f[2], "ard-lts.") || !strings.Contains(f[1], "ard-lts.") || f[3] != "true" || !strings.HasPrefix(f[7], "view ") {
+				t.Errorf("unsafe call: %s", line)
+			}
+		}
+	})
+	t.Run("no lockfile uses the registry", func(t *testing.T) {
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{
+			"package.json": `{"dependencies":{"left-pad":"^1.0.0","semver":"*","tiny":"latest","x":"file:../x","y":"git+https://example.com/y.git","z":"workspace:*","ms":"2.1.3"}}`,
+		})
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		got := fps(t, out)
+		if len(got) != 1 || got["outdated:npm:.:left-pad"] != "low" {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("workspace members", func(t *testing.T) {
+		env := filepath.Join(t.TempDir(), "env.log")
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{
+			"package.json":                           `{"name":"root","workspaces":["packages/*"],"devDependencies":{"semver":"^6.0.0"}}`,
+			"pnpm-lock.yaml":                         "x\n",
+			"packages/a/package.json":                `{"name":"a","dependencies":{"left-pad":"1.0.0"}}`,
+			"packages/b/package.json":                `{"name":"b","dependencies":{"unrelated":"1.0.0"}}`,
+			"packages/b/node_modules/x/package.json": `{"dependencies":{"left-pad":"1.0.0"}}`,
+			"testdata/f/package.json":                `{"dependencies":{"left-pad":"1.0.0"}}`,
+		}, "JS_ENVLOG="+env)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		got := fps(t, out)
+		if len(got) != 2 || got["outdated:npm:.:semver"] != "medium" || got["outdated:npm:packages/a:left-pad"] != "low" {
+			t.Errorf("got %v", got)
+		}
+		if !strings.Contains(out, `(packages/a/package.json)"`) || !strings.Contains(out, `"group":"npm:packages/a"`) {
+			t.Errorf("out %s", out)
+		}
+		log, _ := os.ReadFile(env)
+		if n := strings.Count(string(log), "\n"); n != 3 {
+			t.Errorf("want one pnpm run per manifest, got %d:\n%s", n, log)
+		}
+	})
+	t.Run("bun and yarn berry are skipped", func(t *testing.T) {
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{
+			"a/package.json": pj, "a/bun.lock": "{}",
+			"b/package.json": pj, "b/yarn.lock": "x\n", "b/.yarnrc.yml": "nodeLinker: node-modules\n",
+		})
+		if code != 0 || out != "" || !strings.Contains(errs, "lts: skip a/package.json: bun") || !strings.Contains(errs, "lts: skip b/package.json: yarn berry") {
+			t.Errorf("code %d out %q err %s", code, out, errs)
+		}
+	})
+	fail := []struct {
+		name  string
+		files map[string]string
+		extra []string
+		code  int
+	}{
+		{"pnpm exit 2", map[string]string{"package.json": pj, "pnpm-lock.yaml": "x"}, []string{"JS_FAIL=1"}, 1},
+		{"yarn exit 2", map[string]string{"package.json": pj, "yarn.lock": "x"}, []string{"JS_FAIL=1"}, 1},
+		{"exit 1 with non-JSON", map[string]string{"package.json": pj, "pnpm-lock.yaml": "x"}, []string{"JS_BAD=1"}, 1},
+		{"exit 0 with non-JSON", map[string]string{"package.json": pj, "yarn.lock": "x"}, []string{"JS_BAD0=1"}, 1},
+		{"unexpected shape", map[string]string{"package.json": pj, "pnpm-lock.yaml": "x"}, []string{"JS_SHAPE=1"}, 1},
+		{"registry 401", map[string]string{"package.json": pj}, []string{"NPM_FAIL=1"}, 1},
+		{"unknown package 404", map[string]string{"package.json": `{"dependencies":{"nonexistent-pkg":"1.0.0"}}`}, nil, 1},
+		{"unparsable package.json", map[string]string{"package.json": "{"}, nil, 1},
+	}
+	for _, c := range fail {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, false).run(t, c.files, c.extra...)
+			if code != c.code || out != "" {
+				t.Errorf("code %d (want %d), stdout %q, stderr %s", code, c.code, out, errs)
+			}
+		})
+	}
+	t.Run("missing tools exit 2", func(t *testing.T) {
+		for tool, files := range map[string]map[string]string{
+			"npm":  {"package.json": pj},
+			"pnpm": {"package.json": pj, "pnpm-lock.yaml": "x"},
+			"yarn": {"package.json": pj, "yarn.lock": "x"},
+		} {
+			env := newLtsEnv(t, false)
+			if err := os.Remove(filepath.Join(env.bin, tool)); err != nil {
+				t.Fatal(err)
+			}
+			out, _, code := env.run(t, files)
+			if code != 2 || out != "" {
+				t.Errorf("%s: code %d out %q", tool, code, out)
+			}
+		}
+	})
+	t.Run("package.json without dependencies needs no tool", func(t *testing.T) {
+		env := newLtsEnv(t, false)
+		_ = os.Remove(filepath.Join(env.bin, "npm"))
+		_, _, code := env.run(t, map[string]string{"package.json": `{"engines":{"node":">=22"}}`})
+		if code != 0 {
+			t.Errorf("code %d", code)
 		}
 	})
 }

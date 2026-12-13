@@ -10,6 +10,12 @@
 # `go` comes from the base image; the scanner uses it only for `go list -u -m`
 # (outdated direct Go modules), with its own GOFLAGS and caches in its temp dir.
 #
+# JavaScript / TypeScript: Node.js v26.13.1 (LTS, brings npm; checksums from
+# nodejs.org's SHASUMS256.txt), pnpm v12.24.0 (release tarball, checksums from
+# the digests GitHub shows for the assets) and yarn classic v1.22.22 (tarball;
+# yarn publishes no checksum file, see CAPTURE.md). bun is not installed: the
+# scanner skips bun projects. corepack is not used.
+#
 # The image does NOT copy `scan`: the executor mounts this role directory
 # read-only, so the mounted script is always the one that runs.
 # Run:  docker run --rm -v "$PWD":/repo:ro -v <role dir>:/role:ro -w /repo IMAGE /role/scan
@@ -24,10 +30,18 @@ ARG JQ_SHA256_ARM64=8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b85
 ARG YQ_VERSION=v4.54.3
 ARG YQ_SHA256_AMD64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
+ARG NODE_VERSION=v26.13.1
+ARG NODE_SHA256_AMD64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_SHA256_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
+ARG PNPM_VERSION=v12.24.0
+ARG PNPM_SHA256_AMD64=1c67021e5203fb4c9cf11d9a4ade225417b299e6ef0316203e15b85cbe374585
+ARG PNPM_SHA256_ARM64=25d9b8ba9f192fa645240f4070380db80ce69b329aebd2b10155683dbb3e10ff
+ARG YARN_VERSION=v1.22.22
+ARG YARN_SHA256=88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0
 RUN set -eu; \
     case "${TARGETARCH}" in \
-      amd64) jq_sha="${JQ_SHA256_AMD64}"; yq_sha="${YQ_SHA256_AMD64}" ;; \
-      arm64) jq_sha="${JQ_SHA256_ARM64}"; yq_sha="${YQ_SHA256_ARM64}" ;; \
+      amd64) jq_sha="${JQ_SHA256_AMD64}"; yq_sha="${YQ_SHA256_AMD64}"; node_sha="${NODE_SHA256_AMD64}"; pnpm_sha="${PNPM_SHA256_AMD64}"; node_arch=x64 ;; \
+      arm64) jq_sha="${JQ_SHA256_ARM64}"; yq_sha="${YQ_SHA256_ARM64}"; node_sha="${NODE_SHA256_ARM64}"; pnpm_sha="${PNPM_SHA256_ARM64}"; node_arch=arm64 ;; \
       *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     mkdir /out; \
@@ -35,9 +49,26 @@ RUN set -eu; \
     echo "${jq_sha}  /out/jq" | sha256sum -c -; \
     curl -fsSL -o /out/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${TARGETARCH}"; \
     echo "${yq_sha}  /out/yq" | sha256sum -c -; \
-    chmod 0755 /out/jq /out/yq
+    chmod 0755 /out/jq /out/yq; \
+    mkdir -p /out/node /out/pnpm /out/yarn; \
+    curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/node.tar.xz -C /out/node --strip-components=1; \
+    curl -fsSL -o /tmp/pnpm.tar.gz "https://github.com/pnpm/pnpm/releases/download/${PNPM_VERSION}/pnpm-linux-${node_arch}.tar.gz"; \
+    echo "${pnpm_sha}  /tmp/pnpm.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/pnpm.tar.gz -C /out/pnpm; \
+    curl -fsSL -o /tmp/yarn.tar.gz "https://github.com/yarnpkg/yarn/releases/download/${YARN_VERSION}/yarn-${YARN_VERSION}.tar.gz"; \
+    echo "${YARN_SHA256}  /tmp/yarn.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/yarn.tar.gz -C /out/yarn --strip-components=1
 
 FROM ${GO_IMAGE}
 COPY --from=tools /out/jq /usr/local/bin/jq
 COPY --from=tools /out/yq /usr/local/bin/yq
+COPY --from=tools /out/node /opt/node
+COPY --from=tools /out/pnpm /opt/pnpm
+COPY --from=tools /out/yarn /opt/yarn
+RUN ln -s /opt/node/bin/node /usr/local/bin/node \
+    && ln -s /opt/node/bin/npm /usr/local/bin/npm \
+    && ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm \
+    && ln -s /opt/yarn/bin/yarn /usr/local/bin/yarn
 ENV TMPDIR=/var/tmp
