@@ -41,6 +41,50 @@ type JobFile struct {
 type JobSource interface {
 	Job(ctx context.Context, id string) (JobFacts, []JobFile, error)
 	File(ctx context.Context, jobID, path string) (content string, ok bool, err error)
+	// IssueJobs returns every job of one issue, oldest first, uncapped.
+	IssueJobs(ctx context.Context, issue int) ([]IssueJob, error)
+}
+
+// IssueJob is one job of an issue as the detail page lists it. Duration is
+// zero while the job runs; CostUSD is nil when unknown. Strings are untrusted.
+type IssueJob struct {
+	JobID, Stage, Role, Status string
+	Attempt                    int
+	Start, End                 time.Time
+	Duration                   time.Duration
+	CostUSD                    *float64
+	PR                         int
+}
+
+type issueJobsLoadedMsg struct {
+	issue int
+	jobs  []IssueJob
+	err   error
+}
+
+// loadDetailJobs starts the load of the open detail's jobs once per issue
+// shown. It runs after a key, never on a snapshot tick.
+func (m Model) loadDetailJobs() (Model, tea.Cmd) {
+	if !m.detail || m.jobs == nil || m.detailIssue <= 0 || m.detailJobsFor == m.detailIssue {
+		return m, nil
+	}
+	n, src := m.detailIssue, m.jobs
+	m.detailJobsFor, m.detailJobs, m.detailJobsErr = n, nil, ""
+	return m, func() tea.Msg {
+		jobs, err := src.IssueJobs(context.Background(), n)
+		return issueJobsLoadedMsg{issue: n, jobs: jobs, err: err}
+	}
+}
+
+func (m *Model) onIssueJobsLoaded(msg issueJobsLoadedMsg) {
+	if !m.detail || msg.issue != m.detailIssue {
+		return
+	}
+	if msg.err != nil {
+		m.detailJobsErr = msg.err.Error()
+		return
+	}
+	m.detailJobs = msg.jobs
 }
 
 // WithJobs enables the job page; nil keeps enter inert on the issue detail.

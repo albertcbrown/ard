@@ -67,6 +67,12 @@ type Snapshot struct {
 	OpenAsOf time.Time
 	// IssueList is the open and recently closed issues for view 6, by number.
 	IssueList []ListedIssue
+	// ClosedIssues are the closed-cache issues with their facts; ClosedWindow
+	// and ClosedCap are the cache's age and size limits, so an issue beyond
+	// them can be told from one that is simply unknown.
+	ClosedIssues []ClosedIssue
+	ClosedWindow time.Duration
+	ClosedCap    int
 	// PRHolds are the PRs the merger and reviewer last skipped, with the reason.
 	PRHolds []PRHold
 	// Idle is why ard is not starting work; meaningful when Running is empty.

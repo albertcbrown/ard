@@ -23,6 +23,7 @@ const logWindow = 10 * time.Minute
 type jobStore interface {
 	Job(ctx context.Context, id string) (state.Job, error)
 	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
+	IssueJobs(ctx context.Context, issue int) ([]state.Job, error)
 }
 
 // jobGit is the read-only slice of gitx the job page uses, on the
@@ -83,6 +84,25 @@ func (s *jobInfoSource) Job(ctx context.Context, id string) (ui.JobFacts, []ui.J
 		return f, nil, err
 	}
 	return f, files, nil
+}
+
+// IssueJobs lists every job of one issue, oldest first. Cost is the job
+// record's own; it does not query usage per job.
+func (s *jobInfoSource) IssueJobs(ctx context.Context, issue int) ([]ui.IssueJob, error) {
+	jobs, err := s.store.IssueJobs(ctx, issue)
+	if err != nil {
+		return nil, fmt.Errorf("load issue jobs: %w", err)
+	}
+	out := make([]ui.IssueJob, 0, len(jobs))
+	for _, j := range jobs {
+		ij := ui.IssueJob{JobID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status), Attempt: j.Attempt,
+			Start: j.CreatedAt, End: j.EndedAt, CostUSD: j.CostUSD, PR: j.PR}
+		if !j.EndedAt.IsZero() && !j.CreatedAt.IsZero() {
+			ij.Duration = j.EndedAt.Sub(j.CreatedAt)
+		}
+		out = append(out, ij)
+	}
+	return out, nil
 }
 
 // refs returns the refs of the clone that resolve.

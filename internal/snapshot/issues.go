@@ -16,6 +16,11 @@ const (
 	maxTitleRunes = 200
 	// maxBodyRunes bounds a cached body (about 16 KB of ASCII).
 	maxBodyRunes = 16000
+	// maxAuthorRunes bounds a cached author login.
+	maxAuthorRunes = 100
+	// ClosedWindow is how far back the closed cache reaches; the issues loop
+	// lists closed issues over this window.
+	ClosedWindow = 7 * 24 * time.Hour
 )
 
 // CachedIssue is an open issue as the loops' searches last saw it. Labels
@@ -30,6 +35,10 @@ type CachedIssue struct {
 	Assignees []string
 	UpdatedAt time.Time
 	Body      string // raw and untrusted, capped at maxBodyRunes; the UI cleans it
+	// Author is the reporter's login (raw, untrusted); PR is the pull request
+	// number when known, else 0.
+	Author string
+	PR     int
 	// Blockers are the issue's native "Blocked by" dependencies as the triage
 	// gate last read them. Empty when none are known.
 	Blockers []Blocker
@@ -90,6 +99,7 @@ func (c *IssueCache) Add(now time.Time, issues ...CachedIssue) {
 func prepare(is CachedIssue) CachedIssue {
 	is.Title = cut(is.Title, maxTitleRunes)
 	is.Body = cut(is.Body, maxBodyRunes)
+	is.Author = cut(is.Author, maxAuthorRunes)
 	is.Labels = append([]string(nil), is.Labels...)
 	is.AllLabels = append([]string(nil), is.AllLabels...)
 	is.Assignees = append([]string(nil), is.Assignees...)
