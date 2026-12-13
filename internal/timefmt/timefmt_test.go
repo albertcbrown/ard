@@ -215,3 +215,26 @@ func TestDayAbbr(t *testing.T) {
 		})
 	}
 }
+
+func TestShortSec(t *testing.T) {
+	at := time.Date(2026, 1, 2, 7, 30, 45, 0, time.UTC)
+	zeroSec := time.Date(2026, 1, 2, 7, 30, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		zone func(t *testing.T) Zone
+		at   time.Time
+		want string
+	}{
+		{"los angeles", func(t *testing.T) Zone { return Zone{Loc: loc(t, "America/Los_Angeles")} }, at, "23:30:45"},
+		{"berlin", func(t *testing.T) Zone { return Zone{Loc: loc(t, "Europe/Berlin")} }, at, "08:30:45"},
+		{"zero zone", func(*testing.T) Zone { return Zone{} }, at, "07:30:45"},
+		{"zero seconds", func(*testing.T) Zone { return Zone{} }, zeroSec, "07:30:00"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.zone(t).ShortSec(tc.at); got != tc.want {
+				t.Errorf("ShortSec = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
