@@ -55,6 +55,9 @@ const viewConfig = 0
 // is not a switchable view.
 const viewJobPage = -1
 
+// viewDetail selects the help of the issue detail page. Not a switchable view.
+const viewDetail = -2
+
 // configHelp lists exactly the keys the config screen handles. There are no
 // keys here that change an issue, filter or run anything, so those groups
 // are left out.
@@ -85,6 +88,8 @@ func helpFor(view int) []helpSection {
 		return configHelp
 	case viewJobPage:
 		return jobPageHelp()
+	case viewDetail:
+		return detailHelp()
 	case 1:
 		return dashHelp()
 	case 2:
@@ -347,6 +352,44 @@ func jobPageHelp() []helpSection {
 	}
 }
 
+// detailHelp is the help of the issue detail page: exactly the keys the
+// detail handler works. No key here filters or runs anything, so those
+// groups are left out.
+func detailHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  up/down            select a job",
+			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the text",
+			"  j/k                next / previous blocked issue (not the next card, as in view 2)",
+			"                     does nothing when no issue is blocked",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter              open the selected job's page (needs a job)",
+			"  o                  open the issue in the browser",
+			"  esc                back to the list",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h                  needs a person: toggle ard:needs-human",
+			"  H                  hold: toggle ard:hold",
+			"  t                  retry a failed issue (needs a failed issue)",
+			"                     there is no a (approve) here, unlike view 2",
+		}},
+		{Title: "Other", Rows: []string{
+			"  c                  config",
+			"  q                  quit (asks y/N)",
+			"  r  ctrl+l          redraw the screen",
+			"  ctrl+c             stop now",
+			"  ?  esc             close help",
+			"",
+			"Every other key does nothing here, including 1-5, tab, a, n, p, +/-, R, w.",
+		}},
+	}
+}
+
 // helpLines flattens helpFor(view) into display lines.
 func helpLines(view int) []string { return flattenHelp(helpFor(view)) }
 
@@ -354,6 +397,9 @@ func helpLines(view int) []string { return flattenHelp(helpFor(view)) }
 func helpLinesFor(m Model) []string {
 	if m.scPage {
 		return flattenHelp(scannerHelp())
+	}
+	if m.detail && !m.jobPage && !m.cfgScreen {
+		return helpLines(viewDetail)
 	}
 	return helpLines(m.view)
 }

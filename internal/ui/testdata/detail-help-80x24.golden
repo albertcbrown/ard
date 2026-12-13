@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Issue page: one issue's facts, jobs and text. Keys act on this issue; chang… ║
+║                                                                       v0.1.2 ║
+║ Move                                                                         ║
+║   up/down            select a job                                            ║
+║   pgup/pgdn  ctrl+u/ctrl+d   scroll the text                                 ║
+║   j/k                next / previous blocked issue (not the next card, as i… ║
+║                      does nothing when no issue is blocked                   ║
+║ Look                                                                         ║
+║   enter              open the selected job's page (needs a job)              ║
+║   o                  open the issue in the browser                           ║
+║   esc                back to the list                                        ║
+║ Change the issue (asks y/N)                                                  ║
+║   h                  needs a person: toggle ard:needs-human                  ║
+║   H                  hold: toggle ard:hold                                   ║
+║   t                  retry a failed issue (needs a failed issue)             ║
+║                      there is no a (approve) here, unlike view 2             ║
+║ Other                                                                        ║
+║   c                  config                                                  ║
+║   q                  quit (asks y/N)                                         ║
+║   r  ctrl+l          redraw the screen                                       ║
+║   ctrl+c             stop now                                                ║
+║   ?  esc             close help                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝

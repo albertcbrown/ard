@@ -143,9 +143,9 @@ func (m Model) footer() string {
 		return footer
 	}
 	if m.detail {
-		footer := "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit"
+		footer := "esc back  ↑/↓ job  enter job  j/k blocked  ? all keys"
 		if m.hold != nil {
-			footer = "esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  h needs-human  H hold  t retry  c config  ? help  q quit"
+			footer = "esc back  ↑/↓ job  enter job  h human  H hold  ? all keys"
 		}
 		if m.confirmHold != nil {
 			footer = "y confirm  any other key cancels"
