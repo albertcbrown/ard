@@ -262,6 +262,7 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	pypi, _ := filepath.Abs(filepath.Join("testdata", "lts", "pypi"))
 	maven, _ := filepath.Abs(filepath.Join("testdata", "lts", "maven"))
 	crates, _ := filepath.Abs(filepath.Join("testdata", "lts", "crates"))
+	packagist, _ := filepath.Abs(filepath.Join("testdata", "lts", "composer", "packagist"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -292,6 +293,14 @@ case $url in
     if [ "$g" = "${CURL_EMPTY:-}" ]; then : > "$out"; printf 200; exit 0; fi
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + maven + `/$g.xml" ]; then printf 404; exit 0; fi
     cp "` + maven + `/$g.xml" "$out"
+    printf 200
+    exit 0 ;;
+  https://repo.packagist.org/p2/*.json)
+    g=${url%.json}; g=${g#https://repo.packagist.org/p2/}
+    f=$(printf '%s' "$g" | sed 's|/|__|')
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + packagist + `/$f.json" ]; then printf 404; exit 0; fi
+    cp "` + packagist + `/$f.json" "$out"
     printf 200
     exit 0 ;;
   https://index.crates.io/*)
@@ -325,6 +334,20 @@ case $(basename "$PWD") in
 esac
 `
 	if err := os.WriteFile(filepath.Join(e.bin, "go"), []byte(gobin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	co, _ := filepath.Abs(filepath.Join("testdata", "lts", "composer", "laravel.outdated.json"))
+	composer := `#!/bin/sh
+[ "$1" != --version ] || { echo "Composer version fake"; exit 0; }
+[ -z "${COMPOSER_ENVLOG:-}" ] || echo "$COMPOSER_HOME|$COMPOSER_CACHE_DIR|${COMPOSER_AUTH:-}|${COMPOSER_MIRROR_PATH_REPOS:-}|$PWD|$*" >> "$COMPOSER_ENVLOG"
+[ -z "${COMPOSER_FAIL:-}" ] || { echo "composer: boom" >&2; exit 1; }
+[ -z "${COMPOSER_BAD:-}" ] || { echo "not json"; exit 0; }
+cat "` + co + `"
+`
+	if err := os.WriteFile(filepath.Join(e.bin, "composer"), []byte(composer), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.bin, "php"), []byte("#!/bin/sh\necho PHP fake\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	nj, _ := filepath.Abs(filepath.Join("testdata", "lts", "npm"))
@@ -2001,6 +2024,248 @@ func TestLtsScanRust(t *testing.T) {
 	}
 	t.Run("missing yq", func(t *testing.T) {
 		out, _, code := newLtsEnv(t, false).run(t, map[string]string{"Cargo.toml": cg("single.Cargo.toml")})
+		if code != 2 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
+		}
+	})
+}
+
+func TestLtsComposerGolden(t *testing.T) {
+	needTools(t, "jq")
+	b, err := os.ReadFile(filepath.Join("testdata", "lts", "composer", "laravel.outdated.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(in string) ([]string, error) {
+		return ltsJQ(t, "composer.jq", "--arg", "dir", ".", "--arg", "path", "composer.json", "--slurpfile", "co", writeTemp(t, "co.json", in))
+	}
+	got, err := run(string(b))
+	if err != nil || len(got) != 3 {
+		t.Fatalf("laravel fixture: %v %v", got, err)
+	}
+	for i, w := range []string{
+		`"package":"guzzlehttp/guzzle","current":"7.18.0","latest":"8.7.0","major":true,"blocked":true`,
+		`"package":"laravel/framework","current":"v10.50.5","latest":"v13.46.0","major":true,"blocked":true`,
+		`"package":"monolog/monolog","current":"3.0.0","latest":"3.13.0","major":false,"blocked":false`,
+	} {
+		if !strings.Contains(got[i], w) || !strings.Contains(got[i], `"ecosystem":"composer"`) {
+			t.Errorf("record %d: %s", i, got[i])
+		}
+	}
+	rec := func(name, ver, lat, status string) string {
+		return fmt.Sprintf(`{"locked":[{"name":%q,"version":%q,"latest":%q,"latest-status":%q}]}`, name, ver, lat, status)
+	}
+	for _, n := range []string{"php", "hhvm", "ext-json", "lib-curl", "composer-plugin-api"} {
+		if got, err := run(rec(n, "8.1.0", "8.4.0", "semver-safe-update")); err != nil || len(got) != 0 {
+			t.Errorf("platform %s: %v %v", n, got, err)
+		}
+	}
+	if got, err := run(rec("a/b", "1.0.0", "1.0.0", "up-to-date")); err != nil || len(got) != 0 {
+		t.Errorf("up to date: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "dev-main", "2.0.0", "update-possible")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false`) {
+		t.Errorf("dev-main: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "v1.2.0", "v2.0.0", "update-possible")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":true`) {
+		t.Errorf("v prefix: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "1.2.0", "1.3.0", "semver-safe-update")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false,"blocked":false`) {
+		t.Errorf("minor: %v %v", got, err)
+	}
+	if _, err := run(`{"locked":[{"name":"a/b","version":"1.0.0","abandoned":true}]}`); err == nil {
+		t.Error("a record without latest must fail")
+	}
+	if got, err := run(`{"locked":[]}`); err != nil || len(got) != 0 {
+		t.Errorf("empty: %v %v", got, err)
+	}
+}
+
+func TestLtsComposerPackagist(t *testing.T) {
+	needTools(t, "jq")
+	run := func(pk, name, constraint string) ([]string, error) {
+		return ltsJQ(t, "composer-packagist.jq", "--arg", "dir", ".", "--arg", "path", "composer.json", "--arg", "name", name,
+			"--arg", "constraint", constraint, "--slurpfile", "pk", writeTemp(t, "pk.json", pk))
+	}
+	pk := `{"packages":{"a/b":[{"version":"12.0.0-beta1","version_normalized":"12.0.0.0-beta1"},{"version":"dev-main","version_normalized":"dev-main"},
+	  {"version":"11.3.0","version_normalized":"11.3.0.0"},{"version":"10.5.0","version_normalized":"10.5.0.0"}]}}`
+	got, err := run(pk, "a/b", "^10.2")
+	if err != nil || len(got) != 1 || !strings.Contains(got[0], `"current":"10.2","latest":"11.3.0","major":true,"blocked":true`) {
+		t.Errorf("^10.2: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "~10.2|^11.0"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":true`) {
+		t.Errorf("alternatives: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "^11.3"); err != nil || len(got) != 0 {
+		t.Errorf("current: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "11.0.*"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false`) {
+		t.Errorf("minor: %v %v", got, err)
+	}
+	for _, c := range []string{"*", "dev-main", "@dev"} {
+		if got, err := run(pk, "a/b", c); err != nil || len(got) != 1 || !strings.Contains(got[0], `"skip":"composer: skip a/b`) {
+			t.Errorf("%s: %v %v", c, got, err)
+		}
+	}
+	if _, err := run(`{"packages":{}}`, "a/b", "^1.0"); err == nil {
+		t.Error("a response without the package must fail")
+	}
+	if _, err := run(`{"packages":{"a/b":[]}}`, "a/b", "^1.0"); err == nil {
+		t.Error("an empty response must fail")
+	}
+	if _, err := run(`{"packages":{"a/b":[{"version":"1.0.0-RC1","version_normalized":"1.0.0.0-RC1"}]}}`, "a/b", "^1.0"); err == nil {
+		t.Error("only pre-releases must fail")
+	}
+	// The recorded Laravel response: v13.46.0 is the newest stable.
+	b, err := os.ReadFile(filepath.Join("testdata", "lts", "composer", "packagist", "laravel__framework.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(string(b), "laravel/framework", "^10.0"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"latest":"v13.46.0"`) {
+		t.Errorf("fixture: %v %v", got, err)
+	}
+}
+
+func TestLtsScanComposer(t *testing.T) {
+	needTools(t, "jq")
+	const manifest = `{"require":{"php":"^8.1","ext-json":"*","laravel/framework":"^10.0","monolog/monolog":"~3.0.0"},"require-dev":{"mockery/mockery":"^1.0"}}`
+	type fnd struct{ Severity, Title, Group string }
+	scan := func(t *testing.T, e *ltsEnv, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := e.run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group}
+		}
+		return m, errs
+	}
+	t.Run("outdated composer", func(t *testing.T) {
+		envlog := filepath.Join(t.TempDir(), "composer.log")
+		curlLog := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{
+			"composer.json":            manifest,
+			"composer.lock":            `{"packages":[]}`,
+			"svc/web/composer.json":    manifest,
+			"svc/web/composer.lock":    `{"packages":[]}`,
+			"vendor/x/composer.json":   manifest,
+			"vendor/x/composer.lock":   `{}`,
+			"testdata/x/composer.json": manifest,
+		}, "COMPOSER_ENVLOG="+envlog, "CURL_LOG="+curlLog, "COMPOSER_AUTH=secret", "COMPOSER_MIRROR_PATH_REPOS=1")
+		if len(got) != 6 {
+			t.Fatalf("got %v", got)
+		}
+		if g := got["outdated:composer:.:laravel/framework"]; g.Severity != "medium" || g.Group != "composer:." || g.Title != "laravel/framework v10.50.5 → v13.46.0 (composer.json)" {
+			t.Errorf("laravel: %+v", g)
+		}
+		if g := got["outdated:composer:svc/web:monolog/monolog"]; g.Severity != "low" || g.Title != "monolog/monolog 3.0.0 → 3.13.0 (svc/web/composer.json)" {
+			t.Errorf("monolog: %+v", g)
+		}
+		b, _ := os.ReadFile(envlog)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("composer calls: %s", b)
+		}
+		for _, l := range lines {
+			f := strings.SplitN(l, "|", 6)
+			if !strings.Contains(f[0], "ard-lts.") || !strings.Contains(f[1], "ard-lts.") || f[2] != "" || f[3] != "" {
+				t.Errorf("composer env: %s", l)
+			}
+			for _, a := range []string{"--no-plugins", "--no-scripts", "--locked", "--direct"} {
+				if !strings.Contains(f[5], a) {
+					t.Errorf("composer args lack %s: %s", a, l)
+				}
+			}
+		}
+		if c, _ := os.ReadFile(curlLog); strings.Contains(string(c), "packagist") {
+			t.Errorf("curl used with a lockfile: %s", c)
+		}
+	})
+	t.Run("without lockfile", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		for _, n := range []string{"composer", "php"} {
+			os.Remove(filepath.Join(e.bin, n))
+		}
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, e, map[string]string{"composer.json": manifest}, "CURL_LOG="+log)
+		if len(got) != 3 {
+			t.Fatalf("got %v", got)
+		}
+		if g := got["outdated:composer:.:laravel/framework"]; g.Severity != "medium" || g.Title != "laravel/framework 10.0 → v13.46.0 (composer.json)" {
+			t.Errorf("laravel: %+v", g)
+		}
+		if g := got["outdated:composer:.:monolog/monolog"]; g.Severity != "low" {
+			t.Errorf("monolog: %+v", g)
+		}
+		b, _ := os.ReadFile(log)
+		for _, p := range []string{"laravel/framework", "monolog/monolog", "mockery/mockery"} {
+			if !strings.Contains(string(b), "https://repo.packagist.org/p2/"+p+".json\n") {
+				t.Errorf("missing request for %s: %s", p, b)
+			}
+		}
+		if strings.Contains(string(b), "ext-json") || strings.Contains(string(b), "/php.json") {
+			t.Errorf("platform requirement requested: %s", b)
+		}
+	})
+	t.Run("require-dev only and empty", func(t *testing.T) {
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"require-dev":{"monolog/monolog":"^2.0"}}`, "a/composer.json": `{}`})
+		if len(got) != 1 {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("wildcard skipped", func(t *testing.T) {
+		got, errs := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"require":{"monolog/monolog":"*"}}`})
+		if len(got) != 0 || !strings.Contains(errs, "skip monolog/monolog") {
+			t.Errorf("got %v: %s", got, errs)
+		}
+	})
+	many := map[string]any{}
+	for i := 0; i < 201; i++ {
+		many[fmt.Sprintf("a/p%d", i)] = "^1.0"
+	}
+	mb, _ := json.Marshal(map[string]any{"require": many})
+	fails := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"composer exit 1", map[string]string{"composer.json": manifest, "composer.lock": "{}"}, []string{"COMPOSER_FAIL=1"}},
+		{"composer bad output", map[string]string{"composer.json": manifest, "composer.lock": "{}"}, []string{"COMPOSER_BAD=1"}},
+		{"invalid composer.json", map[string]string{"composer.json": "{nope"}, nil},
+		{"composer.json not an object", map[string]string{"composer.json": "[]"}, nil},
+		{"custom repository", map[string]string{"composer.json": `{"repositories":[{"type":"composer","url":"https://example.com"}],"require":{}}`, "composer.lock": "{}"}, nil},
+		{"custom repository object", map[string]string{"composer.json": `{"repositories":{"x":{"type":"vcs","url":"https://example.com/x"}}}`}, nil},
+		{"registry config", map[string]string{"composer.json": `{"config":{"cafile":"/x"}}`}, nil},
+		{"packagist 404", map[string]string{"composer.json": manifest}, []string{"CURL_404=monolog/monolog"}},
+		{"packagist 500", map[string]string{"composer.json": manifest}, []string{"CURL_500=monolog/monolog"}},
+		{"curl fails", map[string]string{"composer.json": manifest}, []string{"CURL_FAIL=1"}},
+		{"unknown package", map[string]string{"composer.json": `{"require":{"nobody/nothing":"^1.0"}}`}, nil},
+		{"name with dots", map[string]string{"composer.json": `{"require":{"../etc":"^1.0"}}`}, nil},
+		{"name with space", map[string]string{"composer.json": `{"require":{"a/b c":"^1.0"}}`}, nil},
+		{"over 200 requirements", map[string]string{"composer.json": string(mb)}, nil},
+	}
+	for _, c := range fails {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, false).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
+			}
+		})
+	}
+	t.Run("allowed repositories settings", func(t *testing.T) {
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"repositories":[{"packagist.org":false}],"config":{"sort-packages":true},"require":{"monolog/monolog":"^2.0"}}`})
+		if len(got) != 1 {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("missing composer", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		os.Remove(filepath.Join(e.bin, "composer"))
+		out, _, code := e.run(t, map[string]string{"composer.json": manifest, "composer.lock": "{}"})
 		if code != 2 || out != "" {
 			t.Errorf("code %d, stdout %q", code, out)
 		}
