@@ -7,6 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/albertcbrown/ard/internal/keymap"
 )
 
 // NoRedactedCopy is shown for a job log that has no committed, redacted copy.
@@ -151,22 +153,22 @@ func (m *Model) onFileLoaded(msg fileLoadedMsg) {
 
 // jobKey handles a key on the job page.
 func (m Model) jobKey(key string) (Model, tea.Cmd) {
-	switch key {
-	case "esc":
+	switch m.act(keymap.ScreenJob, key) {
+	case "back":
 		if m.jobView {
 			m.jobView = false
 		} else {
 			m.jobPage = false // detailJob stays: the same job is selected
 		}
-	case "down", "j":
+	case "move_down":
 		if !m.jobView {
 			m.jobFile = min(m.jobFile+1, max(len(m.jobFiles)-1, 0))
 		}
-	case "up", "k":
+	case "move_up":
 		if !m.jobView {
 			m.jobFile = max(m.jobFile-1, 0)
 		}
-	case "enter":
+	case "open":
 		if m.jobView || m.jobFile >= len(m.jobFiles) {
 			return m, nil
 		}
@@ -182,17 +184,40 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 			c, ok, err := src.File(context.Background(), id, f.Path)
 			return fileLoadedMsg{id: id, path: f.Path, content: c, ok: ok, err: err}
 		}
-	case "pgdown", "ctrl+d":
+	case "page_down":
 		m.jobScrollBy(fileRows(m.height) - 1)
-	case "pgup", "ctrl+u":
+	case "page_up":
 		m.jobScrollBy(-(fileRows(m.height) - 1))
-	case "?":
+	case "help":
 		m.help = true
-	case "q":
+	case "quit":
 		m.confirmQuit = true
 	}
 	return m, nil
 }
+
+// pageHint is the footer hint for the job and scanner pages. With the default
+// keys it is def, unchanged; otherwise it names the effective keys. noun is the
+// thing the move keys select and openWord what the open key does.
+func (m Model) pageHint(s keymap.Screen, def, noun, openWord string, log bool) string {
+	names := []string{"back", "move_down", "move_up", "open", "page_up", "page_down"}
+	same := true
+	for _, n := range names {
+		a, b := m.km().Keys(s, n), defaultKeyMap().Keys(s, n)
+		if strings.Join(a, " ") != strings.Join(b, " ") {
+			same = false
+		}
+	}
+	if same {
+		return def
+	}
+	if log {
+		return fmt.Sprintf("%s back  %s/%s scroll", m.keyLabel(s, "back"), m.keyLabel(s, "page_up"), m.keyLabel(s, "page_down"))
+	}
+	return fmt.Sprintf("%s back  %s/%s %s  %s %s", m.keyLabel(s, "back"), m.keyLabel(s, "move_down"), m.keyLabel(s, "move_up"), noun, m.keyLabel(s, "open"), openWord)
+}
+
+func defaultKeyMap() *keymap.KeyMap { return Model{}.km() }
 
 // fileRows is how many content rows the file view shows at height h.
 func fileRows(h int) int { return max(h-3-2-1, 1) }
@@ -215,9 +240,9 @@ func renderJobPage(m Model, bodyH int) []string {
 	if f := m.jobFacts; f != nil {
 		name = Trunc(f.Stage+":"+f.Role, 40)
 	}
-	hint := "esc back  ↑/↓ file  enter view"
+	hint := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false)
 	if m.jobView {
-		hint = "esc back  pgup/pgdn scroll"
+		hint = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"

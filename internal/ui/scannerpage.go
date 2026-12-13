@@ -7,6 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/albertcbrown/ard/internal/keymap"
 )
 
 // Log states a ScannerSource reports for one run.
@@ -194,22 +196,22 @@ func (m *Model) closeScanner() {
 
 // scannerKey handles a key on the scanner page.
 func (m Model) scannerKey(key string) (Model, tea.Cmd) {
-	switch key {
-	case "esc":
+	switch m.act(keymap.ScreenScanner, key) {
+	case "back":
 		if m.scLog {
 			m.scLog = false
 		} else {
 			m.closeScanner()
 		}
-	case "down", "j":
+	case "move_down":
 		if !m.scLog {
 			m.scMove(1)
 		}
-	case "up", "k":
+	case "move_up":
 		if !m.scLog {
 			m.scMove(-1)
 		}
-	case "enter":
+	case "open":
 		if m.scLog || m.scSel >= len(m.scRuns) {
 			return m, nil
 		}
@@ -217,13 +219,13 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 		m.scLogText, m.scLogErr, m.scLogState, m.scLogNote, m.scLogLoaded = nil, "", "", "", false
 		m.scSelKey = m.scRuns[m.scSel].Key
 		return m, m.loadRunLog()
-	case "pgdown", "ctrl+d":
+	case "page_down":
 		m.scScrollBy(fileRows(m.height) - 1)
-	case "pgup", "ctrl+u":
+	case "page_up":
 		m.scScrollBy(-(fileRows(m.height) - 1))
-	case "?":
+	case "help":
 		m.help = true
-	case "q":
+	case "quit":
 		m.confirmQuit = true
 	}
 	return m, nil
@@ -264,9 +266,9 @@ func scSpend(f *ScannerFacts) string {
 func renderScannerPage(m Model, bodyH int) []string {
 	w := m.width
 	g := mdGlyphs(m.ascii)
-	hint := "esc back  ↑/↓ run  enter log"
+	hint := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false)
 	if m.scLog {
-		hint = "esc back  pgup/pgdn scroll"
+		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"

@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -124,9 +125,9 @@ const defaultFooter = "1-6 views  tab  ? help  c config  j/k select  o open  a a
 
 func (m Model) footer() string {
 	if m.scPage {
-		footer := "esc back  ↑/↓ run  enter log  ? all keys  q quit"
+		footer := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false) + "  ? all keys  q quit"
 		if m.scLog {
-			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
+			footer = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll", "", "", true) + "  ? all keys  q quit"
 		}
 		if m.confirmQuit {
 			footer = "quit? y/n"
@@ -134,9 +135,9 @@ func (m Model) footer() string {
 		return footer
 	}
 	if m.jobPage {
-		footer := "esc back  ↑/↓ file  enter view  ? all keys  q quit"
+		footer := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false) + "  ? all keys  q quit"
 		if m.jobView {
-			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
+			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true) + "  ? all keys  q quit"
 		}
 		if m.confirmQuit {
 			footer = "quit? y/n"
