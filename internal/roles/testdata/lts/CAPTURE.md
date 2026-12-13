@@ -65,3 +65,16 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - Gems: `rails`, `pg`, `puma`, `bootsnap`, `rspec-rails` (the direct gems of the fixture lockfile). There is deliberately no response for the transitive gems (`actionpack`, `nokogiri`, ...): the fake curl answers 404 for them, so a test fails if the scanner ever queries one.
 - `gems/rails_app/Gemfile.lock` is hand-written. Its current versions are chosen to give a mix against the captured latest versions: new major (`rails`, `rspec-rails`), minor (`pg`, `bootsnap`) and current (`puma`).
 - `regen.sh` re-records the `rubygems/` files; edit the lockfile, not the responses, to change the mix.
+
+## Fetched files (per-file record)
+
+Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
+
+| url | date | status | sha256 | verified_by | path |
+|---|---|---|---|---|---|
+| `https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz` | 2026-12-13 | 200 | `5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864` | `https://nodejs.org/dist/v26.13.1/SHASUMS256.txt` | Dockerfile `NODE_SHA256_AMD64` |
+| `https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz` | 2026-12-13 | 200 | `89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd` | `https://nodejs.org/dist/v26.13.1/SHASUMS256.txt` | Dockerfile `NODE_SHA256_ARM64` |
+| `https://github.com/pnpm/pnpm/releases/download/v12.24.0/pnpm-linux-x64.tar.gz` | 2026-12-13 | 200 | `1c67021e5203fb4c9cf11d9a4ade225417b299e6ef0316203e15b85cbe374585` | none (no checksum file; digest from the GitHub release asset page) | Dockerfile `PNPM_SHA256_AMD64` |
+| `https://github.com/pnpm/pnpm/releases/download/v12.24.0/pnpm-linux-arm64.tar.gz` | 2026-12-13 | 200 | `25d9b8ba9f192fa645240f4070380db80ce69b329aebd2b10155683dbb3e10ff` | none (same) | Dockerfile `PNPM_SHA256_ARM64` |
+| `https://github.com/yarnpkg/yarn/releases/download/v1.22.22/yarn-v1.22.22.tar.gz` | 2026-12-13 | 200 | `88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0` | none (self-computed; only a GPG signature is published) | Dockerfile `YARN_SHA256` |
+| pnpm and yarn tool outputs | 2026-12-13 | n/a | n/a | none (captured locally; see above) | `npm/pnpm-outdated.json`, `npm/yarn-outdated.ndjson` |
