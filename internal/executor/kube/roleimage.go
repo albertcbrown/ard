@@ -142,7 +142,7 @@ func roleTag(entries []TreeEntry, base string) string {
 	}
 	sort.Strings(lines)
 	h := sha256.New()
-	fmt.Fprintf(h, "base %s\n", base)
+	_, _ = fmt.Fprintf(h, "base %s\n", base)
 	for _, l := range lines {
 		h.Write([]byte(l))
 	}
@@ -259,16 +259,16 @@ func (e *Executor) registryDigest(ctx context.Context, repo, tag string) (string
 	case resp.StatusCode == 200:
 		var tok struct{ Token string }
 		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&tok)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil || tok.Token == "" {
 			return "", fmt.Errorf("token response unusable")
 		}
 		hdr["Authorization"] = "Bearer " + tok.Token
 	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404:
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return "", nil
 	default:
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return "", fmt.Errorf("token request: status %d", resp.StatusCode)
 	}
 	hdr["Accept"] = "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, " +
@@ -277,7 +277,7 @@ func (e *Executor) registryDigest(ctx context.Context, repo, tag string) (string
 	if err != nil {
 		return "", err
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	switch resp.StatusCode {
 	case 200:
 		d := resp.Header.Get("Docker-Content-Digest")
@@ -351,8 +351,12 @@ func (e *Executor) runBuilder(ctx context.Context, repo, tag string, tarball []b
 	pod := e.builderPod(name, repo, tag)
 	defer func() {
 		cctx := context.WithoutCancel(ctx)
-		e.o.Client.DeletePod(cctx, ri.Namespace, name, 0)
-		e.o.Client.DeleteSecret(cctx, ri.Namespace, name)
+		if err := e.o.Client.DeletePod(cctx, ri.Namespace, name, 0); err != nil && !errors.Is(err, api.ErrNotFound) {
+			e.o.Log.Warn("kube.builder_cleanup_failed", "pod", name, "err", err)
+		}
+		if err := e.o.Client.DeleteSecret(cctx, ri.Namespace, name); err != nil && !errors.Is(err, api.ErrNotFound) {
+			e.o.Log.Warn("kube.builder_cleanup_failed", "secret", name, "err", err)
+		}
 	}()
 	created, err := e.o.Client.CreatePod(ctx, ri.Namespace, pod)
 	if err != nil {
@@ -439,7 +443,7 @@ func (e *Executor) logTail(ctx context.Context, name string) string {
 	if err != nil {
 		return ""
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	var lines []string
 	sc := bufio.NewScanner(io.LimitReader(rc, 1<<20))
 	sc.Buffer(make([]byte, 64<<10), 64<<10)

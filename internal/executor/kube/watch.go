@@ -99,7 +99,7 @@ func (e *Executor) step(ctx context.Context, h executor.Handle, lj *liveJob) boo
 	agentEnded := lj.agentEnded.Load()
 	switch {
 	case errors.Is(err, api.ErrNotFound):
-		e.revoke(ctx, lj)
+		e.revokeLogged(ctx, h, lj)
 		return e.end(h, executor.EndEvicted, "pod is gone before the agent ended")
 	case err != nil:
 		if now.After(h.Deadline.Add(e.o.ResultGrace)) {
@@ -107,12 +107,12 @@ func (e *Executor) step(ctx context.Context, h executor.Handle, lj *liveJob) boo
 		}
 		return false
 	case pod.Meta.UID != lj.uid:
-		e.revoke(ctx, lj)
+		e.revokeLogged(ctx, h, lj)
 		return e.end(h, executor.EndEvicted, "pod was replaced")
 	}
 	st := pod.Status
 	if s, ok := containerState(st.InitContainerStatuses, jobpod.ContainerPre); ok && s.Terminated != nil {
-		e.revoke(ctx, lj)
+		e.revokeLogged(ctx, h, lj)
 		if code := s.Terminated.ExitCode; code != 0 {
 			why := executor.EndCloneFailed
 			if code == jobpod.ExitPermanent {
@@ -133,20 +133,20 @@ func (e *Executor) step(ctx context.Context, h executor.Handle, lj *liveJob) boo
 		return e.finish(h, doneFile{Exit: exitTimeout, TimedOut: true, Finished: now.UTC(), Reason: "pod deadline exceeded"})
 	}
 	if st.Reason == "Evicted" || st.Phase == "Failed" || st.Phase == "Succeeded" {
-		e.revoke(ctx, lj)
+		e.revokeLogged(ctx, h, lj)
 		return e.end(h, executor.EndEvicted, firstNonEmpty(st.Message, st.Reason, "pod "+st.Phase))
 	}
 	for _, list := range [][]api.ContainerStatus{st.InitContainerStatuses, st.ContainerStatuses} {
 		for _, c := range list {
 			if w := c.State.Waiting; w != nil && (w.Reason == "ErrImagePull" || w.Reason == "ImagePullBackOff") {
-				e.revoke(ctx, lj)
+				e.revokeLogged(ctx, h, lj)
 				return e.end(h, executor.EndEvicted, c.Name+": "+w.Reason+": "+w.Message)
 			}
 		}
 	}
 	if st.Phase == "Pending" && now.Sub(h.StartedAt) > e.o.PendingTimeout {
 		if s, ok := containerState(st.InitContainerStatuses, jobpod.ContainerPre); !ok || s.Waiting != nil {
-			e.revoke(ctx, lj)
+			e.revokeLogged(ctx, h, lj)
 			return e.end(h, executor.EndEvicted, "pod not scheduled in time")
 		}
 	}
@@ -178,7 +178,7 @@ func (e *Executor) pull(ctx context.Context, h executor.Handle, lj *liveJob, pod
 		return give("pod has no IP")
 	}
 	res := h.Worktree + ".result"
-	os.RemoveAll(res)
+	_ = os.RemoveAll(res)
 	if err := os.Mkdir(res, 0o700); err != nil {
 		return give(err.Error())
 	}
@@ -192,21 +192,21 @@ func (e *Executor) pull(ctx context.Context, h executor.Handle, lj *liveJob, pod
 	if err != nil {
 		return give("result pull: " + sanitize(err.Error()))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return give(fmt.Sprintf("result pull: status %d", resp.StatusCode))
 	}
 	if _, err := tarball.Unpack(resp.Body, res, e.o.Limits); err != nil {
 		var te *tarball.Error
 		if errors.As(err, &te) {
-			os.RemoveAll(res)
+			_ = os.RemoveAll(res)
 			return e.end(h, executor.EndBadResult, te.Error())
 		}
 		return give("result pull: " + sanitize(err.Error()))
 	}
 	if fi, err := os.Lstat(filepath.Join(res, jobpod.RootWork)); err != nil || !fi.IsDir() {
-		os.RemoveAll(res)
+		_ = os.RemoveAll(res)
 		return e.end(h, executor.EndBadResult, "result has no work tree")
 	}
 	if err := copyStdout(filepath.Join(res, jobpod.RootOut, jobpod.StdoutName), h.StdoutPath); err != nil {
@@ -253,11 +253,19 @@ func copyRegular(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	_, cerr := io.Copy(out, in)
 	return errors.Join(cerr, out.Close())
+}
+
+// revokeLogged revokes the job's token. Revocation is best-effort: a failure
+// is logged and never changes how the job ends.
+func (e *Executor) revokeLogged(ctx context.Context, h executor.Handle, lj *liveJob) {
+	if err := e.revoke(ctx, lj); err != nil {
+		e.o.Log.Warn("kube.revoke_failed", "job", h.JobID, "err", err)
+	}
 }
