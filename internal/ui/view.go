@@ -116,7 +116,8 @@ func brandRows(m Model, w int) (string, string) {
 
 // frameTop is the two header rows shared by every view (see header.go).
 func frameTop(m Model, w int) []string {
-	return []string{header1(m, w), header2(m, w, "")}
+	rights, warn := refreshRights(m, w)
+	return []string{header1(m, w), header2(m, w, rights, warn)}
 }
 
 const defaultFooter = "1-6 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
