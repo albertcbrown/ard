@@ -60,12 +60,12 @@ func openLedger(path string) (*os.File, int, error) {
 	switch {
 	case keep != len(data):
 		if err := f.Truncate(int64(keep)); err != nil {
-			f.Close()
+			_ = f.Close()
 			return nil, 0, fmt.Errorf("effects: trim ledger %s: %w", path, err)
 		}
 	case addNL:
 		if _, err := f.Write([]byte{'\n'}); err != nil {
-			f.Close()
+			_ = f.Close()
 			return nil, 0, fmt.Errorf("effects: repair ledger %s: %w", path, err)
 		}
 	}
@@ -134,7 +134,7 @@ func (d *DryRun) Issues() ([]DryIssue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("effects: read ledger %s: %w", d.path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []DryIssue
 	idx := map[int]int{}
 	sc := bufio.NewScanner(f)
