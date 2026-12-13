@@ -12,8 +12,9 @@
 # [workspace.dependencies] covers them). An alternate registry, a crate name
 # that cannot be part of an index URL, or an entry without a version is an
 # error, so the scan fails closed. current is the highest registry version in
-# Cargo.lock that matches the requirement's leading major, else the
-# requirement's first comparator without its operator.
+# Cargo.lock that matches the requirement's first comparator under Cargo's caret
+# rule (same major; for 0.x also the same minor; for 0.0.x the same patch),
+# else the requirement's first comparator without its operator.
 # Pure; valid on jq 1.6.
 
 def sv: sub("[-+].*$"; "") | split(".") | map(tonumber? // 0) | . + [0, 0, 0] | .[0:3];
@@ -48,9 +49,13 @@ $m[0] as $man
     . as $d
     | ($d.req | first_cmp) as $fc
     | ([($lk.package // [])[] | select(.name == $d.package and ((.source // "") | startswith("registry+"))) | .version]) as $vs
-    | (if ($fc | test("^[0-9]")) then ($fc | sv[0]) else null end) as $maj
-    | ([$vs[] | select($maj == null or sv[0] == $maj)]) as $m1
-    | (if ($m1 | length) > 0 then $m1 elif ($vs | length) > 0 then $vs else [] end) as $c
+    | (if ($fc | test("^[0-9]")) then ($fc | sv) else null end) as $p
+    | ($fc | split(".") | length) as $n
+    | ([$vs[] | select($p == null or (sv as $v
+        | $v[0] == $p[0]
+          and (if $p[0] > 0 or $n < 2 then true
+               elif $p[1] > 0 or $n < 3 then $v[1] == $p[1]
+               else $v[1] == 0 and $v[2] == $p[2] end)))]) as $c
     | if ($c | length) > 0 then {dir: $dir, path: $path, package: $d.package, req: $d.req, current: ($c | max_by(sv))}
       elif ($fc | test("^[0-9]")) then {dir: $dir, path: $path, package: $d.package, req: $d.req, current: $fc}
       else {skip: ($path + ": " + $d.package + " requirement " + $d.req + " has no usable version")} end

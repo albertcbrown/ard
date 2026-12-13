@@ -1823,6 +1823,11 @@ func TestLtsCargodepsGolden(t *testing.T) {
 	if strings.Contains(j, `"package":"serde"`) {
 		t.Errorf("workspace = true must be dropped: %s", j)
 	}
+	// Several 0.x versions in one lock: the requirement's minor picks the entry.
+	got, err = cargoDeps(t, "crates/a", "crates/a/Cargo.toml", "member.Cargo.toml", "single.Cargo.lock")
+	if err != nil || !strings.Contains(strings.Join(got, "\n"), `"package":"rand","req":"0.7","current":"0.7.3"`) {
+		t.Errorf("0.x lock selection: %v %v", got, err)
+	}
 	got, err = cargoDeps(t, ".", "Cargo.toml", "workspace.Cargo.toml", "")
 	if err != nil || len(got) != 3 || !strings.Contains(got[0], `"package":"log"`) {
 		t.Errorf("workspace root: %v %v", got, err)
@@ -1965,7 +1970,7 @@ func TestLtsScanRust(t *testing.T) {
 		if _, ok := got["outdated:cargo:crates/a:serde"]; ok {
 			t.Error("workspace = true must not produce a finding")
 		}
-		if g := got["outdated:cargo:crates/a:rand"]; g.Group != "cargo:crates/a" || g.Severity != "medium" || g.Title != "rand 0.8.5 → 0.10.5 (crates/a/Cargo.toml)" {
+		if g := got["outdated:cargo:crates/a:rand"]; g.Group != "cargo:crates/a" || g.Severity != "medium" || g.Title != "rand 0.7.3 → 0.10.5 (crates/a/Cargo.toml)" {
 			t.Errorf("member rand: %+v", g)
 		}
 		b, _ := os.ReadFile(log)
