@@ -3,17 +3,17 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds the CPU share of the ard controller and of each running agent job (host process trees via gopsutil, Docker jobs via executor-side `docker stats`), shown in the header at 160+ columns, the Host section and a Running column. k8s shows none. This round resolves the merge of main into the branch.
+Adds the CPU share of the ard controller and of each running agent job (host process trees via gopsutil, Docker jobs via executor-side `docker stats`), shown in the header at 160+ columns, the Host section and a Running column. k8s shows none.
 
 ## Changes
-- internal/hoststat, internal/executor, internal/servecmd, internal/snapshot, internal/ui, docs/proposal.md, goldens: unchanged from earlier rounds.
-- internal/snapshot/host_test.go: merge conflict resolved (see below).
+- internal/hoststat, internal/executor, internal/servecmd, internal/snapshot, internal/ui, goldens: unchanged from earlier rounds.
+- docs/proposal.md: describes the ard and job CPU share; the k8s sentence appears once.
 
 ## Testing
-`go build ./...` and `go test ./internal/...` pass after the merge. Lint was not rerun.
+No code changed this round. The reviewer ran the affected packages with `-race` and they pass.
 
-## Conflicts
-- internal/snapshot/host_test.go: both sides appended tests at the same spot; kept both (`TestHostCPUClearedUnderK8s` from this branch, `fakeDiskSrc`, `TestDiskPausedNeedsItem`, `TestPoolViewDiskReason` from main) and removed the markers.
+## Review findings
+- docs/proposal.md (duplicate k8s sentence): fixed. Only one "no meters are shown" sentence remains in the Observability paragraph.
 
 ## Open issues
 None.
