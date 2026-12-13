@@ -6,6 +6,8 @@ package hoststat
 // Level is the health of one reading.
 type Level int
 
+// LevelUnknown, LevelOK, LevelWarn and LevelCrit are the values of Level, from
+// no fresh reading up to critical.
 const (
 	LevelUnknown Level = iota // no fresh reading
 	LevelOK
