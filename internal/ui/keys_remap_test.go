@@ -341,3 +341,153 @@ func TestRemapLog(t *testing.T) {
 		t.Fatal("k scrolled the log")
 	}
 }
+
+func TestRemapIssueListSortAndSearch(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{keymap.ScreenIssueList: {"sort": {"x"}, "search": {"Q"}}}
+	m := remapped(t, listModel(120, 30), o)
+	if m = pressKey(m, "s"); m.il.sort != 0 {
+		t.Fatal("old sort key still sorts")
+	}
+	if m = pressKey(m, "x"); m.il.sort == 0 {
+		t.Fatal("new sort key does not sort")
+	}
+	if m = pressKey(m, "/"); m.il.searching {
+		t.Fatal("old search key still searches")
+	}
+	if m = pressKey(m, "Q"); !m.il.searching {
+		t.Fatal("new search key does not search")
+	}
+	sort := m.il.sort
+	m = pressKey(m, "x") // input mode: typed, not run
+	if m.il.search != "x" || m.il.sort != sort {
+		t.Fatalf("search=%q sort=%d: mapped key fired while typing", m.il.search, m.il.sort)
+	}
+}
+
+func TestRemapIssueListMoveAndFilters(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{keymap.ScreenIssueList: {
+		"move_down": {"n"}, "state_next": {"x"}, "filter_bar": {"w"}, "sort_reverse": {"z"}}}
+	m := remapped(t, listModel(120, 30), o)
+	if m = pressKey(m, "j"); m.il.sel != 0 {
+		t.Fatal("old move key moves")
+	}
+	if m = pressKey(m, "n"); m.il.sel != 1 {
+		t.Fatalf("new move key: sel=%d", m.il.sel)
+	}
+	if m = pressKey(m, "f"); m.il.state != 0 {
+		t.Fatal("old state key works")
+	}
+	if m = pressKey(m, "x"); m.il.state != 1 {
+		t.Fatal("new state key does not work")
+	}
+	if m = pressKey(m, "l"); m.il.bar {
+		t.Fatal("old filter key works")
+	}
+	if m = pressKey(m, "z"); !m.il.asc {
+		t.Fatal("new sort_reverse key does not work")
+	}
+	if m = pressKey(m, "w"); !m.il.bar {
+		t.Fatal("new filter key does not open the bar")
+	}
+}
+
+func TestRemapIssueListHoldClosedToast(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"hold": {"x"}}}
+	m := remapped(t, listModel(120, 30), o)
+	m.il.state = ilClosed
+	m.il.sel = 0
+	m = pressKey(m, "H")
+	if strings.Contains(m.toast, "is closed") {
+		t.Fatal("old hold key toasts")
+	}
+	m = pressKey(m, "x")
+	if !strings.Contains(m.toast, "is closed") {
+		t.Fatalf("toast %q", m.toast)
+	}
+}
+
+func TestRemapIssueDetailKeys(t *testing.T) {
+	var opened []string
+	o := map[keymap.Screen]map[string][]string{
+		keymap.ScreenIssueDetail: {"next_blocked": {"n"}},
+		keymap.ScreenGlobal:      {"needs_human": {"x"}, "open_browser": {"b"}},
+	}
+	m := remapped(t, detailModel(160, 45, 1), o)
+	m.open = func(u string) error { opened = append(opened, u); return nil }
+	m.hold = func(int, string, bool) (string, error) { return "", nil }
+	m = pressKey(m, "j")
+	m = pressKey(m, "o")
+	if m.detailIssue != 1 || len(opened) != 0 {
+		t.Fatalf("old keys acted: issue=%d opened=%v", m.detailIssue, opened)
+	}
+	m = pressKey(m, "n")
+	m = pressKey(m, "b")
+	if m.detailIssue != 2 || len(opened) != 1 {
+		t.Fatalf("new keys: issue=%d opened=%v", m.detailIssue, opened)
+	}
+	m = pressKey(m, "h")
+	if m.confirmHold != nil {
+		t.Fatal("old needs_human key prompts")
+	}
+	m = pressKey(m, "x")
+	if m.confirmHold == nil {
+		t.Fatal("new needs_human key does not prompt")
+	}
+	if m = pressKey(m, "enter"); m.confirmHold != nil {
+		t.Fatal("enter did not cancel the prompt")
+	}
+}
+
+func TestRemapIssueDetailOpenAndPrompt(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{
+		keymap.ScreenGlobal:    {"open": {"l"}, "confirm": {"Y"}},
+		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+	}
+	m := remapped(t, pageModel(160, 45, 3, "body").WithJobs(baseJobs()), o)
+	m.hold = func(int, string, bool) (string, error) { return "", nil }
+	if m, _ = send(m, "enter"); m.jobPage {
+		t.Fatal("enter still opens a job")
+	}
+	m, cmd := send(m, "l")
+	if !m.jobPage || cmd == nil {
+		t.Fatal("remapped open does not open the job page")
+	}
+	m.jobPage = false
+	m = pressKey(m, "h")
+	if m.confirmHold == nil {
+		t.Fatal("hold prompt did not open from detail")
+	}
+	if m = pressKey(m, "enter"); m.confirmHold != nil {
+		t.Fatal("enter did not cancel the prompt")
+	}
+	m = pressKey(m, "h")
+	if _, cmd = m.handleKey(keyMsg("Y")); cmd == nil {
+		t.Fatal("remapped confirm key did not confirm the prompt")
+	}
+}
+
+func TestRemapIssueListOpenAndEnter(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{
+		keymap.ScreenGlobal:    {"open": {"l"}},
+		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+	}
+	m := remapped(t, listModel(120, 30), o)
+	if m, _ = send(m, "enter"); m.detail {
+		t.Fatal("enter still opens the detail")
+	}
+	if m = pressKey(m, "l"); !m.detail {
+		t.Fatal("remapped open does not open the detail")
+	}
+}
+
+func TestIssueListEnterCancelsPrompt(t *testing.T) {
+	m := listModel(120, 30)
+	m.hold = func(int, string, bool) (string, error) { return "", nil }
+	m = pressKey(m, "H")
+	if m.confirmHold == nil {
+		t.Fatal("hold prompt did not open from the list")
+	}
+	if m, _ = send(m, "enter"); m.confirmHold != nil {
+		t.Fatal("enter did not cancel the prompt")
+	}
+}

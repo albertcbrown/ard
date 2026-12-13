@@ -174,38 +174,38 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.scannerKey(key)
 	}
 	if m.detail {
-		switch key {
-		case "h":
+		switch m.act(keymap.ScreenIssueDetail, key) {
+		case "needs_human":
 			m.holdKey(m.detailIssue, labels.NeedsHuman)
-		case "H":
+		case "hold":
 			m.holdKey(m.detailIssue, labels.Hold)
-		case "t":
+		case "retry":
 			m.retryKey(m.detailIssue)
-		case "esc":
+		case "back":
 			m.closeDetail()
-		case "o":
+		case "open_browser":
 			if m.open != nil {
 				_ = m.open(IssueURL(m.Repo, m.detailIssue))
 			}
-		case "j":
+		case "next_blocked":
 			m.nextBlocked(1)
-		case "k":
+		case "prev_blocked":
 			m.nextBlocked(-1)
-		case "down":
+		case "move_down":
 			m.detailJobMove(1)
-		case "up":
+		case "move_up":
 			m.detailJobMove(-1)
-		case "pgdown", "ctrl+d":
+		case "page_down":
 			m.detailScrollBy(5)
-		case "pgup", "ctrl+u":
+		case "page_up":
 			m.detailScrollBy(-5)
-		case "enter":
+		case "open":
 			return m, m.openJob()
-		case "?":
+		case "help":
 			m.help = true
-		case "c":
+		case "config":
 			m.cfgScreen, m.cfgTop = true, 0
-		case "q":
+		case "quit":
 			m.confirmQuit = true
 		}
 		return m, nil // R, U, views and the rest are inert here
