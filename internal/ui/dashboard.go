@@ -380,6 +380,14 @@ func jobLine(m Model, g dashGlyphs, box dashBoxID, i int, r snapshot.RunningJob)
 		ref = fmt.Sprintf("#%d", r.Issue)
 	}
 	line := fmt.Sprintf("%s %s:%s %s %s", ref, Trunc(r.Stage, 12), Trunc(r.Role, 20), dur(r.Elapsed), usd(r.LiveCostUSD))
+	if h := m.snap.Host; h.Present && !h.Hidden {
+		// Last column, so a narrow box cuts it before anything else.
+		if r.CPUKnown {
+			line += fmt.Sprintf(" %.0f%%", r.CPU)
+		} else {
+			line += " -"
+		}
+	}
 	if m.focus == box && i == m.boxSelClamped(box) {
 		return selStyle.Render(ansi.Strip(g.cur + " " + line))
 	}
