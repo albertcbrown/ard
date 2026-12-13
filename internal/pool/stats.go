@@ -26,6 +26,29 @@ type RoleWait struct {
 	Role   string
 	Count  int
 	Oldest time.Duration
+	// Items are the waiting candidates in start order: priority, then oldest.
+	Items []WaitItem
+}
+
+// WaitItem is one waiting candidate. Since is when it was first denied a
+// slot, or when it became eligible when that is unknown.
+type WaitItem struct {
+	Number   int
+	Since    time.Time
+	Priority int
+}
+
+func waitItems(cs []Candidate, since map[int]time.Time) []WaitItem {
+	sort.Slice(cs, func(i, j int) bool { return less(cs[i], cs[j]) })
+	out := make([]WaitItem, 0, len(cs))
+	for _, c := range cs {
+		t := c.Since
+		if f, ok := since[c.Number]; ok {
+			t = f
+		}
+		out = append(out, WaitItem{Number: c.Number, Since: t, Priority: c.Priority})
+	}
+	return out
 }
 
 // Stats returns a snapshot of the pool.
@@ -69,6 +92,7 @@ type Refusal struct {
 	Reason Verdict // DeniedLimited, DeniedBudget or DeniedDisk
 	Count  int     // distinct candidates refused
 	Since  time.Time
+	Items  []WaitItem // in start order
 }
 
 type refusalKey struct {
@@ -79,6 +103,7 @@ type refusalKey struct {
 type refusal struct {
 	class        Class
 	role         string
+	cand         Candidate
 	first, taken time.Time
 }
 
@@ -89,7 +114,7 @@ func (p *Pool) noteRefusalLocked(c Candidate, v Verdict, now time.Time) {
 		r.taken = now
 		return
 	}
-	p.refused[k] = &refusal{class: c.Class, role: c.Role, first: now, taken: now}
+	p.refused[k] = &refusal{class: c.Class, role: c.Role, cand: c, first: now, taken: now}
 }
 
 // refusalsLocked returns the live refusals per class, sorted by role then reason.
@@ -100,6 +125,8 @@ func (p *Pool) refusalsLocked(now time.Time) map[Class][]Refusal {
 		v     Verdict
 	}
 	got := map[agg]*Refusal{}
+	cands := map[agg][]Candidate{}
+	firsts := map[agg]map[int]time.Time{}
 	for k, r := range p.refused {
 		if now.Sub(r.taken) >= refusalTTL {
 			continue
@@ -114,9 +141,15 @@ func (p *Pool) refusalsLocked(now time.Time) map[Class][]Refusal {
 		if r.first.Before(g.Since) {
 			g.Since = r.first
 		}
+		cands[a] = append(cands[a], r.cand)
+		if firsts[a] == nil {
+			firsts[a] = map[int]time.Time{}
+		}
+		firsts[a][r.cand.Number] = r.first
 	}
 	out := map[Class][]Refusal{}
 	for a, g := range got {
+		g.Items = waitItems(cands[a], firsts[a])
 		out[a.class] = append(out[a.class], *g)
 	}
 	for _, rs := range out {
@@ -162,6 +195,9 @@ func (p *Pool) waitingRolesLocked(now time.Time) []RoleWait {
 		role string
 	}
 	got := map[rk]*RoleWait{}
+	cands := map[rk][]Candidate{}
+	firsts := map[rk]map[int]time.Time{}
+	seen := map[string]bool{}
 	for _, d := range p.demand {
 		if !now.Before(d.expires) {
 			continue
@@ -175,11 +211,20 @@ func (p *Pool) waitingRolesLocked(now time.Time) []RoleWait {
 			g.Count++
 			if t, ok := p.firstDenied[k]; ok {
 				g.Oldest = max(g.Oldest, now.Sub(t))
+				if firsts[rk{c.Class, c.Role}] == nil {
+					firsts[rk{c.Class, c.Role}] = map[int]time.Time{}
+				}
+				firsts[rk{c.Class, c.Role}][c.Number] = t
+			}
+			if !seen[k] {
+				seen[k] = true
+				cands[rk{c.Class, c.Role}] = append(cands[rk{c.Class, c.Role}], c)
 			}
 		}
 	}
 	out := make([]RoleWait, 0, len(got))
-	for _, g := range got {
+	for k, g := range got {
+		g.Items = waitItems(cands[k], firsts[k])
 		out = append(out, *g)
 	}
 	sort.Slice(out, func(i, j int) bool {

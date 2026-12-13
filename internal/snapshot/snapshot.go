@@ -93,6 +93,43 @@ type Waiting struct {
 	Reason string // ReasonSlot, ReasonLimited, ReasonBudget or ReasonDisk
 	Count  int
 	Oldest time.Duration // slot waits only
+	// Items are the waiting issues or PRs in start order (priority, then
+	// oldest), at most maxWaitingItems; More counts those cut off.
+	Items []WaitingItem
+	More  int
+}
+
+// maxWaitingItems caps Waiting.Items per entry.
+const maxWaitingItems = 50
+
+// WaitingItem is one waiting issue (triage, worker) or PR (review).
+type WaitingItem struct {
+	Issue, PR int
+	Since     time.Time // when it was first denied a slot or refused
+	Priority  string    // p0..p3
+}
+
+// waitingItems converts pool items; scanner runs and synthetic numbers are skipped.
+func waitingItems(class pool.Class, items []pool.WaitItem) ([]WaitingItem, int) {
+	var out []WaitingItem
+	total := 0
+	for _, it := range items {
+		if it.Number <= 0 {
+			continue
+		}
+		total++
+		if len(out) >= maxWaitingItems {
+			continue
+		}
+		w := WaitingItem{Since: it.Since, Priority: fmt.Sprintf("p%d", max(0, min(3, it.Priority)))}
+		if class == pool.ClassReview {
+			w.PR = it.Number
+		} else {
+			w.Issue = it.Number
+		}
+		out = append(out, w)
+	}
+	return out, max(0, total-len(out))
 }
 
 // RunningJob is one job holding a slot.
@@ -491,7 +528,9 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 func poolView(st pool.Stats) PoolView {
 	v := PoolView{Used: st.Held, Max: st.Max}
 	for _, w := range st.WaitingRoles {
-		v.Waiting = append(v.Waiting, Waiting{Class: w.Class.String(), Role: w.Role, Reason: ReasonSlot, Count: w.Count, Oldest: w.Oldest})
+		x := Waiting{Class: w.Class.String(), Role: w.Role, Reason: ReasonSlot, Count: w.Count, Oldest: w.Oldest}
+		x.Items, x.More = waitingItems(w.Class, w.Items)
+		v.Waiting = append(v.Waiting, x)
 	}
 	for c, rs := range st.RefusedBy {
 		for _, r := range rs {
@@ -502,7 +541,9 @@ func poolView(st pool.Stats) PoolView {
 			case pool.DeniedDisk:
 				reason = ReasonDisk
 			}
-			v.Waiting = append(v.Waiting, Waiting{Class: c.String(), Role: r.Role, Reason: reason, Count: r.Count})
+			x := Waiting{Class: c.String(), Role: r.Role, Reason: reason, Count: r.Count}
+			x.Items, x.More = waitingItems(c, r.Items)
+			v.Waiting = append(v.Waiting, x)
 		}
 	}
 	sort.Slice(v.Waiting, func(i, j int) bool {

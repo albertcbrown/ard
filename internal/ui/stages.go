@@ -100,6 +100,36 @@ func cardRole(stage, role string, col int) string {
 	return stage + ":" + role
 }
 
+// ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
+func ordinal(n int) string {
+	suf := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suf = "st"
+		case 2:
+			suf = "nd"
+		case 3:
+			suf = "rd"
+		}
+	}
+	return strconv.Itoa(n) + suf
+}
+
+// waitedShort is a coarse wait: 45s, 5m, 3h, 2d.
+func waitedShort(d time.Duration) string {
+	d = max(d, 0)
+	switch {
+	case d < time.Minute:
+		return strconv.Itoa(int(d/time.Second)) + "s"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+}
+
 // queuedStageOf is the column a queued slot card is placed in.
 func queuedStageOf(class string) int {
 	if strings.Contains(class, "review") {
@@ -191,10 +221,55 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		}
 		cols[i].Cards = append(cols[i].Cards, c)
 	}
-	for _, q := range s.Queued {
-		i := queuedStageOf(q.Class)
-		cols[i].Cards = append(cols[i].Cards, stageCard{Mark: '~', State: fmt.Sprintf("queued x%d", q.Count), Title: q.Class + " waiting for a slot",
-			Worker: cardRole(q.Class, q.Role, i), Why: "ready, waiting for a free slot"})
+	pending := map[int]int{} // pending slot cards per column, for the rank
+	for _, w := range s.Pool.Waiting {
+		i := queuedStageOf(w.Class)
+		if w.Class == "triage" {
+			i = stIntake
+		}
+		for _, it := range w.Items {
+			c := stageCard{Issue: it.Issue, PR: it.PR, Mark: '~', Worker: cardRole(w.Class, w.Role, i), Cost: cost(it.Issue, nil),
+				Title: titles[it.Issue]}
+			state := "pending"
+			switch w.Reason {
+			case snapshot.ReasonSlot:
+				pending[i]++
+				state += " " + ordinal(pending[i])
+				c.Why = "ready, waiting for a free slot"
+			case snapshot.ReasonLimited:
+				state += " · limit"
+				c.Why = "ready, held back by a usage limit"
+			case snapshot.ReasonBudget:
+				state += " · budget"
+				c.Why = "ready, held back by the budget"
+			default:
+				state += " · " + w.Reason
+				c.Why = "ready, held back: " + w.Reason
+			}
+			if !it.Since.IsZero() {
+				wt := waitedShort(s.TakenAt.Sub(it.Since))
+				c.Why += "; waited " + wt
+				c.Title = strings.TrimSuffix("waited "+wt+" · "+c.Title, " · ")
+			}
+			c.State = state
+			if it.Issue > 0 {
+				hasCard[it.Issue] = true
+			}
+			if i == stIntake {
+				triageCards = append(triageCards, c)
+				continue
+			}
+			cols[i].Cards = append(cols[i].Cards, c)
+		}
+		if w.More > 0 {
+			c := stageCard{Mark: '~', State: fmt.Sprintf("+%d more", w.More), Worker: cardRole(w.Class, w.Role, i),
+				Why: "more items are waiting than are listed"}
+			if i == stIntake {
+				triageCards = append(triageCards, c)
+				continue
+			}
+			cols[i].Cards = append(cols[i].Cards, c)
+		}
 	}
 	inQueue := map[int]bool{}
 	for _, q := range s.Queue {
@@ -476,7 +551,7 @@ func cardRef(c stageCard) string {
 	case c.PR > 0:
 		return "PR#" + strconv.Itoa(c.PR)
 	}
-	if strings.HasPrefix(c.State, "queued") {
+	if strings.HasPrefix(c.State, "+") {
 		return "queue"
 	}
 	return "host"
@@ -486,7 +561,7 @@ func cardRef(c stageCard) string {
 const (
 	capRef    = 8
 	capWorker = 12
-	capStatus = 14
+	capStatus = 16
 	capCost   = 7
 	minTitle  = 10
 	cardPre   = 4 // cursor, mark and a space
@@ -660,7 +735,28 @@ func (m Model) sectionBox(title string, cards []stageCard, countdown string, sel
 	if sel >= 0 {
 		lines = scrollTo(lines, h)
 	}
-	return m.box(fmt.Sprintf("%s (%d)", title, len(cards)), lines, w, h, heavy)
+	if title != stageNames[stWork] && title != stageNames[stReview] {
+		return m.box(fmt.Sprintf("%s (%d)", title, len(cards)), lines, w, h, heavy)
+	}
+	return m.box(sectionTitle(title, cards), lines, w, h, heavy)
+}
+
+// sectionTitle is `Name (N)`, or `Name (R running · P pending)` when cards
+// are pending.
+func sectionTitle(name string, cards []stageCard) string {
+	running, pending := 0, 0
+	for _, c := range cards {
+		switch {
+		case c.Mark == '●':
+			running++
+		case c.Mark == '~' && strings.HasPrefix(c.State, "pending"):
+			pending++
+		}
+	}
+	if pending == 0 {
+		return fmt.Sprintf("%s (%d)", name, len(cards))
+	}
+	return fmt.Sprintf("%s (%d running · %d pending)", name, running, pending)
 }
 
 // intakeHeights divides an Intake column of height h between the Scanners

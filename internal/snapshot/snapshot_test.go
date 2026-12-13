@@ -164,7 +164,7 @@ func TestPoolView(t *testing.T) {
 		t.Fatalf("waiting = %+v", snap.Pool.Waiting)
 	}
 	for i, w := range want {
-		if snap.Pool.Waiting[i] != w {
+		if !reflect.DeepEqual(snap.Pool.Waiting[i], w) {
 			t.Errorf("waiting[%d] = %+v, want %+v", i, snap.Pool.Waiting[i], w)
 		}
 	}
@@ -517,5 +517,30 @@ func TestSessionJobs(t *testing.T) {
 	snap = taker(Sources{State: fs, SessionStart: now.Add(-time.Hour)}).Take(ctx)
 	if len(snap.Errors) != 1 || !strings.Contains(snap.Errors[0], "session jobs") {
 		t.Errorf("errors %v", snap.Errors)
+	}
+}
+
+func TestPoolWaitingItems(t *testing.T) {
+	var items []pool.WaitItem
+	for i := 1; i <= 60; i++ {
+		items = append(items, pool.WaitItem{Number: i, Priority: 1})
+	}
+	items = append(items, pool.WaitItem{Number: 0}, pool.WaitItem{Number: -4})
+	v := poolView(pool.Stats{WaitingRoles: []pool.RoleWait{
+		{Class: pool.ClassWorker, Role: "engineer", Count: 60, Items: items},
+		{Class: pool.ClassReview, Role: "rev", Count: 1, Items: []pool.WaitItem{{Number: 9, Priority: 3}}},
+	}})
+	if len(v.Waiting) != 2 {
+		t.Fatalf("waiting = %+v", v.Waiting)
+	}
+	rev, w := v.Waiting[0], v.Waiting[1]
+	if rev.Class != "review" || len(rev.Items) != 1 || rev.Items[0].PR != 9 || rev.Items[0].Issue != 0 || rev.Items[0].Priority != "p3" {
+		t.Errorf("review = %+v", rev)
+	}
+	if len(w.Items) != maxWaitingItems || w.More != 10 || w.Count != 60 {
+		t.Errorf("worker: %d items, more %d, count %d", len(w.Items), w.More, w.Count)
+	}
+	if w.Items[0].Issue != 1 || w.Items[0].Priority != "p1" || w.Items[49].Issue != 50 {
+		t.Errorf("order: %+v ... %+v", w.Items[0], w.Items[49])
 	}
 }
