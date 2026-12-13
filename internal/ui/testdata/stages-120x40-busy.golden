@@ -14,9 +14,9 @@ ok  18:34 PST  today $0.00
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
 ┌─ Work (1 running · 3 pending) ───────────────────────────┐┌─ Review (1 running · 1 pending) ─────────────────────────┐
 │ workers in 1:30                                          ││ reviewers in 1:30                                        │
-│   ● #56   engineer  running           $0.09  kimi agent …││   ● #240   eng-review  running      -  limits: pause/res…│
-│   ~ #700  engineer  pending 1st           -  waited 5m ·…││   ~ PR#9   eng-review  pending 1st  -  waited 2m         │
-│   ~ #701  engineer  pending 2nd           -  waited 1h ·…││   ~ queue  eng-review  +4 more      -                    │
+│   ● #56   engineer  running           $0.09  kimi agent …││   ● #240   PR#7  eng-review  running      -  limits: pau…│
+│   ~ #700  engineer  pending 1st           -  waited 5m ·…││   ~ PR#9         eng-review  pending 1st  -  waited 2m   │
+│   ~ #701  engineer  pending 2nd           -  waited 1h ·…││   ~ queue        eng-review  +4 more      -              │
 │   ~ #702  engineer  pending · budget      -  waited 30s  ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
@@ -24,10 +24,10 @@ ok  18:34 PST  today $0.00
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-┌─ Merge · CI (1) ─────────────────────────────────────────┐┌─ Done · 24h (1) ─────────────────────────────────────────┐
+┌─ Merge · CI (2) ─────────────────────────────────────────┐┌─ Done · 24h (1) ─────────────────────────────────────────┐
 │ merger in 1:30                                           ││ costs in 1:30                                            │
-│   ~ PR#643  -  checks-pending  -  held by merger         ││   + #538  merger  2h 5m ago  $0.43  docs: github/query   │
-│                                                          ││                                                          │
+│   ~ PR#643          -  checks-pending  -  held by merger ││   + #538  merger  2h 5m ago  $0.43  docs: github/query   │
+│   ~ #701    PR#644  -  conflict        -  docs: view 2   ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

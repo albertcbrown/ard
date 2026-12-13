@@ -44,7 +44,7 @@ func busyStages() snapshot.Snapshot {
 		{Issue: 660, Title: "committer: push retry", Role: "engineer"},
 		{Issue: 622, Title: "missing-tests: budget", Role: "engineer"},
 	}
-	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}}
+	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}, {PR: 644, Issue: 701, Title: "raw hold title", Loop: "merger", Reason: "conflict"}}
 	s.Issues = []snapshot.IssueView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2}}
 	s.Finished = []snapshot.FinishedView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2, EndedAt: t0.Add(-2*time.Hour - 5*time.Minute)}}
 	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}, {Number: 700, Title: "retry the webhook"}, {Number: 701, Title: "docs: view 2"}}
@@ -747,5 +747,63 @@ func TestDoneColumnRolling24h(t *testing.T) {
 	}
 	if n := len(buildStages(idleStages(), idleStages().TakenAt)[stDone].Cards); n != 0 {
 		t.Errorf("empty snapshot has %d done cards", n)
+	}
+}
+
+func TestCardRowsPR(t *testing.T) {
+	cost := 1.12
+	mc := stageCard{Issue: 742, PR: 761, Mark: '~', State: "waiting-checks", Title: "card row", Worker: "eng-review", Cost: &cost}
+	fw := colWidths([]stageCard{mc})
+	for _, tc := range []struct {
+		W     int
+		lines int
+		first string
+	}{
+		{120, 1, "  ● #742  PR#761  eng-review  waiting-checks  $1.12  card row"},
+		{70, 1, "  ● #742  PR#761  eng-review"},
+		{60, 2, "  ● #742  PR#761  eng-review  waiting-checks  $1.12"},
+		{50, 3, "  ● #742  PR#761  waiting-checks"},
+		{20, 4, "  ● #742 PR#761"},
+	} {
+		rows := plainRows(mc, fw, tc.W, false)
+		if len(rows) != tc.lines || !strings.HasPrefix(rows[0], tc.first) {
+			t.Errorf("W=%d: %d rows, want %d starting %q:\n%s", tc.W, len(rows), tc.lines, tc.first, strings.Join(rows, "\n"))
+		}
+		for _, r := range rows {
+			if ansi.StringWidth(r) > tc.W {
+				t.Errorf("W=%d row too wide: %q", tc.W, r)
+			}
+		}
+	}
+	// A PR without an issue shows PR#n in the ref slot and no PR cell.
+	only := stageCard{PR: 761, Mark: '~', State: "conflict"}
+	if _, pr, _, _, _ := cardCells(only); pr != "" || cardRef(only) != "PR#761" {
+		t.Errorf("pr-only card: pr cell %q ref %q", pr, cardRef(only))
+	}
+	// Cards in a column align, and a column with no PR cards has no PR width.
+	if fw2 := colWidths([]stageCard{only, mc}); fw2.pr != len("PR#761") {
+		t.Errorf("pr width %d", fw2.pr)
+	}
+	if colWidths([]stageCard{only}).pr != 0 {
+		t.Error("pr width without PR cells")
+	}
+}
+
+func TestStagesMergeCardKeys(t *testing.T) {
+	var got string
+	m := stagesFullModel()
+	m.open = func(u string) error { got = u; return nil }
+	m.stage = stMerge
+	m.card = 1
+	if m.cardIssue() != 701 || m.cardPR() != 644 {
+		t.Fatalf("issue %d pr %d", m.cardIssue(), m.cardPR())
+	}
+	m, _ = press(m, "o")
+	if got != "https://github.com/o/r/pull/644" {
+		t.Fatalf("o opened %q", got)
+	}
+	cols := buildStages(m.snap, m.clock())
+	if c := cols[stMerge].Cards[1]; c.Title != "docs: view 2" {
+		t.Errorf("title %q", c.Title)
 	}
 }

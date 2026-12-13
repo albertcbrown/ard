@@ -256,3 +256,22 @@ func TestReplaceClosedBounded(t *testing.T) {
 		t.Error("closed not replaced")
 	}
 }
+
+func TestPRHoldsLinkIssue(t *testing.T) {
+	cache := NewIssueCache()
+	cache.Add(now, CachedIssue{Number: 742, Title: "T"})
+	st := &recentState{jobs: []state.Job{{ID: "a", Issue: 742, PR: 761, CreatedAt: now}}}
+	oc := outControl{o: map[string]controller.TickOutcome{
+		"merger": {At: now, Items: []controller.SkipItem{{Number: 761, Reason: "checks_pending"}, {Number: 800, Reason: "checks_pending"}}},
+	}}
+	snap := taker(Sources{Issues: cache, State: st, Control: oc, Ring: NewRing(10)}).Take(context.Background())
+	if len(snap.PRHolds) != 2 {
+		t.Fatalf("PRHolds = %+v", snap.PRHolds)
+	}
+	if h := snap.PRHolds[0]; h.PR != 761 || h.Issue != 742 || h.Title != "T" {
+		t.Errorf("linked hold = %+v", h)
+	}
+	if h := snap.PRHolds[1]; h.Issue != 0 || h.Title != "" {
+		t.Errorf("unlinked hold = %+v", h)
+	}
+}

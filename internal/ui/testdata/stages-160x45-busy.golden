@@ -1,16 +1,16 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                                                                     
 ok  18:34 PST  today $0.00                                                                                                                                      
-┏━ Waiting on you (3) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (1 running · 3 p… ┐┌─ Review (1 running · 1… ┐┌─ Merge · CI (1) ───────┐┌─ Done · 24h (1) ───────┐
+┏━ Waiting on you (3) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (1 running · 3 p… ┐┌─ Review (1 running · 1… ┐┌─ Merge · CI (2) ───────┐┌─ Done · 24h (1) ───────┐
 ┃ a approve · enter open  ┃│ scanners in 1:30        ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
-┃ > ? #659  not approved  ┃│                         ││   ● #56  running        ││   ● #240  running       ││   ~ PR#643  checks-pen…││   + #538  2h 5m ago    │
+┃ > ? #659  not approved  ┃│                         ││   ● #56  running        ││   ● #240 PR#7  running  ││   ~ PR#643  checks-pen…││   + #538  2h 5m ago    │
 ┃     engineer            ┃│ none                    ││     engineer            ││     eng-review          ││     -                  ││     merger             │
 ┃     -                   ┃│                         ││     $0.09               ││     -                   ││     -                  ││     $0.43              │
 ┃     flaky lock test -ra…┃│                         ││     kimi agent adapter  ││     limits: pause/resume││     held by merger     ││     docs: github/query │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃   ? #660  not approved  ┃│                         ││   ~ #700  pending 1st   ││   ~ PR#9  pending 1st   ││                        ││                        │
-┃     engineer            ┃│                         ││     engineer            ││     eng-review          ││                        ││                        │
-┃     -                   ┃│                         ││     -                   ││     -                   ││                        ││                        │
-┃     committer: push ret…┃│                         ││     waited 5m · retry t…││     waited 2m           ││                        ││                        │
+┃   ? #660  not approved  ┃│                         ││   ~ #700  pending 1st   ││   ~ PR#9  pending 1st   ││   ~ #701 PR#644  confl…││                        │
+┃     engineer            ┃│                         ││     engineer            ││     eng-review          ││     -                  ││                        │
+┃     -                   ┃│                         ││     -                   ││     -                   ││     -                  ││                        │
+┃     committer: push ret…┃│                         ││     waited 5m · retry t…││     waited 2m           ││     docs: view 2       ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
 ┃   ? #622  not approved  ┃│                         ││   ~ #701  pending 2nd   ││   ~ queue  +4 more      ││                        ││                        │
 ┃     engineer            ┃│                         ││     engineer            ││     eng-review          ││                        ││                        │

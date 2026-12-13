@@ -47,6 +47,8 @@ type OpenIssue struct {
 // PRHold is a PR the merger or a reviewer skipped on its last tick.
 type PRHold struct {
 	PR     int
+	Issue  int    // the linked issue, from the PR's latest job; 0 when unknown
+	Title  string // raw title of the linked issue when it is cached
 	Loop   string
 	Reason string
 	Block  *BlockReason // nil for reasons with no glossary entry
@@ -131,6 +133,19 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 		}
 	}
 
+	// prIssue links a PR to its issue through the newest job that has both.
+	prIssue := map[int]int{}
+	prAt := map[int]time.Time{}
+	for _, j := range recent {
+		if j.PR > 0 && j.Issue > 0 && !j.CreatedAt.Before(prAt[j.PR]) {
+			prIssue[j.PR], prAt[j.PR] = j.Issue, j.CreatedAt
+		}
+	}
+	titleOf := map[int]string{}
+	for _, c := range cached {
+		titleOf[c.Number] = c.Title
+	}
+
 	loops := make([]string, 0, len(outcomes))
 	for l := range outcomes {
 		loops = append(loops, l)
@@ -141,7 +156,10 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 			continue
 		}
 		for _, it := range outcomes[l].Items {
-			h := PRHold{PR: it.Number, Loop: l, Reason: it.Reason}
+			h := PRHold{PR: it.Number, Loop: l, Reason: it.Reason, Issue: prIssue[it.Number]}
+			if h.Issue > 0 {
+				h.Title = titleOf[h.Issue]
+			}
 			if b, ok := Blocking(IssueFacts{MergeReason: it.Reason}); ok {
 				h.Block = &b
 			} else if it.Reason == "needs_approval" {
