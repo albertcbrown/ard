@@ -21,11 +21,11 @@ func TestMain(m *testing.M) {
 	if p := os.Getenv("ARD_LOCK_HELPER"); p != "" {
 		l, err := AcquireLeader(p)
 		if err != nil {
-			os.Stdout.WriteString("err " + err.Error() + "\n")
+			_, _ = os.Stdout.WriteString("err " + err.Error() + "\n")
 			os.Exit(1)
 		}
 		helperLock = l
-		os.Stdout.WriteString("ok\n")
+		_, _ = os.Stdout.WriteString("ok\n")
 		select {} // hold the lock until killed
 	}
 	os.Exit(m.Run())
@@ -58,7 +58,7 @@ func TestLeaderCreatesOwnerDir0700(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Release()
+	defer func() { _ = l.Release() }()
 	fi, err := os.Stat(filepath.Join(tmp, ".ard", "locks", "o"))
 	if err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("owner dir: %v, %v", fi, err)
@@ -83,7 +83,7 @@ func TestLeaderExcludesSecondAndReleases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("acquire after release: %v", err)
 	}
-	l2.Release()
+	_ = l2.Release()
 }
 
 func TestLockHolderUnknown(t *testing.T) {
@@ -100,7 +100,7 @@ func TestLockHolderUnknown(t *testing.T) {
 		if !errors.Is(err, ErrLeaderHeld) || !strings.Contains(err.Error(), "holder unknown") {
 			t.Errorf("content %q: err = %v", content, err)
 		}
-		l.Release()
+		_ = l.Release()
 	}
 }
 
@@ -122,11 +122,11 @@ func TestLockDiesWithProcess(t *testing.T) {
 	if _, err := AcquireLeader(p); !errors.Is(err, ErrLeaderHeld) {
 		t.Fatalf("while child lives: %v", err)
 	}
-	cmd.Process.Kill()
-	cmd.Wait()
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
 	l, err := AcquireLeader(p)
 	if err != nil {
 		t.Fatalf("after child died: %v", err)
 	}
-	l.Release()
+	_ = l.Release()
 }

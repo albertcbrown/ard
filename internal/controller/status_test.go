@@ -328,7 +328,7 @@ func TestEnsureStatusIssueLaggingSearchRestart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 			c = st
 		}
 		n, err := EnsureStatusIssue(ctx, gh, fx, c, bot, log)

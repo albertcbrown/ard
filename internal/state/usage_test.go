@@ -311,3 +311,19 @@ func TestEarliestUsage(t *testing.T) {
 		t.Errorf("got %v %v %v, want %v", got, ok, err, a)
 	}
 }
+
+func TestTokensCounted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   Tokens
+		want int64
+	}{
+		{"all fields", Tokens{Input: 1, Output: 2, CacheWrite: 4, CacheRead: 1000}, 7},
+		{"zero", Tokens{}, 0},
+		{"cache read only", Tokens{CacheRead: 5}, 0},
+	} {
+		if got := tc.in.Counted(); got != tc.want {
+			t.Errorf("%s: Counted() = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
