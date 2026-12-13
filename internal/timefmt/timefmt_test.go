@@ -165,3 +165,53 @@ func TestLogReplaceAttrCurrent(t *testing.T) {
 		t.Fatalf("grouped attr converted: %v", a)
 	}
 }
+
+func TestDateTimeSecDay(t *testing.T) {
+	la := Zone{Loc: loc(t, "America/Los_Angeles")}
+	tests := []struct {
+		name     string
+		z        Zone
+		in       time.Time
+		dts, day string
+	}{
+		{"la winter", la, time.Date(2026, 1, 15, 20, 30, 45, 0, time.UTC), "2026-01-15 12:30:45 PST", "2026-01-15"},
+		{"la summer", la, time.Date(2026, 7, 15, 20, 30, 45, 0, time.UTC), "2026-07-15 13:30:45 PDT", "2026-07-15"},
+		{"day rolls back", la, time.Date(2026, 1, 15, 3, 0, 0, 0, time.UTC), "2026-01-14 19:00:00 PST", "2026-01-14"},
+		{"zero zone is UTC", Zone{}, time.Date(2026, 1, 15, 23, 30, 45, 0, time.FixedZone("X", -8*3600)), "2026-01-16 07:30:45 UTC", "2026-01-16"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.z.DateTimeSec(tc.in); got != tc.dts {
+				t.Errorf("DateTimeSec = %q, want %q", got, tc.dts)
+			}
+			if got := tc.z.Day(tc.in); got != tc.day {
+				t.Errorf("Day = %q, want %q", got, tc.day)
+			}
+		})
+	}
+}
+
+func TestDayAbbr(t *testing.T) {
+	la := Zone{Loc: loc(t, "America/Los_Angeles")}
+	tests := []struct {
+		name string
+		z    Zone
+		day  string
+		want string
+	}{
+		{"winter", la, "2026-01-15", "PST"},
+		{"summer", la, "2026-07-15", "PDT"},
+		{"dst switch day", la, "2026-03-08", "PDT"},
+		{"zero zone", Zone{}, "2026-07-15", "UTC"},
+		{"bad day", la, "not-a-day", "America/Los_Angeles"},
+		{"empty day", la, "", "America/Los_Angeles"},
+		{"bad day zero zone", Zone{}, "not-a-day", "UTC"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.z.DayAbbr(tc.day); got != tc.want {
+				t.Errorf("DayAbbr(%q) = %q, want %q", tc.day, got, tc.want)
+			}
+		})
+	}
+}
