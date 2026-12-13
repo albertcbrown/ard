@@ -51,6 +51,19 @@ func TestHostHiddenUnderK8s(t *testing.T) {
 	}
 }
 
+func TestHostCPUClearedUnderK8s(t *testing.T) {
+	v := hostView(hoststat.LevelOK)
+	v.ArdCPU, v.ArdCPUOK, v.Jobs = 18, true, map[string]hoststat.JobCPU{"j": {Pct: 5, OK: true}}
+	snap := New(Sources{Host: fakeHost{v}, Info: func() Config { return Config{ExecutorMode: ModeK8s} }}).Take(context.Background())
+	if snap.Host.ArdCPUOK || snap.Host.Jobs != nil {
+		t.Fatalf("k8s keeps ard cpu: %+v", snap.Host)
+	}
+	snap = New(Sources{Host: fakeHost{v}}).Take(context.Background())
+	if !snap.Host.ArdCPUOK || snap.Host.Jobs["j"].Pct != 5 {
+		t.Fatalf("local drops ard cpu: %+v", snap.Host)
+	}
+}
+
 type fakeDiskSrc struct{ paused bool }
 
 func (f fakeDiskSrc) DiskPaused() (bool, uint64, string) { return f.paused, 1 << 30, "/x" }

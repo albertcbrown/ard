@@ -2,6 +2,7 @@ package hoststat
 
 import (
 	"context"
+	"os"
 	"testing"
 )
 
@@ -15,5 +16,21 @@ func TestRealProbeSmoke(t *testing.T) {
 	}
 	if _, err := p.CPUPercent(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRealTreeCPUSmoke(t *testing.T) {
+	p := NewProcProbe(nil)
+	if p.NumCPU() < 1 {
+		t.Fatal("no cpus")
+	}
+	if _, err := p.TreeCPU(context.Background(), os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.TreeCPU(context.Background(), 1<<30); err == nil {
+		t.Fatal("vanished pid must error")
+	}
+	if m, err := p.ContainerCPU(context.Background(), []string{"x"}); m != nil || err != nil {
+		t.Fatal("nil container reader means none")
 	}
 }

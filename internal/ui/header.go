@@ -15,6 +15,7 @@ import (
 const (
 	hdrFullMeters = 120 // below this, mem shows a percent and disk drops "free"
 	hdrSparkMin   = 160 // sparklines only from this width
+	hdrArdMin     = 160 // the dim "(ard N%)" after cpu only from this width
 	hdrVersionMin = 100 // below this the version is dropped
 	hdrTinyMax    = 40  // below this only a red meter survives, as "!disk"
 	hdrGreenMin   = 60  // below this green meters are hidden
@@ -26,6 +27,7 @@ type meter struct {
 	full, mid, cmp string // text without the marker
 	tiny           string // "!disk" form, for a red meter at the narrowest
 	spark          string
+	ard            string // " (ard 18%)", dim, shown only with the sparklines; "" when unknown
 }
 
 func levelStyle(l hoststat.Level) lipgloss.Style {
@@ -95,6 +97,9 @@ func hostMeters(m Model) []meter {
 		cpu.full = fmt.Sprintf("cpu %.0f%%", h.CPU)
 		cpu.mid, cpu.cmp = cpu.full, fmt.Sprintf("c%.0f%%", h.CPU)
 	}
+	if h.ArdCPUOK {
+		cpu.ard = fmt.Sprintf(" (ard %.0f%%)", h.ArdCPU)
+	}
 	mem := meter{level: h.MemLevel, tiny: "mem", spark: sparkline(h.MemHist, 10, m.ascii)}
 	if unk(h.MemLevel) {
 		mem.full, mem.mid, mem.cmp = "mem -", "mem -", "m-"
@@ -114,7 +119,7 @@ func hostMeters(m Model) []meter {
 
 // renderMeters joins the meters in one form: 0 full, 1 mid, 2 compact,
 // 3 compact without green, 4 red tiny. Empty when nothing is left.
-func renderMeters(ms []meter, form int, sparks bool) string {
+func renderMeters(ms []meter, form int, sparks, ard bool) string {
 	var parts []string
 	for _, mt := range ms {
 		if form >= 3 && mt.level != hoststat.LevelWarn && mt.level != hoststat.LevelCrit {
@@ -132,10 +137,21 @@ func renderMeters(ms []meter, form int, sparks bool) string {
 		case 4:
 			txt = mt.tiny
 		}
+		st := levelStyle(mt.level)
+		if form == 0 && ard && mt.ard != "" {
+			// The ard note is dim and sits right after the reading; it is cut
+			// before any meter is dropped.
+			s := st.Render(marker(mt.level)+txt) + dimStyle.Render(mt.ard)
+			if sparks && mt.spark != "" {
+				s += st.Render(" " + mt.spark)
+			}
+			parts = append(parts, s)
+			continue
+		}
 		if form == 0 && sparks && mt.spark != "" {
 			txt += " " + mt.spark
 		}
-		parts = append(parts, levelStyle(mt.level).Render(marker(mt.level)+txt))
+		parts = append(parts, st.Render(marker(mt.level)+txt))
 	}
 	sep := "  "
 	if form >= 2 {
@@ -160,12 +176,17 @@ func meterSegment(ms []meter, leftW, w int) string {
 		first = 1
 	}
 	for f := first; f <= 4; f++ {
-		seg := renderMeters(ms, f, f == 0 && w >= hdrSparkMin)
-		if seg == "" {
-			continue
-		}
-		if leftW+2+ansi.StringWidth(seg) <= w {
-			return seg
+		for _, ard := range []bool{true, false} {
+			if ard && !(f == 0 && w >= hdrArdMin) {
+				continue
+			}
+			seg := renderMeters(ms, f, f == 0 && w >= hdrSparkMin, ard)
+			if seg == "" {
+				continue
+			}
+			if leftW+2+ansi.StringWidth(seg) <= w {
+				return seg
+			}
 		}
 	}
 	return ""
@@ -203,7 +224,7 @@ func header1(m Model, w int) string {
 	// only when that is not enough. "host" is never dropped while it fits.
 	for _, withTag := range []bool{true, false} {
 		for f := 3; f <= 4; f++ {
-			seg := renderMeters(ms, f, false)
+			seg := renderMeters(ms, f, false, false)
 			if seg == "" || (f == 3 && w < hdrTinyMax) {
 				continue
 			}
