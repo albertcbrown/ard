@@ -157,7 +157,7 @@ func TestInitOpensPR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTree := append(slices.Clone(starterTree), LockPath)
+	wantTree := append(slices.Clone(starterTree), LockPath, GitignorePath)
 	slices.Sort(wantTree)
 	if got := h.tree(t, "ard-init"); !reflect.DeepEqual(got, wantTree) {
 		t.Errorf("ard-init tree = %v, want %v", got, wantTree)
@@ -335,6 +335,7 @@ func TestInitNothingToPropose(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed[LockPath] = string(full)
+	seed[GitignorePath] = config.LocalConfigPath + "\n"
 	h.commitMain(t, seed)
 	out, err := h.run(t, false)
 	if err != nil {
@@ -533,7 +534,7 @@ func TestInitLockEndToEnd(t *testing.T) {
 	}
 
 	// Rerun against a main that has the merged tree: nothing to propose.
-	seed := map[string]string{LockPath: lockText}
+	seed := map[string]string{LockPath: lockText, GitignorePath: config.LocalConfigPath + "\n"}
 	for _, f := range files {
 		seed[f.Path] = string(f.Data)
 	}

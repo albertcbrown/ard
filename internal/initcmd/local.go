@@ -75,6 +75,9 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		}
 		toWrite = append(toWrite, committer.InitFile{Path: LockPath, Data: data})
 	}
+	if gi, ok := gitignoreFile(existing); ok {
+		toWrite = append(toWrite, gi)
+	}
 	merged, err := overlay(existing, toWrite)
 	if err != nil {
 		return fmt.Errorf("ard init: %w", err)
@@ -123,6 +126,11 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 func readLocal(root string) (fs.FS, error) {
 	m := fstest.MapFS{}
 	base := filepath.Join(root, ".ard")
+	if data, err := os.ReadFile(filepath.Join(root, GitignorePath)); err == nil {
+		if fi, err := os.Lstat(filepath.Join(root, GitignorePath)); err == nil && fi.Mode().IsRegular() {
+			m[GitignorePath] = &fstest.MapFile{Data: data, Mode: 0o644}
+		}
+	}
 	err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && p == base {
@@ -154,7 +162,7 @@ func readLocal(root string) (fs.FS, error) {
 // writeLocal writes f atomically under root. The path must be a clean path
 // under .ard/ and no component may be a symlink.
 func writeLocal(root string, f committer.InitFile) error {
-	if err := committer.CheckInitPath(f.Path); err != nil || path.Clean(f.Path) != f.Path || !strings.HasPrefix(f.Path, ".ard/") {
+	if err := committer.CheckInitPath(f.Path); err != nil || path.Clean(f.Path) != f.Path || (!strings.HasPrefix(f.Path, ".ard/") && f.Path != GitignorePath) {
 		return fmt.Errorf("path %q is outside .ard/", f.Path)
 	}
 	dir := root

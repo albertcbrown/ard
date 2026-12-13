@@ -40,6 +40,7 @@ type rawConfig struct {
 	rolesRepo              *rawSidecar
 	overrides              []rawOverrideRef
 	displayTimezone        *string // display.timezone
+	keyboard               keyOverrides
 }
 
 // rawIntervals keeps every interval optional so defaults can tell "unset"
@@ -148,6 +149,10 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseOverrides(value, cfgPath)...)
 		case "display":
 			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
+		case "keyboard":
+			var kerrs Errors
+			raw.keyboard, kerrs = parseKeyboard(value, cfgPath)
+			errs = append(errs, kerrs...)
 		default:
 			errs = append(errs, &Error{File: cfgPath, Key: name, Msg: "unknown key"})
 		}

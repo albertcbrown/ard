@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/albertcbrown/ard/internal/committer"
+	"github.com/albertcbrown/ard/internal/config"
 )
 
 func mf(data string, exec bool) *fstest.MapFile {
@@ -209,5 +210,44 @@ func TestWithLockSameFiles(t *testing.T) {
 	}
 	if a.sameFiles(Lock{Files: map[string]string{"a": "1", "b": "2"}}) || a.sameFiles(Lock{Files: map[string]string{"a": "2"}}) {
 		t.Error("different files reported as same")
+	}
+}
+
+func TestGitignoreFile(t *testing.T) {
+	line := config.LocalConfigPath
+	cases := []struct {
+		name, have string
+		ok         bool
+		want       string
+	}{
+		{"absent", "", true, "# Personal ard key map, never checked in\n" + line + "\n"},
+		{"present without line", "bin/\n", true, "bin/\n# Personal ard key map, never checked in\n" + line + "\n"},
+		{"no trailing newline", "bin/", true, "bin/\n# Personal ard key map, never checked in\n" + line + "\n"},
+		{"already present", "bin/\n" + line + "\n", false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fsys := fstest.MapFS{}
+			if c.have != "" {
+				fsys[GitignorePath] = &fstest.MapFile{Data: []byte(c.have)}
+			}
+			f, ok := gitignoreFile(fsys)
+			if ok != c.ok || (ok && string(f.Data) != c.want) {
+				t.Fatalf("ok=%v data=%q", ok, f.Data)
+			}
+			if ok { // idempotent: a second run adds nothing
+				fsys[GitignorePath] = &fstest.MapFile{Data: f.Data}
+				if _, again := gitignoreFile(fsys); again {
+					t.Error("second run proposed it again")
+				}
+			}
+		})
+	}
+}
+
+func TestParseLockIgnoresGitignore(t *testing.T) {
+	l, warns := ParseLock([]byte("version: x\nfiles:\n  .gitignore: " + hashOf([]byte("x")) + "\n"))
+	if _, ok := l.Files[GitignorePath]; ok || len(warns) == 0 {
+		t.Errorf("lock kept .gitignore: %v %v", l.Files, warns)
 	}
 }

@@ -29,10 +29,10 @@ type InitFile struct {
 	Exec bool
 }
 
-var initPathRe = regexp.MustCompile(`^\.ard/(?:config\.yaml|ard-init\.lock|PRODUCT\.md|VISION\.md|TECH_STACK\.md|(?:scanners|triage|workers|reviewers)/([a-z0-9][a-z0-9-]*)/[^/]+(?:/[^/]+)*)$`)
+var initPathRe = regexp.MustCompile(`^(?:\.gitignore|\.ard/(?:config\.yaml|ard-init\.lock|PRODUCT\.md|VISION\.md|TECH_STACK\.md|(?:scanners|triage|workers|reviewers)/([a-z0-9][a-z0-9-]*)/[^/]+(?:/[^/]+)*))$`)
 
 // CheckInitPath reports why p may not be proposed by ard init, or nil. It
-// accepts exactly .ard/config.yaml, .ard/ard-init.lock, the repo context docs .ard/PRODUCT.md, .ard/VISION.md and .ard/TECH_STACK.md, and files under
+// accepts exactly the root .gitignore (ard init appends the local config line), .ard/config.yaml, .ard/ard-init.lock, the repo context docs .ard/PRODUCT.md, .ard/VISION.md and .ard/TECH_STACK.md, and files under
 // .ard/{scanners,triage,workers,reviewers}/<role>/, where <role> matches the
 // role-name rule and is not all digits. It applies CheckPath's checks for
 // empty, canonical, backslash, control characters and .git segments. It

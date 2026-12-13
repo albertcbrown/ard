@@ -1,4 +1,4 @@
-package ui
+package keymap
 
 import (
 	"fmt"
@@ -433,4 +433,17 @@ func (k *KeyMap) Validate() []error {
 		}
 	}
 	return errs
+}
+
+// NewKeyMapAll is NewKeyMap but reports every problem, not only the first.
+// Each error text starts with the key path ("keyboard.agents.quit: ").
+func NewKeyMapAll(overrides map[Screen]map[string][]string) (*KeyMap, []error) {
+	k, err := newKeyMap(overrides)
+	if err != nil {
+		return nil, []error{err}
+	}
+	if errs := k.Validate(); len(errs) > 0 {
+		return nil, errs
+	}
+	return k, nil
 }

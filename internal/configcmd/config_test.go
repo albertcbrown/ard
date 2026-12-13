@@ -492,3 +492,19 @@ func TestCheckKimiRoleNeedsContainer(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckFailsOnBadKeyMap(t *testing.T) {
+	root := writeRepo(t, "max_pods: 2\n")
+	local := filepath.Join(root, ".ard", "config.local.yaml")
+	if err := os.WriteFile(local, []byte("keyboard:\n  global:\n    quit: '?'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := cli.Run(
+		[]string{"config", "check", "--config", filepath.Join(root, ".ard", "config.yaml")},
+		&stdout, &stderr, cli.Handlers{ConfigCheck: Check}, "dev",
+	)
+	if code != 1 || !strings.Contains(stderr.String(), ".ard/config.local.yaml: keyboard.global.quit") {
+		t.Fatalf("exit = %d, stderr:\n%s", code, stderr.String())
+	}
+}

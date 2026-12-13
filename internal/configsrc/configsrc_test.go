@@ -330,3 +330,42 @@ func TestPruneKeepsSnapshotForLongTimeoutRole(t *testing.T) {
 		t.Errorf("snapshot of a 48h-timeout role pruned after 25h: %v", err)
 	}
 }
+
+func TestLoadLocalKeyboard(t *testing.T) {
+	e := newEnv(t)
+	e.push(map[string]string{".ard/config.yaml": "keyboard:\n  global:\n    quit: x\n"})
+	local := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(local, ".ard"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lp := filepath.Join(local, ".ard", "config.local.yaml")
+	src, err := New(Options{
+		Git: e.git, RepoDir: e.clone, RemoteURL: e.bare, CacheDir: e.cache, LocalDir: local,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lp, []byte("keyboard:\n  global:\n    pause: P\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := src.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Keyboard.Keys("global", "quit"); len(got) != 1 || got[0] != "x" {
+		t.Errorf("repo quit = %v", got)
+	}
+	if got := res.Keyboard.Keys("global", "pause"); len(got) != 1 || got[0] != "P" {
+		t.Errorf("local pause = %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(res.Repo, ".ard", "config.local.yaml")); !os.IsNotExist(err) {
+		t.Errorf("local file leaked into the snapshot: %v", err)
+	}
+	if err := os.WriteFile(lp, []byte("paused: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Load(context.Background()); err == nil || !strings.Contains(err.Error(), "config.local.yaml") {
+		t.Errorf("invalid local file: err = %v", err)
+	}
+}

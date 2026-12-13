@@ -52,6 +52,10 @@ type Options struct {
 	SharedURL func(repo string) string
 	Now       func() time.Time
 	Log       *slog.Logger
+	// LocalDir is the operator's checkout. Its .ard/config.local.yaml (key map
+	// only) is merged over the snapshot's keyboard: block; snapshots themselves
+	// never contain that file. Empty means no local file.
+	LocalDir string
 }
 
 // Source loads config from the tip of a branch on the remote. It is safe for
@@ -129,7 +133,7 @@ func (s *Source) Load(ctx context.Context) (*config.Resolved, error) {
 	}
 	if s.res != nil && s.sha == sha {
 		if s.res.RolesRepo == nil {
-			return s.res, nil
+			return s.relocal(sha)
 		}
 		// The local commit is unchanged, but a branch or tag of the shared
 		// repo may have moved.
@@ -138,7 +142,7 @@ func (s *Source) Load(ctx context.Context) (*config.Resolved, error) {
 			return nil, err
 		}
 		if rsha == s.res.RolesSHA {
-			return s.res, nil
+			return s.relocal(sha)
 		}
 	}
 
@@ -150,6 +154,9 @@ func (s *Source) Load(ctx context.Context) (*config.Resolved, error) {
 	res, err := config.Load(snap)
 	if err != nil {
 		// Wrap, so errors.As(err, &config.Errors{}) still works.
+		return nil, fmt.Errorf("config at %.12s: %w", sha, err)
+	}
+	if err := config.ApplyLocalKeyboard(res, o.LocalDir); err != nil {
 		return nil, fmt.Errorf("config at %.12s: %w", sha, err)
 	}
 	res.SHA = sha
@@ -336,4 +343,17 @@ func longestTimeout(rs ...*config.Resolved) time.Duration {
 		}
 	}
 	return d
+}
+
+// relocal returns the cached config with the operator's current local key map
+// applied to a copy, so an edit to the local file shows on the next reload.
+func (s *Source) relocal(sha string) (*config.Resolved, error) {
+	if s.o.LocalDir == "" {
+		return s.res, nil
+	}
+	cp := *s.res
+	if err := config.ApplyLocalKeyboard(&cp, s.o.LocalDir); err != nil {
+		return nil, fmt.Errorf("config at %.12s: %w", sha, err)
+	}
+	return &cp, nil
 }
