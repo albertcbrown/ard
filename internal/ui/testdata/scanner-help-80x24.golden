@@ -1,0 +1,20 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Scanner page: one scanner's runs and issues. Nothing here changes GitHub.    ║
+║                                                                       v0.1.2 ║
+║ Move                                                                         ║
+║   j/k  down/up   previous / next run (run list only)                         ║
+║   pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only)                       ║
+║ Look                                                                         ║
+║   enter          read the selected run's log, read-only (needs a run)        ║
+║                  running: live tail; finished: redacted copy only            ║
+║   esc            close the log, or leave the page (back to Next tick)        ║
+║ Other                                                                        ║
+║   r  ctrl+l      redraw the screen                                           ║
+║   q              quit (asks)     ctrl+c  stop now                            ║
+║   ?  esc         close help                                                  ║
+║                                                                              ║
+║ Unlike the dashboard: n does not run the scanner here.                       ║
+║ 1-5, tab, c, p, +/-, o, a, h, H and t do nothing here.                       ║
+║                                                                              ║
+║ Blocking reasons                                                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝

@@ -236,10 +236,39 @@ func timelineHelp() []helpSection {
 	}
 }
 
-// helpLines flattens helpFor(view) into display lines.
-func helpLines(view int) []string {
+// scannerHelp is the help of the scanner page: exactly the keys that work
+// there. No key changes an issue, filters or runs anything on this page, so
+// those groups are left out. n does nothing here.
+func scannerHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Scanner page: one scanner's runs and issues. Nothing here changes GitHub.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  j/k  down/up   previous / next run (run list only)",
+			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only)",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          read the selected run's log, read-only (needs a run)",
+			"                 running: live tail; finished: redacted copy only",
+			"  esc            close the log, or leave the page (back to Next tick)",
+		}},
+		{Title: "Other", Rows: []string{
+			"  r  ctrl+l      redraw the screen",
+			"  q              quit (asks)     ctrl+c  stop now",
+			"  ?  esc         close help",
+			"",
+			"Unlike the dashboard: n does not run the scanner here.",
+			"1-5, tab, c, p, +/-, o, a, h, H and t do nothing here.",
+		}},
+	}
+}
+
+// flattenHelp flattens sections into display lines.
+func flattenHelp(secs []helpSection) []string {
 	var out []string
-	for _, s := range helpFor(view) {
+	for _, s := range secs {
 		if s.Title != "" {
 			out = append(out, s.Title)
 		}
@@ -275,4 +304,15 @@ func jobPageHelp() []helpSection {
 			"Every other key does nothing on this page.",
 		}},
 	}
+}
+
+// helpLines flattens helpFor(view) into display lines.
+func helpLines(view int) []string { return flattenHelp(helpFor(view)) }
+
+// helpLinesFor returns the help lines of what the model shows now.
+func helpLinesFor(m Model) []string {
+	if m.scPage {
+		return flattenHelp(scannerHelp())
+	}
+	return helpLines(m.view)
 }

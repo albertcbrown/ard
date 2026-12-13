@@ -123,9 +123,9 @@ const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a a
 
 func (m Model) footer() string {
 	if m.scPage {
-		footer := "esc back  ↑/↓ run  enter log  ? help  q quit"
+		footer := "esc back  ↑/↓ run  enter log  ? all keys  q quit"
 		if m.scLog {
-			footer = "esc back  pgup/pgdn scroll  ? help  q quit"
+			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
 		}
 		if m.confirmQuit {
 			footer = "quit? y/n"
@@ -297,7 +297,7 @@ func renderHelp(m Model) []string {
 		top = title + strings.Repeat("═", fill) + closeMsg
 	}
 	brand, ver := brandRows(m, w)
-	text0 := helpLines(m.view)
+	text0 := helpLinesFor(m)
 	if m.cfgScreen {
 		text0 = helpLines(viewConfig) // the config page has no blocking reasons
 	} else if m.jobPage {
