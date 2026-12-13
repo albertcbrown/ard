@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════════════════════════════════════════════ esc or ? to close ═╗
+║ Timeline (view 4): what is running, what is due, and what cannot start.                                          Ard ║
+║ Anything that changes GitHub asks first.                                                                      v0.1.2 ║
+║                                                                                                                      ║
+║ Move                                                                                                                 ║
+║   j/k  down/up   previous / next item in the Not workable list                                                       ║
+║ Look                                                                                                                 ║
+║   enter          show or hide why the highlighted item cannot start (needs an item)                                  ║
+║   esc            hide that explanation                                                                               ║
+║   o              open the issue in the browser (needs a selection)                                                   ║
+║ Change the issue (asks y/N)                                                                                          ║
+║   h              needs a person: toggle ard:needs-human (needs a selection)                                          ║
+║   H              hold: toggle ard:hold (needs a selection)                                                           ║
+║   t              retry a failed issue (needs a failed issue selected)                                                ║
+║   a              approve the plan (needs an issue waiting for approval)                                              ║
+║   These four act on the issue selected in views 2 and 3, not the highlighted row here.                               ║
+║ Other                                                                                                                ║
+║   1-5  tab/shift+tab   switch view     c  config     p  pause / unpause                                              ║
+║   + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now                                     ║
+║   ?  close help                                                                                                      ║
+║   Unlike view 2: enter explains instead of opening the issue; n, R, w, left/right do nothing.                        ║
+║                                                                                                                      ║
+║ Blocking reasons                                                                                                     ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

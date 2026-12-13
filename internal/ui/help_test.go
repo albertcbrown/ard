@@ -34,7 +34,7 @@ func TestHelpForViewTwoGroups(t *testing.T) {
 }
 
 func TestHelpOtherViewsUnchanged(t *testing.T) {
-	for _, v := range []int{4, 5} {
+	for _, v := range []int{5} {
 		if got, want := strings.Join(helpLines(v), "\n"), strings.Join(helpText, "\n"); got != want {
 			t.Errorf("view %d help changed", v)
 		}
@@ -646,6 +646,172 @@ func TestMDHelpGolden(t *testing.T) {
 		checkFrame(t, out, sz[0], sz[1])
 		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
 		p := filepath.Join("testdata", fmt.Sprintf("md-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
+}
+
+func TestHelpForViewFourGroups(t *testing.T) {
+	var titles []string
+	for _, sec := range helpFor(4) {
+		titles = append(titles, sec.Title)
+	}
+	want := []string{"", "Move", "Look", "Change the issue (asks y/N)", "Other"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Errorf("groups %q, want %q", titles, want)
+	}
+	lines := helpLines(4)
+	if strings.Contains(strings.Join(lines, "\n"), "[ / ]") {
+		t.Error("view 4 help lists [ / ]")
+	}
+	for _, k := range []string{"n", "R", "w"} {
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+k+" ") {
+				t.Errorf("view 4 help has a row for %q: %q", k, l)
+			}
+		}
+	}
+}
+
+// tlFullModel is view 4 with every control wired, several Not-workable items,
+// a failed issue and a queued plan.
+func tlFullModel() Model {
+	m := tlModel(160, 45, tlBusy())
+	m.snap.Open = append(append([]snapshot.OpenIssue(nil), m.snap.Open...),
+		snapshot.OpenIssue{Number: 777, Title: "failed one", Labels: []string{"ard:executor:failed"}})
+	m.snap.Queue = append(append([]snapshot.QueueItem(nil), m.snap.Queue...),
+		snapshot.QueueItem{Issue: 643, Title: "plan", Role: "engineer"})
+	m.snap.Issues = []snapshot.IssueView{{Issue: 7}, {Issue: 777}, {Issue: 643}}
+	m = m.WithControls(&fakeCtl{})
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m.open = func(string) error { return nil }
+	m.view = 4
+	return m
+}
+
+func tlEffect(m Model) string {
+	return fmt.Sprint(effectKey(m), m.tlSel, m.tlWhy, m.confirmUnpause)
+}
+
+func TestTimelineKeyConsistency(t *testing.T) {
+	lines := helpLines(4)
+	text := strings.Join(lines, "\n")
+	type try struct {
+		key   string
+		setup func(Model) Model
+	}
+	tries := []try{
+		{"j", nil}, {"down", nil},
+		{"k", func(m Model) Model { m.tlSel = 1; return m }},
+		{"up", func(m Model) Model { m.tlSel = 1; return m }},
+		{"enter", nil},
+		{"esc", func(m Model) Model { m.tlWhy = true; return m }},
+		{"o", nil}, {"h", nil}, {"H", nil},
+		{"t", func(m Model) Model { return selectIssue(m, 777) }},
+		{"a", func(m Model) Model { return selectIssue(m, 7) }},
+		{"1", nil}, {"2", nil}, {"3", nil}, {"5", nil}, {"tab", nil}, {"shift+tab", nil},
+		{"c", nil}, {"p", nil}, {"+", nil}, {"-", nil}, {"r", nil}, {"q", nil}, {"?", nil},
+	}
+	for _, tr := range tries {
+		m := tlFullModel()
+		if tr.setup != nil {
+			m = tr.setup(m)
+		}
+		before := tlEffect(m)
+		n, cmd := mdPress(m, tr.key)
+		if tlEffect(n) == before && cmd == nil {
+			t.Errorf("key %q is listed but has no effect on view 4", tr.key)
+		}
+	}
+	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-5", "tab/shift+tab",
+		"c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
+		if !strings.Contains(text, k) {
+			t.Errorf("help does not list %q", k)
+		}
+	}
+	listed := func(k string) bool {
+		switch k {
+		case "+", "-":
+			return strings.Contains(text, "+ / -")
+		case "1", "2", "3", "4", "5":
+			return strings.Contains(text, "1-5")
+		}
+		return helpListsKey(lines, k)
+	}
+	var keys []string
+	for c := rune('!'); c <= '~'; c++ {
+		if k := string(c); k != "=" && k != "_" { // = and _ alias + and -
+			keys = append(keys, k)
+		}
+	}
+	keys = append(keys, "tab", "shift+tab", "enter", "left", "right", "up", "down", "pgup", "pgdown", "end", "esc", "ctrl+d", "ctrl+u", "ctrl+l")
+	for _, k := range keys {
+		for sel := 0; sel < 4; sel++ {
+			for _, why := range []bool{false, true} {
+				for _, pick := range []int{0, 7, 643, 777} {
+					m := tlFullModel()
+					m.tlSel, m.tlWhy = sel, why
+					if pick > 0 {
+						m = selectIssue(m, pick)
+					}
+					before := tlEffect(m)
+					n, cmd := mdPress(m, k)
+					if (tlEffect(n) != before || cmd != nil) && !listed(k) && k != "ctrl+l" {
+						t.Errorf("key %q works on view 4 (item %d) but is not in the help", k, sel)
+					}
+				}
+			}
+		}
+	}
+	// No items: enter does nothing but stays listed.
+	m := tlFullModel()
+	m.snap.Open, m.snap.Queue, m.snap.NeedsYou = nil, nil, nil
+	if n, _ := mdPress(m, "enter"); n.tlWhy {
+		t.Error("enter opened why with no items")
+	}
+}
+
+func TestTimelineFooterWidths(t *testing.T) {
+	for _, w := range []int{80, 120, 160} {
+		for mask := 0; mask < 4; mask++ {
+			m := tlFullModel()
+			m.width = w
+			if mask&1 != 0 {
+				m.hold = nil
+			}
+			if mask&2 != 0 {
+				m.approve = nil
+			}
+			f := m.footer()
+			if ansi.StringWidth(f) > min(w, 80) || !strings.HasSuffix(f, "? all keys") {
+				t.Errorf("w=%d mask=%d footer %q", w, mask, f)
+			}
+			if n := strings.Count(strings.TrimSuffix(f, "? all keys"), "  "); n > 5 {
+				t.Errorf("w=%d mask=%d footer %q has more than 5 keys", w, mask, f)
+			}
+		}
+	}
+}
+
+func TestTimelineHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := tlModel(sz[0], sz[1], tlBusy())
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("timeline-help-%dx%d.golden", sz[0], sz[1]))
 		if *update {
 			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
 				t.Fatal(err)

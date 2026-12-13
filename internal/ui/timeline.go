@@ -466,3 +466,19 @@ func renderTimeline(m Model, bodyH int) []string {
 	}
 	return lines
 }
+
+// timelineFooter is the footer of view 4: its top keys and "? all keys", at
+// most 5 keys and 80 cells.
+func (m Model) timelineFooter() string {
+	parts := []string{"j/k move", "enter why"}
+	if m.hold != nil {
+		parts = append(parts, "h human", "H hold")
+	}
+	if m.approve != nil {
+		parts = append(parts, "a approve")
+	}
+	if len(parts) < 5 {
+		parts = append(parts, "1-5 views")
+	}
+	return strings.Join(append(parts, "? all keys"), "  ")
+}
