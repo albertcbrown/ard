@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -247,7 +248,7 @@ func RenderPause(s limits.Summary) string {
 	fmt.Fprintf(&b, "**ard · usage limit pause**\n\n")
 	fmt.Fprintf(&b, "Claude subscription usage is high (%s window at %.0f%%). No new worker, triage or agent scanner jobs start; running jobs finish.", windowName(s.Window), s.Percent)
 	if !s.ResetsAt.IsZero() {
-		fmt.Fprintf(&b, " The window resets at %s UTC.", s.ResetsAt.UTC().Format("2006-01-02 15:04"))
+		fmt.Fprintf(&b, " The window resets at %s.", timefmt.Current().DateTime(s.ResetsAt))
 	}
 	b.WriteString("\n\nThe thresholds are the `limits` keys in `.ard/config.yaml`. One comment is posted when jobs resume.\n")
 	return b.String()

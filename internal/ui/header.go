@@ -229,15 +229,13 @@ func padRow(s string, w int) string {
 	return s
 }
 
-// clockText is the snapshot time as HH:MM zone. It is UTC until the shared
-// zone formatter of #749 (internal/timefmt) lands; the PR that lands second
-// switches this one function.
+// clockText is the snapshot time as HH:MM in the display zone (#749), with
+// the zone abbreviation when zone is set.
 func clockText(s snapshot.Snapshot, zone bool) string {
-	c := s.TakenAt.UTC().Format("15:04")
 	if zone {
-		c += " UTC"
+		return tz().Clock(s.TakenAt)
 	}
-	return c
+	return tz().Short(s.TakenAt)
 }
 
 // limitText is "5h n% · 7d n%" from the five_hour and seven_day windows.

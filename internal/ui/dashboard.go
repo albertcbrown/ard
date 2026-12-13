@@ -513,7 +513,7 @@ func eventRows(m Model, n, w int) []string {
 	}
 	for i := start; i < len(ev) && len(out) < n; i++ {
 		e := ev[len(ev)-1-i]
-		line := fmt.Sprintf("%s  %s %s", e.Time.UTC().Format("15:04:05"), Trunc(e.Msg, 120), Trunc(e.Attrs, 200))
+		line := fmt.Sprintf("%s  %s %s", tz().ShortSec(e.Time), Trunc(e.Msg, 120), Trunc(e.Attrs, 200))
 		if i == sel {
 			line = selStyle.Render(ansi.Strip("> " + line))
 		}

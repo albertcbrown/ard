@@ -473,7 +473,7 @@ func detailLines(m Model, r mdRow, g glyphs, w, h int) []string {
 		n := 0
 		for _, e := range s.Events {
 			if eventMatches(e, r.Number) {
-				lines = append(lines, " "+Trunc(fmt.Sprintf("%s %s %s", e.Time.UTC().Format("15:04:05"), e.Msg, e.Attrs), w-3))
+				lines = append(lines, " "+Trunc(fmt.Sprintf("%s %s %s", tz().ShortSec(e.Time), e.Msg, e.Attrs), w-3))
 				n++
 			}
 		}

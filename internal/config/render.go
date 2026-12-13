@@ -37,6 +37,7 @@ type resolvedYAML struct {
 	MaxUpdates      int                    `yaml:"max_updates_per_tick"`
 	Stale           staleYAML              `yaml:"stale"`
 	PRWatch         prWatchYAML            `yaml:"pr_watch"`
+	Display         displayYAML            `yaml:"display"`
 	Redact          redactYAML             `yaml:"redact"`
 	Sidecars        map[string]sidecarYAML `yaml:"sidecars,omitempty"`
 	RolesRepo       *sidecarYAML           `yaml:"roles_repo,omitempty"`
@@ -69,6 +70,10 @@ type intakeYAML struct {
 type staleYAML struct {
 	InactiveFor Duration `yaml:"inactive_for"`
 	SuppressFor Duration `yaml:"suppress_for"`
+}
+
+type displayYAML struct {
+	Timezone string `yaml:"timezone"`
 }
 
 type prWatchYAML struct {
@@ -170,6 +175,7 @@ func (r *Resolved) render() resolvedYAML {
 			SuppressFor: r.Stale.SuppressFor,
 		},
 		PRWatch:  prWatchYAML{PendingTimeout: r.PRWatch.PendingTimeout},
+		Display:  displayYAML{Timezone: r.Display.Timezone},
 		Redact:   redactYAML{Gitleaks: gitleaksYAML{Enabled: r.Redact.Gitleaks.Enabled, Path: r.Redact.Gitleaks.Path, BlockAutocloseWhenMissing: r.Redact.Gitleaks.BlockAutocloseWhenMissing}},
 		Sidecars: map[string]sidecarYAML{},
 	}

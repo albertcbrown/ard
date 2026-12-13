@@ -1,6 +1,7 @@
 package snapshot
 
 import (
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"sort"
 	"time"
 
@@ -95,14 +96,14 @@ type PausedETA struct {
 }
 
 // ResumeAt lists when paused work resumes: a limit block at its Until, a
-// budget cap at the next 00:00 UTC after dayFrom.
+// budget cap at the next local midnight after dayFrom.
 func ResumeAt(blocks []BlockView, caps []budget.Cap, dayFrom time.Time) []PausedETA {
 	var out []PausedETA
 	for _, b := range blocks {
 		out = append(out, PausedETA{Kind: PausedLimit, Family: b.Family, At: b.Until})
 	}
 	for _, c := range caps {
-		out = append(out, PausedETA{Kind: PausedBudget, Stage: c.Stage, Role: c.Role, At: dayFrom.Add(24 * time.Hour)})
+		out = append(out, PausedETA{Kind: PausedBudget, Stage: c.Stage, Role: c.Role, At: timefmt.Current().NextDayStart(dayFrom)})
 	}
 	return out
 }

@@ -2,6 +2,7 @@ package limits
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"strings"
 	"time"
 )
@@ -51,7 +52,7 @@ func (s Summary) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s window at %.0f%%", strings.ReplaceAll(s.Window, "_", "-"), s.Percent)
 	if !s.ResetsAt.IsZero() {
-		fmt.Fprintf(&b, ", resets %s UTC", s.ResetsAt.UTC().Format("2006-01-02 15:04"))
+		fmt.Fprintf(&b, ", resets %s", timefmt.Current().DateTime(s.ResetsAt))
 	}
 	return b.String()
 }

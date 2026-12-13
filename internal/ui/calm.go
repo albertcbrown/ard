@@ -172,7 +172,7 @@ func calmOthers(s snapshot.Snapshot, now time.Time) []string {
 		if p.Role != "" {
 			what += " " + Clean(p.Role)
 		}
-		out = append(out, blueStyle.Render("~")+" "+what+"  resumes "+p.At.UTC().Format("15:04Z"))
+		out = append(out, blueStyle.Render("~")+" "+what+"  resumes "+tz().Short(p.At))
 	}
 	return out
 }

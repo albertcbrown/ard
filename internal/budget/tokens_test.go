@@ -206,7 +206,7 @@ type fakeTokCapper struct {
 }
 
 func (f *fakeTokCapper) TokenCapped(context.Context) ([]TokenCap, time.Time, error) {
-	return f.caps, utcDayStart(*f.now), nil
+	return f.caps, zoneDayStart(*f.now), nil
 }
 
 func tokNoticeLoop(e *noticeEnv, caps ...TokenCap) *Loop {

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 // The view-3 Log tab: controller events merged with the agent's own output
@@ -280,7 +281,7 @@ func (m Model) logAllLines(w int) []string {
 	for _, it := range items {
 		ts := "        "
 		if !it.t.IsZero() {
-			ts = it.t.UTC().Format("15:04:05")
+			ts = timefmt.Current().ShortSec(it.t)
 		}
 		head := fmt.Sprintf(" %s  %s %-*s", ts, it.glyph, lw-1, Trunc(Clean(it.label), lw-1))
 		pad := strings.Repeat(" ", ansi.StringWidth(head))

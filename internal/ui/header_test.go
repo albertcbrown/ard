@@ -141,7 +141,7 @@ func TestHeaderUnknownAndHidden(t *testing.T) {
 func TestHeaderRow2(t *testing.T) {
 	s := hostSnap(hoststat.LevelOK, hoststat.LevelOK, hoststat.LevelOK)
 	row := headerRows(model(120, 30, s), 120)[1]
-	if !strings.Contains(row, "paused  12:00 UTC  today $3.50/$20  5h 92% · 7d 11%") {
+	if !strings.Contains(row, "paused  04:00 PST  today $3.50/$20  5h 92% · 7d 11%") {
 		t.Errorf("row 2: %q", row)
 	}
 	row = headerRows(model(30, 30, s), 30)[1]

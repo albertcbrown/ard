@@ -1,7 +1,7 @@
 // Package budget enforces the daily dollar and token caps at the pool's claim
 // gate. A job must pass both checks; the token rule is in tokens.go.
 //
-// The day is the UTC day. A candidate is refused when spent >= cap, for its
+// The day is the local day in the display zone (timefmt). A candidate is refused when spent >= cap, for its
 // role's own cap (budget_usd_per_day on the role) or the repo cap. Steps that
 // reported no cost count as $0 and their number is shown. Reviewers get no
 // exemption; deterministic scanners cost nothing and are exempt. A job that
@@ -12,6 +12,7 @@ package budget
 import (
 	"context"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -35,7 +36,7 @@ type Gate struct {
 	log    *slog.Logger
 
 	mu     sync.Mutex
-	day    time.Time       // UTC day start the logged map belongs to
+	day    time.Time       // display-zone day start the logged map belongs to
 	logged map[string]bool // caps already logged on day
 }
 
@@ -79,7 +80,7 @@ func (g *Gate) Denied(c pool.Candidate) (bool, string) {
 	if !ok || (kind == config.KindScanner && role.ScanPath != "") {
 		return false, ""
 	}
-	dayStart := utcDayStart(g.now())
+	dayStart := zoneDayStart(g.now())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	per, repo, err := g.store.SpendSince(ctx, dayStart)
@@ -99,9 +100,9 @@ func (g *Gate) Denied(c pool.Candidate) (bool, string) {
 	return g.tokenDenied(ctx, cfg, role, stage, dayStart)
 }
 
-// capped builds the reason and logs budget.capped once per cap and UTC day.
+// capped builds the reason and logs budget.capped once per cap and day.
 func (g *Gate) capped(dayStart time.Time, scope, role string, sp state.Spend, limit float64) string {
-	reason := fmt.Sprintf("%s daily budget reached: $%.2f of $%.2f spent today (UTC)", scope, sp.USD, limit)
+	reason := fmt.Sprintf("%s daily budget reached: $%.2f of $%.2f spent today (%s)", scope, sp.USD, limit, zoneAbbr(dayStart))
 	if sp.Unpriced > 0 {
 		reason += fmt.Sprintf(", %d unpriced steps counted as $0", sp.Unpriced)
 	}
@@ -119,12 +120,14 @@ func (g *Gate) capped(dayStart time.Time, scope, role string, sp state.Spend, li
 	return reason
 }
 
-// utcDayStart is 00:00 UTC of t's UTC day: the one day rule of the gate and
-// the notice loop.
-func utcDayStart(t time.Time) time.Time {
-	t = t.UTC()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+// zoneDayStart is local midnight of t's day in the display zone: the one day
+// rule of the gate and the notice loop. A DST day is 23 or 25 hours long.
+func zoneDayStart(t time.Time) time.Time {
+	return timefmt.Current().DayStart(t)
 }
+
+// zoneAbbr is the display zone abbreviation at t, for budget texts.
+func zoneAbbr(t time.Time) string { return timefmt.Current().Abbr(t) }
 
 // Cap is one reached cap. Scope is "repo" or "role"; Stage and Role are empty
 // for the repo cap.
@@ -135,9 +138,9 @@ type Cap struct {
 }
 
 // Capped returns every cap reached today (repo first, then roles in config
-// order) and the UTC day start. It applies the rules of Denied, logs nothing.
+// order) and the display-zone day start. It applies the rules of Denied, logs nothing.
 func (g *Gate) Capped(ctx context.Context) ([]Cap, time.Time, error) {
-	dayStart := utcDayStart(g.now())
+	dayStart := zoneDayStart(g.now())
 	cfg := g.cfg()
 	if cfg == nil {
 		return nil, dayStart, nil
