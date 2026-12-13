@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/workspace"
@@ -180,7 +179,7 @@ func (l *Local) ContainerCPU(ctx context.Context, names []string) (map[string]fl
 	if len(names) == 0 {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, l.statsTimeout)
 	defer cancel()
 	args := append([]string{"stats", "--no-stream", "--format", "{{.Name}} {{.CPUPerc}}"}, names...)
 	out, err := l.docker(ctx, args...)
