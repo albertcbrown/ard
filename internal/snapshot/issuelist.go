@@ -36,6 +36,43 @@ type ListedIssue struct {
 	UpdatedAt time.Time
 }
 
+// ClosedIssue is a recently closed issue from the closed cache, with what the
+// detail page shows. Title, Body, Labels, Author and StateReason are raw and
+// untrusted; the UI cleans them. PR is 0 when no job of the issue had one.
+type ClosedIssue struct {
+	Number      int
+	Title, Body string
+	Labels      []string
+	Author      string
+	StateReason string
+	ClosedAt    time.Time
+	PR          int
+}
+
+// ClosedIssue returns the cached closed issue n.
+func (s Snapshot) ClosedIssue(n int) (ClosedIssue, bool) {
+	for _, c := range s.ClosedIssues {
+		if c.Number == n {
+			return c, true
+		}
+	}
+	return ClosedIssue{}, false
+}
+
+// OutsideWindow reports whether issue n is in neither the open set nor the
+// closed cache, so its facts are beyond the cache window.
+func (s Snapshot) OutsideWindow(n int) bool {
+	if _, ok := s.ClosedIssue(n); ok {
+		return false
+	}
+	for _, o := range s.Open {
+		if o.Number == n {
+			return false
+		}
+	}
+	return true
+}
+
 // statusFacts are the inputs of issueStatus for one open issue.
 type statusFacts struct {
 	Labels   []string // ard: labels
@@ -97,27 +134,33 @@ func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time
 			needs[n.Issue] = true
 		}
 	}
-	cost := func(n int, live bool) (*float64, int) {
+	cost := func(n int, live bool) (*float64, int, int) {
 		if t.s.State == nil {
-			return nil, 0
+			return nil, 0, 0
 		}
 		st, err := t.s.State.IssueJobStats(ctx, n)
 		if err != nil {
 			fail(fmt.Sprintf("job stats #%d", n), err)
-			return nil, 0
+			return nil, 0, 0
 		}
 		key := fmt.Sprintf("closed:%d@%d", st.Total, st.FirstAt.UnixNano())
-		return t.issueCost(ctx, n, key, !live, fail), st.Total
+		return t.issueCost(ctx, n, key, !live, fail), st.Total, st.PR
 	}
 	list := make([]ListedIssue, 0, len(open))
 	for _, c := range open {
-		cu, _ := cost(c.Number, running[c.Number])
+		cu, _, _ := cost(c.Number, running[c.Number])
 		list = append(list, ListedIssue{Number: c.Number, Title: c.Title, Body: c.Body, Labels: c.AllLabels, Assignees: c.Assignees,
 			Status:  issueStatus(statusFacts{Labels: c.Labels, Running: running[c.Number], Failed: failed[c.Number], NeedsYou: needs[c.Number]}),
 			CostUSD: cu, UpdatedAt: c.UpdatedAt})
 	}
+	var closedIssues []ClosedIssue
 	for _, c := range t.s.Issues.Closed() {
-		cu, jobs := cost(c.Number, false)
+		cu, jobs, pr := cost(c.Number, false)
+		if pr == 0 {
+			pr = c.PR
+		}
+		closedIssues = append(closedIssues, ClosedIssue{Number: c.Number, Title: c.Title, Body: c.Body, Labels: c.AllLabels,
+			Author: c.Author, StateReason: c.StateReason, ClosedAt: c.ClosedAt, PR: pr})
 		up := c.UpdatedAt
 		if up.IsZero() {
 			up = c.ClosedAt
@@ -126,4 +169,6 @@ func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time
 			Status: closedStatus(c, jobs), CostUSD: cu, Closed: true, UpdatedAt: up})
 	}
 	snap.IssueList = list
+	snap.ClosedIssues = closedIssues
+	snap.ClosedWindow, snap.ClosedCap = ClosedWindow, IssueCacheCap
 }

@@ -56,6 +56,9 @@ type Model struct {
 	detailIssue    int                 // issue shown in the detail
 	detailScroll   int                 // first visible line of the description
 	detailJob      int                 // selected job in the detail, newest first
+	detailJobs     []IssueJob          // every job of detailIssue, oldest first; nil until loaded
+	detailJobsFor  int                 // issue detailJobs was requested for; 0 when none
+	detailJobsErr  string
 	back           struct{ view, selected int }
 
 	jobs          JobSource // job page data; nil keeps enter inert
@@ -300,8 +303,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.setToast(line)
 		}
+	case issueJobsLoadedMsg:
+		m.onIssueJobsLoaded(msg)
 	case tea.KeyPressMsg:
-		return m.handleKey(msg)
+		nm, cmd := m.handleKey(msg)
+		nm, load := nm.loadDetailJobs()
+		if load == nil {
+			return nm, cmd
+		}
+		return nm, tea.Batch(cmd, load)
 	}
 	return m, nil
 }
