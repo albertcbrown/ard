@@ -491,3 +491,86 @@ func TestIssueListEnterCancelsPrompt(t *testing.T) {
 		t.Fatal("enter did not cancel the prompt")
 	}
 }
+
+func jobRemapModel(t *testing.T, o kmo) Model {
+	t.Helper()
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), o)
+	m.jobPage = true
+	m.jobFiles = []JobFile{{Path: "a", Label: "a"}, {Path: "b", Label: "b"}}
+	return m
+}
+
+func TestRemapJobKeys(t *testing.T) {
+	m := jobRemapModel(t, kmo{keymap.ScreenJob: {"move_down": {"n"}, "open": {"u"}}})
+	m, _ = m.jobKey("j")
+	if m.jobFile != 0 {
+		t.Fatal("old key j still moves")
+	}
+	m, _ = m.jobKey("n")
+	if m.jobFile != 1 {
+		t.Fatal("remapped key n does not move")
+	}
+	m, _ = m.jobKey("enter")
+	if m.jobView {
+		t.Fatal("old key enter still opens")
+	}
+	m, _ = m.jobKey("u")
+	if !m.jobView {
+		t.Fatal("remapped key u does not open")
+	}
+	m, _ = m.jobKey("esc")
+	if m.jobView || !m.jobPage {
+		t.Fatal("esc must leave the file view")
+	}
+}
+
+func TestRemapJobQuitAndPage(t *testing.T) {
+	m := jobRemapModel(t, kmo{keymap.ScreenGlobal: {"quit": {"x"}}})
+	if m, _ = m.jobKey("q"); m.confirmQuit {
+		t.Fatal("old key q still quits")
+	}
+	if m, _ = m.jobKey("x"); !m.confirmQuit {
+		t.Fatal("remapped key x does not quit")
+	}
+	m = jobRemapModel(t, kmo{keymap.ScreenGlobal: {"help": {"?", "f1"}}})
+	if m, _ = m.jobKey("esc"); m.jobPage {
+		t.Fatal("esc must still go back")
+	}
+}
+
+func TestRemapScannerKeys(t *testing.T) {
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenScanner: {"move_down": {"n"}, "open": {"u"}}})
+	m.scPage = true
+	m.scRuns = []ScannerRunRow{{Key: "r1"}, {Key: "r2"}}
+	m, _ = m.scannerKey("j")
+	if m.scSel != 0 {
+		t.Fatal("old key j still moves")
+	}
+	m, _ = m.scannerKey("n")
+	if m.scSel != 1 {
+		t.Fatal("remapped key n does not move")
+	}
+	m, _ = m.scannerKey("enter")
+	if m.scLog {
+		t.Fatal("old key enter still opens")
+	}
+	m, _ = m.scannerKey("u")
+	if !m.scLog {
+		t.Fatal("remapped key u does not open")
+	}
+	m, _ = m.scannerKey("n") // log view ignores move
+	if m.scSel != 1 {
+		t.Fatal("move must be ignored in the log view")
+	}
+}
+
+func TestJobScannerFootersShowRemapped(t *testing.T) {
+	m := jobRemapModel(t, kmo{keymap.ScreenJob: {"open": {"u"}}})
+	if f := m.footer(); !strings.Contains(f, "u view") {
+		t.Fatalf("job footer %q does not show o", f)
+	}
+	m = jobRemapModel(t, nil)
+	if f := m.footer(); !strings.HasPrefix(f, "esc back  ↑/↓ file  enter view") {
+		t.Fatalf("default job footer changed: %q", f)
+	}
+}
