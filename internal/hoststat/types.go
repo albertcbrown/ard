@@ -6,6 +6,8 @@ package hoststat
 // Level is the health of one reading.
 type Level int
 
+// LevelUnknown, LevelOK, LevelWarn and LevelCrit are the values of Level, from
+// no fresh reading up to critical.
 const (
 	LevelUnknown Level = iota // no fresh reading
 	LevelOK
@@ -58,6 +60,13 @@ type HostView struct {
 	Disk     Level // level of the worst volume
 	CPUHist  []float64
 	MemHist  []float64
+	// ArdCPU is the controller process tree's CPU as a share of the whole
+	// machine (percent of one core summed over the tree, divided by the
+	// logical CPU count, the scale of CPU). Valid only when ArdCPUOK.
+	ArdCPU   float64
+	ArdCPUOK bool
+	// Jobs is the same share per running job, by job ID. Empty under k8s.
+	Jobs map[string]JobCPU
 	// Hidden is set by the snapshot when meters must not be shown (k8s).
 	Hidden bool
 }
@@ -68,4 +77,19 @@ func (h HostView) WorstVolume() (Volume, bool) {
 		return Volume{}, false
 	}
 	return h.Volumes[h.Worst], true
+}
+
+// JobTarget names one running job for the CPU sampler. Container is set for
+// a Docker job; otherwise PID is the verified host process.
+type JobTarget struct {
+	ID        string
+	PID       int
+	Container string
+}
+
+// JobCPU is one job's CPU share of the machine, in percent. OK is false
+// when the job could not be read.
+type JobCPU struct {
+	Pct float64
+	OK  bool
 }

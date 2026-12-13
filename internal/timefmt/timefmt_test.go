@@ -101,3 +101,67 @@ func TestSetCurrent(t *testing.T) {
 		t.Fatal("Current not set")
 	}
 }
+
+func TestClockSec(t *testing.T) {
+	la := Zone{Loc: loc(t, "America/Los_Angeles")}
+	tests := []struct {
+		name string
+		z    Zone
+		in   time.Time
+		want string
+	}{
+		{"winter", la, time.Date(2026, 1, 15, 20, 4, 5, 0, time.UTC), "12:04:05 PST"},
+		{"summer", la, time.Date(2026, 7, 15, 20, 4, 5, 0, time.UTC), "13:04:05 PDT"},
+		{"zero zone", Zone{}, time.Date(2026, 1, 15, 20, 4, 5, 0, time.UTC), "20:04:05 UTC"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.z.ClockSec(tc.in); got != tc.want {
+				t.Fatalf("ClockSec = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsSet(t *testing.T) {
+	old := current.Load()
+	t.Cleanup(func() { current.Store(old) })
+	current.Store(nil)
+	if IsSet() {
+		t.Fatal("IsSet = true before Set")
+	}
+	Set(Zone{})
+	if !IsSet() {
+		t.Fatal("IsSet = false after Set")
+	}
+}
+
+func TestLogReplaceAttrCurrent(t *testing.T) {
+	old := current.Load()
+	t.Cleanup(func() { current.Store(old) })
+	current.Store(nil)
+
+	ts := time.Date(2026, 1, 15, 20, 4, 5, 0, time.UTC)
+	fn := LogReplaceAttrCurrent()
+
+	got := fn(nil, slog.Time(slog.TimeKey, ts)).Value.Time()
+	if got.Location() != time.UTC {
+		t.Fatalf("unset: location = %v, want UTC", got.Location())
+	}
+
+	// The func was built before Set and must follow it.
+	Set(Zone{Loc: time.FixedZone("X", 3600)})
+	got = fn(nil, slog.Time(slog.TimeKey, ts)).Value.Time()
+	if s := got.Format("15:04 MST"); s != "21:04 X" {
+		t.Fatalf("set: time = %q, want %q", s, "21:04 X")
+	}
+
+	other := slog.String("msg", "hi")
+	if a := fn(nil, other); !a.Equal(other) {
+		t.Fatalf("non-time attr changed: %v", a)
+	}
+	grouped := slog.Time(slog.TimeKey, ts)
+	if a := fn([]string{"g"}, grouped); a.Value.Time().Location() != time.UTC {
+		t.Fatalf("grouped attr converted: %v", a)
+	}
+}
