@@ -1,26 +1,26 @@
 Ard v0.1.2  o/r  [2 Issues]                                                                                                                                     
 ok  18:34 PST  today $0.00                                                                                                                                      
-┏━ Waiting on you (3) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (1) ──────────────┐┌─ Review (2) ────────────┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
+┏━ Waiting on you (3) ━━━━┓┌─ Scanners (0) ──────────┐┌─ Work (1 running · 3 p… ┐┌─ Review (1 running · 1… ┐┌─ Merge · CI (1) ───────┐┌─ Done · today (1) ─────┐
 ┃ a approve · enter open  ┃│ scanners in 1:30        ││ workers in 1:30         ││ reviewers in 1:30       ││ merger in 1:30         ││ costs in 1:30          │
-┃ > ? #659  not approved  ┃│                         ││   ● #56  running   $0.09││   ● #240   running     -││   ~ PR#643  checks-pen…││   + #538  done    $0.43│
+┃ > ? #659  not approved  ┃│                         ││   ● #56  running        ││   ● #240  running       ││   ~ PR#643  checks-pen…││   + #538  done    $0.43│
 ┃     engineer            ┃│ none                    ││     engineer            ││     eng-review          ││     -                  ││     merger             │
-┃     -                   ┃│                         ││     kimi agent adapter  ││     limits: pause/resume││     -                  ││     docs: github/query │
-┃     flaky lock test -ra…┃│                         ││                         ││                         ││     held by merger     ││                        │
-┃                         ┃│                         ││                         ││   ~ queue  queued x1   -││                        ││                        │
-┃   ? #660  not approved  ┃│                         ││                         ││     eng-review          ││                        ││                        │
-┃     engineer            ┃│                         ││                         ││     review waiting for …││                        ││                        │
-┃     -                   ┃│                         ││                         ││                         ││                        ││                        │
-┃     committer: push ret…┃│                         ││                         ││                         ││                        ││                        │
+┃     -                   ┃│                         ││     $0.09               ││     -                   ││     -                  ││     docs: github/query │
+┃     flaky lock test -ra…┃│                         ││     kimi agent adapter  ││     limits: pause/resume││     held by merger     ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃   ? #622  not approved  ┃│                         ││                         ││                         ││                        ││                        │
-┃     engineer            ┃│                         ││                         ││                         ││                        ││                        │
-┃     -                   ┃│                         ││                         ││                         ││                        ││                        │
-┃     missing-tests: budg…┃│                         ││                         ││                         ││                        ││                        │
+┃   ? #660  not approved  ┃│                         ││   ~ #700  pending 1st   ││   ~ PR#9  pending 1st   ││                        ││                        │
+┃     engineer            ┃│                         ││     engineer            ││     eng-review          ││                        ││                        │
+┃     -                   ┃│                         ││     -                   ││     -                   ││                        ││                        │
+┃     committer: push ret…┃│                         ││     waited 5m · retry t…││     waited 2m           ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
+┃   ? #622  not approved  ┃│                         ││   ~ #701  pending 2nd   ││   ~ queue  +4 more      ││                        ││                        │
+┃     engineer            ┃│                         ││     engineer            ││     eng-review          ││                        ││                        │
+┃     -                   ┃│                         ││     -                   ││     -                   ││                        ││                        │
+┃     missing-tests: budg…┃│                         ││     waited 1h · docs: v…││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃│                         ││                         ││                         ││                        ││                        │
-┃                         ┃└─────────────────────────┘│                         ││                         ││                        ││                        │
+┃                         ┃│                         ││   ~ #702  pending · bud…││                         ││                        ││                        │
+┃                         ┃│                         ││     engineer            ││                         ││                        ││                        │
+┃                         ┃│                         ││     -                   ││                         ││                        ││                        │
+┃                         ┃└─────────────────────────┘│     waited 30s          ││                         ││                        ││                        │
 ┃                         ┃┌─ Triage (0) ────────────┐│                         ││                         ││                        ││                        │
 ┃                         ┃│ triage in 1:30          ││                         ││                         ││                        ││                        │
 ┃                         ┃│                         ││                         ││                         ││                        ││                        │

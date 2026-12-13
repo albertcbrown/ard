@@ -12,12 +12,12 @@ ok  18:34 PST  today $0.00
 ┃                                                          ┃│ none                                                     │
 ┃                                                          ┃│                                                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────┘
-┌─ Work (1) ───────────────────────────────────────────────┐┌─ Review (2) ─────────────────────────────────────────────┐
+┌─ Work (1 running · 3 pending) ───────────────────────────┐┌─ Review (1 running · 1 pending) ─────────────────────────┐
 │ workers in 1:30                                          ││ reviewers in 1:30                                        │
-│   ● #56  engineer  running  $0.09  kimi agent adapter    ││   ● #240   eng-review  running    -  limits: pause/resume│
-│                                                          ││   ~ queue  eng-review  queued x1  -  review waiting for …│
-│                                                          ││                                                          │
-│                                                          ││                                                          │
+│   ● #56   engineer  running           $0.09  kimi agent …││   ● #240   eng-review  running      -  limits: pause/res…│
+│   ~ #700  engineer  pending 1st           -  waited 5m ·…││   ~ PR#9   eng-review  pending 1st  -  waited 2m         │
+│   ~ #701  engineer  pending 2nd           -  waited 1h ·…││   ~ queue  eng-review  +4 more      -                    │
+│   ~ #702  engineer  pending · budget      -  waited 30s  ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
