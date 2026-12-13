@@ -35,6 +35,7 @@ type Options struct {
 	ConfigDirEnv string
 	KillGrace    time.Duration // default 10s
 	BuildTimeout time.Duration // default 15m
+	StatsTimeout time.Duration // default 5s
 	Now          func() time.Time
 	Log          *slog.Logger
 	// OnHostUntrusted, if set, is called once per host-mode job that reads
@@ -64,6 +65,7 @@ type Local struct {
 	allowEnv, allowFixed     map[string]bool
 	configDirEnv             string
 	grace, buildTimeout      time.Duration
+	statsTimeout             time.Duration
 	now                      func() time.Time
 	log                      *slog.Logger
 	onHostUntrusted          func(ctx context.Context, h executor.Handle) error
@@ -119,6 +121,9 @@ func New(o Options) (*Local, error) {
 	if o.KillGrace <= 0 {
 		o.KillGrace = 10 * time.Second
 	}
+	if o.StatsTimeout <= 0 {
+		o.StatsTimeout = 5 * time.Second
+	}
 	if o.BuildTimeout <= 0 {
 		o.BuildTimeout = 15 * time.Minute
 	}
@@ -143,7 +148,7 @@ func New(o Options) (*Local, error) {
 		fixed[n] = true
 	}
 	return &Local{configDirEnv: o.ConfigDirEnv, allowFixed: fixed, root: o.Root, dockerBin: o.DockerBin, agentImage: o.AgentImage, pathEnv: o.PathEnv, ws: ws,
-		allowEnv: allow, grace: o.KillGrace, buildTimeout: o.BuildTimeout, now: o.Now, log: o.Log, onHostUntrusted: o.OnHostUntrusted,
+		allowEnv: allow, grace: o.KillGrace, buildTimeout: o.BuildTimeout, statsTimeout: o.StatsTimeout, now: o.Now, log: o.Log, onHostUntrusted: o.OnHostUntrusted,
 		tracks: map[string]*track{}}, nil
 }
 

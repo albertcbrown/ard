@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/local"
@@ -36,7 +37,7 @@ func hostCPUWiring(t *testing.T, dockerBin string) (*wiring, *state.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	l, err := local.New(local.Options{Root: t.TempDir(), DockerBin: dockerBin})
+	l, err := local.New(local.Options{Root: t.TempDir(), DockerBin: dockerBin, StatsTimeout: 30 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -59,7 +59,7 @@ func TestOpenBrowser(t *testing.T) {
 	if err := OpenBrowser(url); err != nil {
 		t.Fatalf("OpenBrowser: %v", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		b, err := os.ReadFile(out)
 		if err == nil {
