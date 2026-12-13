@@ -23,7 +23,7 @@ func TestPrepareCreatesConfigDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	want := filepath.Join(h.Home, ".claude")
 	if h.View.ConfigDir != want {
 		t.Fatalf("View.ConfigDir = %q, want %q", h.View.ConfigDir, want)
@@ -128,16 +128,16 @@ func TestStartConfigDirChecks(t *testing.T) {
 		}, executor.ErrNotPrepared},
 		{"home is a symlink", func(t *testing.T, h *executor.Handle) []string {
 			real := t.TempDir()
-			os.RemoveAll(h.Home)
+			_ = os.RemoveAll(h.Home)
 			if err := os.Symlink(real, h.Home); err != nil {
 				t.Fatal(err)
 			}
-			os.Mkdir(filepath.Join(real, ".claude"), 0o700)
+			mustOK(t, os.Mkdir(filepath.Join(real, ".claude"), 0o700))
 			return nil
 		}, executor.ErrNotPrepared},
 		{"symlink", func(t *testing.T, h *executor.Handle) []string {
 			p := filepath.Join(h.Home, ".claude")
-			os.Remove(p)
+			_ = os.Remove(p)
 			if err := os.Symlink(t.TempDir(), p); err != nil {
 				t.Fatal(err)
 			}
@@ -208,7 +208,7 @@ func TestConfigDirReachesProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(ctx, h, executor.CleanupOptions{}) }()
 	c := agent(t, "env")
 	c.Fixed = []string{"CLAUDE_CONFIG_DIR=" + h.View.ConfigDir}
 	if h, err = f.l.Start(ctx, h, c); err != nil {
@@ -252,7 +252,7 @@ func TestStartRejectsTwoCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(ctx, h, executor.CleanupOptions{}) }()
 	for _, env := range [][]string{
 		{"ANTHROPIC_API_KEY=a-key-value-1", "CLAUDE_CODE_OAUTH_TOKEN=a-token-value-1"},
 		{"ANTHROPIC_API_KEY=a-key-value-1", "ANTHROPIC_API_KEY=a-key-value-2"},
