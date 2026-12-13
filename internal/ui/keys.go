@@ -54,7 +54,15 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}
 	if m.cfgScreen {
+		if m.help { // help drawn over the config screen
+			if key == "?" || key == "esc" {
+				m.help = false
+			}
+			return m, nil
+		}
 		switch key {
+		case "?":
+			m.help = true
 		case "c", "esc":
 			m.cfgScreen, m.cfgTop = false, 0
 		case "j", "down":
