@@ -78,6 +78,15 @@ for p in laravel/framework guzzlehttp/guzzle monolog/monolog mockery/mockery; do
   mv "$f.new" "$f"
 done
 
+# NuGet flat-container listings (nuget/<id>.json), stored as `jq .` output with no
+# other edit. NuGet publishes no checksum for them; review the diff by hand.
+mkdir -p "$here/nuget"
+for p in newtonsoft.json serilog xunit; do
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://api.nuget.org/v3-flatcontainer/$p/index.json" | jq . > "$here/nuget/$p.json.new"
+  mv "$here/nuget/$p.json.new" "$here/nuget/$p.json"
+done
+
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
 # `pnpm outdated --format json` and `yarn outdated --json` output for a project
 # with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no

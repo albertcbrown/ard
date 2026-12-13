@@ -263,6 +263,7 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	maven, _ := filepath.Abs(filepath.Join("testdata", "lts", "maven"))
 	crates, _ := filepath.Abs(filepath.Join("testdata", "lts", "crates"))
 	packagist, _ := filepath.Abs(filepath.Join("testdata", "lts", "composer", "packagist"))
+	nuget, _ := filepath.Abs(filepath.Join("testdata", "lts", "nuget"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -293,6 +294,15 @@ case $url in
     if [ "$g" = "${CURL_EMPTY:-}" ]; then : > "$out"; printf 200; exit 0; fi
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + maven + `/$g.xml" ]; then printf 404; exit 0; fi
     cp "` + maven + `/$g.xml" "$out"
+    printf 200
+    exit 0 ;;
+  https://api.nuget.org/v3-flatcontainer/*/index.json)
+    g=${url%/index.json}; g=${g##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_EMPTY:-}" ]; then echo '{"versions":[]}' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + nuget + `/$g.json" ]; then printf 404; exit 0; fi
+    cp "` + nuget + `/$g.json" "$out"
     printf 200
     exit 0 ;;
   https://repo.packagist.org/p2/*.json)
@@ -2270,4 +2280,247 @@ func TestLtsScanComposer(t *testing.T) {
 			t.Errorf("code %d, stdout %q", code, out)
 		}
 	})
+}
+
+func nugetXML(t *testing.T, xml string) string {
+	t.Helper()
+	if _, err := exec.LookPath("yq"); err != nil {
+		t.Skip("yq not available")
+	}
+	in := writeTemp(t, "in.xml", xml)
+	out, err := exec.Command("yq", "-p=xml", "-o=json", ".", in).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeTemp(t, "m.json", string(out))
+}
+
+func nugetRecords(t *testing.T, path, xml string) ([]string, error) {
+	t.Helper()
+	m := nugetXML(t, xml)
+	dir := filepath.Dir(path)
+	return ltsJQ(t, "nuget.jq", "--arg", "dir", dir, "--arg", "path", path, "--slurpfile", "x", m)
+}
+
+func TestLtsNugetGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	pkgs := func(lines []string) string {
+		var out []string
+		for _, l := range lines {
+			var r struct{ Package, Current, Skip string }
+			if err := json.Unmarshal([]byte(l), &r); err != nil {
+				t.Fatal(err)
+			}
+			if r.Skip != "" {
+				out = append(out, "skip")
+			} else {
+				out = append(out, r.Package+"="+r.Current)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	cases := []struct {
+		name, path, xml, want string
+	}{
+		{"attribute and child version", "app/App.csproj",
+			"\ufeff<Project Sdk=\"Microsoft.NET.Sdk\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"><ItemGroup><PackageReference Include=\"A.B\" Version=\"1.0.0\"/><PackageReference Include=\"C\"><Version>2.0.1</Version><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup></Project>",
+			"A.B=1.0.0,C=2.0.1"},
+		{"single reference object", "App.fsproj",
+			`<Project><ItemGroup><PackageReference Include="Solo" Version="3.1"/></ItemGroup></Project>`, "Solo=3.1"},
+		{"two item groups", "App.vbproj",
+			`<Project><ItemGroup><PackageReference Include="A" Version="1.0"/></ItemGroup><ItemGroup><PackageReference Include="B" Version="2.0"/></ItemGroup></Project>`, "A=1.0,B=2.0"},
+		{"central management props", "src/Directory.Packages.props",
+			`<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="X" Version="1.2.3"/><PackageVersion Include="Y" Version="4.0.0"/></ItemGroup></Project>`, "X=1.2.3,Y=4.0.0"},
+		{"reference without version is not reported", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Central"/><PackageReference Include="Lit" Version="1.0"/></ItemGroup></Project>`, "Lit=1.0"},
+		{"range lower bound", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="R" Version="[1.0.0,2.0)"/></ItemGroup></Project>`, "R=1.0.0"},
+		{"unusable versions are skipped", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="P" Version="$(PVer)"/><PackageReference Include="F" Version="1.*"/><PackageReference Include="O" Version="(1.0,)"/><PackageReference Include="U" Version="(,2.0]"/></ItemGroup></Project>`, "skip,skip,skip,skip"},
+		{"invalid ids are skipped", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="../evil" Version="1.0"/><PackageReference Include="a/b" Version="1.0"/></ItemGroup></Project>`, "skip,skip"},
+		{"duplicate ids keep the first", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Dup" Version="1.0"/><PackageReference Include="dup" Version="2.0"/></ItemGroup></Project>`, "Dup=1.0"},
+		{"pre-release current", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Pre" Version="2.0.0-beta.1"/></ItemGroup></Project>`, "Pre=2.0.0-beta.1"},
+		{"no item groups", "App.csproj", `<Project Sdk="Microsoft.NET.Sdk"/>`, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := nugetRecords(t, c.path, strings.ReplaceAll(c.xml, "\ufeff", "\uFEFF"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g := pkgs(got); g != c.want {
+				t.Errorf("got %s, want %s", g, c.want)
+			}
+		})
+	}
+	t.Run("dir and path", func(t *testing.T) {
+		got, err := nugetRecords(t, "src/Directory.Packages.props", `<Project><ItemGroup><PackageVersion Include="X" Version="1.0"/></ItemGroup></Project>`)
+		if err != nil || len(got) != 1 || got[0] != `{"ecosystem":"nuget","dir":"src","path":"src/Directory.Packages.props","package":"X","current":"1.0"}` {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("non-object root fails", func(t *testing.T) {
+		m := writeTemp(t, "m.json", `[1]`)
+		if _, err := ltsJQ(t, "nuget.jq", "--arg", "dir", ".", "--arg", "path", "a.csproj", "--slurpfile", "x", m); err == nil {
+			t.Error("want an error")
+		}
+	})
+
+	// nugetlatest.jq against the recorded flat-container listings.
+	idx := map[string]json.RawMessage{}
+	for _, id := range []string{"newtonsoft.json", "serilog", "xunit"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "nuget", id+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx[id] = b
+	}
+	ib, _ := json.Marshal(idx)
+	ip := writeTemp(t, "idx.json", string(ib))
+	latest := func(t *testing.T, recs ...[2]string) ([]string, error) {
+		var sb strings.Builder
+		for _, r := range recs {
+			fmt.Fprintf(&sb, `{"ecosystem":"nuget","dir":".","path":"a.csproj","package":%q,"current":%q}`+"\n", r[0], r[1])
+		}
+		return ltsJQ(t, "nugetlatest.jq", "--slurpfile", "recs", writeTemp(t, "r.jsonl", sb.String()), "--slurpfile", "idx", ip)
+	}
+	t.Run("latest and severity", func(t *testing.T) {
+		got, err := latest(t, [2]string{"Newtonsoft.Json", "12.0.3"}, [2]string{"Serilog", "4.0.0"}, [2]string{"xunit", "2.9.3"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 ||
+			!strings.Contains(got[0], `"latest":"13.0.4","major":true`) ||
+			!strings.Contains(got[1], `"latest":"4.4.2","major":false`) {
+			t.Errorf("%v", got)
+		}
+	})
+	t.Run("pre-releases are not latest", func(t *testing.T) {
+		got, err := latest(t, [2]string{"newtonsoft.json", "13.0.3"})
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"latest":"13.0.4"`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("pre-release current of the latest core is current", func(t *testing.T) {
+		got, err := latest(t, [2]string{"xunit", "2.9.3-rc.1"})
+		if err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("unknown listing fails", func(t *testing.T) {
+		if _, err := latest(t, [2]string{"nope", "1.0"}); err == nil {
+			t.Error("want an error")
+		}
+	})
+}
+
+func TestLtsScanNuget(t *testing.T) {
+	needTools(t, "jq", "yq")
+	proj := func(refs ...string) string {
+		return "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>" + strings.Join(refs, "") + "</ItemGroup></Project>"
+	}
+	ref := func(id, v string) string { return `<PackageReference Include="` + id + `" Version="` + v + `"/>` }
+	type fnd struct{ Severity, Title, Group string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group}
+		}
+		return m, errs
+	}
+	t.Run("projects per directory", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, map[string]string{
+			"a/A.csproj":              proj(ref("Newtonsoft.Json", "12.0.3"), ref("Serilog", "4.4.2")),
+			"b/B.fsproj":              proj(ref("Serilog", "4.0.0"), ref("xunit", "2.9.3")),
+			"c/C.vbproj":              proj(ref("Newtonsoft.Json", "13.0.3")),
+			"vendor/V.csproj":         proj(ref("Newtonsoft.Json", "1.0.0")),
+			"node_modules/n/N.csproj": proj(ref("Newtonsoft.Json", "1.0.0")),
+			"testdata/T.csproj":       proj(ref("Newtonsoft.Json", "1.0.0")),
+			".git/G.csproj":           proj(ref("Newtonsoft.Json", "1.0.0")),
+			"d/D.csproj":              proj(ref("xunit", "$(X)")),
+		}, "CURL_LOG="+log)
+		want := map[string]fnd{
+			"outdated:nuget:a:Newtonsoft.Json": {"medium", "Newtonsoft.Json 12.0.3 → 13.0.4 (a/A.csproj)", "nuget:a"},
+			"outdated:nuget:b:Serilog":         {"low", "Serilog 4.0.0 → 4.4.2 (b/B.fsproj)", "nuget:b"},
+			"outdated:nuget:c:Newtonsoft.Json": {"low", "Newtonsoft.Json 13.0.3 → 13.0.4 (c/C.vbproj)", "nuget:c"},
+		}
+		if len(got) != len(want) {
+			t.Fatalf("got %v", got)
+		}
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("%s: got %v, want %v", k, got[k], w)
+			}
+		}
+		b, _ := os.ReadFile(log)
+		for _, id := range []string{"newtonsoft.json", "serilog", "xunit"} {
+			u := "https://api.nuget.org/v3-flatcontainer/" + id + "/index.json"
+			if n := strings.Count(string(b), u+"\n"); n != 1 {
+				t.Errorf("%s requested %d times: %s", u, n, b)
+			}
+		}
+	})
+	t.Run("central package management", func(t *testing.T) {
+		got, _ := scan(t, map[string]string{
+			"Directory.Packages.props": `<Project><ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="12.0.3"/></ItemGroup></Project>`,
+			"src/App.csproj":           `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Newtonsoft.Json"/></ItemGroup></Project>`,
+		})
+		f, ok := got["outdated:nuget:.:Newtonsoft.Json"]
+		if len(got) != 1 || !ok || f.Title != "Newtonsoft.Json 12.0.3 → 13.0.4 (Directory.Packages.props)" || f.Group != "nuget:." {
+			t.Errorf("%v", got)
+		}
+	})
+	t.Run("skips are logged", func(t *testing.T) {
+		got, errs := scan(t, map[string]string{"A.csproj": proj(ref("Serilog", "1.*"), ref("xunit", "2.9.3"))})
+		if len(got) != 0 || !strings.Contains(errs, "nuget: skip Serilog") {
+			t.Errorf("%v %s", got, errs)
+		}
+	})
+	t.Run("no dotnet manifests: no nuget request", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		scan(t, map[string]string{"Dockerfile": "FROM scratch\n"}, "CURL_LOG="+log)
+		if b, _ := os.ReadFile(log); strings.Contains(string(b), "nuget") {
+			t.Errorf("%s", b)
+		}
+	})
+	t.Run("missing yq exits 2", func(t *testing.T) {
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))})
+		if code != 2 || out != "" || !strings.Contains(errs, "yq not found") {
+			t.Errorf("%d %q %s", code, out, errs)
+		}
+	})
+	fail := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"curl fails", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_FAIL=1"}},
+		{"404", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_404=serilog"}},
+		{"500", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_500=serilog"}},
+		{"unknown package", map[string]string{"A.csproj": proj(ref("Private.Pkg", "1.0.0"))}, nil},
+		{"not json", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_BADJSON=serilog"}},
+		{"empty version list", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_EMPTY=serilog"}},
+		{"malformed xml", map[string]string{"A.csproj": "<Project><ItemGroup>"}, nil},
+		{"malformed props", map[string]string{"Directory.Packages.props": "not xml <"}, nil},
+	}
+	for _, c := range fail {
+		t.Run("fails closed: "+c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
+			}
+		})
+	}
 }
