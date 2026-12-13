@@ -230,10 +230,10 @@ func Render(m Model) string {
 	switch {
 	case w < minWidth || h < minHeight:
 		rows = []string{"terminal too small"}
-	case m.cfgScreen:
-		rows = renderConfig(m)
 	case m.help:
 		rows = renderHelp(m)
+	case m.cfgScreen:
+		rows = renderConfig(m)
 	case m.scPage:
 		bodyH := h - 3
 		rows = renderScannerPage(m, bodyH)
@@ -320,9 +320,13 @@ func renderHelp(m Model) []string {
 	}
 	brand, ver := brandRows(m, w)
 	text0 := helpLines(m.view)
-	text0 = append(text0, "", "Blocking reasons")
-	for _, g := range snapshot.Glossary {
-		text0 = append(text0, g.Code+": "+g.Text+" -> "+g.Clear)
+	if m.cfgScreen {
+		text0 = helpLines(viewConfig) // the config page has no blocking reasons
+	} else {
+		text0 = append(text0, "", "Blocking reasons")
+		for _, g := range snapshot.Glossary {
+			text0 = append(text0, g.Code+": "+g.Text+" -> "+g.Clear)
+		}
 	}
 	rows := []string{top}
 	for i := 0; i < h-2; i++ {
