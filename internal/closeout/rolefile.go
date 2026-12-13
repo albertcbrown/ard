@@ -141,7 +141,7 @@ type Fetched struct {
 	URL        string // https only
 	Date       string // YYYY-MM-DD
 	Status     int    // HTTP status, 100..599
-	SHA256     string // 64 lowercase hex
+	SHA256     string // 64 lowercase hex; empty when the agent left it out, VerifyFetched computes it
 	VerifiedBy string // an https URL, or "none"
 	Path       string // repo-relative landing path
 }
@@ -418,6 +418,26 @@ func findingsOf(raw []rawFinding) ([]Finding, error) {
 
 // fetchedOf validates the fetched inputs of a worker.
 func fetchedOf(raw []rawFetched) ([]Fetched, error) {
+	out, err := fetchedEntries(raw)
+	if err != nil {
+		return nil, &fetchedErr{err}
+	}
+	return out, nil
+}
+
+// fetchedErr marks a malformed-file error that comes from the fetched list.
+type fetchedErr struct{ error }
+
+func (e *fetchedErr) Unwrap() error { return e.error }
+
+// IsFetchedError reports whether err is a parse error in the fetched list,
+// the one kind of malformed role file a worker gets a retry for.
+func IsFetchedError(err error) bool {
+	var fe *fetchedErr
+	return errors.As(err, &fe)
+}
+
+func fetchedEntries(raw []rawFetched) ([]Fetched, error) {
 	if len(raw) > MaxFetched {
 		return nil, malformed("%d fetched entries, max %d", len(raw), MaxFetched)
 	}
@@ -431,14 +451,15 @@ func fetchedOf(raw []rawFetched) ([]Fetched, error) {
 			return nil, malformed("fetched %d: missing date", n)
 		case r.Status == nil:
 			return nil, malformed("fetched %d: missing status", n)
-		case r.SHA256 == nil:
-			return nil, malformed("fetched %d: missing sha256", n)
 		case r.VerifiedBy == nil:
 			return nil, malformed("fetched %d: missing verified_by", n)
 		case r.Path == nil:
 			return nil, malformed("fetched %d: missing path", n)
 		}
-		f := Fetched{URL: *r.URL, Date: *r.Date, Status: *r.Status, SHA256: *r.SHA256, VerifiedBy: *r.VerifiedBy, Path: *r.Path}
+		f := Fetched{URL: *r.URL, Date: *r.Date, Status: *r.Status, VerifiedBy: *r.VerifiedBy, Path: *r.Path}
+		if r.SHA256 != nil {
+			f.SHA256 = *r.SHA256
+		}
 		if err := checkHTTPS(f.URL); err != nil {
 			return nil, malformed("fetched %d: url %v", n, err)
 		}
@@ -448,7 +469,7 @@ func fetchedOf(raw []rawFetched) ([]Fetched, error) {
 		if f.Status < 100 || f.Status > 599 {
 			return nil, malformed("fetched %d: status %d is not 100..599", n, f.Status)
 		}
-		if !isSHA256(f.SHA256) {
+		if r.SHA256 != nil && !isSHA256(f.SHA256) {
 			return nil, malformed("fetched %d: sha256 is not 64 lowercase hex characters", n)
 		}
 		if f.VerifiedBy != "none" {

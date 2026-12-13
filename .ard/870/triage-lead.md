@@ -3,11 +3,12 @@ role: lead
 status: blocked
 attempt: 1
 ---
-This stage moves the job, scanner, run-now and limits key handlers in the UI package onto actions. The request is clear, but it depends on the action registry from stage 1 (#865) and the loaded keyboard map from stage 2 (#866). Neither is in the code yet: the UI package has no action registry, and no keyboard config is loaded.
+This stage moves the key handlers for the job page, scanner page, run-now prompt and dashboard limits in internal/ui onto named actions. Stage 1 (#865, the action registry in internal/ui/keymap.go) is now on main. Stage 2 (#866, the `keyboard:` config block and `.ard/config.local.yaml`) is still in triage, and the config loader cannot load a keyboard map yet, so this work cannot start.
 
 ## Routing
-None until it is unblocked. After #865 and #866 merge, route it to triage:engineer with worker engineer. It changes how keys are handled in the UI, but the design is already settled in #795.
+None for now. Once #866 merges, route it to triage:engineer with worker engineer. The stage is a refactor inside internal/ui with UI tests, and #795 already settles the design.
 
 ## Open issues
-- Waiting on #865 (action registry and key parsing) and #866 (keyboard config block and config.local.yaml).
-- Siblings #867, #868 and #869 edit nearby UI code. Landing them in order will reduce merge conflicts in shared key-handling helpers.
+- Waits for #866 (keyboard config block and the local config file) to merge.
+- #900 also plans changes to internal/ui/jobpage.go and its tests. Landing #900 and this stage one after the other will avoid merge conflicts.
+- Siblings #867, #868 and #869 change nearby key-handling code in internal/ui. Landing the stages in order will reduce conflicts in shared helpers.

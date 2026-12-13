@@ -26,7 +26,8 @@ var networkPins = []struct {
 	{"worker", "workers/engineer/prompt.txt", []string{
 		"Network: available.", "Network: unavailable.", "needs-human", "`fetched:`", "CAPTURE.md",
 		"regen script", "Make target", "Never invent", "checksum", "fetch only what the plan",
-		"needs-network", "when a branch or pull request already exists"}},
+		"needs-network", "when a branch or pull request already exists",
+		"sha256sum", "verified_by: https://example.org/t.sha256", "exactly `none` or one bare https URL", "fetched-error.md"}},
 	{"triage-lead", "triage/lead/prompt.txt", []string{
 		"Worker roles:", "only on the network", "not, alone, a reason for needs-human"}},
 	{"triage-engineer", "triage/engineer/prompt.txt", []string{
