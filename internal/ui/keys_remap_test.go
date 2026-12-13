@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -130,5 +131,126 @@ func TestFootersShowRemappedKeys(t *testing.T) {
 	}
 	if f := m.calmFooter(); !strings.Contains(f, "m details") {
 		t.Errorf("calm footer %q", f)
+	}
+}
+
+type kmo = map[keymap.Screen]map[string][]string
+
+// agentsHoldModel is view 2 with a card selected and holding enabled.
+func agentsHoldModel(t *testing.T, o kmo) Model {
+	t.Helper()
+	m := stagesModel(160, 45, busyStages())
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
+	m = remapped(t, m, o)
+	for st := 0; st < stageCount; st++ {
+		m.stage, m.card = st, 0
+		if m.cardIssue() > 0 {
+			return m
+		}
+	}
+	t.Fatal("no card with an issue")
+	return m
+}
+
+func TestRemapAgentsHold(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"hold": {"x"}}})
+	if pressKey(m, "H").confirmHold != nil {
+		t.Fatal("old key H still holds")
+	}
+	if pressKey(m, "x").confirmHold == nil {
+		t.Fatal("remapped key x does not hold")
+	}
+}
+
+func TestRemapAgentsOpenAndMove(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"open": {"l"}, "move_right": {"d"}}})
+	if pressKey(m, "enter").detail {
+		t.Fatal("old key enter still opens")
+	}
+	if !pressKey(m, "l").detail {
+		t.Fatal("remapped key l does not open")
+	}
+	m.stage = 0
+	if pressKey(m, "d").stage != 1 {
+		t.Fatal("remapped key d does not move right")
+	}
+	if got := arrow(m, tea.KeyRight).stage; got != 0 {
+		t.Fatalf("old key right moved to %d", got)
+	}
+}
+
+func TestRemapAgentsWhyWakeReloadSearch(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"why": {"W"}, "search": {"S"}}})
+	if pressKey(m, "w").cardWhy || !pressKey(m, "W").cardWhy {
+		t.Fatal("why remap wrong")
+	}
+	if pressKey(m, "/").view == 6 || pressKey(m, "S").view != 6 {
+		t.Fatal("search remap wrong")
+	}
+}
+
+func TestAgentsFooterRemap(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"hold": {"x"}}})
+	if f := m.stagesFooter(); !strings.Contains(f, "x hold") {
+		t.Errorf("footer %q", f)
+	}
+	d := agentsHoldModel(t, nil)
+	if f := d.stagesFooter(); !strings.Contains(f, "←/→ stage  j/k move  enter open  h human  H hold  a approve  R reload  ? help") {
+		t.Errorf("default footer %q", f)
+	}
+}
+
+func TestRemapTimeline(t *testing.T) {
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenTimeline: {"open": {"space"}}})
+	m.view = 4
+	if pressKey(m, "enter").tlWhy {
+		t.Fatal("old key enter toggles why")
+	}
+	m.tlWhy = true
+	if got, _ := m.handleKey(keyMsg("esc")); got.tlWhy {
+		t.Fatal("esc does not close why")
+	}
+}
+
+func TestRemapMasterDetailTabs(t *testing.T) {
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenMasterDetail: {"next_tab": {"."}}})
+	m.view = 3
+	if pressKey(m, "]").tab != 0 || pressKey(m, ".").tab != 1 {
+		t.Fatal("next_tab remap wrong")
+	}
+}
+
+func TestRemapLog(t *testing.T) {
+	var es []AgentEntry
+	for i := 0; i < 100; i++ {
+		es = append(es, ent(AgentLine{Kind: "tool", Tool: "Read", Arg: fmt.Sprintf("file%03d", i)}))
+	}
+	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
+	m := load(t, logModel(160, 45, "running", src))
+	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}, "follow": {"F"}, "page_up": {"P"}}})
+	if pressKey(m, "v").logRaw || !pressKey(m, "V").logRaw {
+		t.Fatal("raw_log remap wrong")
+	}
+	if got, _ := m.handleKey(keyMsg("pgup")); got.logPaused {
+		t.Fatal("old pgup still scrolls")
+	}
+	m = pressKey(m, "P")
+	if !m.logPaused {
+		t.Fatal("remapped page_up does not scroll")
+	}
+	if m = pressKey(m, "G"); !m.logPaused {
+		t.Fatal("old key G still follows")
+	}
+	if m = pressKey(m, "F"); m.logPaused {
+		t.Fatal("remapped F does not follow")
+	}
+	// Arrows scroll the log; j/k keep moving the list.
+	if m, _ = send(m, "up"); !m.logPaused {
+		t.Fatal("up does not scroll the log")
+	}
+	m = pressKey(m, "F")
+	if m, _ = send(m, "k"); m.logPaused {
+		t.Fatal("k scrolled the log")
 	}
 }

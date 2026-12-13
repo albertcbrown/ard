@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/timefmt"
 )
@@ -358,18 +359,24 @@ func (m *Model) logKeyPress(key string) bool {
 		top = min(max(top+d, 0), bottom)
 		m.logTop, m.logPaused = top, top < bottom
 	}
-	switch key {
-	case "v":
+	switch a := m.act(keymap.ScreenMasterDetail, key); a {
+	case "raw_log":
 		m.logRaw = !m.logRaw
-	case "up":
-		scroll(-1)
-	case "down":
-		scroll(1)
-	case "pgup", "ctrl+u":
+	case "move_up", "move_down":
+		// j/k move the list; only the named arrow keys scroll the log.
+		if len(key) == 1 {
+			return false
+		}
+		if a == "move_up" {
+			scroll(-1)
+		} else {
+			scroll(1)
+		}
+	case "page_up":
 		scroll(-(rows - 1))
-	case "pgdown", "ctrl+d":
+	case "page_down":
 		scroll(rows - 1)
-	case "G", "end":
+	case "follow":
 		m.logPaused = false
 	default:
 		return false

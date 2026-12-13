@@ -210,15 +210,20 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
-	if m.view == 2 && key == "n" {
-		return m, m.stageWake()
-	}
-	if key == "R" && (m.view == 2 || m.view == 6) {
-		return m, m.reloadKey()
-	}
-	if m.view == 2 && key == "/" { // search lives on the issue list
-		m.view, m.il.searching = 6, true
-		return m, nil
+	if m.view == 2 || m.view == 6 {
+		switch m.act(m.viewScreen(), key) {
+		case "wake":
+			if m.view == 2 {
+				return m, m.stageWake()
+			}
+		case "reload":
+			return m, m.reloadKey()
+		case "search": // search lives on the issue list
+			if m.view == 2 {
+				m.view, m.il.searching = 6, true
+				return m, nil
+			}
+		}
 	}
 	if m.view == 6 && m.issueListKey(k) {
 		return m, nil
@@ -227,17 +232,17 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.view == 4 {
-		switch key {
-		case "j", "down":
+		switch m.act(keymap.ScreenTimeline, key) {
+		case "move_down":
 			m.tlMove(1)
 			return m, nil
-		case "k", "up":
+		case "move_up":
 			m.tlMove(-1)
 			return m, nil
-		case "enter":
+		case "open":
 			m.tlWhy = !m.tlWhy && len(tlItems(m.snap)) > 0
 			return m, nil
-		case "esc":
+		case "back":
 			m.tlWhy = false
 			return m, nil
 		}
