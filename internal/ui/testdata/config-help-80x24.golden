@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Config (c): how this serve is set up. Read-only: nothing here changes GitHu… ║
+║                                                                       v0.1.2 ║
+║ Move                                                                         ║
+║   j/k  down/up   scroll the rows                                             ║
+║ Other                                                                        ║
+║   ?              this help (esc or ? comes back to config)                   ║
+║   esc  c         close the config screen                                     ║
+║   r  ctrl+l      redraw the screen                                           ║
+║   ctrl+c         stop now                                                    ║
+║                                                                              ║
+║ Every other key does nothing here, including q (it does not quit on this pa… ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝

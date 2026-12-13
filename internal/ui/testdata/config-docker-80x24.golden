@@ -21,4 +21,4 @@
 ║   scanners (every/max_open) lts 24h00m/5  arch 4h00m/3                       ║
 ║                                                                              ║
 ║ … rows 1-21 of 29  j/k scroll                                                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+╚═ j/k scroll  esc close  r redraw  ? all keys ════════════════════════════════╝

@@ -184,6 +184,9 @@ func (m Model) cfgMaxTop() int {
 
 // renderConfig is the full-screen, read-only config view, bordered like the
 // help screen. Rows beyond the height are cut with a "more" marker.
+// configFooter is the config screen's key hint, shown in the bottom border.
+const configFooter = " j/k scroll  esc close  r redraw  ? all keys "
+
 func renderConfig(m Model) []string {
 	w, h := m.width, m.height
 	title := "╔═ Config · ard serve "
@@ -209,7 +212,11 @@ func renderConfig(m Model) []string {
 		}
 		rows = append(rows, "║ "+fit(t, inner)+" ║")
 	}
-	return append(rows, "╚"+strings.Repeat("═", max(w-2, 0))+"╝")
+	bottom := "╚" + strings.Repeat("═", max(w-2, 0)) + "╝"
+	if fill := w - 3 - ansi.StringWidth(configFooter); fill >= 0 {
+		bottom = "╚═" + configFooter + strings.Repeat("═", fill) + "╝"
+	}
+	return append(rows, bottom)
 }
 
 // hostRows is the config screen's Host section: the volumes ard watches, the
