@@ -78,7 +78,7 @@ func (r *registry) handler(w http.ResponseWriter, q *http.Request) {
 			w.WriteHeader(r.token)
 			return
 		}
-		w.Write([]byte(`{"token":"anon"}`))
+		_, _ = w.Write([]byte(`{"token":"anon"}`))
 		return
 	}
 	r.heads.Add(1)
@@ -136,9 +136,13 @@ func (e *env) builds(fn func(name string)) (stop func() int) {
 }
 
 func (e *env) finish(name string, phase string, code int32, msg string, logs ...string) {
-	e.fake.SetContainer(bns, name, "buildkit", api.ContainerState{Terminated: &api.StateTerminated{ExitCode: code, Message: msg}})
+	if err := e.fake.SetContainer(bns, name, "buildkit", api.ContainerState{Terminated: &api.StateTerminated{ExitCode: code, Message: msg}}); err != nil {
+		e.t.Errorf("SetContainer: %v", err)
+	}
 	e.fake.SetLogs(bns, name, "buildkit", logs)
-	e.fake.SetPhase(bns, name, phase)
+	if err := e.fake.SetPhase(bns, name, phase); err != nil {
+		e.t.Errorf("SetPhase: %v", err)
+	}
 }
 
 func meta(d string) string { return `{"containerimage.digest":"` + d + `","image.name":"x"}` }
@@ -441,12 +445,18 @@ func TestExecTreeReadsPinnedCommit(t *testing.T) {
 	}
 	git("init", "-q")
 	role := filepath.Join(dir, ".ard", "reviewers", "x")
-	os.MkdirAll(role, 0o755)
-	os.WriteFile(filepath.Join(role, "Dockerfile"), []byte("FROM scratch\n"), 0o644)
+	if err := os.MkdirAll(role, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(role, "Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	git("add", ".")
 	git("commit", "-qm", "one")
 	sha := git("rev-parse", "HEAD")
-	os.WriteFile(filepath.Join(role, "Dockerfile"), []byte("FROM changed\n"), 0o644) // worktree differs
+	if err := os.WriteFile(filepath.Join(role, "Dockerfile"), []byte("FROM changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	} // worktree differs
 	tr := ExecTree("")
 	es, err := tr.LsTree(context.Background(), dir, sha, ".ard/reviewers/x")
 	if err != nil || len(es) != 1 || es[0].Path != "Dockerfile" || es[0].Mode != "100644" {

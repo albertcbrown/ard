@@ -49,17 +49,17 @@ func writeDone(h executor.Handle, d doneFile) error {
 		return err
 	}
 	tmp := donePath(h) + ".tmp"
-	os.Remove(tmp)
+	_ = os.Remove(tmp)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	_, werr := f.Write(b)
 	if err := errors.Join(werr, f.Sync(), f.Close()); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
-	defer os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }()
 	if err := os.Link(tmp, donePath(h)); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
