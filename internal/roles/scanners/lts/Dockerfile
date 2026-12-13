@@ -10,6 +10,9 @@
 # `go` comes from the base image; the scanner uses it only for `go list -u -m`
 # (outdated direct Go modules), with its own GOFLAGS and caches in its temp dir.
 #
+# The Ruby check needs no new tool: it parses Gemfile.lock as text with jq and asks
+# rubygems.org with curl. There is no bundle or ruby here, so no Gemfile is evaluated.
+#
 # The image does NOT copy `scan`: the executor mounts this role directory
 # read-only, so the mounted script is always the one that runs.
 # Run:  docker run --rm -v "$PWD":/repo:ro -v <role dir>:/role:ro -w /repo IMAGE /role/scan

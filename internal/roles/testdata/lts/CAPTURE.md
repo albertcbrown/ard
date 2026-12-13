@@ -31,3 +31,10 @@ Download URL: `https://github.com/mikefarah/yq/releases/download/v4.54.3/<asset>
 
 - Hand-written, no network needed, in the documented shape of `go list -u -m -json all`: a stream of JSON objects with `Path`, `Version`, `Update{Path,Version}`, `Main`, `Indirect` and `Replace`. `root.json` is served for a `go.mod` at the repository root and `api.json` for the directory named `api`; the fake `go` in `internal/roles/lts_test.go` picks the file by the directory's base name.
 - A real capture is optional: run `go list -u -m -json all` in a small module and review it by hand before replacing a fixture.
+
+## rubygems.org fixtures (`rubygems/`, `gems/`)
+
+- Captured on 2026-12-13 from `GET https://rubygems.org/api/v1/versions/<gem>/latest.json`, every response HTTP 200, stored as `jq .` output. Shape: `{"version":"x.y.z"}`. rubygems.org publishes no checksum file, so each diff was reviewed by hand.
+- Gems: `rails`, `pg`, `puma`, `bootsnap`, `rspec-rails` (the direct gems of the fixture lockfile). There is deliberately no response for the transitive gems (`actionpack`, `nokogiri`, ...): the fake curl answers 404 for them, so a test fails if the scanner ever queries one.
+- `gems/rails_app/Gemfile.lock` is hand-written. Its current versions are chosen to give a mix against the captured latest versions: new major (`rails`, `rspec-rails`), minor (`pg`, `bootsnap`) and current (`puma`).
+- `regen.sh` re-records the `rubygems/` files; edit the lockfile, not the responses, to change the mix.
