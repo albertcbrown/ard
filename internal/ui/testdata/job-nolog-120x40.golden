@@ -37,4 +37,4 @@ file log (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  ? help  q quit                                                                              
+esc back  pgup/pgdn scroll  ? all keys  q quit                                                                          

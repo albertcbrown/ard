@@ -1,0 +1,40 @@
+╔═ Help · ard serve command center ════════════════════════════════════════════════════════════════ esc or ? to close ═╗
+║ Job page: a job's facts and files. Read-only; nothing here changes GitHub.                                       Ard ║
+║                                                                                                               v0.1.2 ║
+║ Move                                                                                                                 ║
+║   up/down  j/k       select a file (here j/k pick a file, not a card)                                                ║
+║   pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing                                                         ║
+║ Look                                                                                                                 ║
+║   enter              view the selected file, read-only (needs a file)                                                ║
+║                      unlike view 2, it does not open the issue                                                       ║
+║   esc                back: file to list, list to the issue detail                                                    ║
+║ Other                                                                                                                ║
+║   r  ctrl+l          redraw the screen                                                                               ║
+║   q                  quit (asks y/N)                                                                                 ║
+║   ctrl+c             stop now                                                                                        ║
+║   ?  esc             close help                                                                                      ║
+║                                                                                                                      ║
+║ Every other key does nothing on this page.                                                                           ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+║                                                                                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

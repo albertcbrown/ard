@@ -51,6 +51,10 @@ var helpText = []string{
 // that can be switched to; views are 1-5.
 const viewConfig = 0
 
+// viewJobPage selects the help of the job detail page. Like viewConfig it
+// is not a switchable view.
+const viewJobPage = -1
+
 // configHelp lists exactly the keys the config screen handles. There are no
 // keys here that change an issue, filter or run anything, so those groups
 // are left out.
@@ -79,6 +83,8 @@ func helpFor(view int) []helpSection {
 	switch view {
 	case viewConfig:
 		return configHelp
+	case viewJobPage:
+		return jobPageHelp()
 	case 1:
 		return dashHelp()
 	case 2:
@@ -269,6 +275,35 @@ func flattenHelp(secs []helpSection) []string {
 		out = append(out, s.Rows...)
 	}
 	return out
+}
+
+// jobPageHelp is the help of the job detail page: exactly the keys jobKey
+// handles. No key here changes an issue, filters or runs anything, so those
+// groups are left out.
+func jobPageHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Job page: a job's facts and files. Read-only; nothing here changes GitHub.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  up/down  j/k       select a file (here j/k pick a file, not a card)",
+			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter              view the selected file, read-only (needs a file)",
+			"                     unlike view 2, it does not open the issue",
+			"  esc                back: file to list, list to the issue detail",
+		}},
+		{Title: "Other", Rows: []string{
+			"  r  ctrl+l          redraw the screen",
+			"  q                  quit (asks y/N)",
+			"  ctrl+c             stop now",
+			"  ?  esc             close help",
+			"",
+			"Every other key does nothing on this page.",
+		}},
+	}
 }
 
 // helpLines flattens helpFor(view) into display lines.
