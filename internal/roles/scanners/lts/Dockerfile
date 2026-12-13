@@ -15,6 +15,8 @@
 # the digests GitHub shows for the assets) and yarn classic v1.22.22 (tarball;
 # yarn publishes no checksum file, see CAPTURE.md). bun is not installed: the
 # scanner skips bun projects. corepack is not used.
+# The Ruby check needs no new tool: it parses Gemfile.lock as text with jq and asks
+# rubygems.org with curl. There is no bundle or ruby here, so no Gemfile is evaluated.
 #
 # The image does NOT copy `scan`: the executor mounts this role directory
 # read-only, so the mounted script is always the one that runs.

@@ -58,3 +58,10 @@ Chosen on 2026-12-13 as the newest release at least two weeks old.
 | `yarn-v1.22.22.tar.gz` | `88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0` |
 
 bun is not pinned: the scanner skips bun projects with a stderr line.
+
+## rubygems.org fixtures (`rubygems/`, `gems/`)
+
+- Captured on 2026-12-13 from `GET https://rubygems.org/api/v1/versions/<gem>/latest.json`, every response HTTP 200, stored as `jq .` output. Shape: `{"version":"x.y.z"}`. rubygems.org publishes no checksum file, so each diff was reviewed by hand.
+- Gems: `rails`, `pg`, `puma`, `bootsnap`, `rspec-rails` (the direct gems of the fixture lockfile). There is deliberately no response for the transitive gems (`actionpack`, `nokogiri`, ...): the fake curl answers 404 for them, so a test fails if the scanner ever queries one.
+- `gems/rails_app/Gemfile.lock` is hand-written. Its current versions are chosen to give a mix against the captured latest versions: new major (`rails`, `rspec-rails`), minor (`pg`, `bootsnap`) and current (`puma`).
+- `regen.sh` re-records the `rubygems/` files; edit the lockfile, not the responses, to change the mix.

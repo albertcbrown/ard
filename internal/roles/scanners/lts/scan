@@ -22,13 +22,18 @@
 # dependencies of each package.json directory, severity medium when a newer major
 # exists, fingerprint outdated:npm:<dir>:<package>. npm, pnpm and yarn classic are
 # supported; yarn berry and bun are skipped with a stderr line.
+# Ruby: gemlock.jq reads each Gemfile.lock as text (the Gemfile is Ruby code and
+# is never evaluated; bundle is not used) and rubygems.jq compares the direct
+# gems with one rubygems.org latest.json answer per distinct gem; severity
+# medium on a new major. git/path gems are skipped with a stderr line.
 #
 # Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml exists,
 # go (from the base image) only when a go.mod exists, and npm (with node), pnpm
 # or yarn only when a package.json needs them. Network:
 # https://endoflife.date/api/v1/products/<slug>, slugs from products.json
 # only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
-# yarn (no credentials, scripts off, caches in the temp dir). Exit codes: 0 success, 1 failure, 2 a required tool is
+# yarn (no credentials, scripts off, caches in the temp dir);
+# https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -53,7 +58,8 @@ esac
 # 1. Manifests. Symlinks are not followed.
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
   -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
-  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \) -print > "$tmp/files.raw" \
+  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
+  -o -name Gemfile -o -name Gemfile.lock \) -print > "$tmp/files.raw" \
   || die "find failed"
 LC_ALL=C sort "$tmp/files.raw" > "$tmp/files.txt"
 
@@ -82,6 +88,8 @@ while IFS= read -r f; do
           '{kind: "helmvalues", path: $path, json: $j[0]}' >> "$tmp/inputs.jsonl" || die "cannot read $vals"
       fi
       continue ;;
+    Gemfile) continue ;;
+    Gemfile.lock) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -260,6 +268,46 @@ while IFS= read -r f; do
   jq -c -n --arg dir "$d" --arg path "$p" --slurpfile o "$out" --slurpfile m "$p" -f "$dir/npm.jq" >> "$tmp/deps.jsonl" \
     || die "cannot parse outdated output for $p"
 done < "$tmp/files.txt"
+
+# 8. Outdated direct gems. Gemfile.lock is parsed as text; no Gemfile is read.
+# One rubygems.org request per distinct direct gem; any failure fails the run.
+: > "$tmp/gems.jsonl"
+while IFS= read -r f; do
+  case $f in */Gemfile.lock) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  jq -c -n --arg dir "$d" --arg path "$p" --rawfile text "$p" -f "$dir/gemlock.jq" >> "$tmp/gemlock.jsonl" \
+    || die "cannot parse $p"
+done < "$tmp/files.txt"
+while IFS= read -r f; do
+  case $f in */Gemfile) ;; *) continue ;; esac
+  [ -f "$f.lock" ] || echo "lts: ${f#./}: no Gemfile.lock, skipped" >&2
+done < "$tmp/files.txt"
+if [ -f "$tmp/gemlock.jsonl" ]; then
+  jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/gemlock.jsonl" >&2 || die "split failed"
+  jq -c 'select(.skip == null)' "$tmp/gemlock.jsonl" > "$tmp/gems.jsonl" || die "split failed"
+fi
+mkdir "$tmp/rubygems"
+jq -r '.package' "$tmp/gems.jsonl" | LC_ALL=C sort -u > "$tmp/gemnames.txt"
+echo '{}' > "$tmp/latest.json"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|.*|*[!A-Za-z0-9._-]*) die "invalid gem name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid gem name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 1M \
+    -A ard-lts-scanner -o "$tmp/rubygems/$g.json" -w '%{http_code}' \
+    "https://rubygems.org/api/v1/versions/$g/latest.json") || die "request for gem $g failed"
+  [ "$code" = 200 ] || die "rubygems.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/rubygems/$g.json" >> "$tmp/latest.lines" \
+    || die "rubygems.org response for $g is not JSON"
+done < "$tmp/gemnames.txt"
+if [ -f "$tmp/latest.lines" ]; then
+  jq -s 'add' "$tmp/latest.lines" > "$tmp/latest.json" || die "cannot merge rubygems.org responses"
+fi
+jq -c -n --slurpfile gems "$tmp/gems.jsonl" --slurpfile latest "$tmp/latest.json" -f "$dir/rubygems.jq" >> "$tmp/deps.jsonl" \
+  || die "cannot evaluate outdated gems"
+
 jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
   || die "cannot evaluate outdated dependencies"
 

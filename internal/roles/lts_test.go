@@ -257,13 +257,23 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 		}
 	}
 	api, _ := filepath.Abs(filepath.Join("testdata", "lts", "api"))
+	gems, _ := filepath.Abs(filepath.Join("testdata", "lts", "rubygems"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
   [ "$prev" = -o ] && out=$a
   prev=$a url=$a
 done
+[ -z "${CURL_LOG:-}" ] || echo "$url" >> "$CURL_LOG"
 [ -z "${CURL_FAIL:-}" ] || exit 7
+case $url in
+  https://rubygems.org/api/v1/versions/*/latest.json)
+    g=${url%/latest.json}; g=${g##*/}
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + gems + `/$g.json" ]; then printf 404; exit 0; fi
+    cp "` + gems + `/$g.json" "$out"
+    printf 200
+    exit 0 ;;
+esac
 p=${url##*/}
 if [ "$p" = "${CURL_404:-}" ] || [ ! -f "` + api + `/$p.json" ]; then printf 404; exit 0; fi
 cp "` + api + `/$p.json" "$out"
@@ -460,6 +470,71 @@ func TestLtsScanHermetic(t *testing.T) {
 			t.Errorf("code %d out %q", code, out)
 		}
 	})
+	railsLock, err := os.ReadFile(filepath.Join("testdata", "lts", "gems", "rails_app", "Gemfile.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("rails app", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		curlLog := filepath.Join(t.TempDir(), "curl.log")
+		out, errOut, code := e.run(t, map[string]string{
+			"Gemfile.lock":            string(railsLock),
+			"svc/Gemfile.lock":        string(railsLock),
+			"testdata/x/Gemfile.lock": string(railsLock),
+			"vendor/v/Gemfile.lock":   string(railsLock),
+			"nolock/Gemfile":          "source 'https://rubygems.org'\n",
+			"locked/Gemfile":          "source 'https://rubygems.org'\n",
+		}, "CURL_LOG="+curlLog)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errOut)
+		}
+		var got []string
+		for _, f := range decode(t, []byte(out)) {
+			if strings.HasPrefix(f.Fingerprint, "outdated:gem:") {
+				got = append(got, f.Fingerprint+"|"+f.Group+"|"+f.Title+"|"+f.Severity)
+			}
+		}
+		var want []string
+		for _, d := range []string{".", "svc"} {
+			path := "Gemfile.lock"
+			if d != "." {
+				path = d + "/Gemfile.lock"
+			}
+			for _, g := range [][3]string{
+				{"bootsnap", "1.18.3 → 1.27.0", "low"}, {"pg", "1.5.4 → 1.7.1", "low"},
+				{"rails", "7.1.3 → 8.1.4.1", "medium"}, {"rspec-rails", "6.1.0 → 8.1.0", "medium"},
+			} {
+				want = append(want, "outdated:gem:"+d+":"+g[0]+"|gem:"+d+"|"+g[0]+" "+g[1]+" ("+path+")|"+g[2])
+			}
+		}
+		// sorted by fingerprint: "." sorts before "svc"
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		log, _ := os.ReadFile(curlLog)
+		urls := strings.Fields(string(log))
+		if len(urls) != 5 {
+			t.Errorf("want 5 requests (one per distinct direct gem), got %v", urls)
+		}
+		for _, u := range urls {
+			for _, bad := range []string{"actionpack", "nokogiri", "internal_lib", "local_gem"} {
+				if strings.Contains(u, "/"+bad+"/") {
+					t.Errorf("queried %s", u)
+				}
+			}
+		}
+		if !strings.Contains(errOut, "internal_lib comes from a git/path source") ||
+			!strings.Contains(errOut, "nolock/Gemfile: no Gemfile.lock, skipped") ||
+			!strings.Contains(errOut, "locked/Gemfile: no Gemfile.lock, skipped") {
+			t.Errorf("stderr: %s", errOut)
+		}
+	})
+	t.Run("gemfile without lockfile", func(t *testing.T) {
+		out, errOut, code := newLtsEnv(t, false).run(t, map[string]string{"Gemfile": "source 'x'\n"})
+		if code != 0 || out != "" || !strings.Contains(errOut, "Gemfile: no Gemfile.lock, skipped") {
+			t.Errorf("code %d out %q err %q", code, out, errOut)
+		}
+	})
 	failures := []struct {
 		name  string
 		files map[string]string
@@ -473,6 +548,10 @@ func TestLtsScanHermetic(t *testing.T) {
 		{"go list fails", map[string]string{"go.mod": "module x\n"}, []string{"GO_FAIL=1"}, false, 1},
 		{"go list unparsable", map[string]string{"go.mod": "module x\n"}, []string{"GO_BAD=1"}, false, 1},
 		{"second go.mod fails", map[string]string{"go.mod": "module x\n", "svc/api/go.mod": "module y\n"}, []string{"GO_FAIL_DIR=api"}, false, 1},
+		{"gem registry error", map[string]string{"Gemfile.lock": string(railsLock)}, []string{"CURL_FAIL=1"}, false, 1},
+		{"gem 404", map[string]string{"Gemfile.lock": string(railsLock)}, []string{"CURL_404=pg"}, false, 1},
+		{"gem without recorded answer", map[string]string{"Gemfile.lock": strings.Replace(string(railsLock), "  bootsnap\n", "  bootsnap\n  nokogiri\n", 1)}, nil, false, 1},
+		{"private gem source", map[string]string{"Gemfile.lock": strings.Replace(string(railsLock), "https://rubygems.org/", "https://gems.example.com/", 1)}, nil, false, 1},
 		{"bad LTS_TODAY", nil, []string{"LTS_TODAY=tomorrow"}, false, 1},
 		{"Chart.yaml without yq", map[string]string{"c/Chart.yaml": "name: c\n"}, nil, false, 2},
 	}
@@ -648,6 +727,55 @@ func TestLtsNpmGolden(t *testing.T) {
 	})
 }
 
+func TestLtsGemlockGolden(t *testing.T) {
+	needTools(t, "jq")
+	lock := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, "Gemfile.lock", string(b))
+	}
+	run := func(f string) ([]string, error) {
+		return ltsJQ(t, "gemlock.jq", "--arg", "dir", ".", "--arg", "path", "Gemfile.lock", "--rawfile", "text", f)
+	}
+	t.Run("golden", func(t *testing.T) {
+		got, err := run(lock(filepath.Join("testdata", "lts", "gems", "rails_app", "Gemfile.lock")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pre := `{"ecosystem":"gem","dir":".","path":"Gemfile.lock",`
+		want := []string{
+			pre + `"package":"bootsnap","current":"1.18.3","constraint":""}`,
+			`{"skip":"Gemfile.lock: internal_lib comes from a git/path source"}`,
+			`{"skip":"Gemfile.lock: local_gem comes from a git/path source"}`,
+			pre + `"package":"pg","current":"1.5.4","constraint":"~> 1.5"}`,
+			pre + `"package":"puma","current":"8.2.0","constraint":">= 5.0"}`,
+			pre + `"package":"rails","current":"7.1.3","constraint":"~> 7.1.0"}`,
+			pre + `"package":"rspec-rails","current":"6.1.0","constraint":"~> 6.0"}`,
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+	t.Run("platform suffix stripped", func(t *testing.T) {
+		got, err := run(writeTemp(t, "l", "GEM\n  remote: https://rubygems.org/\n  specs:\n    nokogiri (1.16.0-x86_64-linux)\n      racc (~> 1.4)\n\nDEPENDENCIES\n  nokogiri\n"))
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"current":"1.16.0"`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("private source errors", func(t *testing.T) {
+		if _, err := run(writeTemp(t, "l", "GEM\n  remote: https://gems.example.com/\n  specs:\n    a (1.0)\n\nDEPENDENCIES\n  a\n")); err == nil {
+			t.Error("want error")
+		}
+	})
+	t.Run("missing spec errors", func(t *testing.T) {
+		if _, err := run(writeTemp(t, "l", "GEM\n  remote: https://rubygems.org/\n  specs:\n    a (1.0)\n\nDEPENDENCIES\n  a\n  b\n")); err == nil {
+			t.Error("want error")
+		}
+	})
+}
+
 func TestLtsScanJS(t *testing.T) {
 	needTools(t, "jq")
 	pj := `{"name":"x","dependencies":{"left-pad":"1.0.0"},"devDependencies":{"semver":"^6.0.0"}}`
@@ -811,6 +939,67 @@ func TestLtsScanJS(t *testing.T) {
 		_, _, code := env.run(t, map[string]string{"package.json": `{"engines":{"node":">=22"}}`})
 		if code != 0 {
 			t.Errorf("code %d", code)
+		}
+	})
+}
+
+func TestLtsRubygemsGolden(t *testing.T) {
+	needTools(t, "jq")
+	run := func(cur, constraint, latestBody string) ([]string, error) {
+		g := `{"ecosystem":"gem","dir":".","path":"Gemfile.lock","package":"p","current":"` + cur + `","constraint":"` + constraint + `"}`
+		gems := writeTemp(t, "gems.jsonl", g+"\n")
+		latest := writeTemp(t, "latest.json", `{"p":`+latestBody+`}`)
+		return ltsJQ(t, "rubygems.jq", "--slurpfile", "gems", gems, "--slurpfile", "latest", latest)
+	}
+	cases := []struct {
+		name, cur, constraint, body string
+		want                        string // substring of the record, or "" for none
+	}{
+		{"major", "6.1.7", "", `{"version":"7.1.3"}`, `"latest":"7.1.3","major":true,"blocked":false`},
+		{"minor", "7.0.0", "", `{"version":"7.1.3"}`, `"major":false,"blocked":false`},
+		{"equal", "7.1.3", "", `{"version":"7.1.3"}`, ""},
+		{"lower latest", "7.2.0", "", `{"version":"7.1.3"}`, ""},
+		{"numeric compare", "1.9.0", "", `{"version":"1.10.0"}`, `"latest":"1.10.0"`},
+		{"blocked pessimistic patch", "7.0.1", "~> 7.0.0", `{"version":"7.1.3"}`, `"blocked":true`},
+		{"not blocked pessimistic minor", "7.0.1", "~> 7.0", `{"version":"7.1.3"}`, `"blocked":false`},
+		{"blocked pessimistic minor", "7.0.1", "~> 7.0", `{"version":"8.0.0"}`, `"blocked":true`},
+		{"blocked exact", "7.0.1", "= 7.0.1", `{"version":"7.1.3"}`, `"blocked":true`},
+		{"open constraint", "7.0.1", ">= 7.0", `{"version":"7.1.3"}`, `"blocked":false`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := run(c.cur, c.constraint, c.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.want == "" {
+				if len(got) != 0 {
+					t.Errorf("want none, got %v", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0], c.want) {
+				t.Errorf("got %v, want containing %s", got, c.want)
+			}
+		})
+	}
+	t.Run("bad response", func(t *testing.T) {
+		for _, b := range []string{`{}`, `{"version":7}`, `{"version":"x; rm"}`, `null`, `[]`} {
+			if _, err := run("1.0.0", "", b); err == nil {
+				t.Errorf("want error for %s", b)
+			}
+		}
+	})
+	t.Run("severity and body", func(t *testing.T) {
+		recs, err := run("6.1.7", "~> 6.1.0", `{"version":"7.1.3"}`)
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("%v %v", recs, err)
+		}
+		in := writeTemp(t, "deps.jsonl", recs[0]+"\n")
+		got, err := ltsJQ(t, "outdated.jq", "--slurpfile", "deps", in)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"severity":"medium"`) || !strings.Contains(got[0], "constraint blocks") ||
+			!strings.Contains(got[0], `"title":"p 6.1.7 → 7.1.3 (Gemfile.lock)"`) {
+			t.Errorf("%v %v", got, err)
 		}
 	})
 }
