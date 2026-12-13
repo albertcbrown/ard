@@ -40,6 +40,9 @@ type step struct {
 	h   executor.Handle
 	st  executor.Status
 	res agent.Result
+
+	ref   string          // the ref the agent step ran on
+	extra []executor.File // the extra inputs it was given
 }
 
 // stepUsage is the usage one agent step reported, keyed by its executor job id.
@@ -63,6 +66,8 @@ type job struct {
 	exists   bool // the branch is on the remote
 	pushed   bool // this job pushed to it
 	deadline time.Time
+
+	fetchRetried bool // the one fetched-format retry of this job was used
 
 	inputs    []executor.File
 	untrusted []string
@@ -342,6 +347,7 @@ func (jb *job) agentStep(ctx context.Context, id, ref string, extra []executor.F
 	if s.h.LogPath != "" {
 		jb.agentLogs = append(jb.agentLogs, s.h.LogPath)
 	}
+	s.ref, s.extra = ref, extra
 	jb.final = s
 	return s, true
 }
@@ -529,31 +535,34 @@ func (jb *job) triageInputs(wt string) []string {
 
 // peekRole reads the role file the agent wrote, the way close-out will, to
 // decide whether there is a result to act on. It never follows a symlink.
-func (jb *job) peekRole(h executor.Handle) (closeout.RoleFile, bool) {
+func (jb *job) peekRole(h executor.Handle) (closeout.RoleFile, error, bool) {
 	rel := agent.RoleFilePath(jb.is.Number, stageWorker, jb.role.Name)
 	root, err := os.OpenRoot(h.Worktree)
 	if err != nil {
-		return closeout.RoleFile{}, false
+		return closeout.RoleFile{}, nil, false
 	}
 	defer root.Close()
 	fi, err := root.Lstat(rel)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > closeout.MaxRoleFileBytes {
-		return closeout.RoleFile{}, false
+		return closeout.RoleFile{}, nil, false
 	}
 	f, err := root.Open(rel)
 	if err != nil {
-		return closeout.RoleFile{}, false
+		return closeout.RoleFile{}, nil, false
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, closeout.MaxRoleFileBytes+1))
 	if err != nil {
-		return closeout.RoleFile{}, false
+		return closeout.RoleFile{}, nil, false
 	}
 	rf, err := closeout.Parse(b)
-	if err != nil || rf.Role != jb.role.Name {
-		return closeout.RoleFile{}, false
+	if err != nil {
+		return closeout.RoleFile{}, err, false
 	}
-	return rf, true
+	if rf.Role != jb.role.Name {
+		return closeout.RoleFile{}, nil, false
+	}
+	return rf, nil, true
 }
 
 // setSummary keeps the redacted summary of the role file for the commit and
@@ -613,12 +622,77 @@ func (jb *job) setFetched(ctx context.Context, h executor.Handle, fs []closeout.
 	jb.fetched = fs
 }
 
+// fetchRetry gives the agent one more step, on the ref the failed step ran on,
+// with the fetched error as input. The flag is per job, so a job gets at most
+// one such step; it adds no attempt and shares the job's deadline and budget.
+// rs is nil when no retry was run (the caller closes out as today); ok is false
+// when the job has been finished or stopped.
+func (jb *job) fetchRetry(ctx context.Context, s step, cause error) (rs *step, ok bool) {
+	if jb.fetchRetried || jb.remaining() < minStepTime {
+		return nil, true
+	}
+	jb.fetchRetried = true
+	jb.log.Info("worker.fetched_retry", "error", cause.Error())
+	msg := clip1k(cause.Error())
+	data := []byte(fmt.Sprintf("%s\n## Fetched entry error\n\nThe `fetched:` list in your role file was rejected:\n\n%s\n\n"+
+		"Fix it and write the role file again. `sha256` is optional (the controller computes it from `path`); "+
+		"`verified_by` is exactly `none` or one bare https URL; `path` is the repo-relative file you landed.\n",
+		agentjob.UntrustedHeader, oneLine(msg)))
+	extra := append(append([]executor.File(nil), s.extra...), executor.File{Path: agentjob.InputDir(jb.is.Number) + "/fetched-error.md", Data: data})
+	ns, ok := jb.agentStep(ctx, jb.sj.ID+"r1", s.ref, extra)
+	if !ok {
+		return nil, false
+	}
+	return &ns, true
+}
+
+func clip1k(s string) string {
+	if len(s) > 1024 {
+		return s[:1024]
+	}
+	return s
+}
+
 // round decides one finished agent step: the role file, the diff guard and the
 // push. head is the commit the tests run on. done means the job has been
 // finished (or stopped) here; noCode means the step changed nothing to commit.
 func (jb *job) round(ctx context.Context, s step) (head string, noCode, done bool) {
 	n := jb.is.Number
-	rf, ok := jb.peekRole(s.h)
+	rf, perr, ok := jb.peekRole(s.h)
+	if !ok && closeout.IsFetchedError(perr) {
+		if rs, rok := jb.fetchRetry(ctx, s, perr); !rok {
+			return "", false, true
+		} else if rs != nil {
+			s = *rs
+			rf, perr, ok = jb.peekRole(s.h)
+		}
+	}
+	if ok && rf.Status == closeout.StatusDone {
+		fs, verr := closeout.VerifyFetched(s.h.Worktree, rf.Fetched)
+		switch {
+		case errors.Is(verr, closeout.ErrFetchedMismatch):
+			jb.log.Error("worker.fetched_mismatch", "error", verr)
+			jb.finishWithPR(ctx, s, "", jb.cause(closeout.CauseNoProcess, "a fetched file's sha256 does not match the landed file", false))
+			return "", false, true
+		case errors.Is(verr, closeout.ErrFetchedMissing):
+			if rs, rok := jb.fetchRetry(ctx, s, verr); !rok {
+				return "", false, true
+			} else if rs != nil {
+				s = *rs
+				rf, _, ok = jb.peekRole(s.h)
+				if ok && rf.Status == closeout.StatusDone {
+					fs, verr = closeout.VerifyFetched(s.h.Worktree, rf.Fetched)
+				}
+			}
+			if !ok || verr != nil {
+				jb.finishWithPR(ctx, s, "", jb.cause(closeout.CauseNoProcess, "a fetched entry does not match a landed file", false))
+				return "", false, true
+			}
+			rf.Fetched = fs
+		case verr == nil:
+			rf.Fetched = fs
+		}
+	}
 	if !ok || rf.Status != closeout.StatusDone {
 		// Close-out reports a missing, malformed or not-done result itself.
 		jb.finishWithPR(ctx, s, "", closeout.Cause{})
