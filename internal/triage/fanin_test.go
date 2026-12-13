@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -605,6 +606,27 @@ func TestGateStalePending(t *testing.T) {
 			t.Errorf("events = %+v", es)
 		}
 	})
+	t.Run("dry-run writes nothing and does not start", func(t *testing.T) {
+		h := gateHarness(t, false, dryRun)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
+		w := h.writes()
+		h.mustTick()
+		if h.writes() != w || !h.has(n, labels.Pending) || h.has(n, "ard:worker:engineer") {
+			t.Errorf("wrote: %v labels %v", h.gh.Writes()[w:], h.issue(n).Labels)
+		}
+	})
+	t.Run("a RemoveLabel failure is returned and no worker is added", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
+		h.gh.FailNext("RemoveLabel", errors.New("boom"))
+		err := h.loop.Tick(context.Background(), controller.Env{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop})
+		if err == nil || !strings.Contains(err.Error(), "remove") {
+			t.Fatalf("err = %v", err)
+		}
+		if h.has(n, "ard:worker:engineer") || !h.has(n, labels.Pending) {
+			t.Errorf("labels %v", h.issue(n).Labels)
+		}
+	})
 	t.Run("needs-human is left alone", func(t *testing.T) {
 		h := gateHarness(t, false)
 		n := h.ready(labels.Pending, labels.NeedsHuman)
@@ -617,9 +639,15 @@ func TestGateStalePending(t *testing.T) {
 }
 
 func TestGateApprovedSkipLogsReason(t *testing.T) {
-	run := func(extra ...string) string {
+	var runOpt func(dry bool, extra ...string) string
+	run := func(extra ...string) string { return runOpt(false, extra...) }
+	runOpt = func(dry bool, extra ...string) string {
 		var buf strings.Builder
-		h := gateHarness(t, false)
+		var opts []option
+		if dry {
+			opts = append(opts, dryRun)
+		}
+		h := gateHarness(t, false, opts...)
 		h.ready(extra...)
 		log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 		if err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop}); err != nil {
@@ -629,6 +657,12 @@ func TestGateApprovedSkipLogsReason(t *testing.T) {
 	}
 	if out := run("ard:triage:architect", labels.Approved); !strings.Contains(out, "triage.gate_wait") {
 		t.Errorf("approved wait not logged: %s", out)
+	}
+	if out := runOpt(true, labels.Pending, labels.Approved); !strings.Contains(out, "triage.gate_skip") {
+		t.Errorf("approved skip not logged: %s", out)
+	}
+	if out := runOpt(true, labels.Pending); strings.Contains(out, "triage.gate_skip") {
+		t.Errorf("unapproved skip logged at info: %s", out)
 	}
 	if out := run("ard:triage:architect"); strings.Contains(out, "triage.gate_wait") {
 		t.Errorf("unapproved wait logged at info: %s", out)
