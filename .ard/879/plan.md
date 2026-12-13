@@ -2,53 +2,57 @@
 
 ## Implementation
 
+Refreshed against main (Go, JavaScript and Ruby stages are in). The scan script now ends with step 8 (Ruby) and then one `outdated.jq` call; Python is a new step 9 placed before that call, appending to `$tmp/deps.jsonl`. Follow the Ruby stage's shape (`gemlock.jq` plus `rubygems.jq`, one curl per distinct name, fail closed).
+
 ### Steps
-1. **New `internal/roles/scanners/lts/pypi.jq`** (new). Pure jq, valid on jq 1.6, run as `jq -c -n --arg dir D --arg path P --slurpfile m manifest.json --slurpfile lock lock.json --slurpfile pypi pypi.json -f pypi.jq`. Input is one normalized manifest record, output is the `{ecosystem:"pypi", dir, path, package, current, latest, major, blocked}` records that `outdated.jq` already consumes (same shape as `gomod.jq`). It does:
-   - `norm`: PEP 503 name (`ascii_downcase`, runs of `-_.` to `-`).
-   - Parse requirement strings (PEP 508): name, extras, specifiers, environment markers dropped. Keep a requirement with `==`/`===` as pinned. Otherwise the current version is the lower bound (`>=`, `~=`, `^`, `>`), and the finding body says so. Poetry `^1.2` and `~1.2` lower bound is `1.2`. A requirement with no version is skipped with a stderr note, since there is nothing to compare.
-   - Current version: lockfile entry for the normalized name, if any, else the pin, else the lower bound.
-   - Latest: highest version in the PyPI response's `releases` map that is not a pre-release (regex on `a|b|rc|alpha|beta|c|pre|preview|dev` segments), is not a post-/local-only oddity, and has at least one non-yanked file (`yanked != true`). Do not use `info.version` blindly. It is only a cross-check, because it may be a pre-release or yanked.
-   - `major`: the numeric first component of latest is greater than that of current.
-   - `blocked`: the manifest specifier excludes latest (evaluate `==`, `<`, `<=`, `!=`, `~=`, `^`, `~`; if it cannot evaluate, `blocked:false`).
-   - Version comparison: split on `.`, numeric components padded with zeros. Emit only where latest > current. Unparsable version raises `error("lts: ...")`.
-2. **New `internal/roles/scanners/lts/pymanifest.jq`** (new). Turns the parsed manifest JSON into direct-dependency lists by kind: `requirements` (lines of text: skip comments, blank lines, `-r`/`-c`/`-e`/`--` options and URL/VCS/path requirements with a stderr note), `pep621` (`.project.dependencies`, every `.project["optional-dependencies"]` group, `.["dependency-groups"]` for uv/PDM direct groups, `.tool.uv["dev-dependencies"]`, `.tool.pdm["dev-dependencies"]`), `poetry` (`.tool.poetry.dependencies` minus `python`, plus `.tool.poetry.group.*.dependencies`; values are a string or an object with `.version`; skip entries with `git`/`path`/`url`), `pipfile` (`[packages]`, `[dev-packages]`; `"*"` means no constraint). Never reads transitive entries. Dev tools in groups count as direct dependencies of the manifest, as for Go.
-3. **New `internal/roles/scanners/lts/pylock.jq`** (new). Reads `poetry.lock`, `uv.lock`, `pdm.lock` (all TOML, `[[package]]` with `name` and `version`) and `Pipfile.lock` (JSON, `default` and `develop` maps with `version: "==x"`) into a `{normalizedName: version}` map. Only used to look up the names the manifest declares.
+1. **New `internal/roles/scanners/lts/pymanifest.jq`** (new). Input: one manifest record `{kind, dir, path, json|text}`. Output: direct-dependency records `{package(normalized), constraint, pinned?, group}` or `{skip: "..."}`. Normalise names per PEP 503 (`ascii_downcase`, runs of `-_.` to `-`). Kinds:
+   - `requirements` (`requirements*.txt`, text): skip comments, blanks, `-r`/`-c`/`-e`/`--` options and URL/VCS/path requirements (skip record with a stderr note). `--index-url`, `--extra-index-url` or `-i` lines mean a private index: emit `{fatal: ...}` so the scan dies.
+   - `pep621`: `.project.dependencies`, every `.project["optional-dependencies"]` group, `.["dependency-groups"]` (string entries only; `{include-group}` objects ignored), `.tool.uv["dev-dependencies"]`, `.tool.pdm["dev-dependencies"]` groups.
+   - `poetry`: `.tool.poetry.dependencies` minus `python`, plus `.tool.poetry.group.*.dependencies`, plus legacy `dev-dependencies`; value is a string or an object with `.version`; skip `git`/`path`/`url` entries.
+   - `pipfile`: `[packages]` and `[dev-packages]`; `"*"` means no constraint; skip `git`/`path`.
+   - PEP 508 parsing: name, extras, specifiers; environment markers dropped; a requirement with no version is skipped with a note.
+   - `[[tool.poetry.source]]`, `[[tool.uv.index]]`, `[[source]]` with a non-pypi URL: fatal (private index).
+2. **New `internal/roles/scanners/lts/pylock.jq`** (new). Reads `poetry.lock`, `uv.lock`, `pdm.lock` (TOML converted to JSON by yq, `.package[] | {name, version}`) and `Pipfile.lock` (JSON `default`/`develop`, `version` like `==1.2.3`) into `{normalizedName: version}`. Used only to look up names the manifest declares, so transitive packages never appear. Skip uv's virtual workspace root entry.
+3. **New `internal/roles/scanners/lts/pypi.jq`** (new). Run as `jq -c -n --slurpfile deps py.jsonl --slurpfile lock lock.json --slurpfile pypi pypi.json -f pypi.jq` (`$pypi`: name to the `/pypi/<name>/json` body). Emits `{ecosystem:"pypi", dir, path, package, current, latest, major, blocked}` records for `outdated.jq`, only where latest > current.
+   - Current: lockfile version, else `==`/`===` pin, else the range's lower bound (`>=`, `~=`, `^`, `~`, `>`); a bound-only `current` must be said in the finding body (extend `outdated.jq` with an optional `note` field, shown in the body, a small additive change; keep `outdated.jq`'s other golden output unchanged).
+   - Latest: highest version in `.releases` that is not a pre-release or dev release (segments `a|b|rc|alpha|beta|c|pre|preview|dev`) and has at least one file and none with `yanked == true` (all files yanked means the release is yanked). `info.version` is only a cross-check, never trusted blindly. Local versions (`+x`) ignored.
+   - Version compare: numeric components padded with zeros, epoch and post handled conservatively. Unparsable current or latest: `error("lts: ...")` so the scan fails closed.
+   - `major`: first numeric component of latest > that of current. `blocked`: the manifest specifier excludes latest (`==`, `<`, `<=`, `!=`, `~=`, `^`, `~`; if not evaluable, false). Valid on jq 1.6; for a name absent from `$pypi` raise an error.
 4. **Edit `internal/roles/scanners/lts/scan`**:
-   - Extend the `find` in step 1 with `-name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile`.
-   - Add the kinds in step 2's `case` (no inputs.jsonl record needed, since refs.jq does not read them).
-   - New step 7 after the Go block, before the final count: per manifest, convert to JSON (TOML via `yq -p toml -o json '.'`, requirements and Pipfile text through the jq program, Pipfile through `yq -p toml`), then locate the lockfile in the same directory, compute the package list, fetch each distinct normalized name once with `curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 10M -A ard-lts-scanner https://pypi.org/pypi/<name>/json` into `$tmp/pypi/<name>.json`. Validate the name against `[a-z0-9]([a-z0-9-]*[a-z0-9])?` before use, since it is untrusted. Fail closed (`die`) on a non-200 code, including 404, or on non-JSON. Append records to `$tmp/deps.jsonl` and pipe through `outdated.jq`, merging into the existing Go step so `outdated.jq` runs once. Move that call after the Python loop.
-   - `need yq` also when a `pyproject.toml` or `Pipfile` or Python lockfile exists. Nothing in the project is executed: no `setup.py`, no pip, no build backend. PyPI only; a `--index-url` / `--extra-index-url` line in a requirements file or a `[[tool.poetry.source]]`/`[[tool.uv.index]]` entry is a private registry: `die "lts: private index in <path> is not supported"`.
-   - Update the header comment (tools, network list: add pypi.org, findings).
-5. **Edit `internal/roles/scanners/lts/Dockerfile`**: no new tool, since `yq` v4.54.3 (already pinned by version and checksum) reads TOML and `curl` and `jq` are present. Only update the header comment to say yq also parses pyproject, Pipfile and lock files. Do not change the `ARG` pins.
-6. **Fixtures** under `internal/roles/testdata/lts/pypi/` (see Network inputs) and manifest fixtures under `internal/roles/testdata/lts/python/` (hand-written): `requirements.txt`, `pyproject-pep621.toml`, `pyproject-poetry.toml`, `pyproject-uv.toml` with `uv.lock`, `poetry.lock`, `Pipfile` and `Pipfile.lock`. Extend `internal/roles/testdata/lts/CAPTURE.md` with a "PyPI fixtures" section: date, URLs, `jq .` only, and the pre-release/yanked cases chosen.
-7. **Edit `internal/roles/lts_test.go`**: add `TestLtsPypiGolden` (jq program level) and extend `ltsEnv` so the fake `curl` serves `https://pypi.org/pypi/<name>/json` from `testdata/lts/pypi/<name>.json` (404 for an unknown name), and the `yq` real binary is used or a fake like the go one if yq is missing in CI (follow how Chart.yaml tests do it). Add scan-level cases in `TestLtsScanHermetic`.
-8. **Edit `docs/proposal.md`**: the scanner table row for lts (line ~240) and the "The lts scanner" paragraph (line ~259): add "PyPI JSON API for outdated direct Python dependencies (requirements, pyproject PEP 621/Poetry/PDM/uv, Pipfile; lockfile version else range lower bound)". Keep `make docs-check` green.
+   - In step 1's `find`, add `-name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile`; add `Pipfile`, `pyproject.toml`, `requirements*.txt` to the `case` in step 2 as `continue` (like `Gemfile`), so `refs.jq` does not see them.
+   - `need yq` also when a `pyproject.toml`, `Pipfile`, `poetry.lock`, `uv.lock` or `pdm.lock` exists (lockfiles are read next to a manifest only; include them in `find` as `-name poetry.lock -o ...` is not needed, test with `[ -f ]` per manifest directory).
+   - New step 9 after the Ruby block and before the `outdated.jq` call: per manifest, convert to JSON (`yq -p toml -o json '.'` with errors captured, as in the Chart.yaml branch; requirements as `jq -R -s` text), run `pymanifest.jq`, print skip records to stderr, `die` on fatal ones. Find the lock in the manifest's directory. Validate each distinct normalised name against `[a-z0-9]([a-z0-9-]*[a-z0-9])?`, at most 100 characters (untrusted), then fetch `https://pypi.org/pypi/<name>/json` with the same curl flags as the other stages (`--max-filesize 10M`, `-A ard-lts-scanner`) into `$tmp/pypi/<name>.json`; `die` on a non-200, a curl failure or a non-JSON body (404 included, as for Ruby). Merge into one object and run `pypi.jq`, appending to `$tmp/deps.jsonl`.
+   - Never runs pip, setup.py or a build backend. Update the header comment (stage description, pypi.org in the network list, yq now also for TOML manifests).
+5. **Edit `internal/roles/scanners/lts/Dockerfile`**: no new tool (yq v4.54.3 pinned by checksum reads TOML; jq and curl are present). Comment only: say the Python check uses yq for pyproject, Pipfile and lock files and curl for PyPI, with no new pin. Do not change `ARG`s.
+6. **Fixtures**: PyPI responses under `internal/roles/testdata/lts/pypi/` (see Network inputs); hand-written manifests under `internal/roles/testdata/lts/python/` (`requirements.txt`, pep621, poetry, uv, pdm and Pipfile projects with their lockfiles). Extend `internal/roles/testdata/lts/CAPTURE.md` with a "PyPI fixtures" section (date, URLs, `jq .` only, trimming, which pre-release/yanked cases were used or hand-edited).
+7. **Edit `internal/roles/lts_test.go`**: add `TestLtsPymanifestGolden`, `TestLtsPylockGolden`, `TestLtsPypiGolden` (use `ltsJQ`, `writeTemp`), and `TestLtsScanPython` modelled on `TestLtsScanJS`/the Ruby scan case: extend the fake `curl` in `newLtsEnv` to serve `https://pypi.org/pypi/<name>/json` from `testdata/lts/pypi/<name>.json` (404 otherwise, with the recorded failure modes 500 and non-JSON), and use `newLtsEnv(t, true)` for yq (skips when a system yq cannot be hidden). Add the `Pipfile`/`pyproject.toml` without yq case (exit 2) to the table at `lts_test.go:542`.
+8. **Edit `docs/proposal.md`**: the lts row of the scanner table (line ~240) and the "The lts scanner" paragraph (line ~259), adding a Python paragraph after the Ruby one: manifests, lockfile-else-range-lower-bound rule, PyPI JSON API, pre-release/yanked skipping, PEP 503, fingerprint `outdated:pypi:<dir>:<package>`, `group` `pypi:<dir>`, severity, private index and registry failure fail closed, yq needed only for TOML manifests. Run `make docs-check` if present.
 
 ### Network inputs
-The worker (role engineer, network: true) records these in its run; nothing is fetched in unit tests. No publisher checksum file exists for PyPI JSON, so there is nothing to pin; each file is stored as `jq .` output of one response, reviewed by hand, date recorded in CAPTURE.md.
-- `https://pypi.org/pypi/requests/json` → `internal/roles/testdata/lts/pypi/requests.json` (normal case; trim `releases` to a few versions plus a pre-release if present, keeping the shape).
-- `https://pypi.org/pypi/django/json` → `internal/roles/testdata/lts/pypi/django.json` (new major vs. old lock, pre-releases such as `rc`/`b`).
-- `https://pypi.org/pypi/flask/json` → `internal/roles/testdata/lts/pypi/flask.json`.
-- `https://pypi.org/pypi/pyyaml/json` → `internal/roles/testdata/lts/pypi/pyyaml.json` (name normalisation case `PyYAML`).
-If a real release with a yanked file is not available in these, hand-edit one release's file entry to `"yanked": true` and say so in CAPTURE.md.
+The worker (role engineer, network: true) records these during its run; unit tests never fetch. PyPI publishes no checksum file for its JSON API, so nothing is pinned; each file is `jq .` output of one response, trimmed to a few releases keeping the shape, reviewed by hand with the date recorded in CAPTURE.md.
+- `https://pypi.org/pypi/requests/json` → `internal/roles/testdata/lts/pypi/requests.json` (normal case, worker)
+- `https://pypi.org/pypi/django/json` → `internal/roles/testdata/lts/pypi/django.json` (new major vs an old pin, `rc`/`b` pre-releases, worker)
+- `https://pypi.org/pypi/flask/json` → `internal/roles/testdata/lts/pypi/flask.json` (worker)
+- `https://pypi.org/pypi/pyyaml/json` → `internal/roles/testdata/lts/pypi/pyyaml.json` (PEP 503 case `PyYAML`, worker)
+If no real release with a yanked file is available, hand-edit one file entry to `"yanked": true` and say so in CAPTURE.md.
 
 ### Test plan
-Command: `go test ./internal/roles/ -run Lts` then `make lint test`.
-- requirements `requests==2.0.0` vs latest 2.x: one finding, low, file `internal/roles/lts_test.go`.
-- requirements `django>=3.2`, no lock: current `3.2`, body says range lower bound, severity medium (newer major).
-- PEP 621 with optional group: both groups produce findings; `[dependency-groups]` too.
-- Poetry `^1.0` with `poetry.lock` pin 1.4.0: current is 1.4.0 (lock beats range); `blocked` true when the caret excludes latest.
-- uv project with `uv.lock`: lock version used; transitive packages in the lock are not reported.
-- Pipfile + `Pipfile.lock`.
-- Pre-release: PyPI has `5.0rc1` newer than `4.2.1`: latest is `4.2.1`. Yanked: newest release's files all yanked is ignored.
-- PEP 503: `PyYAML`, `Foo_Bar.baz` map to `pyyaml`, `foo-bar-baz`; fingerprint uses the normalized name.
-- Fingerprint `outdated:pypi:<dir>:<pkg>`, group `pypi:<dir>`, title with arrow, never `high`; manifest in a subdirectory; `vendor`/`node_modules`/`testdata` ignored.
-- Edge: `-r other.txt`, `-e .`, URL requirement, markers `; python_version<"3.9"`, extras `pkg[extra]`, no version (skipped).
-- Fail closed (exit 1, empty stdout): PyPI 404, 500, non-JSON body, unparsable lock, private `--index-url`. Missing `yq` exits 2.
-- Up-to-date dependency produces no finding.
+Command: `go test ./internal/roles/ -run Lts`, then `make lint test`.
+- requirements `requests==2.0.0`: one finding, low, title `requests 2.0.0 → <latest> (requirements.txt)` (`TestLtsScanPython`).
+- requirements `django>=3.2`, no lock: current `3.2`, body notes range lower bound, severity medium (`TestLtsPypiGolden`).
+- PEP 621 with an optional group and `[dependency-groups]`: all groups report (`TestLtsPymanifestGolden`).
+- Poetry `^1.0` with `poetry.lock` at 1.4.0: current 1.4.0, `blocked` true when the caret excludes latest.
+- uv with `uv.lock` and PDM with `pdm.lock`: lock version used, transitive lock entries not reported (`TestLtsPylockGolden`).
+- Pipfile with `Pipfile.lock`; Pipfile `"*"` constraint.
+- Pre-release `5.0rc1` newer than `4.2.1`: latest is `4.2.1`. Newest release fully yanked: ignored; partly yanked: kept.
+- PEP 503: `PyYAML` and `Foo_Bar.baz` map to `pyyaml` and `foo-bar-baz`; fingerprint uses the normalised name.
+- Fingerprint `outdated:pypi:<dir>:<pkg>`, group `pypi:<dir>`, never `high`; manifest in a subdirectory; `vendor`, `node_modules`, `testdata` skipped; two manifests in one directory do not duplicate the fingerprint (dedupe in pypi.jq).
+- Edge: `-r other.txt`, `-e .`, URL requirement, marker `; python_version<"3.9"`, extras `pkg[extra]`, requirement without version (skipped with note).
+- Fail closed (exit 1, empty stdout): PyPI 404, 500, non-JSON, unparsable lock or TOML, private `--index-url`, private `[[tool.poetry.source]]`. Missing `yq` with a pyproject exits 2.
+- Up-to-date dependency: no finding.
 
 ### Risk
-Medium. The jq PEP 440 handling is approximate (epochs, post and local versions are handled conservatively), and the scanner closes issues on absence, so a parsing slip silently closes findings; fail-closed paths cover errors. It runs no project code. Protected paths: none touched (`.ard/` is not edited; a maintainer copies the role to `.ard/scanners/lts/` in a follow-up). Sibling stages edit the same `scan` and `Dockerfile`, so expect merge conflicts. No migrations or concurrency.
+Medium. The jq PEP 440 handling is approximate, and the scanner closes issues on absence, so a parsing slip silently closes findings; the fail-closed paths and golden tests mitigate that. It runs no project code and makes requests only to pypi.org, with package names validated before use in a URL. A small additive change to `outdated.jq` (optional note) touches a shared program all stages use. Protected paths: none touched (`.ard/` and `.github/` are not edited; a maintainer copies the role to `.ard/scanners/lts/` after merge). Sibling stages (#881-#884) edit the same `scan`, `lts_test.go`, `CAPTURE.md` and `docs/proposal.md`, so expect merge conflicts. No migrations or concurrency.
 
 ### Size
-L. Files: `internal/roles/scanners/lts/{pypi.jq,pymanifest.jq,pylock.jq,scan,Dockerfile}`, `internal/roles/lts_test.go`, `internal/roles/testdata/lts/{CAPTURE.md,pypi/*,python/*}`, `docs/proposal.md`.
+L. Files: `internal/roles/scanners/lts/{pymanifest.jq,pylock.jq,pypi.jq,outdated.jq,scan,Dockerfile}`, `internal/roles/lts_test.go`, `internal/roles/testdata/lts/{CAPTURE.md,pypi/*,python/*}`, `docs/proposal.md`.

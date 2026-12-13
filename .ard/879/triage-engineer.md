@@ -2,23 +2,11 @@
 role: engineer
 status: done
 attempt: 1
-inputs:
-  - path: internal/roles/testdata/lts/pypi/requests.json
-    provider: worker
-    url: https://pypi.org/pypi/requests/json
-  - path: internal/roles/testdata/lts/pypi/django.json
-    provider: worker
-    url: https://pypi.org/pypi/django/json
-  - path: internal/roles/testdata/lts/pypi/flask.json
-    provider: worker
-    url: https://pypi.org/pypi/flask/json
-  - path: internal/roles/testdata/lts/pypi/pyyaml.json
-    provider: worker
-    url: https://pypi.org/pypi/pyyaml/json
 ---
-Adds Python outdated-dependency checks to the lts scanner: new jq programs parse requirements, pyproject (PEP 621, Poetry, PDM, uv) and Pipfile manifests with their lockfiles, and the scan script compares them with PyPI metadata, ignoring pre-releases and yanked releases. Size L, risk medium because a parsing slip would silently close findings; no new tool pin is needed since the pinned yq reads TOML.
+Refreshes the plan for the Python stage of the lts scanner against main, where the Go, JavaScript and Ruby stages now exist. It adds jq programs for manifests, lockfiles and PyPI comparison, a new step in the scan script, fixtures and a docs update. Size L, risk medium.
 
 ## Open issues
-- PyPI fixtures are recorded by the worker with no publisher checksum; they must be reviewed by hand.
-- Sibling language stages edit the same scan script, so merge conflicts are likely.
+- PyPI fixtures are recorded by the worker with no publisher checksum, so they need a manual review.
+- The plan makes a small additive change to the shared outdated.jq (an optional note for range lower bounds).
+- Sibling lts stages (#881 to #884) edit the same scan script, tests, CAPTURE.md and proposal, so merge conflicts are likely.
 - A maintainer must copy the built-in role to the protected live scanner directory after merge.
