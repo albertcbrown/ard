@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/a"]
+
+[workspace.dependencies]
+serde = "1.0"
+log = "0.4"
+shared = { path = "crates/shared" }

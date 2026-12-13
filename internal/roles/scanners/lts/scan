@@ -46,7 +46,16 @@
 # with a stderr line; a malformed pom or catalog, a registry failure (a 404
 # included) or bad metadata fails the run.
 #
-# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml, Pipfile, pom.xml or Gradle version catalog exists,
+# Rust: cargodeps.jq reads each Cargo.toml (and the nearest Cargo.lock) as data
+# through yq; cargo never runs, so no build script executes. cargo.jq compares the
+# direct crates ([dependencies], [dev-dependencies], [build-dependencies], target
+# tables and [workspace.dependencies]) with one crates.io sparse index answer per
+# distinct crate, ignoring yanked and pre-release versions; severity medium on a
+# new major (0.x: a new minor), fingerprint outdated:cargo:<dir>:<crate>. path and
+# git dependencies are skipped with a stderr line; an alternate registry, a
+# registry failure (a 404 included) or a bad index answer fails the run.
+#
+# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml, Pipfile, pom.xml, Cargo.toml or Gradle version catalog exists,
 # go (from the base image) only when a go.mod exists, and npm (with node), pnpm
 # or yarn only when a package.json needs them. Network:
 # https://endoflife.date/api/v1/products/<slug>, slugs from products.json
@@ -55,7 +64,7 @@
 # https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems;
 # https://pypi.org/pypi/<name>/json for direct Python packages;
 # https://repo1.maven.org/maven2/<group>/<artifact>/maven-metadata.xml for direct
-# Java / Kotlin dependencies. Exit codes: 0 success, 1 failure, 2 a required tool is
+# Java / Kotlin dependencies; https://index.crates.io/<path> for direct Rust crates. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -83,7 +92,7 @@ find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) 
   -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
   -o -name Gemfile -o -name Gemfile.lock \
   -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \
-  -o -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name libs.versions.toml \) -print > "$tmp/files.raw" \
+  -o -name Cargo.toml -o -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name libs.versions.toml \) -print > "$tmp/files.raw" \
   || die "find failed"
 # libs.versions.toml only counts as a Gradle version catalog inside a gradle/ directory.
 grep -v '/libs\.versions\.toml$' "$tmp/files.raw" > "$tmp/files.filtered" || true
@@ -92,7 +101,7 @@ LC_ALL=C sort "$tmp/files.filtered" > "$tmp/files.txt"
 
 need jq
 need curl
-if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile|pom\.xml|libs\.versions\.toml)$' "$tmp/files.txt"; then need yq; fi
+if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile|pom\.xml|libs\.versions\.toml|Cargo\.toml)$' "$tmp/files.txt"; then need yq; fi
 if grep -q '/go\.mod$' "$tmp/files.txt"; then
   need go
   echo "lts: $(go version 2>&1 | head -n 1)" >&2
@@ -118,7 +127,7 @@ while IFS= read -r f; do
     Gemfile) continue ;;
     Gemfile.lock) continue ;;
     Pipfile|pyproject.toml|requirements*.txt) continue ;;
-    pom.xml|build.gradle|build.gradle.kts|libs.versions.toml) continue ;;
+    pom.xml|build.gradle|build.gradle.kts|libs.versions.toml|Cargo.toml) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -487,6 +496,64 @@ jq -c -n --slurpfile deps "$tmp/jv.jsonl" --slurpfile meta "$tmp/maven.json" -f 
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.out" >&2 || die "split failed"
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.jsonl" >&2 || die "split failed"
 jq -c 'select(.skip == null)' "$tmp/jv.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 11. Outdated direct Rust crates. Cargo.toml and the nearest Cargo.lock (the
+# manifest's directory or an ancestor; workspace members share the root's) are
+# read as data through yq; cargo never runs. One crates.io sparse index request
+# per distinct crate name; any failure, a 404 included, fails the run.
+: > "$tmp/cg.jsonl"
+cn=0
+while IFS= read -r f; do
+  case $f in */Cargo.toml) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  cn=$((cn + 1))
+  yq -p toml -o json '.' "$p" > "$tmp/cg.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+  echo '{}' > "$tmp/cg.lock.json"
+  l=$d
+  while :; do
+    if [ -f "$l/Cargo.lock" ] && [ ! -L "$l/Cargo.lock" ]; then
+      yq -p toml -o json '.' "$l/Cargo.lock" > "$tmp/cg.lock.json" 2> "$tmp/yq.err" \
+        || die "cannot parse $l/Cargo.lock: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      break
+    fi
+    [ "$l" != . ] || break
+    l=$(dirname -- "$l")
+  done
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile m "$tmp/cg.json" --slurpfile lock "$tmp/cg.lock.json" \
+    -f "$dir/cargodeps.jq" >> "$tmp/cg.jsonl" 2> "$tmp/cg.err" \
+    || die "cannot read dependencies of $p: $(head -n 1 "$tmp/cg.err" | cut -c1-300)"
+done < "$tmp/files.txt"
+mkdir "$tmp/crates"
+jq -r 'select(.skip == null) | .package | ascii_downcase' "$tmp/cg.jsonl" | LC_ALL=C sort -u > "$tmp/cgnames.txt"
+echo '{}' > "$tmp/crates.json"
+: > "$tmp/crates.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|*[!a-z0-9_-]*) die "invalid crate name \"$g\"" ;;
+  esac
+  [ ${#g} -le 64 ] || die "invalid crate name \"$g\""
+  case ${#g} in
+    1) ipath=1/$g ;;
+    2) ipath=2/$g ;;
+    3) ipath=3/$(printf '%s' "$g" | cut -c1)/$g ;;
+    *) ipath=$(printf '%s' "$g" | cut -c1-2)/$(printf '%s' "$g" | cut -c3-4)/$g ;;
+  esac
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/crates/$g" -w '%{http_code}' \
+    "https://index.crates.io/$ipath") || die "request for crate $g failed"
+  [ "$code" = 200 ] || die "index.crates.io answered $code for $g"
+  jq -c -s --arg g "$g" '{($g): .}' "$tmp/crates/$g" >> "$tmp/crates.lines" \
+    || die "index.crates.io response for $g is not JSON"
+  rm -f "$tmp/crates/$g"
+done < "$tmp/cgnames.txt"
+if [ -s "$tmp/crates.lines" ]; then
+  jq -s 'add' "$tmp/crates.lines" > "$tmp/crates.json" || die "cannot merge index.crates.io responses"
+fi
+jq -c -n --slurpfile deps "$tmp/cg.jsonl" --slurpfile idx "$tmp/crates.json" -f "$dir/cargo.jq" > "$tmp/cg.out" \
+  || die "cannot evaluate outdated Rust crates"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/cg.out" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/cg.out" >> "$tmp/deps.jsonl" || die "split failed"
 
 jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
   || die "cannot evaluate outdated dependencies"
