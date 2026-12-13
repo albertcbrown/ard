@@ -47,7 +47,7 @@ func newEnv(t *testing.T, mod func(*Deps, *env)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	e.st = st
 	d := Deps{Store: st, Reader: e.gh, Effects: effects.NewLive(e.gh, nil, slog.New(slog.DiscardHandler)),
 		Repo: github.Repo{Owner: "o", Name: "r"}, Locks: e.locks, Log: slog.New(slog.NewTextHandler(e.logs, nil))}
@@ -363,7 +363,7 @@ func TestDryRunWritesOnlyTheLedger(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { dr.Close() })
+		t.Cleanup(func() { _ = dr.Close() })
 		d.Effects = dr
 	})
 	n := e.gh.SeedIssue(github.Issue{Title: "t", Body: human})
@@ -402,7 +402,7 @@ func TestSharedLockSerialisesWithAnotherWriter(t *testing.T) {
 
 func TestStoreErrorIsReturned(t *testing.T) {
 	e := newEnv(t, nil)
-	e.st.Close()
+	_ = e.st.Close()
 	if err := e.loop.Tick(e.ctx, controller.Env{}); err == nil || errors.Is(err, nil) {
 		t.Fatal("a store failure must be returned")
 	}
