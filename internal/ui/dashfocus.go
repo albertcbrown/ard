@@ -214,3 +214,39 @@ func (m *Model) dashKey(key string) bool {
 	}
 	return true
 }
+
+// dashFooter is the footer of view 1: its top keys (at most five) and
+// "? all keys", about 60 cells at most.
+func (m Model) dashFooter() string {
+	keys := []string{"left/right box", "j/k move"}
+	runNow := false
+	switch m.focus {
+	case boxLimits, boxJobs:
+		keys = append(keys, "enter: nothing here")
+	case boxTick:
+		scanner := false
+		if items := tickItems(m.snap); len(items) > 0 {
+			scanner = items[m.boxSelClamped(boxTick)].Scanner
+		}
+		runNow = m.runNow != nil
+		if scanner && m.scanners != nil {
+			keys = append(keys, "enter open")
+		} else {
+			keys = append(keys, "enter: nothing here")
+		}
+	default:
+		keys = append(keys, "enter open")
+	}
+	if runNow {
+		keys = append(keys, "n run now")
+	}
+	if m.hold != nil {
+		keys = append(keys, "h human")
+	}
+	if m.approve != nil {
+		keys = append(keys, "a approve")
+	}
+	// #744 and #780 add "f filter" and "/ search" here.
+	keys = keys[:min(len(keys), 5)]
+	return strings.Join(append(keys, "? all keys"), "  ")
+}

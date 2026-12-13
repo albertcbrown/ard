@@ -33,7 +33,7 @@ func TestHelpForViewTwoGroups(t *testing.T) {
 }
 
 func TestHelpOtherViewsUnchanged(t *testing.T) {
-	for _, v := range []int{1, 3, 4, 5} {
+	for _, v := range []int{3, 4, 5} {
 		if got, want := strings.Join(helpLines(v), "\n"), strings.Join(helpText, "\n"); got != want {
 			t.Errorf("view %d help changed", v)
 		}
@@ -293,4 +293,174 @@ func TestStagesRetryKeyListedAndWorks(t *testing.T) {
 		return
 	}
 	t.Fatal("no card with an issue on the board")
+}
+
+func TestHelpForViewOneGroups(t *testing.T) {
+	var titles []string
+	for _, sec := range helpFor(1) {
+		titles = append(titles, sec.Title)
+	}
+	want := []string{"", "Move", "Look", "Change the issue (asks y/N)", "Run", "Other"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Errorf("groups %q, want %q", titles, want)
+	}
+	lines := helpLines(1)
+	if strings.Contains(strings.Join(lines, "\n"), "[ / ]") {
+		t.Error("view 1 help lists [ / ]")
+	}
+	for _, k := range []string{"w", "R"} {
+		if helpListsKey(lines, k) {
+			t.Errorf("view 1 help lists %q, which does nothing there", k)
+		}
+	}
+}
+
+// dashFullModel is view 1 with every optional control wired and a fixture
+// that has an issue, a running job, events, a failed issue, a queued plan
+// and scanner rows.
+func dashFullModel() Model {
+	s := dashBusy()
+	s.Scanners = runNowSnap().Scanners
+	s.Queue = []snapshot.QueueItem{{Issue: 659, Title: "flaky", Role: "engineer"}}
+	s.Open = append(s.Open, snapshot.OpenIssue{Number: 777, Title: "failed one", Labels: []string{"ard:executor:failed"}})
+	m := dashModel(160, 45, s).WithControls(&fakeCtl{}).WithScanners(baseScanners())
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m = m.WithRunNow(func(string, string) (string, error) { return "woke", nil })
+	m.open = func(string) error { return nil }
+	return m
+}
+
+// selectIssue moves the issue selection to issue n.
+func selectIssue(m Model, n int) Model {
+	for i := range m.rows() {
+		m.selected = i
+		if m.sel() == n {
+			return m
+		}
+	}
+	return m
+}
+
+func dashEffect(m Model) string {
+	return fmt.Sprint(effectKey(m), m.focus, m.selected, m.boxSel, len(m.dashNav), m.confirmRunNow != nil, m.scPage, m.confirmUnpause)
+}
+
+func TestDashKeyConsistency(t *testing.T) {
+	lines := helpLines(1)
+	type try struct {
+		key   string
+		setup func(m Model) Model
+	}
+	focus := func(b dashBoxID) func(Model) Model {
+		return func(m Model) Model { m.focus = b; return m }
+	}
+	drilled := func(m Model) Model { m, _ = press(m, "enter"); return m }
+	tries := []try{
+		{"left", nil}, {"right", nil},
+		{"j", nil}, {"down", nil},
+		{"k", func(m Model) Model { m.selected = 1; return m }},
+		{"up", func(m Model) Model { m.selected = 1; return m }},
+		{"enter", nil},
+		{"esc", drilled},
+		{"o", nil},
+		{"h", nil}, {"H", nil},
+		{"t", func(m Model) Model { return selectIssue(m, 777) }},
+		{"a", func(m Model) Model { return selectIssue(m, 659) }},
+		{"n", focus(boxTick)},
+		{"1", func(m Model) Model { m.view = 3; return m }}, {"2", nil}, {"3", nil}, {"4", nil}, {"5", nil},
+		{"tab", nil}, {"shift+tab", nil},
+		{"c", nil}, {"p", nil}, {"+", nil}, {"-", nil}, {"r", nil}, {"q", nil}, {"?", nil},
+	}
+	for _, tr := range tries {
+		m := dashFullModel()
+		if tr.setup != nil {
+			m = tr.setup(m)
+		}
+		before := dashEffect(m)
+		n, cmd := press(m, tr.key)
+		if dashEffect(n) == before && cmd == nil {
+			t.Errorf("key %q is listed but has no effect on view 1", tr.key)
+		}
+	}
+	for _, k := range []string{"left/right", "j/k", "enter", "esc", "o", "h", "H", "t", "a", "n", "1-5", "tab/shift+tab", "c", "p", "+/-", "r", "q", "ctrl+c", "?"} {
+		if !strings.Contains(strings.Join(lines, "\n"), k) {
+			t.Errorf("help does not list %q", k)
+		}
+	}
+	// Every single-character key with an effect, in any box and on any
+	// selection, is listed. =, _ are aliases of + and -, as in view 2.
+	aliases := map[string]bool{"=": true, "_": true}
+	for c := rune('!'); c <= '~'; c++ {
+		k := string(c)
+		if c >= '1' && c <= '5' || aliases[k] {
+			continue
+		}
+		listed := helpListsKey(lines, k)
+		for b := boxIssues; b < boxCount; b++ {
+			for _, n := range []int{0, 56, 659, 777} {
+				m := dashFullModel()
+				m.focus = b
+				if n > 0 {
+					m = selectIssue(m, n)
+				}
+				before := dashEffect(m)
+				out, cmd := press(m, k)
+				if (dashEffect(out) != before || cmd != nil) && !listed {
+					t.Errorf("key %q works on view 1 (box %d, issue %d) but is not in the help", k, b, n)
+				}
+			}
+		}
+	}
+}
+
+func TestDashFooterWidths(t *testing.T) {
+	for _, w := range []int{80, 120, 160} {
+		for _, wired := range []bool{true, false} {
+			for b := boxIssues; b < boxCount; b++ {
+				for sel := 0; sel < 5; sel++ {
+					m := dashFullModel()
+					if !wired {
+						m.hold, m.approve, m.runNow, m.scanners = nil, nil, nil, nil
+					}
+					m.width, m.focus = w, b
+					m.boxSel[boxTick] = sel
+					f := m.footer()
+					if ansi.StringWidth(f) > 80 {
+						t.Errorf("w=%d box %d: footer %d cells: %q", w, b, ansi.StringWidth(f), f)
+					}
+					head, ok := strings.CutSuffix(f, "  ? all keys")
+					if !ok {
+						t.Fatalf("footer %q does not end in ? all keys", f)
+					}
+					if n := strings.Count(head, "  ") + 1; n > 5 {
+						t.Errorf("footer %q has %d keys", f, n)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestDashHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := dashModel(sz[0], sz[1], dashBusy())
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("dashboard-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
 }

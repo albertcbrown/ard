@@ -160,26 +160,7 @@ func (m Model) footer() string {
 		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
 	}
 	if m.view == 1 {
-		open := "enter open"
-		if m.focus == boxLimits {
-			open = "enter: nothing here"
-		}
-		if m.focus == boxTick {
-			open = "enter: nothing here"
-			scanner := false
-			if items := tickItems(m.snap); len(items) > 0 {
-				scanner = items[m.boxSelClamped(boxTick)].Scanner
-			}
-			switch {
-			case scanner && m.scanners != nil && m.runNow != nil:
-				open = "enter open  n run now"
-			case scanner && m.scanners != nil:
-				open = "enter open"
-			case m.runNow != nil:
-				open = "n run now"
-			}
-		}
-		footer = strings.Replace(footer, "j/k select", "left/right box  j/k select  "+open, 1)
+		footer = m.dashFooter()
 	}
 	if m.view == 3 {
 		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
