@@ -180,7 +180,9 @@ func (t *tick) fanIn(ctx context.Context) []error {
 			busy[j.Issue] = true
 		}
 	}
-	states := []string{labels.Pending}
+	// ard:pending is not excluded: with the lead's :done it is a stale
+	// re-applied label that gateIssue removes.
+	var states []string
 	for _, w := range t.cfg.RolesOf(config.KindWorker) {
 		states = append(states, labels.Request(labels.StageWorker, w.Name))
 	}
@@ -233,17 +235,46 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 	if !ok && hasLabel(is.Labels, labels.Done(labels.StageTriage, leadRole)) {
 		t.log.Warn("triage.gate_no_record", "issue", n, "hint", "no closed lead close-out in local state")
 	}
-	// Close-out applies the lead's requests before :done, in one AddLabels
-	// call, so when :done is visible every request is visible too.
-	res := decideFanIn(fanInInput{
+	in := fanInInput{
 		Labels: is.Labels, Triage: names(t.cfg.RolesOf(config.KindTriage)), Workers: names(t.cfg.RolesOf(config.KindWorker)),
 		Busy: busy, Worker: worker,
-	})
+	}
+	// ard:pending with the lead's :done is a stale re-applied label (the
+	// regate instructions cause it): the lead is never claimed again, so
+	// nothing would clear it and the fan-in would skip forever. While other
+	// triage roles are still to run, leave it: the claim path handles it.
+	if hasLabel(is.Labels, labels.Pending) && hasLabel(is.Labels, labels.Done(labels.StageTriage, leadRole)) {
+		in.Labels = withoutLabel(is.Labels, labels.Pending)
+		if decideFanIn(in).Verdict != fWait {
+			if t.dry {
+				t.log.Info("triage.would_remove_label", "issue", n, "label", labels.Pending, "reason", "lead-done")
+				in.Labels = is.Labels
+			} else {
+				if err := l.d.Effects.RemoveLabel(ctx, n, labels.Pending); err != nil {
+					return fmt.Errorf("triage gate issue %d: remove %s: %w", n, labels.Pending, err)
+				}
+				t.log.Info("triage.gate_stale_pending", "issue", n, "reason", "lead-done")
+				is.Labels = in.Labels
+			}
+		} else {
+			in.Labels = is.Labels
+		}
+	}
+	// Close-out applies the lead's requests before :done, in one AddLabels
+	// call, so when :done is visible every request is visible too.
+	res := decideFanIn(in)
 	switch res.Verdict {
 	case fSkip:
+		if hasLabel(is.Labels, labels.Approved) {
+			t.log.Info("triage.gate_skip", "issue", n, "reason", res.Reason)
+		}
 		return nil
 	case fWait:
-		t.log.Debug("triage.gate_wait", "issue", n, "reason", res.Reason, "role", res.Role)
+		if hasLabel(is.Labels, labels.Approved) {
+			t.log.Info("triage.gate_wait", "issue", n, "reason", res.Reason, "role", res.Role)
+		} else {
+			t.log.Debug("triage.gate_wait", "issue", n, "reason", res.Reason, "role", res.Role)
+		}
 		return nil
 	}
 	if jobID == "" {
