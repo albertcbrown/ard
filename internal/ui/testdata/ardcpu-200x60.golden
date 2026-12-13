@@ -57,4 +57,4 @@ paused  04:00 PST  today $3.50/$20  5h 92% · 7d 11%
 ┌─ Recent events ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── l: full log  /home/u/.ard/logs/o/r/serve.log ─┐
 │04:00:00  serve.start repo=o/r                                                                                                                                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-1-5 views  tab  ? help  c config  left/right box  j/k select  enter open  o open  a approve  p pause  +/- slots  r redraw  q quit                                                                       
+left/right box  j/k move  enter open  ? all keys                                                                                                                                                        

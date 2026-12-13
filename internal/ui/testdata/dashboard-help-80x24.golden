@@ -1,0 +1,24 @@
+╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
+║ Dashboard (view 1). Keys act on the selected issue; changes ask y/N.     Ard ║
+║                                                                       v0.1.2 ║
+║ Move                                                                         ║
+║   left/right     previous / next box (not a stage column as in view 2)       ║
+║   j/k  down/up   move inside the focused box (Budget, Jobs: no rows)         ║
+║ Look                                                                         ║
+║   enter          open the box's pick (issue, job, event; scanner row: page)  ║
+║   esc            back to where you were                                      ║
+║   o              open the issue in the browser (needs a selected issue)      ║
+║ Change the issue (asks y/N)                                                  ║
+║   h              needs a person: toggle ard:needs-human (needs an issue)     ║
+║   H              hold: toggle ard:hold (needs an issue)                      ║
+║   t              retry a failed issue (needs a failed issue)                 ║
+║   a              approve the plan (needs an issue waiting for approval)      ║
+║ Run                                                                          ║
+║   n              Next tick box only: wake the loop; scanner row: run it      ║
+║ Other                                                                        ║
+║   1-5 tab/shift+tab   switch view     c  config     p  pause / unpause       ║
+║   +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close ║
+║   (w and R work in view 2 only)                                              ║
+║                                                                              ║
+║ Blocking reasons                                                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
