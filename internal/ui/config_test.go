@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -183,5 +184,35 @@ func TestConfigScrollClamped(t *testing.T) {
 	}
 	if first == end {
 		t.Fatal("never scrolled")
+	}
+}
+
+func TestConfigHostArdCPURow(t *testing.T) {
+	s := cfgSnap(false)
+	s.Host = hoststat.HostView{Present: true, ArdCPU: 18, ArdCPUOK: true}
+	s.Running = []snapshot.RunningJob{
+		{JobID: "a", Issue: 7, CPU: 6.4, CPUKnown: true},
+		{JobID: "b", Role: "scan\x1b[31mx"},
+	}
+	m := model(160, 60, s)
+	m.cfgScreen = true
+	out := Render(m)
+	if strings.Contains(out, "\x1b[31m") {
+		t.Error("raw escape from a role name")
+	}
+	if p := ansi.Strip(out); !strings.Contains(p, "ard cpu 18%   jobs: #7 6%") || !strings.Contains(p, " -") {
+		t.Errorf("missing row:\n%s", p)
+	}
+	s.Host.ArdCPUOK = false
+	m = model(160, 60, s)
+	m.cfgScreen = true
+	if p := ansi.Strip(Render(m)); !strings.Contains(p, "ard cpu -") {
+		t.Errorf("unknown not dash:\n%s", p)
+	}
+	s.Host.Hidden = true
+	m = model(160, 60, s)
+	m.cfgScreen = true
+	if p := ansi.Strip(Render(m)); strings.Contains(p, "ard cpu") {
+		t.Errorf("k8s shows row:\n%s", p)
 	}
 }

@@ -6,12 +6,14 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/workspace"
@@ -170,3 +172,42 @@ func (l *Local) dockerRunning(ctx context.Context, h executor.Handle) bool {
 	out, err := l.docker(ctx, "inspect", "-f", "{{.State.Running}}", h.Container)
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
+
+// ContainerCPU reports each named container's current CPU in percent of one
+// core, as `docker stats` prints it. A container that is not running is
+// absent from the result. The call is bounded by a short timeout.
+func (l *Local) ContainerCPU(ctx context.Context, names []string) (map[string]float64, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	args := append([]string{"stats", "--no-stream", "--format", "{{.Name}} {{.CPUPerc}}"}, names...)
+	out, err := l.docker(ctx, args...)
+	if err != nil {
+		return nil, fmt.Errorf("docker stats: %w", err)
+	}
+	return ParseDockerStats(string(out)), nil
+}
+
+// ParseDockerStats parses lines of "name 12.34%". Lines that are not a name
+// and a percentage ("--", garbage, blank) are skipped.
+func ParseDockerStats(out string) map[string]float64 {
+	m := map[string]float64{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || !strings.HasSuffix(f[1], "%") {
+			continue
+		}
+		v, err := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			continue
+		}
+		m[f[0]] = v
+	}
+	return m
+}
+
+// VerifiedPID reports whether h is a host job whose recorded process is
+// still the one we started (a reused pid has another start time).
+func VerifiedPID(h executor.Handle) bool { return h.Kind != "docker" && h.PID > 1 && verified(h) }
