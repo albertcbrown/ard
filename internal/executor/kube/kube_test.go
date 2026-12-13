@@ -72,7 +72,7 @@ func TestLifecycle(t *testing.T) {
 			http.Error(w, "no", 401)
 			return
 		}
-		w.Write(okResult(t))
+		_, _ = w.Write(okResult(t))
 	})
 	e.agentDone(h, 3, 0)
 	st := e.waitTerminal(h)
@@ -139,25 +139,25 @@ func TestPull(t *testing.T) {
 					http.Error(w, "busy", http.StatusConflict)
 					return
 				}
-				w.Write(okResult(t))
+				_, _ = w.Write(okResult(t))
 			}
 		}, false, executor.Exited, "", 3, 3},
 		{"unsafe tar", func(e *env, hits *atomic.Int32) http.HandlerFunc {
 			return func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
-				w.Write(tarGz(t, map[string]string{"work/../../escape": "x"}))
+				_, _ = w.Write(tarGz(t, map[string]string{"work/../../escape": "x"}))
 			}
 		}, false, executor.Gone, executor.EndBadResult, 1, 1},
 		{"git entry", func(e *env, hits *atomic.Int32) http.HandlerFunc {
 			return func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
-				w.Write(tarGz(t, map[string]string{"work/.git": "evil"}))
+				_, _ = w.Write(tarGz(t, map[string]string{"work/.git": "evil"}))
 			}
 		}, false, executor.Gone, executor.EndBadResult, 1, 1},
 		{"no work tree", func(e *env, hits *atomic.Int32) http.HandlerFunc {
 			return func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
-				w.Write(tarGz(t, map[string]string{"out/stdout": "x"}))
+				_, _ = w.Write(tarGz(t, map[string]string{"out/stdout": "x"}))
 			}
 		}, false, executor.Gone, executor.EndBadResult, 1, 1},
 		{"deadline passes", func(e *env, hits *atomic.Int32) http.HandlerFunc {
@@ -169,7 +169,7 @@ func TestPull(t *testing.T) {
 			}
 		}, false, executor.Gone, executor.EndNoResult, 2, 2},
 		{"pod uid changed", func(e *env, hits *atomic.Int32) http.HandlerFunc {
-			return func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.Write(okResult(t)) }
+			return func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write(okResult(t)) }
 		}, true, executor.Gone, executor.EndEvicted, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,8 +180,9 @@ func TestPull(t *testing.T) {
 			if tc.recreate {
 				// A pod with the same name but another UID: not ours.
 				pod := buildPod(h, testCmd(), e.ex.o)
-				e.fake.DeletePod(context.Background(), ns, pod.Meta.Name, 0)
-				e.fake.CreatePod(context.Background(), ns, pod)
+				e.must(e.fake.DeletePod(context.Background(), ns, pod.Meta.Name, 0))
+				_, err := e.fake.CreatePod(context.Background(), ns, pod)
+				e.must(err)
 			}
 			e.agentDone(h, 3, 0)
 			st := e.waitTerminal(h)
@@ -204,19 +205,19 @@ func TestEnds(t *testing.T) {
 		end   executor.End
 		exit  int
 	}{
-		{"evicted", func(e *env, h executor.Handle) { e.fake.Evict(ns, name(h)) }, executor.Gone, executor.EndEvicted, 0},
-		{"pod deleted", func(e *env, h executor.Handle) { e.fake.DeletePod(context.Background(), ns, name(h), 0) }, executor.Gone, executor.EndEvicted, 0},
+		{"evicted", func(e *env, h executor.Handle) { e.must(e.fake.Evict(ns, name(h))) }, executor.Gone, executor.EndEvicted, 0},
+		{"pod deleted", func(e *env, h executor.Handle) { e.must(e.fake.DeletePod(context.Background(), ns, name(h), 0)) }, executor.Gone, executor.EndEvicted, 0},
 		{"image pull back-off", func(e *env, h executor.Handle) {
-			e.fake.SetInitContainer(ns, name(h), "pre", api.ContainerState{Waiting: &api.StateWaiting{Reason: "ImagePullBackOff"}})
+			e.must(e.fake.SetInitContainer(ns, name(h), "pre", api.ContainerState{Waiting: &api.StateWaiting{Reason: "ImagePullBackOff"}}))
 		}, executor.Gone, executor.EndEvicted, 0},
 		{"unschedulable", func(e *env, h executor.Handle) { e.advance(10 * time.Minute) }, executor.Gone, executor.EndEvicted, 0},
 		{"pre exit 3", func(e *env, h executor.Handle) { e.preDone(h, 3, "bad\x1b[31m manifest") }, executor.Gone, executor.EndPrepFailed, 0},
 		{"pre exit 1", func(e *env, h executor.Handle) { e.preDone(h, 1, "clone timed out") }, executor.Gone, executor.EndCloneFailed, 0},
 		{"deadline exceeded", func(e *env, h executor.Handle) {
-			e.fake.SetInitContainer(ns, name(h), "pre", api.ContainerState{Terminated: &api.StateTerminated{}})
-			e.fake.SetContainer(ns, name(h), "agent", api.ContainerState{Running: &api.StateRunning{}})
-			e.fake.SetPhase(ns, name(h), "Failed")
-			e.fake.Mutate(ns, name(h), func(p *api.Pod) { p.Status.Reason = "DeadlineExceeded" })
+			e.must(e.fake.SetInitContainer(ns, name(h), "pre", api.ContainerState{Terminated: &api.StateTerminated{}}))
+			e.must(e.fake.SetContainer(ns, name(h), "agent", api.ContainerState{Running: &api.StateRunning{}}))
+			e.must(e.fake.SetPhase(ns, name(h), "Failed"))
+			e.must(e.fake.Mutate(ns, name(h), func(p *api.Pod) { p.Status.Reason = "DeadlineExceeded" }))
 		}, executor.TimedOut, "", 124},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,7 +340,7 @@ func TestPullCopiesFindings(t *testing.T) {
 			if h, err = e.ex.Start(ctx, h, testCmd()); err != nil {
 				t.Fatal(err)
 			}
-			e.serve(func(w http.ResponseWriter, r *http.Request) { w.Write(tarGz(t, tc.files)) })
+			e.serve(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(tarGz(t, tc.files)) })
 			e.agentDone(h, 0, 0)
 			if st := e.waitTerminal(h); st.State != executor.Exited {
 				t.Fatalf("status %+v", st)
@@ -496,7 +497,7 @@ func TestLogFollowReconnect(t *testing.T) {
 	if got := readFile(t, h.LogPath); got != "a\nb\nc\nd\ne\n" {
 		t.Errorf("log = %q", got)
 	}
-	e.ex.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	e.must(e.ex.Cleanup(context.Background(), h, executor.CleanupOptions{}))
 }
 
 func TestSwapCrashResume(t *testing.T) {

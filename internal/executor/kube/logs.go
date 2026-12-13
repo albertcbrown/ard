@@ -22,7 +22,12 @@ func (e *Executor) followLogs(ctx context.Context, h executor.Handle, lj *liveJo
 		e.o.Log.Warn("kube.log_open_failed", "job", h.JobID, "err", err)
 		return
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			e.o.Log.Warn("kube.log_close_failed", "job", h.JobID, "err", cerr)
+		}
+	}()
+	warned := false
 	var last time.Time
 	name := jobpod.PodName(h.JobID)
 	for {
@@ -41,9 +46,12 @@ func (e *Executor) followLogs(ctx context.Context, h executor.Handle, lj *liveJo
 					continue
 				}
 				last = t
-				f.WriteString(rest + "\n")
+				if _, werr := f.WriteString(rest + "\n"); werr != nil && !warned {
+					warned = true
+					e.o.Log.Warn("kube.log_write_failed", "job", h.JobID, "err", werr)
+				}
 			}
-			rc.Close()
+			_ = rc.Close() // read-only response body: nothing useful to do on error
 			if ended {
 				return
 			}

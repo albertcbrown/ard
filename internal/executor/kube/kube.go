@@ -201,7 +201,9 @@ func (e *Executor) Prepare(ctx context.Context, j executor.Job) (executor.Handle
 		// findings.jsonl from it and pull copies it into OutDir.
 		od, err := workspace.MakeOutDir(h.Home)
 		if err != nil {
-			e.o.WS.Discard(context.WithoutCancel(ctx), h)
+			if derr := e.o.WS.Discard(context.WithoutCancel(ctx), h); derr != nil {
+				e.o.Log.Warn("kube.discard_failed", "job", j.ID, "err", derr)
+			}
 			return executor.Handle{}, err
 		}
 		h.OutDir, h.View.Out = od, jobpod.MountOut
@@ -215,7 +217,9 @@ func (e *Executor) Prepare(ctx context.Context, j executor.Job) (executor.Handle
 	}
 	b, err := jobpod.Encode(m)
 	if err != nil {
-		e.o.WS.Discard(context.WithoutCancel(ctx), h)
+		if derr := e.o.WS.Discard(context.WithoutCancel(ctx), h); derr != nil {
+			e.o.Log.Warn("kube.discard_failed", "job", j.ID, "err", derr)
+		}
 		if errors.Is(err, jobpod.ErrTooLarge) {
 			return executor.Handle{}, fmt.Errorf("%w: %w", executor.ErrInputsTooLarge, err)
 		}
@@ -269,7 +273,11 @@ func (e *Executor) Start(ctx context.Context, h executor.Handle, c executor.Comm
 	if err != nil {
 		return h, fmt.Errorf("mint read token: %w", err)
 	}
-	revoke := func() { e.o.Tokens.RevokeToken(context.WithoutCancel(ctx), tok.Value) }
+	revoke := func() {
+		if rerr := e.o.Tokens.RevokeToken(context.WithoutCancel(ctx), tok.Value); rerr != nil {
+			e.o.Log.Warn("kube.revoke_failed", "job", h.JobID, "err", rerr)
+		}
+	}
 	key, err := jobpod.NewKey()
 	if err != nil {
 		revoke()
@@ -286,7 +294,9 @@ func (e *Executor) Start(ctx context.Context, h executor.Handle, c executor.Comm
 		err = e.o.Client.CreateSecret(ctx, e.o.Namespace, sec)
 	}
 	if err != nil {
-		e.o.Client.DeletePod(context.WithoutCancel(ctx), e.o.Namespace, pod.Meta.Name, 0)
+		if derr := e.o.Client.DeletePod(context.WithoutCancel(ctx), e.o.Namespace, pod.Meta.Name, 0); derr != nil {
+			e.o.Log.Warn("kube.pod_delete_failed", "job", h.JobID, "err", derr)
+		}
 		revoke()
 		return h, fmt.Errorf("create secret: %w", err)
 	}

@@ -66,12 +66,16 @@ func writeDone(h executor.Handle, d doneFile) error {
 	return syncDir(filepath.Dir(h.Worktree))
 }
 
-func syncDir(p string) error {
+func syncDir(p string) (err error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	return f.Sync()
 }
 

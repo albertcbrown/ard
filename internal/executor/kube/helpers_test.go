@@ -222,9 +222,18 @@ func (e *env) preDone(h executor.Handle, code int32, msg string) {
 	}
 }
 
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *env) agentDone(h executor.Handle, code, sig int32) {
 	n := jobpod.PodName(h.JobID)
-	e.fake.SetPodIP(ns, n, podIP)
+	if err := e.fake.SetPodIP(ns, n, podIP); err != nil {
+		e.t.Fatal(err)
+	}
 	err := e.fake.SetContainer(ns, n, "agent", api.ContainerState{Terminated: &api.StateTerminated{
 		ExitCode: code, Signal: sig, FinishedAt: e.now()}})
 	if err != nil {
@@ -259,10 +268,16 @@ func tarGz(t *testing.T, files map[string]string) []byte {
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
-		io.WriteString(tw, data)
+		if _, err := io.WriteString(tw, data); err != nil {
+			t.Fatal(err)
+		}
 	}
-	tw.Close()
-	gz.Close()
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
 	return b.Bytes()
 }
 
