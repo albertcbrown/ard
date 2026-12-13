@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -21,6 +23,7 @@ type Model struct {
 
 	take func(context.Context) snapshot.Snapshot
 	open func(url string) error
+	keys *keymap.KeyMap // effective key map; nil means the built-in defaults
 	// approve runs the approval and returns a status line. It may block.
 	approve func(n int) (string, error)
 	// runNow forces a scanner or wakes a loop now; kind is "scanner" or "loop".
@@ -163,6 +166,36 @@ type runNowPrompt struct{ Name string }
 type runNowDoneMsg struct {
 	kind, name, line string
 	err              error
+}
+
+// WithKeyMap sets the effective key map. Nil keeps the built-in defaults.
+func (m Model) WithKeyMap(k *keymap.KeyMap) Model {
+	m.keys = k
+	return m
+}
+
+var (
+	defaultKeysOnce sync.Once
+	defaultKeys     *keymap.KeyMap
+)
+
+// km is the key map in effect: the one set with WithKeyMap, else the defaults.
+func (m Model) km() *keymap.KeyMap {
+	if m.keys != nil {
+		return m.keys
+	}
+	defaultKeysOnce.Do(func() { defaultKeys, _ = keymap.NewKeyMap(nil) })
+	return defaultKeys
+}
+
+// keyLabel is the first effective key of an action on a screen, as shown in
+// footers; "space" is shown as written.
+func (m Model) keyLabel(s keymap.Screen, name string) string {
+	ks := m.km().Keys(s, name)
+	if len(ks) == 0 {
+		return ""
+	}
+	return ks[0]
 }
 
 // WithRunNow enables the n key; fn forces a scanner or wakes a loop.
