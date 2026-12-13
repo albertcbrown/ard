@@ -56,6 +56,7 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/state"
 	"github.com/albertcbrown/ard/internal/state/scannerdb"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"github.com/albertcbrown/ard/internal/triage"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -185,6 +186,14 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
 	}
+	// The display zone: ARD_TIMEZONE, then display.timezone (applied after the
+	// first config load below), then the system zone, then UTC.
+	zone, err := timefmt.Resolve(os.Getenv("ARD_TIMEZONE"), "", time.Local)
+	if err != nil {
+		return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
+	}
+	timefmt.Set(zone)
+	dz := &displayZone{env: os.Getenv("ARD_TIMEZONE"), local: time.Local, set: timefmt.Set, zone: zone}
 	var (
 		baseLog = e.Log.Handler()
 		errOut  = e.Stderr
@@ -323,7 +332,12 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	w.disk = w.newDiskGate(cfg, clone, log)
 	if cfgErr != nil {
 		log.Error("serve.config_unavailable", "error", cfgErr, "hint", "starting paused; will retry every tick")
+		logZone(log, zone)
 	} else {
+		if err := dz.apply(cfg); err != nil {
+			return &cli.ExitError{Code: 2, Err: fmt.Errorf("ard serve: %w", err)}
+		}
+		logZone(log, dz.current())
 		w.MaxPods = cfg.MaxPods
 		w.cfg.Store(cfg)
 		// A k8s serve that cannot build its executor (a PAT cannot mint
@@ -360,6 +374,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 				return nil, err
 			}
 			w.cfg.Store(c)
+			dz.reload(log, c)
 			if p := w.pool.Load(); p != nil {
 				p.SetMax(w.reloadMax(c.MaxPods)) // a reload may change max_pods; a runtime override holds until it does (#415)
 			}
@@ -1016,4 +1031,68 @@ func resolveModelCredentials(log *slog.Logger, getenv func(string) string) (mode
 		}
 	}
 	return set, nil
+}
+
+// logZone says once at startup which display zone was chosen and why.
+func logZone(log *slog.Logger, z timefmt.Zone) {
+	log.Info("display.timezone", "source", z.Source, "zone", z.Name())
+}
+
+// displayZone is serve's display zone. The first config that loads sets it:
+// at startup, or at the first successful reload when startup could not load
+// the config (serve is still paused then). After that it is fixed for the
+// run so the UI and the budget day do not move mid-run; a reload that would
+// pick another zone only warns, once, that a restart is needed.
+type displayZone struct {
+	env   string             // ARD_TIMEZONE
+	local *time.Location     // the system zone
+	set   func(timefmt.Zone) // installs the zone process-wide (timefmt.Set)
+
+	mu      sync.Mutex
+	zone    timefmt.Zone
+	applied bool // a config has set the zone
+	warned  bool
+}
+
+func (d *displayZone) current() timefmt.Zone {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.zone
+}
+
+// apply resolves the zone from c and installs it.
+func (d *displayZone) apply(c *config.Resolved) error {
+	z, err := timefmt.Resolve(d.env, c.Display.Timezone, d.local)
+	if err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.zone, d.applied = z, true
+	d.set(z)
+	return nil
+}
+
+// reload handles a reloaded config: the first one sets the zone, later ones
+// that would change it warn once. A bad name does not pass config
+// validation, so a resolve error is only logged.
+func (d *displayZone) reload(log *slog.Logger, c *config.Resolved) {
+	z, err := timefmt.Resolve(d.env, c.Display.Timezone, d.local)
+	if err != nil {
+		log.Warn("display.timezone.invalid", "error", err)
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.applied {
+		d.zone, d.applied = z, true
+		d.set(z)
+		logZone(log, z)
+		return
+	}
+	if z.Name() == d.zone.Name() || d.warned {
+		return
+	}
+	d.warned = true
+	log.Warn("display.timezone.changed", "from", d.zone.Name(), "to", z.Name(), "restart_required", true)
 }

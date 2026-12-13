@@ -12,11 +12,21 @@ Durations are Go-style strings such as `30m` or `4h`; `d` is not accepted, so wr
 | `executor` | `local` | Where jobs run |
 | `agent` | `claude` | The agent CLI adapter |
 | `require_approval` | `true` | A worker starts only after a human adds `ard:approved` |
-| `budget_usd_per_day` | `50` | Daily dollar cap for the repository (UTC day) |
+| `budget_usd_per_day` | `50` | Daily dollar cap for the repository (local day in the display time zone) |
 | `tokens_per_day` | unset | Default daily token cap per role (`40M`, `1.5M`, `500k` or an integer). Tokens are recorded now; no cap is enforced yet. A job that reports no tokens is not counted and is marked on the issue |
 | `max_budget_usd` | `5` | Dollar cap for one job |
 | `global_max_open` | `30` | Cap on open ard-filed issues across all scanners |
 | `paused` | `false` | Kill switch: no new claims while true |
+
+## Display time zone
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `display.timezone` | unset | IANA name (`America/Los_Angeles`, `Europe/Berlin`, `UTC`) for every time ard shows a person |
+
+The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one machine), `display.timezone`, the system zone (`TZ`, then `/etc/localtime`), then UTC. An unknown name is a config error and `ard serve` refuses to start. `ard serve` logs the choice once as `display.timezone source=env|config|system|fallback zone=<name>`, and keeps that zone until restarted. If serve starts paused because the config could not be loaded, the zone is taken from the first config that loads. A later change to `display.timezone` logs `display.timezone.changed restart_required=true` once.
+
+It applies to the command center, close-out and digest comments, reaper notes and `serve.log`, and it sets the daily budget day: the repo and role caps roll over at local midnight in this zone (a DST day is 23 or 25 hours). Stored data stays UTC: the database, `.ard/<n>/` files and marker contents.
 
 ## Loop intervals
 

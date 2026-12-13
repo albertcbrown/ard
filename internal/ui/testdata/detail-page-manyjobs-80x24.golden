@@ -1,5 +1,5 @@
 ard › o/r › #7  page                                                    esc back
-open · not blocked · 08:00 UTC                                                  
+open · not blocked · 00:00 PST                                                  
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Nothing is stopping ard on this issue.                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -14,11 +14,11 @@ open · not blocked · 08:00 UTC
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
 │   stage:role      status  start took   cost                                  │
-│ ▸ worker:engineer done    02:00 25m00s $0.50                                 │
-│   worker:engineer done    01:00 24m00s $0.50                                 │
-│   worker:engineer done    00:00 23m00s $0.50                                 │
-│   worker:engineer done    23:00 22m00s $0.50                                 │
-│   worker:engineer done    22:00 21m00s $0.50                                 │
+│ ▸ worker:engineer done    18:00 25m00s $0.50                                 │
+│   worker:engineer done    17:00 24m00s $0.50                                 │
+│   worker:engineer done    16:00 23m00s $0.50                                 │
+│   worker:engineer done    15:00 22m00s $0.50                                 │
+│   worker:engineer done    14:00 21m00s $0.50                                 │
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  ↑/↓ job  pgup/pgdn text  j/k blocked  o open  c config  ? help  q quit

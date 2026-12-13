@@ -811,6 +811,15 @@ func TestPausedLoopIsSkippedByTheController(t *testing.T) {
 	}
 }
 
+func TestLoopTickTimeout(t *testing.T) {
+	l := New(Deps{})
+	for name, c := range map[string]*config.Resolved{"nil": nil, "empty": {}} {
+		if got := l.TickTimeout(c); got != 5*time.Minute {
+			t.Errorf("%s config: TickTimeout = %v, want 5m", name, got)
+		}
+	}
+}
+
 func TestDryRun(t *testing.T) {
 	t.Run("merge", func(t *testing.T) {
 		h := newHarness(t, dryRun)

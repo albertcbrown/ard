@@ -41,7 +41,7 @@ func TestLimitRowsFit(t *testing.T) {
 		"no reading": func(s *snapshot.Snapshot) { s.Limits.Windows = nil },
 		"unpriced partial": func(s *snapshot.Snapshot) {
 			s.Spend.Last24h = snapshot.SpendPeriod{USD: 4, Unpriced: 2, Any: true}
-			s.Spend.Since30d = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+			s.Spend.Since30d = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC) // Jan 2 in the pinned PST zone too
 		},
 		"capped": func(s *snapshot.Snapshot) { s.Spend.CappedNow = []budget.Cap{{Scope: "repo"}} },
 		"paused": func(s *snapshot.Snapshot) {
@@ -91,7 +91,7 @@ func TestLimitRowsContent(t *testing.T) {
 	has("no spend", limFixture(func(s *snapshot.Snapshot) { s.Spend.Last30d = snapshot.SpendPeriod{} }), 41, 16, "last 30d")
 	has("unpriced", limFixture(func(s *snapshot.Snapshot) {
 		s.Spend.Last24h = snapshot.SpendPeriod{USD: 4, Unpriced: 2, Any: true}
-		s.Spend.Since30d = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+		s.Spend.Since30d = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC) // Jan 2 in the pinned PST zone too
 	}), 52, 23, "$4.00+", "2 steps unpriced (not in totals)", "30d*", "since Jan 2")
 	has("four windows", limFixture(func(s *snapshot.Snapshot) {
 		s.Limits.Windows = append(s.Limits.Windows, snapshot.WindowView{Window: "seven_day_opus", Utilization: 0.5, Status: "allowed"})

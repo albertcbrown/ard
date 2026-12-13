@@ -1,5 +1,5 @@
 ard › o/r › #1  needs human                                                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (1 of 5)
-! BLOCKED  needs-human · 02:28 UTC                                                                                                                              
+! BLOCKED  needs-human · 18:28 PST                                                                                                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
 ┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ ard:needs-human  ard:approved                                │
 ┃ Held      close-out done failed gave up: the tests need a database                           ┃└──────────────────────────────────────────────────────────────┘
@@ -16,7 +16,7 @@ ard › o/r › #1  needs human                                                 
 ║ 1  answer on the issue, then remove ard:needs-human                                          ║                                                                
 ║ 2  ard picks it up at its next tick.                                                         ║                                                                
 ║                                                                                              ║                                                                
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (02:43Z)                       ║                                                                
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
 ┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
 │ issue https://github.com/o/r/issues/1   (o opens it)                                         │                                                                

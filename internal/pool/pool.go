@@ -3,6 +3,7 @@ package pool
 import (
 	"context"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/timefmt"
 	"io"
 	"log/slog"
 	"sort"
@@ -227,7 +228,7 @@ func (p *Pool) Offer(loop string, ttl time.Duration, cands []Candidate) []Decisi
 		if p.limited != nil {
 			if until := p.limited(c); now.Before(until) {
 				decisions[i].Verdict = DeniedLimited
-				decisions[i].Reason = "usage limit until " + until.UTC().Format("15:04") + " UTC"
+				decisions[i].Reason = "usage limit until " + timefmt.Current().Clock(until)
 				p.noteRefusalLocked(c, DeniedLimited, now)
 				continue
 			}
