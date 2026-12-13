@@ -47,9 +47,37 @@ var helpText = []string{
 	"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.",
 }
 
+// viewConfig selects the help of the config screen (c). It is not a view
+// that can be switched to; views are 1-5.
+const viewConfig = 0
+
+// configHelp lists exactly the keys the config screen handles. There are no
+// keys here that change an issue, filter or run anything, so those groups
+// are left out.
+var configHelp = []helpSection{
+	{Rows: []string{
+		"Config (c): how this serve is set up. Read-only: nothing here changes GitHub or settings.",
+		"",
+	}},
+	{Title: "Move", Rows: []string{
+		"  j/k  down/up   scroll the rows",
+	}},
+	{Title: "Other", Rows: []string{
+		"  ?              this help (esc or ? comes back to config)",
+		"  esc  c         close the config screen",
+		"  r  ctrl+l      redraw the screen",
+		"  ctrl+c         stop now",
+		"",
+		"Every other key does nothing here, including q (it does not quit on this page).",
+	}},
+}
+
 // helpFor returns the help sections of a view. View 2 (Issues) lists only
 // its own keys; every other view keeps the shared text.
 func helpFor(view int) []helpSection {
+	if view == viewConfig {
+		return configHelp
+	}
 	if view != 2 {
 		return []helpSection{{Rows: helpText}}
 	}
