@@ -7,7 +7,7 @@
 ║ Look                                                                                                                 ║
 ║   enter          open the box's pick (issue, job, event; scanner row: page)                                          ║
 ║   esc            back to where you were                                                                              ║
-║   o              open the issue in the browser (needs a selected issue)                                              ║
+║   o              open the issue in the browser (needs an issue)                                                      ║
 ║ Change the issue (asks y/N)                                                                                          ║
 ║   h              needs a person: toggle ard:needs-human (needs an issue)                                             ║
 ║   H              hold: toggle ard:hold (needs an issue)                                                              ║

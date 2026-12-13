@@ -72,8 +72,9 @@ var configHelp = []helpSection{
 	}},
 }
 
-// helpFor returns the help sections of a view. Views 1 (Dashboard) and 2
-// (Issues) list only their own keys; every other view keeps the shared text.
+// helpFor returns the help sections of a view. Views 1 (Dashboard), 2
+// (Issues) and 3 (Master-detail) list only their own keys; every other view
+// keeps the shared text.
 func helpFor(view int) []helpSection {
 	switch view {
 	case viewConfig:
@@ -82,6 +83,8 @@ func helpFor(view int) []helpSection {
 		return dashHelp()
 	case 2:
 		return stagesHelp()
+	case 3:
+		return masterDetailHelp()
 	}
 	return []helpSection{{Rows: helpText}}
 }
@@ -100,7 +103,7 @@ func dashHelp() []helpSection {
 		{Title: "Look", Rows: []string{
 			"  enter          open the box's pick (issue, job, event; scanner row: page)",
 			"  esc            back to where you were",
-			"  o              open the issue in the browser (needs a selected issue)",
+			"  o              open the issue in the browser (needs an issue)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  h              needs a person: toggle ard:needs-human (needs an issue)",
@@ -151,6 +154,42 @@ func stagesHelp() []helpSection {
 		{Title: "Everywhere", Rows: []string{
 			"  1-5 tab        switch view     c  config     p  pause / unpause",
 			"  + / -          more / fewer job slots       r  redraw     q  quit",
+		}},
+	}
+}
+
+// masterDetailHelp is the help of view 3 (Master-detail): exactly the keys
+// that work there.
+func masterDetailHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Master-detail (view 3): the issue list and the selected issue's detail.",
+			"Keys act on the selected issue. Anything that changes GitHub asks first.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  j/k  down/up   next / previous issue (on the Log tab only j/k move)",
+			"  1-5  tab/shift+tab   switch view / next or previous view",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          open the issue page; esc comes back (needs an issue)",
+			"  [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+			"  o              open the issue in the browser (needs an issue)",
+			"  Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll",
+			"            (scrolling stops following)     G  end  follow the log again",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: toggle ard:needs-human (needs an issue)",
+			"  H              hold: toggle ard:hold (needs an issue)",
+			"  t              retry a failed issue (needs a failed issue)",
+			"  a              approve the plan (needs an issue waiting for approval)",
+		}},
+		// #780 adds f/F and / (Filter) here; no filter key works on view 3 yet.
+		{Title: "Other", Rows: []string{
+			"  c  config      p  pause / unpause      + / -  job slots",
+			"  r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now     ?  close",
+			"  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);",
+			"  n, R and w work in other views only.",
 		}},
 	}
 }

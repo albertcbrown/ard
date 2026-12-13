@@ -163,13 +163,7 @@ func (m Model) footer() string {
 		footer = m.dashFooter()
 	}
 	if m.view == 3 {
-		footer = "1-5 views  tab  ? help  c config  j/k move  enter detail  [ ] tabs  o open  a approve  p pause  r redraw  q quit"
-		if m.hold != nil {
-			footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
-		}
-		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
-			footer = strings.Replace(footer, "[ ] tabs", "[ ] tabs  v raw  pgup/pgdn scroll  G follow", 1)
-		}
+		footer = m.mdFooter()
 	}
 	if m.toast != "" {
 		footer = Clean(m.toast)

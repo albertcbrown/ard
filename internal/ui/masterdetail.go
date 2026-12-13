@@ -626,3 +626,35 @@ func narrowSummary(m Model, r mdRow, ok bool, g glyphs) []string {
 		" " + Trunc("cost "+costText(findView(s, r.Number))+" "+g.dot+" "+hints(m, r, ok), 200),
 	}
 }
+
+// mdFooter is the footer of view 3: its top keys and "? all keys", at most 80
+// cells. When too long it drops H hold, then h human, then a approve.
+func (m Model) mdFooter() string {
+	build := func(hold, human, approve bool) string {
+		parts := []string{"j/k move", "enter detail", "[ ] tabs"}
+		if m.open != nil {
+			parts = append(parts, "o open")
+		}
+		if approve && m.approve != nil {
+			parts = append(parts, "a approve")
+		}
+		if m.hold != nil {
+			if human {
+				parts = append(parts, "h human")
+			}
+			if hold {
+				parts = append(parts, "H hold")
+			}
+		}
+		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
+			parts = append(parts, "v raw")
+		}
+		return strings.Join(append(parts, "? all keys"), "  ")
+	}
+	for _, f := range [][3]bool{{true, true, true}, {false, true, true}, {false, false, true}, {false, false, false}} {
+		if s := build(f[0], f[1], f[2]); ansi.StringWidth(s) <= 80 {
+			return s
+		}
+	}
+	return build(false, false, false)
+}

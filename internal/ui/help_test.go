@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -33,7 +34,7 @@ func TestHelpForViewTwoGroups(t *testing.T) {
 }
 
 func TestHelpOtherViewsUnchanged(t *testing.T) {
-	for _, v := range []int{3, 4, 5} {
+	for _, v := range []int{4, 5} {
 		if got, want := strings.Join(helpLines(v), "\n"), strings.Join(helpText, "\n"); got != want {
 			t.Errorf("view %d help changed", v)
 		}
@@ -450,6 +451,201 @@ func TestDashHelpGolden(t *testing.T) {
 		checkFrame(t, out, sz[0], sz[1])
 		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
 		p := filepath.Join("testdata", fmt.Sprintf("dashboard-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
+}
+
+func TestHelpForViewThree(t *testing.T) {
+	var titles []string
+	for _, sec := range helpFor(3) {
+		titles = append(titles, sec.Title)
+	}
+	want := []string{"", "Move", "Look", "Change the issue (asks y/N)", "Other"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Errorf("groups %q, want %q", titles, want)
+	}
+	lines := helpLines(3)
+	for _, k := range []string{"n", "R", "w", "left/right"} {
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+k+" ") {
+				t.Errorf("view 3 help has a row for %q: %q", k, l)
+			}
+		}
+	}
+}
+
+// mdKeyMsg builds a key press for the names the view 3 tests use.
+func mdKeyMsg(s string) tea.KeyPressMsg {
+	named := map[string]rune{"tab": tea.KeyTab, "up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft,
+		"right": tea.KeyRight, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "end": tea.KeyEnd}
+	switch {
+	case s == "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	case strings.HasPrefix(s, "ctrl+"):
+		return tea.KeyPressMsg{Code: rune(s[5]), Mod: tea.ModCtrl}
+	case named[s] != 0:
+		return tea.KeyPressMsg{Code: named[s]}
+	}
+	return keyMsg(s)
+}
+
+func mdPress(m Model, s string) (Model, tea.Cmd) {
+	n, cmd := m.Update(mdKeyMsg(s))
+	return n.(Model), cmd
+}
+
+// mdFullModel is view 3 on the Log tab with every optional control wired, a
+// long log, a failed issue and a queued plan.
+func mdFullModel() Model {
+	m := logModel(160, 45, "running", &fakeAgentLog{})
+	m.snap.Open = append(append([]snapshot.OpenIssue(nil), m.snap.Open...),
+		snapshot.OpenIssue{Number: 777, Title: "failed one", Labels: []string{"ard:executor:failed"}})
+	m.snap.Queue = append(append([]snapshot.QueueItem(nil), m.snap.Queue...),
+		snapshot.QueueItem{Issue: 643, Title: "plan", Role: "engineer"})
+	m = m.WithControls(&fakeCtl{})
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m.open = func(string) error { return nil }
+	for i := 0; i < 80; i++ {
+		m.logEntries = append(m.logEntries, logEntry{ent(AgentLine{Kind: "thinking", Text: fmt.Sprint("line ", i)}), m.snap.TakenAt})
+	}
+	m.logTop = 5
+	return m
+}
+
+func mdEffect(m Model) string {
+	return fmt.Sprint(effectKey(m), m.tab, m.selected, m.logRaw, m.logPaused, m.logTop, m.confirmUnpause)
+}
+
+func TestMasterDetailKeyConsistency(t *testing.T) {
+	lines := helpLines(3)
+	type try struct {
+		key   string
+		setup func(Model) Model // nil: the full model
+	}
+	logTab := func(m Model) Model { m.tab = 3; return m }
+	paused := func(m Model) Model { m.tab, m.logPaused = 3, true; return m }
+	scrolled := func(m Model) Model { m.tab, m.logPaused, m.logTop = 3, true, 10; return m }
+	tries := []try{
+		{"j", nil}, {"down", nil},
+		{"k", func(m Model) Model { m.selected = 1; return m }},
+		{"up", func(m Model) Model { m.selected = 1; return m }},
+		{"1", func(m Model) Model { m.view = 3; return m }}, {"2", nil}, {"3", func(m Model) Model { m.view = 1; return m }}, {"4", nil}, {"5", nil},
+		{"tab", nil}, {"shift+tab", nil},
+		{"enter", nil}, {"[", nil}, {"]", nil}, {"o", nil}, // enter and o need a selected issue
+		{"v", logTab}, {"down", logTab}, {"up", scrolled}, {"pgdown", logTab}, {"pgup", scrolled},
+		{"ctrl+d", logTab}, {"ctrl+u", scrolled}, {"G", paused}, {"end", paused},
+		{"h", nil}, {"H", nil}, // need a selected issue
+		{"t", func(m Model) Model { return selectIssue(m, 777) }},
+		{"a", func(m Model) Model { return selectIssue(m, 643) }},
+		{"c", nil}, {"p", nil}, {"+", nil}, {"-", nil}, {"r", nil}, {"ctrl+l", nil}, {"q", nil}, {"?", nil},
+	}
+	for _, tr := range tries {
+		m := mdFullModel()
+		if tr.setup != nil {
+			m = tr.setup(m)
+		}
+		before := mdEffect(m)
+		n, cmd := mdPress(m, tr.key)
+		if mdEffect(n) == before && cmd == nil {
+			t.Errorf("key %q is listed but has no effect on view 3", tr.key)
+		}
+	}
+	// No selection: the keys that need one are inert but stay listed.
+	m := mdFullModel()
+	m.selected, m.tab = 999, 0 // past the last row: nothing selected
+	for _, k := range []string{"enter", "o", "h", "H", "t", "a"} {
+		if n, cmd := mdPress(m, k); mdEffect(n) != mdEffect(m) || cmd != nil {
+			t.Errorf("key %q did something with no issue selected", k)
+		}
+	}
+	for _, k := range []string{"j/k", "down/up", "1-5", "tab/shift+tab", "enter", "[ / ]", "o", "h", "H", "t", "a", "v",
+		"up/down", "pgup/pgdn", "ctrl+u/ctrl+d", "G", "end", "c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
+		if !strings.Contains(strings.Join(lines, "\n"), k) {
+			t.Errorf("help does not list %q", k)
+		}
+	}
+	// Every key with an effect, on any tab and any selection, is listed.
+	listed := func(k string) bool {
+		switch k {
+		case "[", "]":
+			return strings.Contains(strings.Join(lines, "\n"), "[ / ]")
+		case "+", "-":
+			return strings.Contains(strings.Join(lines, "\n"), "+ / -")
+		case "pgup", "pgdown":
+			return helpListsKey(lines, "pgup") && helpListsKey(lines, "pgdn")
+		case "ctrl+d", "ctrl+u":
+			return strings.Contains(strings.Join(lines, "\n"), "ctrl+u/ctrl+d")
+		}
+		return helpListsKey(lines, k)
+	}
+	var keys []string
+	for c := rune('!'); c <= '~'; c++ {
+		if k := string(c); k != "=" && k != "_" && (c < '1' || c > '5') { // = and _ alias + and -
+			keys = append(keys, k)
+		}
+	}
+	keys = append(keys, "tab", "shift+tab", "enter", "left", "right", "up", "down", "pgup", "pgdown", "end", "esc", "ctrl+d", "ctrl+u", "ctrl+l")
+	for _, k := range keys {
+		for _, tab := range []int{0, 3} {
+			for _, logPaused := range []bool{false, true} {
+				for sel := range mdFullModel().rows() {
+					m := mdFullModel()
+					m.tab, m.selected, m.logPaused = tab, sel, logPaused
+					before := mdEffect(m)
+					n, cmd := mdPress(m, k)
+					if (mdEffect(n) != before || cmd != nil) && !listed(k) {
+						t.Errorf("key %q works on view 3 (tab %d, row %d) but is not in the help", k, tab, sel)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestMDFooterWidths(t *testing.T) {
+	for _, w := range []int{80, 100} {
+		for mask := 0; mask < 8; mask++ {
+			for _, tab := range []int{0, 3} {
+				m := mdFullModel()
+				m.width, m.tab = w, tab
+				if mask&1 != 0 {
+					m.open = nil
+				}
+				if mask&2 != 0 {
+					m.approve = nil
+				}
+				if mask&4 != 0 {
+					m.hold, m.agentLog = nil, nil
+				}
+				f := m.footer()
+				if ansi.StringWidth(f) > 80 || !strings.HasSuffix(f, "? all keys") {
+					t.Errorf("w=%d mask=%d tab=%d footer %q", w, mask, tab, f)
+				}
+			}
+		}
+	}
+}
+
+func TestMDHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := model(sz[0], sz[1], mdSnap(true))
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("md-help-%dx%d.golden", sz[0], sz[1]))
 		if *update {
 			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
