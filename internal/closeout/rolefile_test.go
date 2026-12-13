@@ -182,7 +182,6 @@ func TestParseFetched(t *testing.T) {
 		"missing url":     e(o, "url"),
 		"missing date":    e(o, "date"),
 		"missing status":  e(o, "status"),
-		"missing sha256":  e(o, "sha256"),
 		"missing by":      e(o, "verified_by"),
 		"missing path":    e(o, "path"),
 		"sha 63":          e(map[string]string{"sha256": sha[:63]}, ""),
@@ -213,6 +212,25 @@ func TestParseFetched(t *testing.T) {
 		if !errors.Is(err, ErrMalformed) {
 			t.Errorf("%s: err = %v, want ErrMalformed", name, err)
 		}
+	}
+	if rf, err := Parse(fetchedDoc(e(o, "sha256"))); err != nil || len(rf.Fetched) != 1 || rf.Fetched[0].SHA256 != "" {
+		t.Errorf("absent sha256 must parse empty: %+v %v", rf.Fetched, err)
+	}
+	for name, ent := range map[string]string{
+		"verified_by prose": e(map[string]string{"verified_by": `"see notes"`}, ""),
+		"sha256 short":      e(map[string]string{"sha256": "abc"}, ""),
+		"missing url":       e(o, "url"),
+	} {
+		_, err := Parse(fetchedDoc(ent))
+		if !IsFetchedError(err) || !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: IsFetchedError(%v) = false", name, err)
+		}
+	}
+	if IsFetchedError(nil) || IsFetchedError(ErrMalformed) {
+		t.Error("IsFetchedError true for a non-fetched error")
+	}
+	if _, err := Parse([]byte("---\nrole: engineer\nstatus: bogus\nattempt: 1\n---\nx\n")); IsFetchedError(err) {
+		t.Errorf("status error is not a fetched error: %v", err)
 	}
 	if _, err := Parse(fetchedDoc(e(o, "") + e(map[string]string{"status": "99"}, ""))); err == nil || !strings.Contains(err.Error(), "fetched 2") {
 		t.Errorf("message must name the entry: %v", err)
