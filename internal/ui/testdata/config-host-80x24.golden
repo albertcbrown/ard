@@ -21,4 +21,4 @@
 ║   max_pods 3   override 5 (+/-)                                              ║
 ║   pause file present (paused)  ~/.ard/pause/o/r                              ║
 ║ … rows 1-21 of 34  j/k scroll                                                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+╚═ j/k scroll  esc close  r redraw  ? all keys ════════════════════════════════╝
