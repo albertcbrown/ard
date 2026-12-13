@@ -1,24 +1,24 @@
 ╔═ Help · ard serve command center ════════════════════════ esc or ? to close ═╗
-║ Keys act on the selected issue. Anything that changes GitHub asks first. Ard ║
-║                                                                       v0.1.2 ║
-║ Navigate                                                                     ║
-║   j/k  down/up      move selection (1: box; 5: Do next)                      ║
-║   enter             open the issue detail (view 1: the focused box's pick; … ║
-║   [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Lo… ║
-║   Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause),… ║
-║   esc               close help; back to the list; collapse the card (detail… ║
-║   scanner page      view 1 Next tick: enter on a scanner row; up/down run, … ║
-║   job page          up/down file, enter view the file (read-only), esc back… ║
+║ Master-detail (view 3): the issue list and the selected issue's detail.  Ard ║
+║ Keys act on the selected issue. Anything that changes GitHub asks first.     ║
 ║                                                                              ║
-║ Views                                                                        ║
-║   1-5  tab/shift+tab   switch to view 1-5 / next or previous view            ║
-║                        1 Dashboard  2 Issues  3 Master-detail  4 Timeline  … ║
-║                                                                              ║
-║ Header meters (top right)                                                    ║
-║   cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red cr… ║
-║   disk shows the fullest volume; c config lists the thresholds; none are sh… ║
-║                                                                              ║
-║ Act on the selected issue                                                    ║
-║   a                 approve: add ard:approved (asks y/N)                     ║
-║   h                 needs-human: toggle ard:needs-human (asks y/N)           ║
+║ Move                                                                         ║
+║   j/k  down/up   next / previous issue (on the Log tab only j/k move)        ║
+║   1-5  tab/shift+tab   switch view / next or previous view                   ║
+║ Look                                                                         ║
+║   enter          open the issue page; esc comes back (needs an issue)        ║
+║   [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)   ║
+║   o              open the issue in the browser (needs an issue)              ║
+║   Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll    ║
+║             (scrolling stops following)     G  end  follow the log again     ║
+║ Change the issue (asks y/N)                                                  ║
+║   h              needs a person: toggle ard:needs-human (needs an issue)     ║
+║   H              hold: toggle ard:hold (needs an issue)                      ║
+║   t              retry a failed issue (needs a failed issue)                 ║
+║   a              approve the plan (needs an issue waiting for approval)      ║
+║ Other                                                                        ║
+║   c  config      p  pause / unpause      + / -  job slots                    ║
+║   r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now     ?  close     ║
+║   Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);      ║
+║   n, R and w work in other views only.                                       ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

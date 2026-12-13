@@ -240,6 +240,7 @@ func TestFrameBrandAndView(t *testing.T) {
 		t.Error("default view is not 3")
 	}
 	m = model(120, 24, fixed())
+	m.view = 4 // views 1-3 have their own footers
 	for _, want := range []string{"1-5 views", "tab", "? help", "c config", "r redraw"} {
 		if !strings.Contains(Render(m), want) {
 			t.Errorf("hint %q missing", want)
@@ -652,7 +653,7 @@ func TestHeaderViewNames(t *testing.T) {
 
 func TestHelpNamesViews(t *testing.T) {
 	m := model(120, 40, fixed())
-	m.help = true
+	m.view, m.help = 4, true
 	if out := ansi.Strip(Render(m)); !strings.Contains(out, "2 Issues") {
 		t.Errorf("help does not name view 2:\n%s", out)
 	}
