@@ -33,14 +33,6 @@ func TestHelpForViewTwoGroups(t *testing.T) {
 	}
 }
 
-func TestHelpOtherViewsUnchanged(t *testing.T) {
-	for _, v := range []int{5} {
-		if got, want := strings.Join(helpLines(v), "\n"), strings.Join(helpText, "\n"); got != want {
-			t.Errorf("view %d help changed", v)
-		}
-	}
-}
-
 func helpListsKey(lines []string, k string) bool {
 	re := regexp.MustCompile(`(^ +|  |/)` + regexp.QuoteMeta(k) + `( |/|$)`)
 	for _, l := range lines {
@@ -827,6 +819,45 @@ func TestTimelineHelpGolden(t *testing.T) {
 	}
 }
 
+// calmFullModel is view 5 with every control wired, several Do next items, a
+// failed issue and a queued plan.
+func calmFullModel() Model {
+	m := calmModel(160, 45, calmIdle())
+	m.snap.Open = []snapshot.OpenIssue{{Number: 240, Title: "limits notices", Labels: []string{"ard:executor:failed"}}}
+	m.snap.Queue = []snapshot.QueueItem{{Issue: 659, Title: "flaky lock test", Role: "engineer"}}
+	m = m.WithControls(&fakeCtl{})
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m.open = func(string) error { return nil }
+	return m
+}
+
+func calmEffect(m Model) string {
+	return fmt.Sprint(effectKey(m), m.calmSel, m.calmOpen, m.confirmUnpause)
+}
+
+func TestHelpForViewFiveGroups(t *testing.T) {
+	var titles []string
+	for _, sec := range helpFor(5) {
+		titles = append(titles, sec.Title)
+	}
+	want := []string{"", "Move", "Look", "Change the issue (asks y/N)", "Run", "Other"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Errorf("groups %q, want %q", titles, want)
+	}
+	lines := helpLines(5)
+	if strings.Contains(strings.Join(lines, "\n"), "[ / ]") {
+		t.Error("view 5 help lists [ / ]")
+	}
+	for _, k := range []string{"n", "R", "w"} {
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+k+" ") {
+				t.Errorf("view 5 help has a row for %q: %q", k, l)
+			}
+		}
+	}
+}
+
 func TestJobPageHelpGroups(t *testing.T) {
 	var titles []string
 	for _, s := range helpFor(viewJobPage) {
@@ -841,6 +872,169 @@ func TestJobPageHelpGroups(t *testing.T) {
 	for _, k := range []string{"a", "h", "H", "t", "n", "o", "w", "R", "c", "p", "[", "]", "1-5", "tab", "+/-"} {
 		if helpListsKey(lines, k) {
 			t.Errorf("job help lists %q, which does nothing here", k)
+		}
+	}
+}
+
+func TestCalmKeyConsistency(t *testing.T) {
+	lines := helpLines(5)
+	text := strings.Join(lines, "\n")
+	type try struct {
+		key   string
+		setup func(Model) Model
+	}
+	sel := func(i int) func(Model) Model {
+		return func(m Model) Model { m.calmSel = i; return m }
+	}
+	// Items sort by issue number: 56, 240 (failed), 659 (plan queued).
+	tries := []try{
+		{"j", nil}, {"down", nil}, {"k", sel(1)}, {"up", sel(1)},
+		{"enter", nil},
+		{"esc", func(m Model) Model { m.calmOpen = true; return m }},
+		{"o", nil}, {"h", nil}, {"H", nil},
+		{"t", sel(1)}, {"a", sel(2)},
+		{"1", nil}, {"2", nil}, {"3", nil}, {"4", nil}, {"tab", nil}, {"shift+tab", nil},
+		{"c", nil}, {"p", nil}, {"+", nil}, {"=", nil}, {"-", nil}, {"_", nil},
+		{"r", nil}, {"ctrl+l", nil}, {"q", nil}, {"?", nil},
+	}
+	for _, tr := range tries {
+		m := calmFullModel()
+		if tr.setup != nil {
+			m = tr.setup(m)
+		}
+		before := calmEffect(m)
+		n, cmd := mdPress(m, tr.key)
+		if calmEffect(n) == before && cmd == nil {
+			t.Errorf("key %q is listed but has no effect on view 5", tr.key)
+		}
+	}
+	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-5", "tab/shift+tab",
+		"c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
+		if !strings.Contains(text, k) {
+			t.Errorf("help does not list %q", k)
+		}
+	}
+	listed := func(k string) bool {
+		switch k {
+		case "+", "-":
+			return strings.Contains(text, "+ / -")
+		case "1", "2", "3", "4", "5":
+			return strings.Contains(text, "1-5")
+		}
+		return helpListsKey(lines, k)
+	}
+	var keys []string
+	for c := rune('!'); c <= '~'; c++ {
+		if k := string(c); k != "=" && k != "_" { // = and _ alias + and -
+			keys = append(keys, k)
+		}
+	}
+	keys = append(keys, "tab", "shift+tab", "enter", "left", "right", "up", "down", "pgup", "pgdown", "end", "esc", "ctrl+d", "ctrl+u", "ctrl+l")
+	for _, k := range keys {
+		for sel := 0; sel < 3; sel++ {
+			for _, open := range []bool{false, true} {
+				m := calmFullModel()
+				m.calmSel, m.calmOpen = sel, open
+				before := calmEffect(m)
+				n, cmd := mdPress(m, k)
+				if (calmEffect(n) != before || cmd != nil) && !listed(k) {
+					t.Errorf("key %q works on view 5 (item %d) but is not in the help", k, sel)
+				}
+			}
+		}
+	}
+	// Keys that need a selection do nothing without one, and say so.
+	for _, k := range []string{"h", "H", "t", "a", "o"} {
+		m := calmFullModel()
+		m.snap.NeedsYou = nil
+		before := calmEffect(m)
+		if n, cmd := mdPress(m, k); calmEffect(n) != before || cmd != nil {
+			t.Errorf("key %q has an effect with no Do next item", k)
+		}
+		found := false
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+k+" ") && strings.Contains(l, "needs a") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("help row for %q does not say it needs a selection", k)
+		}
+	}
+	// t on a non-failed item only toasts; a without a queued plan does nothing.
+	if n, _ := mdPress(calmFullModel(), "t"); n.confirmHold != nil || n.toast == "" {
+		t.Error("t on a non-failed item should only toast")
+	}
+	if n, _ := mdPress(calmFullModel(), "a"); n.confirmApprove != nil {
+		t.Error("a without a queued plan opened a prompt")
+	}
+}
+
+func TestCalmFooterWidths(t *testing.T) {
+	for _, w := range []int{40, 80, 120, 160} {
+		for mask := 0; mask < 4; mask++ {
+			m := calmFullModel()
+			m.width = w
+			if mask&1 != 0 {
+				m.hold = nil
+			}
+			if mask&2 != 0 {
+				m.approve = nil
+			}
+			f := m.footer()
+			if ansi.StringWidth(f) > 80 || !strings.HasSuffix(f, "? all keys") {
+				t.Errorf("w=%d mask=%d footer %q", w, mask, f)
+			}
+			if mask&1 != 0 && (strings.Contains(f, "h human") || strings.Contains(f, "H hold")) {
+				t.Errorf("w=%d footer %q lists h/H without a hold handler", w, f)
+			}
+			if mask&2 != 0 && strings.Contains(f, "a approve") {
+				t.Errorf("w=%d footer %q lists a without an approve handler", w, f)
+			}
+			if n := strings.Count(strings.TrimSuffix(f, "? all keys"), "  "); n > 5 {
+				t.Errorf("w=%d mask=%d footer %q has more than 5 keys", w, mask, f)
+			}
+		}
+	}
+}
+
+func TestCalmFooterOverrides(t *testing.T) {
+	m := calmFullModel()
+	m.setToast("hello toast")
+	if f := m.footer(); strings.Contains(f, "? all keys") {
+		t.Errorf("toast did not replace footer: %q", f)
+	}
+	m = calmFullModel()
+	m.confirmQuit = true
+	if f := m.footer(); f != "quit? y/n" {
+		t.Errorf("quit prompt footer %q", f)
+	}
+	m = calmFullModel()
+	m.confirmHold = &holdPrompt{Issue: 56, Label: "ard:hold"}
+	if f := m.footer(); !strings.Contains(f, "confirm") {
+		t.Errorf("hold prompt footer %q", f)
+	}
+}
+
+func TestCalmHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := calmModel(sz[0], sz[1], calmBusy())
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := helpAboveGlossary(ansi.Strip(out)) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("calm-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("frame differs from %s:\n%s", p, got)
 		}
 	}
 }

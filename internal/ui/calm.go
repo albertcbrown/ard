@@ -360,3 +360,20 @@ func renderCalm(m Model, w, bodyH int) []string {
 }
 
 func asciiOn(m Model) bool { return m.ascii }
+
+// calmFooter is the footer of view 5: its top keys and "? all keys", at most
+// 5 keys and 80 cells.
+func (m Model) calmFooter() string {
+	parts := []string{"j/k select", "enter details", "o open"}
+	if m.hold != nil {
+		parts = append(parts, "h human", "H hold")
+	}
+	if m.approve != nil {
+		parts = append(parts, "a approve")
+	}
+	if len(parts) < 5 {
+		parts = append(parts, "p pause")
+	}
+	parts = parts[:min(len(parts), 5)]
+	return strings.Join(append(parts, "? all keys"), "  ")
+}

@@ -119,7 +119,7 @@ func TestHeaderOverrideDrainingAndHelp(t *testing.T) {
 	if !strings.Contains(ansi.Strip(Render(m)), "Running 3/2 (config 3) draining") {
 		t.Error("heading missing")
 	}
-	m.view, m.help = 5, true // the shared help of view 5
+	m.view, m.help = 6, true // no page help: the shared text
 	out := Render(m)
 	for _, want := range []string{"dry-run: the pause file and slot override still apply locally"} {
 		if !strings.Contains(out, want) {
