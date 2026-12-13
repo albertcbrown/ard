@@ -56,11 +56,13 @@ func TestTokenReread(t *testing.T) {
 	var seen []string
 	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Header.Get("Authorization"))
-		w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{}`))
 	})
-	e.c.GetPod(ctx, "ns", "p")
-	os.WriteFile(e.token, []byte("b"), 0o600)
-	e.c.GetPod(ctx, "ns", "p")
+	_, _ = e.c.GetPod(ctx, "ns", "p")
+	if err := os.WriteFile(e.token, []byte("b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.c.GetPod(ctx, "ns", "p")
 	if strings.Join(seen, "|") != "Bearer a|Bearer b" {
 		t.Fatalf("seen %v", seen)
 	}
@@ -110,7 +112,7 @@ func TestErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := setup(t, func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.code)
-				io.WriteString(w, tc.body)
+				_, _ = io.WriteString(w, tc.body)
 			})
 			err := e.c.CreateSecret(ctx, "ns", &Secret{Meta: ObjectMeta{Name: "s"}})
 			if err == nil || !tc.check(err) {
@@ -127,12 +129,18 @@ func TestCreatePodBody(t *testing.T) {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
 		}
 		b, _ := io.ReadAll(r.Body)
-		json.Unmarshal(b, &got)
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Errorf("unmarshal: %v", err)
+		}
 		var p Pod
-		json.Unmarshal(b, &p)
+		if err := json.Unmarshal(b, &p); err != nil {
+			t.Errorf("unmarshal: %v", err)
+		}
 		p.Status = PodStatus{Phase: "Pending", ContainerStatuses: []ContainerStatus{{Name: "agent",
 			State: ContainerState{Terminated: &StateTerminated{ExitCode: 7}}}}}
-		json.NewEncoder(w).Encode(p)
+		if err := json.NewEncoder(w).Encode(p); err != nil {
+			t.Errorf("encode: %v", err)
+		}
 	})
 	dl := int64(60)
 	mode := int32(0o400)
@@ -175,9 +183,13 @@ func TestCreatePodBody(t *testing.T) {
 func TestSecretDataBase64(t *testing.T) {
 	var body map[string]any
 	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			t.Errorf("decode: %v", err)
+		}
 	})
-	e.c.CreateSecret(ctx, "ns", &Secret{Meta: ObjectMeta{Name: "s"}, Data: map[string][]byte{"k": []byte("hi")}})
+	if err := e.c.CreateSecret(ctx, "ns", &Secret{Meta: ObjectMeta{Name: "s"}, Data: map[string][]byte{"k": []byte("hi")}}); err != nil {
+		t.Fatal(err)
+	}
 	if body["data"].(map[string]any)["k"] != "aGk=" {
 		t.Fatalf("%v", body)
 	}
@@ -190,7 +202,7 @@ func TestPodLogsQuery(t *testing.T) {
 		if !strings.HasSuffix(r.URL.Path, "/pods/p/log") {
 			t.Errorf("path %s", r.URL.Path)
 		}
-		io.WriteString(w, "line\n")
+		_, _ = io.WriteString(w, "line\n")
 	})
 	since := time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC)
 	rc, err := e.c.PodLogs(ctx, "ns", "p", "agent", since)
@@ -198,13 +210,13 @@ func TestPodLogsQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(rc)
-	rc.Close()
+	_ = rc.Close()
 	if string(b) != "line\n" || q.Get("follow") != "true" || q.Get("timestamps") != "true" ||
 		q.Get("container") != "agent" || q.Get("sinceTime") != "2026-01-02T03:04:05.000000006Z" {
 		t.Fatalf("body %q query %v", b, q)
 	}
 	rc, _ = e.c.PodLogs(ctx, "ns", "p", "agent", time.Time{})
-	rc.Close()
+	_ = rc.Close()
 	if q.Has("sinceTime") {
 		t.Fatal("sinceTime sent for zero time")
 	}
@@ -218,9 +230,11 @@ func TestDeletePropagation(t *testing.T) {
 			t.Errorf("method %s", r.Method)
 		}
 		body = nil
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			t.Errorf("decode: %v", err)
+		}
 		w.WriteHeader(code)
-		io.WriteString(w, `{}`)
+		_, _ = io.WriteString(w, `{}`)
 	})
 	if err := e.c.DeletePod(ctx, "ns", "p", 5); err != nil {
 		t.Fatal(err)
@@ -257,7 +271,7 @@ func TestListSelectors(t *testing.T) {
 	var raw string
 	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		raw = r.URL.RawQuery
-		io.WriteString(w, `{"items":[{"metadata":{"name":"x"}}]}`)
+		_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"x"}}]}`)
 	})
 	pods, err := e.c.ListPods(ctx, "ns", "a=b,c=d")
 	if err != nil || len(pods) != 1 || raw != "labelSelector=a%3Db%2Cc%3Dd" {
@@ -278,7 +292,9 @@ func TestInClusterErrors(t *testing.T) {
 		t.Error("missing CA accepted")
 	}
 	bad := filepath.Join(t.TempDir(), "ca")
-	os.WriteFile(bad, []byte("junk"), 0o600)
+	if err := os.WriteFile(bad, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := InCluster(RESTOptions{Host: "h:1", CAFile: bad}); err == nil {
 		t.Error("junk CA accepted")
 	}
