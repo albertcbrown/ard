@@ -1,0 +1,46 @@
+{
+    "locked": [
+        {
+            "name": "guzzlehttp/guzzle",
+            "direct-dependency": true,
+            "homepage": null,
+            "source": "https://github.com/guzzle/guzzle/tree/7.18.0",
+            "version": "7.18.0",
+            "release-age": "from this week",
+            "release-date": "2026-12-10T17:25:01+00:00",
+            "latest": "8.7.0",
+            "latest-release-date": "2026-12-10T17:25:11+00:00",
+            "latest-status": "update-possible",
+            "description": "Guzzle is a PHP HTTP client library",
+            "abandoned": false
+        },
+        {
+            "name": "laravel/framework",
+            "direct-dependency": true,
+            "homepage": "https://laravel.com",
+            "source": "https://github.com/laravel/framework",
+            "version": "v10.50.5",
+            "release-age": "2 weeks old",
+            "release-date": "2026-11-24T16:21:41+00:00",
+            "latest": "v13.46.0",
+            "latest-release-date": "2026-12-08T15:33:02+00:00",
+            "latest-status": "update-possible",
+            "description": "The Laravel Framework.",
+            "abandoned": false
+        },
+        {
+            "name": "monolog/monolog",
+            "direct-dependency": true,
+            "homepage": "https://github.com/Seldaek/monolog",
+            "source": "https://github.com/Seldaek/monolog/tree/3.0.0",
+            "version": "3.0.0",
+            "release-age": "4 years old",
+            "release-date": "2022-05-10T10:39:55+00:00",
+            "latest": "3.13.0",
+            "latest-release-date": "2026-11-16T10:43:05+00:00",
+            "latest-status": "semver-safe-update",
+            "description": "Sends your logs to files, sockets, inboxes, databases and various web services",
+            "abandoned": false
+        }
+    ]
+}

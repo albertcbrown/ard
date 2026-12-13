@@ -86,6 +86,13 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - Real cases: `serde` 1.0.229 is yanked and there are `-alpha` versions; `rand` has 0.x minors and `0.10.0-rc.*` pre-releases; the index is not sorted by version (rand 0.8.6 comes after 0.9.4), so the scanner compares numerically. `log` and `cc` cover the 3-letter and 2-letter index paths.
 - `cargo/` holds hand-written manifests and a lockfile (`single`, `workspace`, `member`, `registry`, `badname`); edit those, not the index files, to change a test's mix. Tests pick `current` values against the recorded data, so recapturing may change their results.
 
+## Composer pin and Packagist fixtures (`composer/`)
+
+- Composer 2.11.3 (`composer.phar`, published 2026-11-24, the newest 2.x release more than two weeks old on 2026-12-13; 2.11.4 was published 2026-12-09, too new). The checksum `04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec` was read from the publisher's `composer.phar.sha256sum` and matched the downloaded file; it is the Dockerfile's `COMPOSER_SHA256` (one value for every architecture).
+- `composer/laravel.outdated.json` is the unedited output of `composer outdated --direct --locked --format=json --no-plugins --no-scripts` (Composer 2.11.3, PHP 8.6.0, 2026-12-13) for a project requiring `laravel/framework ^10.0`, `guzzlehttp/guzzle ^7.0`, `monolog/monolog ~3.0.0` and (dev) `mockery/mockery ^1.6`, locked by `composer update --no-install --no-scripts --no-plugins --ignore-platform-reqs` with `config.policy.advisories.block=false` (the 10.x line is blocked by security advisories otherwise). It shows a new major (laravel, guzzle) and a same-major update (monolog); mockery is current, so it is absent. The scan tests serve this file from a fake `composer`; they do not need a lockfile.
+- `composer/packagist/<vendor>__<name>.json` are `GET https://repo.packagist.org/p2/<vendor>/<name>.json` (HTTP 200, 2026-12-13, `-A ard-lts-scanner`) for `laravel/framework`, `guzzlehttp/guzzle`, `monolog/monolog` and `mockery/mockery`, each reduced to `{packages: {name: [{version, version_normalized}]}}`. Packagist publishes no checksum; the raw body sha256 values are in the table below and each file was reviewed by hand. Recapture with the commands in `regen.sh`.
+- The captured composer.json and the Composer tool were not run against the network by the tests; there is no `composer.lock` fixture because the fake serves the recorded output.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -111,3 +118,9 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://index.crates.io/3/l/log` | 2026-12-13 | 200 | `4de046bbe460d7f57b7c6c30d997c1ac31e1579712c0e830f6789dfc8fbbd070` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/log` |
 | `https://index.crates.io/2/cc` | 2026-12-13 | 200 | `e321bb27801129753afdfbfa0377d0c380bde4146011baed462266bb0b4d4899` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/cc` |
 | `https://index.crates.io/to/ki/tokio` | 2026-12-13 | 200 | `2b24d6bdbf51afdecaa2f6f914e9beea12f176dc35ff69b5adf7257a617056bb` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/tokio` |
+| `https://getcomposer.org/download/2.11.3/composer.phar` | 2026-12-13 | 200 | `04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec` | `https://getcomposer.org/download/2.11.3/composer.phar.sha256sum` | Dockerfile `COMPOSER_SHA256` |
+| `https://repo.packagist.org/p2/laravel/framework.json` | 2026-12-13 | 200 | `bd062385a05cc421d6a15346f52b05b1532684bb3c0a38094d7c916b4179d473` | none (no checksum published; raw body hash; trimmed, reviewed by hand) | `composer/packagist/laravel__framework.json` |
+| `https://repo.packagist.org/p2/guzzlehttp/guzzle.json` | 2026-12-13 | 200 | `f4fa477179ccdfda662cec7d7eae3c3f5a9514511dccd5d75f11c46c632b1cf2` | none (same) | `composer/packagist/guzzlehttp__guzzle.json` |
+| `https://repo.packagist.org/p2/monolog/monolog.json` | 2026-12-13 | 200 | `8b9cec332fbcb1929f98c3f17f83da92534abc55494bf1c55f4f6685fbfdd519` | none (same) | `composer/packagist/monolog__monolog.json` |
+| `https://repo.packagist.org/p2/mockery/mockery.json` | 2026-12-13 | 200 | `691de101719ef8e70e07152dc12cec7f09d42f01b3d83659bff4cc15817b648c` | none (same) | `composer/packagist/mockery__mockery.json` |
+| `composer outdated` tool output | 2026-12-13 | n/a | n/a | none (captured locally; see above) | `composer/laravel.outdated.json` |

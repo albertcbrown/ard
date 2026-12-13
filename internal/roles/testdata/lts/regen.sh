@@ -64,6 +64,20 @@ for spec in se/rd/serde ra/nd/rand 3/l/log 2/cc to/ki/tokio; do
   mv "$here/crates/${spec##*/}.new" "$here/crates/${spec##*/}"
 done
 
+# Packagist p2 metadata in composer/packagist/ (see CAPTURE.md): each response
+# reduced to {version, version_normalized} per release. composer/laravel.outdated.json
+# is a one-off capture of `composer outdated --direct --locked --format=json
+# --no-plugins --no-scripts` (see CAPTURE.md for the project it was run on) and is
+# not regenerated here.
+mkdir -p "$here/composer/packagist"
+for p in laravel/framework guzzlehttp/guzzle monolog/monolog mockery/mockery; do
+  f=$here/composer/packagist/$(printf '%s' "$p" | sed 's|/|__|').json
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://repo.packagist.org/p2/$p.json" \
+    | jq -c --arg n "$p" '{packages: {($n): [.packages[$n][] | {version, version_normalized}]}}' > "$f.new"
+  mv "$f.new" "$f"
+done
+
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
 # `pnpm outdated --format json` and `yarn outdated --json` output for a project
 # with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no
