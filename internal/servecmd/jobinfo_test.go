@@ -231,3 +231,30 @@ func TestJobInfoCommittedLog(t *testing.T) {
 		})
 	}
 }
+
+func TestIssueJobsMapping(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	done := newJob(t, s, 5)
+	c := 0.5
+	if err := s.SetPR(ctx, done.ID, 9); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Complete(ctx, done.ID, &c); err != nil {
+		t.Fatal(err)
+	}
+	run := newJob(t, s, 5)
+	newJob(t, s, 6)
+	src := newJobInfoSource(s, gitx.New(""), commitFiles(t, map[string]string{"x": "y"}))
+	got, err := src.IssueJobs(ctx, 5)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %d jobs, err %v", len(got), err)
+	}
+	d, r := got[0], got[1]
+	if d.JobID != done.ID || d.Status != "done" || d.PR != 9 || d.CostUSD == nil || *d.CostUSD != 0.5 || d.End.IsZero() || d.Duration != d.End.Sub(d.Start) {
+		t.Errorf("done job = %+v", d)
+	}
+	if r.JobID != run.ID || r.Status != "running" || r.Duration != 0 || !r.End.IsZero() || r.CostUSD != nil || r.Stage != "worker" || r.Role != "engineer" {
+		t.Errorf("running job = %+v", r)
+	}
+}

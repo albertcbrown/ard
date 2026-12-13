@@ -36,6 +36,8 @@ type OpenIssue struct {
 	Title  string // raw; the UI cleans it
 	Labels []string
 	Body   string // raw; the UI cleans it
+	Author string // reporter login; raw
+	PR     int    // newest job's pull request; 0 when none
 	Block  *BlockReason
 	// Blockers are the native "Blocked by" issues, with their state, when the
 	// issue is waiting on them.
@@ -85,8 +87,9 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 
 	needsHuman := 0
 	for _, c := range cached {
-		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels, Body: c.Body}
+		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels, Body: c.Body, Author: c.Author}
 		o.Timeline, o.Closeout = Timeline(byIssue[c.Number])
+		o.PR = latestPR(o.Timeline, c.PR)
 		facts := IssueFacts{Labels: c.Labels, Queued: queued[c.Number], RequireApproval: require}
 		for i := len(o.Timeline) - 1; i >= 0; i-- { // latest failure
 			if o.Timeline[i].Status == string(state.StatusFailed) && o.Timeline[i].Cause != "" {
@@ -245,4 +248,15 @@ func (t *Taker) deriveDisk(snap *Snapshot) {
 			Clear: "free disk space (old worktrees, Docker images, logs under ~/.ard); jobs resume above 3 GiB free"})
 		snap.NeedsYou = sortNeeds(snap.NeedsYou)
 	}
+}
+
+// latestPR is the PR of the newest job in the timeline (oldest first) that
+// has one, else fallback.
+func latestPR(tl []TimelineEntry, fallback int) int {
+	for i := len(tl) - 1; i >= 0; i-- {
+		if tl[i].PR > 0 {
+			return tl[i].PR
+		}
+	}
+	return fallback
 }

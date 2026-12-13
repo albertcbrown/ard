@@ -194,3 +194,26 @@ func TestCachedIssueKeepsCloseFields(t *testing.T) {
 		t.Errorf("open = %+v", o)
 	}
 }
+
+func TestIssuesTickKeepsAuthorWithoutExtraCalls(t *testing.T) {
+	now := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	at := now.Add(-time.Hour)
+	r := &listReader{
+		open:   []github.Issue{{Number: 1, Title: "o", Author: "alice", State: github.StateOpen}},
+		recent: []github.Issue{{Number: 1, Title: "o", Author: "alice", State: github.StateOpen}, {Number: 2, Title: "c", Author: "bob", State: github.StateClosed, StateReason: github.ReasonCompleted, ClosedAt: &at}},
+	}
+	l, cache := newIssuesTicker(r, now)
+	if err := l.Tick(context.Background(), controller.Env{}); err != nil {
+		t.Fatal(err)
+	}
+	open, _ := cache.View(now)
+	if len(open) != 1 || open[0].Author != "alice" {
+		t.Errorf("open = %+v", open)
+	}
+	if cl := cache.Closed(); len(cl) != 1 || cl[0].Author != "bob" {
+		t.Errorf("closed = %+v", cl)
+	}
+	if len(r.calls) != 2 {
+		t.Errorf("ListIssues calls = %d, want the same 2 as before", len(r.calls))
+	}
+}
