@@ -236,7 +236,7 @@ func (l *Local) Logs(ctx context.Context, h executor.Handle, o executor.LogsOpti
 	if o.TailLines <= 0 {
 		return f, nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only
 	b, err := tailLines(f, o.TailLines)
 	if err != nil {
 		return nil, fmt.Errorf("tail log: %w", err)

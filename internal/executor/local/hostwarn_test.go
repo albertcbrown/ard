@@ -141,7 +141,7 @@ func TestPrepareCopiesTrustedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
+	t.Cleanup(func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
 	if !h.TrustedInput {
 		t.Error("Prepare dropped TrustedInput")
 	}

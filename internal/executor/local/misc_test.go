@@ -28,9 +28,12 @@ func TestTail(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), "f")
-			os.WriteFile(p, []byte(tc.in), 0o644)
-			f, _ := os.Open(p)
-			defer f.Close()
+			mustOK(t, os.WriteFile(p, []byte(tc.in), 0o644))
+			f, err := os.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = f.Close() }()
 			got, err := tailLines(f, tc.n)
 			if err != nil || string(got) != tc.want {
 				t.Errorf("got %q err %v", got, err)
@@ -41,8 +44,8 @@ func TestTail(t *testing.T) {
 
 func TestImageTag(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM x\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "prompt.txt"), []byte("p"), 0o644)
+	mustOK(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM x\n"), 0o644))
+	mustOK(t, os.WriteFile(filepath.Join(dir, "prompt.txt"), []byte("p"), 0o644))
 	a, err := imageTag("worker", "dev", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +53,7 @@ func TestImageTag(t *testing.T) {
 	if b, _ := imageTag("worker", "dev", dir); a != b {
 		t.Error("not stable")
 	}
-	os.WriteFile(filepath.Join(dir, "prompt.txt"), []byte("q"), 0o644)
+	mustOK(t, os.WriteFile(filepath.Join(dir, "prompt.txt"), []byte("q"), 0o644))
 	if b, _ := imageTag("worker", "dev", dir); a == b {
 		t.Error("content change ignored")
 	}
@@ -133,5 +136,13 @@ func TestExecGitDisablesAutoGC(t *testing.T) {
 		if !strings.Contains(args, want) {
 			t.Errorf("args %q lack %q", args, want)
 		}
+	}
+}
+
+// mustOK fails the test when test setup returns an error.
+func mustOK(t testing.TB, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }
