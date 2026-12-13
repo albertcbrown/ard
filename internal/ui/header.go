@@ -201,7 +201,7 @@ func header1(m Model, w int) string {
 		ver = " " + dimStyle.Render("v"+strings.TrimPrefix(Clean(m.version), "v"))
 	}
 	v := m.view
-	if v < 1 || v > 5 {
+	if v < 1 || v > 6 {
 		v = 3
 	}
 	tag := fmt.Sprintf("[%d %s]", v, viewNames[v-1])

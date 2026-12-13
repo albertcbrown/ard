@@ -22,7 +22,7 @@
 ║   ctrl+c             stop now                                                                                        ║
 ║   ?  esc             close help                                                                                      ║
 ║                                                                                                                      ║
-║ Every other key does nothing here, including 1-5, tab, a, n, p, +/-, R, w.                                           ║
+║ Every other key does nothing here, including 1-6, tab, a, n, p, +/-, R, w.                                           ║
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║

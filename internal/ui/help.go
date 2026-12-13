@@ -21,8 +21,8 @@ var helpText = []string{
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
 	"",
 	"Views",
-	"  1-5  tab/shift+tab   switch to view 1-5 / next or previous view",
-	"                       1 Dashboard  2 Issues  3 Master-detail  4 Timeline  5 Calm",
+	"  1-6  tab/shift+tab   switch to view 1-6 / next or previous view",
+	"                       1 Dashboard  2 Agents  3 Master-detail  4 Timeline  5 Calm  6 Issue list",
 	"",
 	"Header meters (top right)",
 	"  cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red critical, - unknown",
@@ -40,7 +40,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  R / r  ctrl+l     R (view 2): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
+	"  R / r  ctrl+l     R (views 2 and 6): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
 	"",
@@ -48,7 +48,7 @@ var helpText = []string{
 }
 
 // viewConfig selects the help of the config screen (c). It is not a view
-// that can be switched to; views are 1-5.
+// that can be switched to; views are 1-6.
 const viewConfig = 0
 
 // viewJobPage selects the help of the job detail page. Like viewConfig it
@@ -80,7 +80,7 @@ var configHelp = []helpSection{
 }
 
 // helpFor returns the help sections of a view. Views 1 (Dashboard), 2
-// (Issues), 3 (Master-detail), 4 (Timeline) and 5 (Calm) list only their own
+// (Agents), 3 (Master-detail), 4 (Timeline), 5 (Calm) and 6 (Issue list) list only their own
 // keys.
 func helpFor(view int) []helpSection {
 	switch view {
@@ -100,6 +100,8 @@ func helpFor(view int) []helpSection {
 		return timelineHelp()
 	case 5:
 		return calmHelp()
+	case 6:
+		return issueListHelp()
 	}
 	return []helpSection{{Rows: helpText}}
 }
@@ -131,18 +133,18 @@ func dashHelp() []helpSection {
 			"  n              Next tick box only: wake the loop; scanner row: run it",
 		}},
 		{Title: "Other", Rows: []string{
-			"  1-5 tab/shift+tab   switch view     c  config     p  pause / unpause",
+			"  1-6 tab/shift+tab   switch view     c  config     p  pause / unpause",
 			"  +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close",
 			"  (w and R work in view 2 only)",
 		}},
 	}
 }
 
-// stagesHelp is the help of view 2 (Issues).
+// stagesHelp is the help of view 2 (Agents).
 func stagesHelp() []helpSection {
 	return []helpSection{
 		{Rows: []string{
-			"Issues (view 2): every ard issue by stage. Keys act on the selected card.",
+			"Agents (view 2): what each agent does, by stage. Keys act on the selected card.",
 			"Anything that changes GitHub asks first.",
 			"",
 		}},
@@ -161,13 +163,52 @@ func stagesHelp() []helpSection {
 			"  a              approve the plan (cards waiting for approval only)",
 			"  t              retry a failed issue: clear ard:executor:failed",
 		}},
-		// #780 adds f/F and / to this group.
 		{Title: "Choose what you see", Rows: []string{
+			"  /              search and filter issues: jumps to the Issue list (view 6)",
 			"  n              wake this column's loop (Scanners: run the scanner, y/N)",
 			"  R              reload the issues from GitHub now",
 		}},
 		{Title: "Everywhere", Rows: []string{
-			"  1-5 tab        switch view     c  config     p  pause / unpause",
+			"  1-6 tab        switch view     c  config     p  pause / unpause",
+			"  + / -          more / fewer job slots       r  redraw     q  quit",
+		}},
+	}
+}
+
+// issueListHelp is the help of view 6 (Issue list): exactly the keys that work there.
+func issueListHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Issue list (view 6): open and recently closed issues in a table.",
+			"Closed issues older than 7 days are not shown. Anything that changes GitHub asks first.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  j/k  down/up   next / previous row     pgup/pgdn  ctrl+u/ctrl+d  ten rows",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          open the issue page (esc comes back to this row)",
+			"  o              open the issue in the browser",
+		}},
+		{Title: "Search and filter", Rows: []string{
+			"  /              search the title and description as you type (plain text, any case)",
+			"                 enter keeps the search, esc clears it",
+			"  f / F          show open, closed or all issues (next / previous; starts at open)",
+			"  l              filter bar: pick statuses and one label (space toggles, c clears, esc closes)",
+		}},
+		{Title: "Sort", Rows: []string{
+			"  s              next sort column: #, Title, Status, Cost, Updated (arrow in the header)",
+			"  S              reverse the order (the default is number, newest first)",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: toggle ard:needs-human",
+			"  H              hold: toggle ard:hold",
+			"  t              retry a failed issue",
+			"  a              approve the plan (issues waiting for approval only)",
+		}},
+		{Title: "Everywhere", Rows: []string{
+			"  R              reload the issues from GitHub now",
+			"  1-6 tab        switch view     c  config     p  pause / unpause",
 			"  + / -          more / fewer job slots       r  redraw     q  quit",
 		}},
 	}
@@ -184,7 +225,7 @@ func masterDetailHelp() []helpSection {
 		}},
 		{Title: "Move", Rows: []string{
 			"  j/k  down/up   next / previous issue (on the Log tab only j/k move)",
-			"  1-5  tab/shift+tab   switch view / next or previous view",
+			"  1-6  tab/shift+tab   switch view / next or previous view",
 		}},
 		{Title: "Look", Rows: []string{
 			"  enter          open the issue page; esc comes back (needs an issue)",
@@ -235,7 +276,7 @@ func timelineHelp() []helpSection {
 		}},
 		// #744/#780 add Filter here; no filter or run key works on view 4.
 		{Title: "Other", Rows: []string{
-			"  1-5  tab/shift+tab   switch view     c  config     p  pause / unpause",
+			"  1-6  tab/shift+tab   switch view     c  config     p  pause / unpause",
 			"  + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now",
 			"  ?  close help",
 			"  Unlike view 2: enter explains instead of opening the issue; n, R, w, left/right do nothing.",
@@ -253,7 +294,7 @@ func calmHelp() []helpSection {
 		}},
 		{Title: "Move", Rows: []string{
 			"  j/k  down/up   select the next / previous Do next item",
-			"  1-5  tab/shift+tab   switch view / next or previous view",
+			"  1-6  tab/shift+tab   switch view / next or previous view",
 		}},
 		{Title: "Look", Rows: []string{
 			"  enter          open or close the card details (not the issue page, as in view 2)",
@@ -306,7 +347,7 @@ func scannerHelp() []helpSection {
 			"  ?  esc         close help",
 			"",
 			"Unlike the dashboard: n does not run the scanner here.",
-			"1-5, tab, c, p, +/-, o, a, h, H and t do nothing here.",
+			"1-6, tab, c, p, +/-, o, a, h, H and t do nothing here.",
 		}},
 	}
 }
@@ -385,7 +426,7 @@ func detailHelp() []helpSection {
 			"  ctrl+c             stop now",
 			"  ?  esc             close help",
 			"",
-			"Every other key does nothing here, including 1-5, tab, a, n, p, +/-, R, w.",
+			"Every other key does nothing here, including 1-6, tab, a, n, p, +/-, R, w.",
 		}},
 	}
 }

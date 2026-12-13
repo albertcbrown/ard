@@ -14,7 +14,7 @@
 ║   ?  esc         close help                                                  ║
 ║                                                                              ║
 ║ Unlike the dashboard: n does not run the scanner here.                       ║
-║ 1-5, tab, c, p, +/-, o, a, h, H and t do nothing here.                       ║
+║ 1-6, tab, c, p, +/-, o, a, h, H and t do nothing here.                       ║
 ║                                                                              ║
 ║ Blocking reasons                                                             ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -478,7 +478,7 @@ func (m Model) timelineFooter() string {
 		parts = append(parts, "a approve")
 	}
 	if len(parts) < 5 {
-		parts = append(parts, "1-5 views")
+		parts = append(parts, "1-6 views")
 	}
 	return strings.Join(append(parts, "? all keys"), "  ")
 }

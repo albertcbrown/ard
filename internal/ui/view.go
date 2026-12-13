@@ -119,7 +119,7 @@ func frameTop(m Model, w int) []string {
 	return []string{header1(m, w), header2(m, w, "")}
 }
 
-const defaultFooter = "1-5 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+const defaultFooter = "1-6 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
 
 func (m Model) footer() string {
 	if m.scPage {
@@ -171,6 +171,9 @@ func (m Model) footer() string {
 	if m.view == 5 {
 		footer = m.calmFooter()
 	}
+	if m.view == 6 {
+		footer = m.ilFooter()
+	}
 	if m.toast != "" {
 		footer = Clean(m.toast)
 	}
@@ -183,7 +186,7 @@ func (m Model) footer() string {
 	if m.confirmQuit {
 		footer = "quit? y/n"
 	}
-	if m.view == 2 && strings.HasPrefix(footer, "1-5 views  tab  ? help  c config  j/k select") {
+	if m.view == 2 && strings.HasPrefix(footer, "1-6 views  tab  ? help  c config  j/k select") {
 		footer = m.stagesFooter()
 	}
 	if m.confirmHold != nil {
@@ -255,6 +258,8 @@ func Render(m Model) string {
 			body = renderDashboard(m, bodyH)
 		} else if m.view == 2 && m.confirmApprove == nil {
 			body = renderStages(m, bodyH)
+		} else if m.view == 6 && m.confirmApprove == nil {
+			body = renderIssueList(m, w, bodyH)
 		} else if m.view == 5 && m.confirmApprove == nil && m.confirmHold == nil {
 			body = renderCalm(m, w, bodyH)
 		} else if m.view == 3 && m.confirmApprove == nil && m.confirmHold == nil {
@@ -265,7 +270,7 @@ func Render(m Model) string {
 		if len(body) > bodyH {
 			body = body[:bodyH]
 		}
-		if p := m.confirmHold; p != nil && m.view == 2 && m.confirmApprove == nil && len(body) > 0 {
+		if p := m.confirmHold; p != nil && (m.view == 2 || m.view == 6) && m.confirmApprove == nil && len(body) > 0 {
 			body[0] = holdPromptLine(p, w)
 		}
 		if p := m.confirmRunNow; p != nil && len(body) > 0 {

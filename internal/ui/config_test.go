@@ -219,7 +219,7 @@ func TestConfigHelpMatchesHandler(t *testing.T) {
 			t.Errorf("handled key %q is not in the config help", k)
 		}
 	}
-	inert := []string{"q", "o", "a", "h", "H", "t", "n", "p", "+", "-", "R", "w", "enter", "1", "2", "3", "4", "5", "tab", "left", "right"}
+	inert := []string{"q", "o", "a", "h", "H", "t", "n", "p", "+", "-", "R", "w", "enter", "1", "2", "3", "4", "5", "6", "tab", "left", "right"}
 	for _, k := range inert {
 		m := base()
 		n, cmd := press(m, k)

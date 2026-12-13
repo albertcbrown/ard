@@ -376,7 +376,7 @@ func TestDashKeyConsistency(t *testing.T) {
 			t.Errorf("key %q is listed but has no effect on view 1", tr.key)
 		}
 	}
-	for _, k := range []string{"left/right", "j/k", "enter", "esc", "o", "h", "H", "t", "a", "n", "1-5", "tab/shift+tab", "c", "p", "+/-", "r", "q", "ctrl+c", "?"} {
+	for _, k := range []string{"left/right", "j/k", "enter", "esc", "o", "h", "H", "t", "a", "n", "1-6", "tab/shift+tab", "c", "p", "+/-", "r", "q", "ctrl+c", "?"} {
 		if !strings.Contains(strings.Join(lines, "\n"), k) {
 			t.Errorf("help does not list %q", k)
 		}
@@ -386,7 +386,7 @@ func TestDashKeyConsistency(t *testing.T) {
 	aliases := map[string]bool{"=": true, "_": true}
 	for c := rune('!'); c <= '~'; c++ {
 		k := string(c)
-		if c >= '1' && c <= '5' || aliases[k] {
+		if c >= '1' && c <= '6' || aliases[k] {
 			continue
 		}
 		listed := helpListsKey(lines, k)
@@ -562,7 +562,7 @@ func TestMasterDetailKeyConsistency(t *testing.T) {
 			t.Errorf("key %q did something with no issue selected", k)
 		}
 	}
-	for _, k := range []string{"j/k", "down/up", "1-5", "tab/shift+tab", "enter", "[ / ]", "o", "h", "H", "t", "a", "v",
+	for _, k := range []string{"j/k", "down/up", "1-6", "tab/shift+tab", "enter", "[ / ]", "o", "h", "H", "t", "a", "v",
 		"up/down", "pgup/pgdn", "ctrl+u/ctrl+d", "G", "end", "c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
 		if !strings.Contains(strings.Join(lines, "\n"), k) {
 			t.Errorf("help does not list %q", k)
@@ -584,7 +584,7 @@ func TestMasterDetailKeyConsistency(t *testing.T) {
 	}
 	var keys []string
 	for c := rune('!'); c <= '~'; c++ {
-		if k := string(c); k != "=" && k != "_" && (c < '1' || c > '5') { // = and _ alias + and -
+		if k := string(c); k != "=" && k != "_" && (c < '1' || c > '6') { // = and _ alias + and -
 			keys = append(keys, k)
 		}
 	}
@@ -726,7 +726,7 @@ func TestTimelineKeyConsistency(t *testing.T) {
 			t.Errorf("key %q is listed but has no effect on view 4", tr.key)
 		}
 	}
-	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-5", "tab/shift+tab",
+	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-6", "tab/shift+tab",
 		"c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
 		if !strings.Contains(text, k) {
 			t.Errorf("help does not list %q", k)
@@ -736,8 +736,8 @@ func TestTimelineKeyConsistency(t *testing.T) {
 		switch k {
 		case "+", "-":
 			return strings.Contains(text, "+ / -")
-		case "1", "2", "3", "4", "5":
-			return strings.Contains(text, "1-5")
+		case "1", "2", "3", "4", "5", "6":
+			return strings.Contains(text, "1-6")
 		}
 		return helpListsKey(lines, k)
 	}
@@ -869,7 +869,7 @@ func TestJobPageHelpGroups(t *testing.T) {
 		t.Errorf("groups = %s", got)
 	}
 	lines := helpLines(viewJobPage)
-	for _, k := range []string{"a", "h", "H", "t", "n", "o", "w", "R", "c", "p", "[", "]", "1-5", "tab", "+/-"} {
+	for _, k := range []string{"a", "h", "H", "t", "n", "o", "w", "R", "c", "p", "[", "]", "1-6", "tab", "+/-"} {
 		if helpListsKey(lines, k) {
 			t.Errorf("job help lists %q, which does nothing here", k)
 		}
@@ -908,7 +908,7 @@ func TestCalmKeyConsistency(t *testing.T) {
 			t.Errorf("key %q is listed but has no effect on view 5", tr.key)
 		}
 	}
-	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-5", "tab/shift+tab",
+	for _, k := range []string{"j/k", "down/up", "enter", "esc", "o", "h", "H", "t", "a", "1-6", "tab/shift+tab",
 		"c", "p", "+ / -", "r", "ctrl+l", "q", "ctrl+c", "?"} {
 		if !strings.Contains(text, k) {
 			t.Errorf("help does not list %q", k)
@@ -918,8 +918,8 @@ func TestCalmKeyConsistency(t *testing.T) {
 		switch k {
 		case "+", "-":
 			return strings.Contains(text, "+ / -")
-		case "1", "2", "3", "4", "5":
-			return strings.Contains(text, "1-5")
+		case "1", "2", "3", "4", "5", "6":
+			return strings.Contains(text, "1-6")
 		}
 		return helpListsKey(lines, k)
 	}
@@ -1207,7 +1207,7 @@ func TestDetailHelpGroups(t *testing.T) {
 		t.Errorf("groups = %s", got)
 	}
 	lines := helpLines(viewDetail)
-	for _, k := range []string{"a", "n", "R", "w", "p", "1-5", "tab", "+/-", "[", "]"} {
+	for _, k := range []string{"a", "n", "R", "w", "p", "1-6", "tab", "+/-", "[", "]"} {
 		if helpListsKey(lines, k) {
 			t.Errorf("detail help lists %q, which does nothing here", k)
 		}

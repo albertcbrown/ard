@@ -25,7 +25,7 @@ func TestScannerHelpGroups(t *testing.T) {
 			continue // the note under Other says which keys do nothing
 		}
 		for _, r := range s.Rows {
-			for _, k := range []string{"  n ", "  a ", "  h ", "  H ", "  t ", "1-5", "[ / ]", "  w ", "  R "} {
+			for _, k := range []string{"  n ", "  a ", "  h ", "  H ", "  t ", "1-6", "[ / ]", "  w ", "  R "} {
 				if strings.Contains(r, k) {
 					t.Errorf("row %q lists %q", r, k)
 				}

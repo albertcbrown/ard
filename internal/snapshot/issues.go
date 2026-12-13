@@ -24,7 +24,12 @@ type CachedIssue struct {
 	Number int
 	Title  string // raw and untrusted: the UI passes it through Clean
 	Labels []string
-	Body   string // raw and untrusted, capped at maxBodyRunes; the UI cleans it
+	// AllLabels holds every label, raw; Assignees the GitHub logins. Both are
+	// untrusted text for the UI to clean.
+	AllLabels []string
+	Assignees []string
+	UpdatedAt time.Time
+	Body      string // raw and untrusted, capped at maxBodyRunes; the UI cleans it
 	// Blockers are the issue's native "Blocked by" dependencies as the triage
 	// gate last read them. Empty when none are known.
 	Blockers []Blocker
@@ -86,6 +91,8 @@ func prepare(is CachedIssue) CachedIssue {
 	is.Title = cut(is.Title, maxTitleRunes)
 	is.Body = cut(is.Body, maxBodyRunes)
 	is.Labels = append([]string(nil), is.Labels...)
+	is.AllLabels = append([]string(nil), is.AllLabels...)
+	is.Assignees = append([]string(nil), is.Assignees...)
 	return is
 }
 

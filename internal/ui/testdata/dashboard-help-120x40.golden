@@ -16,7 +16,7 @@
 ║ Run                                                                                                                  ║
 ║   n              Next tick box only: wake the loop; scanner row: run it                                              ║
 ║ Other                                                                                                                ║
-║   1-5 tab/shift+tab   switch view     c  config     p  pause / unpause                                               ║
+║   1-6 tab/shift+tab   switch view     c  config     p  pause / unpause                                               ║
 ║   +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close                                         ║
 ║   (w and R work in view 2 only)                                                                                      ║
 ║                                                                                                                      ║

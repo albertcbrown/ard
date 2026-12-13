@@ -65,6 +65,8 @@ type Snapshot struct {
 	// blocking reason; OpenAsOf stamps the cache. Titles are raw.
 	Open     []OpenIssue
 	OpenAsOf time.Time
+	// IssueList is the open and recently closed issues for view 6, by number.
+	IssueList []ListedIssue
 	// PRHolds are the PRs the merger and reviewer last skipped, with the reason.
 	PRHolds []PRHold
 	// Idle is why ard is not starting work; meaningful when Running is empty.
@@ -476,6 +478,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	}
 	if t.s.State == nil {
 		t.deriveOpen(ctx, &snap, outcomes, nil, cfg, now)
+		t.fillIssueList(ctx, &snap, now, fail)
 		return snap
 	}
 
@@ -543,6 +546,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		}
 	}
 	t.deriveOpen(ctx, &snap, outcomes, recent, cfg, now)
+	t.fillIssueList(ctx, &snap, now, fail)
 	return snap
 }
 
