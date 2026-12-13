@@ -1195,3 +1195,149 @@ func TestJobPageHelpGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailHelpGroups(t *testing.T) {
+	var titles []string
+	for _, s := range helpFor(viewDetail) {
+		if s.Title != "" {
+			titles = append(titles, s.Title)
+		}
+	}
+	if got := strings.Join(titles, ","); got != "Move,Look,Change the issue (asks y/N),Other" {
+		t.Errorf("groups = %s", got)
+	}
+	lines := helpLines(viewDetail)
+	for _, k := range []string{"a", "n", "R", "w", "p", "1-5", "tab", "+/-", "[", "]"} {
+		if helpListsKey(lines, k) {
+			t.Errorf("detail help lists %q, which does nothing here", k)
+		}
+	}
+}
+
+// detailKeyModel is an issue page with jobs, blocked issues, a failed issue,
+// controls on and an open recorder.
+func detailKeyModel(opened *int) Model {
+	m := detailModel(80, 24, 1)
+	oi := &m.snap.Open[0]
+	oi.Labels = append(oi.Labels, "ard:executor:failed")
+	oi.Body = strings.Repeat("a long line of the description\n", 200)
+	oi.Timeline = append(oi.Timeline, oi.Timeline[0], oi.Timeline[0])
+	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m.jobs = baseJobs()
+	m.open = func(string) error { *opened++; return nil }
+	return m
+}
+
+func detailEffect(m Model, opened int) string {
+	return fmt.Sprint(m.detail, m.detailIssue, m.detailJob, m.detailScroll, m.jobPage, m.confirmHold != nil,
+		m.confirmQuit, m.help, m.cfgScreen, m.toast, m.status, m.view, m.confirmApprove != nil, m.confirmRunNow != nil, opened)
+}
+
+func TestDetailKeyConsistency(t *testing.T) {
+	lines := helpLines(viewDetail)
+	// Help name of each key a user can press, by key string.
+	helpName := map[string]string{"pgdown": "pgdn"}
+	keys := []string{"tab", "shift+tab", "left", "right", "down", "up", "pgdown", "pgup", "ctrl+d", "ctrl+u",
+		"enter", "esc", "ctrl+l", "ctrl+c"}
+	for _, r := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=_[]/?" {
+		keys = append(keys, string(r))
+	}
+	for _, k := range keys {
+		name := k
+		if n, ok := helpName[k]; ok {
+			name = n
+		}
+		listed := helpListsKey(lines, name)
+		var opened int
+		m := detailKeyModel(&opened)
+		m.detailJob, m.detailScroll = 1, 10 // so every direction can move
+		before := detailEffect(m, opened)
+		next, cmd := m.handleKey(jkeyMsg(k))
+		effect := detailEffect(next, opened) != before || cmd != nil
+		if listed && !effect {
+			t.Errorf("listed key %q has no effect on the issue page", k)
+		}
+		if !listed && effect {
+			t.Errorf("key %q is handled on the issue page but not listed", k)
+		}
+	}
+	// Edge cases: enter with no jobs source and j/k with no blocked issue are inert.
+	var opened int
+	m := detailKeyModel(&opened)
+	m.jobs = nil
+	if _, cmd := m.handleKey(jkeyMsg("enter")); cmd != nil {
+		t.Error("enter without a job source must be inert")
+	}
+	m = detailKeyModel(&opened)
+	m.snap.Open = m.snap.Open[:1]
+	m.snap.Open[0].Block = nil
+	if next, _ := m.handleKey(jkeyMsg("j")); next.detailIssue != 1 {
+		t.Error("j with no blocked issue must be inert")
+	}
+	// t on an issue that has not failed toasts and opens no prompt.
+	m = detailKeyModel(&opened)
+	m.detailIssue = 2
+	next, _ := m.handleKey(jkeyMsg("t"))
+	if next.confirmHold != nil || next.toast == "" {
+		t.Error("t on a non-failed issue must only toast")
+	}
+	// Without controls h, H and t do nothing.
+	m = detailKeyModel(&opened)
+	m.hold = nil
+	for _, k := range []string{"h", "H", "t"} {
+		if next, _ := m.handleKey(jkeyMsg(k)); detailEffect(next, opened) != detailEffect(m, opened) {
+			t.Errorf("%q without controls must be inert", k)
+		}
+	}
+}
+
+func TestDetailFooterWidths(t *testing.T) {
+	for _, w := range []int{80, 120, 160} {
+		for _, hold := range []bool{false, true} {
+			m := detailModel(w, 24, 1)
+			if hold {
+				m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+			}
+			f := m.footer()
+			if ansi.StringWidth(f) > w || !strings.Contains(f, "? all keys") {
+				t.Errorf("w=%d hold=%v footer %q", w, hold, f)
+			}
+			if hold != strings.Contains(f, "H hold") {
+				t.Errorf("hold=%v footer %q", hold, f)
+			}
+		}
+	}
+	m := detailModel(80, 24, 1)
+	m.confirmQuit = true
+	if m.footer() != "quit? y/n" {
+		t.Errorf("quit footer %q", m.footer())
+	}
+	m.confirmQuit = false
+	m.confirmHold = &holdPrompt{Issue: 1}
+	if m.footer() != "y confirm  any other key cancels" {
+		t.Errorf("hold footer %q", m.footer())
+	}
+}
+
+func TestDetailHelpGolden(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		m := detailModel(sz[0], sz[1], 1)
+		m.help = true
+		out := Render(m)
+		checkFrame(t, out, sz[0], sz[1])
+		got := ansi.Strip(out) + "\n"
+		p := filepath.Join("testdata", fmt.Sprintf("detail-help-%dx%d.golden", sz[0], sz[1]))
+		if *update {
+			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != string(want) {
+			t.Errorf("help differs from %s:\n%s", p, got)
+		}
+	}
+}
