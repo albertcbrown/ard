@@ -291,12 +291,16 @@ func TestLedger(t *testing.T) {
 		if a, b := issue(t, d), issue(t, d); a != -1 || b != -2 {
 			t.Fatalf("got %d %d", a, b)
 		}
-		d.Close()
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
 		d, _ = newDR(t, p)
 		if c := issue(t, d); c != -3 {
 			t.Fatalf("got %d", c)
 		}
-		d.Close()
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
 		data, _ := os.ReadFile(p)
 		if n := bytes.Count(data, []byte("\n")); n != 3 {
 			t.Fatalf("%d lines", n)
@@ -306,7 +310,9 @@ func TestLedger(t *testing.T) {
 		p := filepath.Join(t.TempDir(), "effects.jsonl")
 		d, _ := newDR(t, p)
 		_ = d.AddLabels(ctx, 4, "ard:x")
-		d.Close()
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
 		data, _ := os.ReadFile(p)
 		var r record
 		if err := json.Unmarshal(data, &r); err != nil || r.Op != "AddLabels" || r.Target != "#4" {
@@ -317,18 +323,29 @@ func TestLedger(t *testing.T) {
 		p := filepath.Join(t.TempDir(), "effects.jsonl")
 		d, _ := newDR(t, p)
 		issue(t, d)
-		d.Close()
-		f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
-		f.WriteString(`{"ts":"2026-01-01T00:00:00Z","op":"CreateIss`)
-		f.Close()
-		d, err := newDR(t, p)
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(`{"ts":"2026-01-01T00:00:00Z","op":"CreateIss`); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		d, err = newDR(t, p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if n := issue(t, d); n != -2 {
 			t.Fatalf("got %d", n)
 		}
-		d.Close()
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
 		data, _ := os.ReadFile(p)
 		for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
 			if !json.Valid(line) {
@@ -339,7 +356,9 @@ func TestLedger(t *testing.T) {
 	t.Run("corrupt middle line", func(t *testing.T) {
 		p := filepath.Join(t.TempDir(), "effects.jsonl")
 		good := `{"ts":"2026-01-01T00:00:00Z","op":"CreateIssue","result":{"number":-1}}`
-		os.WriteFile(p, []byte(good+"\nnot json\n"+good+"\n"), 0o600)
+		if err := os.WriteFile(p, []byte(good+"\nnot json\n"+good+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := newDR(t, p); err == nil {
 			t.Fatal("want error")
 		}
@@ -355,7 +374,7 @@ func TestLedger(t *testing.T) {
 	})
 	t.Run("concurrent unique", func(t *testing.T) {
 		d, _ := newDR(t, filepath.Join(t.TempDir(), "e.jsonl"))
-		defer d.Close()
+		defer func() { _ = d.Close() }()
 		var mu sync.Mutex
 		seen := map[int]bool{}
 		var wg sync.WaitGroup
@@ -511,7 +530,9 @@ func TestLiveGit(t *testing.T) {
 	if _, err := l.Commit(ctx, CommitOp{Dir: clone, Message: "m", Author: author}); !errors.Is(err, ErrNothingToCommit) {
 		t.Fatalf("err = %v", err)
 	}
-	os.WriteFile(filepath.Join(clone, "a"), []byte("a"), 0o644)
+	if err := os.WriteFile(filepath.Join(clone, "a"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	gittest.Run(t, clone, "add", "a")
 	res, err := l.Commit(ctx, CommitOp{Dir: clone, Message: "m", Author: author})
 	if err != nil || res.Synthetic || len(res.SHA) != 40 {
@@ -608,7 +629,9 @@ func TestLedgerFaults(t *testing.T) {
 			if is.Number != -2 {
 				t.Errorf("number %d reissued or wrong, want -2", is.Number)
 			}
-			d.Close()
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
 			data, _ := os.ReadFile(p)
 			for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
 				if !json.Valid(line) {
