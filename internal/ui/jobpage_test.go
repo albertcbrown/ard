@@ -143,7 +143,7 @@ func TestJobPageEnterEsc(t *testing.T) {
 	if m.jobPage || !m.detail || m.detailJob != 2 {
 		t.Fatalf("second esc: jobPage=%v detail=%v detailJob=%d", m.jobPage, m.detail, m.detailJob)
 	}
-	if !strings.Contains(ansi.Strip(Render(m)), "▸"+" worker:engineer") {
+	if !strings.Contains(ansi.Strip(Render(m)), "▸ 3 ") {
 		t.Errorf("selected row not marked:\n%s", ansi.Strip(Render(m)))
 	}
 }

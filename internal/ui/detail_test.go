@@ -195,7 +195,7 @@ func TestDetailFinishedBlock(t *testing.T) {
 	m := model(160, 45, s)
 	m.detail, m.detailIssue = true, 742
 	out := ansi.Strip(strings.Join(renderDetail(m, 30), "\n"))
-	for _, want := range []string{"Finished", "took 3h 12m", "total $4.12", "3 jobs: 1 triage, 2 worker", "PR#761", "card row"} {
+	for _, want := range []string{"closed", "2h 0m ago", "took 3h 12m", "$4.12", "3 jobs: 1 triage, 2 worker", "PR #761", "card row", "closed-issue cache"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("detail lacks %q:\n%s", want, out)
 		}

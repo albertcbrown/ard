@@ -61,11 +61,11 @@ func TestSortLabelsArdFirst(t *testing.T) {
 	}
 }
 
-func TestDetailJobsNewestFirstAndSelect(t *testing.T) {
+func TestDetailJobsOldestFirstAndSelect(t *testing.T) {
 	m := pageModel(120, 40, 3, "")
 	out := ansi.Strip(Render(m))
 	i3, i1 := strings.Index(out, "worker:engineer"), strings.LastIndex(out, "worker:engineer")
-	if i3 == i1 || !strings.Contains(out, "▸ worker:engineer") {
+	if i3 == i1 || !strings.Contains(out, "▸ 3 ") {
 		t.Fatalf("jobs: %s", out)
 	}
 	for _, k := range []string{"down", "down", "down", "up", "up", "up", "up"} {
@@ -80,14 +80,14 @@ func TestDetailJobsNewestFirstAndSelect(t *testing.T) {
 	if m.detailJob != 2 {
 		t.Errorf("clamp at bottom: %d", m.detailJob)
 	}
-	// newest first: the first row is the latest start (04:00 UTC, 20:00 in the pinned PST zone).
-	if a, b := strings.Index(out, "20:00"), strings.Index(out, "18:00"); a < 0 || b < 0 || a > b {
-		t.Error("jobs not newest first")
+	// oldest first: the first row is the earliest start (02:00 UTC, 18:00 in the pinned PST zone).
+	if a, b := strings.Index(out, "20:00"), strings.Index(out, "18:00"); a < 0 || b < 0 || b > a {
+		t.Error("jobs not oldest first")
 	}
 }
 
 func TestDetailScrollBody(t *testing.T) {
-	m := pageModel(80, 24, 0, longBody())
+	m := pageModel(120, 40, 0, longBody())
 	if !strings.Contains(ansi.Strip(Render(m)), "line 1 ") {
 		t.Fatal("first line missing")
 	}

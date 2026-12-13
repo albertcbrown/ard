@@ -1,0 +1,24 @@
+ard › o/r › #7  Detail layout                                           esc back
+open · not blocked · 21:01 PST                                                  
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Nothing is stopping ard on this issue.                                       ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╔═ What you should do ═════════════════════════════════════════════════════════╗
+║ Nothing for you to do here.                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
+│   #   start stage:role      try status  took   cost                          │
+│   1   18:00 triage:lead     1   done    3m00s  $0.25                         │
+│   2   19:00 worker:engineer 1   failed  12m00s $0.25                         │
+│ ▸ 3   20:00 worker:engineer 2   done    20m00s $0.25                         │
+│ lifetime - · this session (all issues) -                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Facts ──────────────────────────────────────────────────────────────────────┐
+│ issue  https://github.com/o/r/issues/7                                       │
+│ by dana · PR #31  https://github.com/o/r/pull/31                             │
+│ labels ard:approved  bug                                                     │
+│ totals $0.75 · 3 jobs: 1 triage, 2 worker                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
+                                                                                
+esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                           
