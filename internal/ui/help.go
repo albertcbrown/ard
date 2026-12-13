@@ -47,12 +47,54 @@ var helpText = []string{
 	"dry-run: the pause file and slot override still apply locally; they are local controls, not GitHub effects.",
 }
 
-// helpFor returns the help sections of a view. View 2 (Issues) lists only
-// its own keys; every other view keeps the shared text.
+// helpFor returns the help sections of a view. Views 1 (Dashboard) and 2
+// (Issues) list only their own keys; every other view keeps the shared text.
 func helpFor(view int) []helpSection {
-	if view != 2 {
-		return []helpSection{{Rows: helpText}}
+	switch view {
+	case 1:
+		return dashHelp()
+	case 2:
+		return stagesHelp()
 	}
+	return []helpSection{{Rows: helpText}}
+}
+
+// dashHelp is the help of view 1 (Dashboard): exactly the keys that work there.
+func dashHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Dashboard (view 1). Keys act on the selected issue; changes ask y/N.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  left/right     previous / next box (not a stage column as in view 2)",
+			"  j/k  down/up   move inside the focused box (Budget, Jobs: no rows)",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          open the box's pick (issue, job, event; scanner row: page)",
+			"  esc            back to where you were",
+			"  o              open the issue in the browser (needs a selected issue)",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: toggle ard:needs-human (needs an issue)",
+			"  H              hold: toggle ard:hold (needs an issue)",
+			"  t              retry a failed issue (needs a failed issue)",
+			"  a              approve the plan (needs an issue waiting for approval)",
+		}},
+		// #744 and #780 add the Filter group here; no filter key works on view 1 yet.
+		{Title: "Run", Rows: []string{
+			"  n              Next tick box only: wake the loop; scanner row: run it",
+		}},
+		{Title: "Other", Rows: []string{
+			"  1-5 tab/shift+tab   switch view     c  config     p  pause / unpause",
+			"  +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close",
+			"  (w and R work in view 2 only)",
+		}},
+	}
+}
+
+// stagesHelp is the help of view 2 (Issues).
+func stagesHelp() []helpSection {
 	return []helpSection{
 		{Rows: []string{
 			"Issues (view 2): every ard issue by stage. Keys act on the selected card.",

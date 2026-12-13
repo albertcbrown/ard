@@ -37,4 +37,4 @@ ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%
 │18:27:10  approvals 3 issues await ard:approved                                                                       │
 │18:26:53  executor.host_untrusted eng-review can read a key file                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-1-5 views  tab  ? help  c config  left/right box  j/k select  n run now  o open  a approve  p pause  +/- slots  r redra…
+left/right box  j/k move  enter: nothing here  n run now  ? all keys                                                    
