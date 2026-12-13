@@ -309,9 +309,9 @@ func (m Model) ilFooter() string {
 	case m.il.searching:
 		return "type to search  enter keep  esc clear"
 	case m.il.bar:
-		return "j/k move  space toggle  c clear  esc close"
+		return m.expandRow(keymap.ScreenIssueList, "{move_down}/{move_up} move  space toggle  c clear  esc close")
 	}
-	return "j/k move  enter open  / search  f state  l filter  s sort  R reload  ? help"
+	return m.expandRow(keymap.ScreenIssueList, "{move_down}/{move_up} move  {open} open  {search} search  {state_next} state  {filter_bar} filter  {sort} sort  {reload} reload  ? help")
 }
 
 // ilCol is one column of the table.

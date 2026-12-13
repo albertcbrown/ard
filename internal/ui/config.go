@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/albertcbrown/ard/internal/hoststat"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"runtime"
 	"strings"
 	"time"
@@ -185,7 +186,9 @@ func (m Model) cfgMaxTop() int {
 // renderConfig is the full-screen, read-only config view, bordered like the
 // help screen. Rows beyond the height are cut with a "more" marker.
 // configFooter is the config screen's key hint, shown in the bottom border.
-const configFooter = " j/k scroll  esc close  r redraw  ? all keys "
+func (m Model) configFooter() string {
+	return m.expandRow(keymap.ScreenConfig, " {move_down}/{move_up} scroll  esc close  {redraw} redraw  ? all keys ")
+}
 
 func renderConfig(m Model) []string {
 	w, h := m.width, m.height
@@ -213,8 +216,9 @@ func renderConfig(m Model) []string {
 		rows = append(rows, "║ "+fit(t, inner)+" ║")
 	}
 	bottom := "╚" + strings.Repeat("═", max(w-2, 0)) + "╝"
-	if fill := w - 3 - ansi.StringWidth(configFooter); fill >= 0 {
-		bottom = "╚═" + configFooter + strings.Repeat("═", fill) + "╝"
+	cf := m.configFooter()
+	if fill := w - 3 - ansi.StringWidth(cf); fill >= 0 {
+		bottom = "╚═" + cf + strings.Repeat("═", fill) + "╝"
 	}
 	return append(rows, bottom)
 }

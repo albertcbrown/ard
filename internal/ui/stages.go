@@ -851,7 +851,11 @@ func (m Model) colBox(cols [stageCount]stageCol, i, w, h int) []string {
 	if i == m.stage {
 		sel = m.card
 	}
-	return m.sectionBox(stageNames[i], c.Cards, c.Countdown, sel, w, h, i == m.stage, "nothing")
+	countdown := c.Countdown
+	if i == stYou {
+		countdown = m.expandRow(keymap.ScreenAgents, "{approve} approve · {open} open")
+	}
+	return m.sectionBox(stageNames[i], c.Cards, countdown, sel, w, h, i == m.stage, "nothing")
 }
 
 func stageRow(boxes ...[]string) []string {
