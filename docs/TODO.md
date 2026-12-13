@@ -33,3 +33,4 @@ None.
 ## Phase 5: Distribution
 
 - #177 Install ard with Homebrew: releases and a cask
+- #895 Restore .ard/ protection once ard is feature complete
