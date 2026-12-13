@@ -25,8 +25,8 @@ const (
 	stageCount
 )
 
-var stageNames = [stageCount]string{"Waiting on you", "Intake", "Work", "Review", "Merge · CI", "Done · today"}
-var stageShort = [stageCount]string{"You", "Intake", "Work", "Review", "Merge·CI", "Done"}
+var stageNames = [stageCount]string{"Waiting on you", "Intake", "Work", "Review", "Merge · CI", "Done · 24h"}
+var stageShort = [stageCount]string{"You", "Intake", "Work", "Review", "Merge·CI", "24h"}
 
 // Marks: ! blocked, ? needs approval, ~ waiting, ● running, + done.
 type stageCard struct {
@@ -333,14 +333,14 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 	}
 	cols[stIntake].Cards = append(scanCards, triageCards...)
 	cols[stIntake].Split = len(scanCards)
-	for _, x := range s.Issues {
-		if strings.HasSuffix(x.State, " done") {
+	for _, x := range s.Finished {
+		{
 			role := strings.TrimSuffix(x.State, " done")
 			if _, r, ok := strings.Cut(role, ":"); ok {
 				role = r
 			}
-			cols[stDone].Cards = append(cols[stDone].Cards, stageCard{Issue: x.Issue, Mark: '+', State: "done", Title: titles[x.Issue],
-				Worker: role, Cost: x.CostUSD, Why: fmt.Sprintf("%d jobs, last %s", x.Jobs, x.State)})
+			cols[stDone].Cards = append(cols[stDone].Cards, stageCard{Issue: x.Issue, Mark: '+', State: remaining(s.TakenAt.Sub(x.EndedAt)) + " ago", Title: titles[x.Issue],
+				Worker: role, Cost: x.CostUSD, Why: fmt.Sprintf("%d jobs, last %s, finished %s", x.Jobs, x.State, absTime(x.EndedAt))})
 		}
 	}
 	return cols

@@ -39,7 +39,8 @@ type Snapshot struct {
 	// RequireApproval is the config setting that a worker request needs ard:approved.
 	RequireApproval bool
 	TakenAt         time.Time
-	DayFrom         time.Time // local midnight (display zone) of TakenAt's day
+	Finished        []FinishedView // Done column: finished in the last DoneWindow, newest first
+	DayFrom         time.Time      // local midnight (display zone) of TakenAt's day
 	// SessionFrom is when this serve session started; zero when unknown.
 	SessionFrom time.Time
 	// SessionJobs counts the jobs that ended this session, per role, sorted
@@ -218,6 +219,19 @@ type IssueView struct {
 	Jobs    int
 	CostUSD *float64 // total of all recorded steps; nil when none priced
 	Period  string   // PeriodTotal: CostUSD is the all-time total
+}
+
+// DoneWindow is the rolling window of the Done column (view 2), measured from
+// the snapshot time. It is not the display-zone day used by budget "today".
+const DoneWindow = 24 * time.Hour
+
+// FinishedView is an issue whose latest job ended done within DoneWindow.
+type FinishedView struct {
+	Issue   int
+	State   string // "<stage>:<role> done" of the latest job
+	Jobs    int
+	CostUSD *float64
+	EndedAt time.Time
 }
 
 // QueueItem is an issue in the approval queue: triage finished and the gate
@@ -473,6 +487,12 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	}
 	snap.Issues = t.issueViews(ctx, running, ended, fail)
 
+	ended24, err := t.s.State.EndedSince(ctx, now.Add(-DoneWindow))
+	if err != nil {
+		fail("ended jobs 24h", err)
+	}
+	snap.Finished = t.finishedViews(ctx, running, ended24, snap.Issues, fail)
+
 	per, repo, err := t.s.State.SpendSince(ctx, snap.DayFrom)
 	if err != nil {
 		fail("spend", err)
@@ -682,30 +702,91 @@ func (t *Taker) issueViews(ctx context.Context, running, ended []state.Job, fail
 	var out []IssueView
 	for n, a := range by {
 		v := IssueView{Issue: n, Period: PeriodTotal, Jobs: a.jobs, State: fmt.Sprintf("%s:%s %s", a.latest.Stage, a.latest.Role, a.latest.Status)}
-		// Running jobs change cost as steps end without touching the job row,
-		// so a running job's issue is never served from the cache.
-		cacheable := a.latest.Status != state.StatusRunning
-		t.mu.Lock()
-		c, hit := t.cache[n]
-		t.mu.Unlock()
-		if cacheable && hit && c.key == a.key {
-			v.CostUSD = c.total
-		} else {
-			usage, err := t.s.State.IssueUsage(ctx, n)
-			if err != nil {
-				fail(fmt.Sprintf("issue usage #%d", n), err)
-			} else {
-				v.CostUSD = sumCost(usage)
-				if cacheable {
-					t.mu.Lock()
-					t.cache[n] = cachedUsage{key: a.key, total: v.CostUSD}
-					t.mu.Unlock()
-				}
-			}
-		}
+		v.CostUSD = t.issueCost(ctx, n, a.key, a.latest.Status != state.StatusRunning, fail)
 		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Issue < out[j].Issue })
+	return out
+}
+
+// issueCost is the issue's total cost, served from the cache when cacheable
+// (running jobs change cost without touching the job row) and key matches.
+func (t *Taker) issueCost(ctx context.Context, n int, key string, cacheable bool, fail func(string, error)) *float64 {
+	t.mu.Lock()
+	c, hit := t.cache[n]
+	t.mu.Unlock()
+	if cacheable && hit && c.key == key {
+		return c.total
+	}
+	usage, err := t.s.State.IssueUsage(ctx, n)
+	if err != nil {
+		fail(fmt.Sprintf("issue usage #%d", n), err)
+		return nil
+	}
+	total := sumCost(usage)
+	if cacheable {
+		t.mu.Lock()
+		t.cache[n] = cachedUsage{key: key, total: total}
+		t.mu.Unlock()
+	}
+	return total
+}
+
+// finishedViews lists issues whose latest job ended done within the window
+// (ended is already limited to it), newest first. An issue with a running job
+// is not finished. The cost of an issue already in today is taken from it, so
+// the shared cost cache is not keyed by two different job sets.
+func (t *Taker) finishedViews(ctx context.Context, running, ended []state.Job, today []IssueView, fail func(string, error)) []FinishedView {
+	type agg struct {
+		jobs   int
+		latest state.Job
+		key    string
+	}
+	by := map[int]*agg{}
+	add := func(j state.Job) {
+		if j.Issue == 0 {
+			return
+		}
+		a := by[j.Issue]
+		if a == nil {
+			a = &agg{}
+			by[j.Issue] = a
+		}
+		a.jobs++
+		if j.UpdatedAt.After(a.latest.UpdatedAt) || a.latest.ID == "" {
+			a.latest = j
+		}
+		a.key += fmt.Sprintf("%s@%d;", j.ID, j.UpdatedAt.UnixNano())
+	}
+	for _, j := range ended {
+		add(j)
+	}
+	for _, j := range running {
+		add(j)
+	}
+	known := map[int]*float64{}
+	for _, v := range today {
+		known[v.Issue] = v.CostUSD
+	}
+	var out []FinishedView
+	for n, a := range by {
+		if a.latest.Status != state.StatusDone {
+			continue
+		}
+		cost, ok := known[n]
+		if !ok {
+			cost = t.issueCost(ctx, n, a.key, true, fail)
+		}
+		out = append(out, FinishedView{Issue: n, Jobs: a.jobs, EndedAt: a.latest.EndedAt,
+			State:   fmt.Sprintf("%s:%s %s", a.latest.Stage, a.latest.Role, a.latest.Status),
+			CostUSD: cost})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].EndedAt.Equal(out[j].EndedAt) {
+			return out[i].EndedAt.After(out[j].EndedAt)
+		}
+		return out[i].Issue < out[j].Issue
+	})
 	return out
 }
 

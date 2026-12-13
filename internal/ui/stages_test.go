@@ -46,6 +46,7 @@ func busyStages() snapshot.Snapshot {
 	}
 	s.PRHolds = []snapshot.PRHold{{PR: 643, Loop: "merger", Reason: "checks_pending", Block: &snapshot.BlockReason{Code: snapshot.BlockChecksPending, Text: "checks not passed", Clear: "wait"}}}
 	s.Issues = []snapshot.IssueView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2}}
+	s.Finished = []snapshot.FinishedView{{Issue: 538, State: "merger:merger done", Jobs: 2, CostUSD: &c2, EndedAt: t0.Add(-2*time.Hour - 5*time.Minute)}}
 	s.Open = []snapshot.OpenIssue{{Number: 538, Title: "docs: github/query"}, {Number: 700, Title: "retry the webhook"}, {Number: 701, Title: "docs: view 2"}}
 	return s
 }
@@ -95,7 +96,7 @@ func TestStagesBreakpoints(t *testing.T) {
 			t.Errorf("w=%d: want %q in\n%s", c.w, c.want, out)
 		}
 	}
-	if out := ansi.Strip(Render(stagesModel(139, 40, busyStages()))); strings.Contains(out, "Done (today)") && strings.Count(strings.Split(out, "\n")[3], "┏")+strings.Count(strings.Split(out, "\n")[3], "┌") > 2 {
+	if out := ansi.Strip(Render(stagesModel(139, 40, busyStages()))); strings.Contains(out, "Done · 24h") && strings.Count(strings.Split(out, "\n")[3], "┏")+strings.Count(strings.Split(out, "\n")[3], "┌") > 2 {
 		t.Error("139 columns must stack two per row")
 	}
 	if out := ansi.Strip(Render(stagesModel(160, 40, busyStages()))); !strings.Contains(strings.Split(out, "\n")[2], "Merge") {
@@ -715,5 +716,36 @@ func TestStagesPendingCards(t *testing.T) {
 		if got := ordinal(i + 1); got != strconv.Itoa(i+1)+w[len(w)-2:] {
 			t.Errorf("ordinal(%d) = %q", i+1, got)
 		}
+	}
+}
+
+func TestDoneColumnRolling24h(t *testing.T) {
+	if stageNames[stDone] != "Done · 24h" || stageShort[stDone] != "24h" {
+		t.Errorf("names = %q, %q", stageNames[stDone], stageShort[stDone])
+	}
+	s := idleStages()
+	cost := 0.5
+	s.Finished = []snapshot.FinishedView{
+		{Issue: 1, State: "worker:engineer done", Jobs: 1, CostUSD: &cost, EndedAt: s.TakenAt.Add(-59 * time.Minute)},
+		{Issue: 2, State: "worker:engineer done", Jobs: 2, EndedAt: s.TakenAt.Add(-2 * time.Hour)},
+		{Issue: 3, State: "merger:merger done", Jobs: 1, CostUSD: &cost, EndedAt: s.TakenAt.Add(-23*time.Hour - 59*time.Minute)},
+		{Issue: 4, State: "merger:merger done", Jobs: 1, EndedAt: s.TakenAt.Add(time.Minute)}, // clock skew
+	}
+	cards := buildStages(s, s.TakenAt)[stDone].Cards
+	want := []struct {
+		issue int
+		state string
+		nilC  bool
+	}{{1, "59m 0s ago", false}, {2, "2h 0m ago", true}, {3, "23h 59m ago", false}, {4, "0s ago", true}}
+	if len(cards) != len(want) {
+		t.Fatalf("cards = %d, want %d", len(cards), len(want))
+	}
+	for i, w := range want {
+		if cards[i].Issue != w.issue || cards[i].State != w.state || (cards[i].Cost == nil) != w.nilC {
+			t.Errorf("card %d = %+v, want %+v", i, cards[i], w)
+		}
+	}
+	if n := len(buildStages(idleStages(), idleStages().TakenAt)[stDone].Cards); n != 0 {
+		t.Errorf("empty snapshot has %d done cards", n)
 	}
 }
