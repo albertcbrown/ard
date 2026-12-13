@@ -25,3 +25,23 @@ for g in rails pg puma bootsnap rspec-rails; do
     "https://rubygems.org/api/v1/versions/$g/latest.json" | jq . > "$here/rubygems/$g.json.new"
   mv "$here/rubygems/$g.json.new" "$here/rubygems/$g.json"
 done
+
+# JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
+# `pnpm outdated --format json` and `yarn outdated --json` output for a project
+# with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no
+# node_modules). The undeclared `ms` entry in pnpm-outdated.json is added by
+# hand for the test that ignores names the manifest does not declare; it is
+# re-added here. Both tools exit 1 when something is outdated.
+js=$(mktemp -d)
+trap 'rm -rf "$js"' EXIT
+export HOME=$js npm_config_cache=$js/cache npm_config_store_dir=$js/store YARN_CACHE_FOLDER=$js/yarn
+mkdir "$js/pnpm" "$js/yarn"
+for d in pnpm yarn; do
+  printf '{"name":"fixture","version":"1.0.0","private":true,"dependencies":{"left-pad":"1.0.0","semver":"^6.0.0"}}\n' > "$js/$d/package.json"
+done
+(cd "$js/pnpm" && pnpm install --lockfile-only --ignore-scripts >&2 &&
+  { pnpm outdated --format json > out.json || [ $? -eq 1 ]; })
+jq '. + {ms: {current: "1.0.0", latest: "2.1.3", wanted: "1.0.0", isDeprecated: false, dependencyType: "dependencies"}}' \
+  "$js/pnpm/out.json" > "$here/npm/pnpm-outdated.json"
+(cd "$js/yarn" && yarn install --ignore-scripts >&2 && rm -rf node_modules &&
+  { yarn outdated --json > "$here/npm/yarn-outdated.ndjson" || [ $? -eq 1 ]; })
