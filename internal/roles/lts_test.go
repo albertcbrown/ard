@@ -261,6 +261,7 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	gems, _ := filepath.Abs(filepath.Join("testdata", "lts", "rubygems"))
 	pypi, _ := filepath.Abs(filepath.Join("testdata", "lts", "pypi"))
 	maven, _ := filepath.Abs(filepath.Join("testdata", "lts", "maven"))
+	crates, _ := filepath.Abs(filepath.Join("testdata", "lts", "crates"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -291,6 +292,14 @@ case $url in
     if [ "$g" = "${CURL_EMPTY:-}" ]; then : > "$out"; printf 200; exit 0; fi
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + maven + `/$g.xml" ]; then printf 404; exit 0; fi
     cp "` + maven + `/$g.xml" "$out"
+    printf 200
+    exit 0 ;;
+  https://index.crates.io/*)
+    g=${url##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + crates + `/$g" ]; then printf 404; exit 0; fi
+    cp "` + crates + `/$g" "$out"
     printf 200
     exit 0 ;;
 esac
@@ -1760,6 +1769,235 @@ func TestLtsScanJava(t *testing.T) {
 		_, _, code := newLtsEnv(t, false).run(t, map[string]string{"pom.xml": pom})
 		if code != 2 {
 			t.Errorf("code %d, want 2", code)
+		}
+	})
+}
+
+// cargoDeps runs cargodeps.jq over a fixture manifest and optional lockfile.
+func cargoDeps(t *testing.T, dir, path, manifest, lock string) ([]string, error) {
+	t.Helper()
+	toJSON := func(name string) string {
+		if name == "" {
+			return writeTemp(t, "lock.json", "{}")
+		}
+		out, err := exec.Command("yq", "-p", "toml", "-o", "json", ".", filepath.Join("testdata", "lts", "cargo", name)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, name+".json", string(out))
+	}
+	return ltsJQ(t, "cargodeps.jq", "--arg", "dir", dir, "--arg", "path", path,
+		"--slurpfile", "m", toJSON(manifest), "--slurpfile", "lock", toJSON(lock))
+}
+
+func TestLtsCargodepsGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	got, err := cargoDeps(t, ".", "Cargo.toml", "single.Cargo.toml", "single.Cargo.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`{"dir":".","path":"Cargo.toml","package":"cc","req":"1.0","current":"1.0.80"}`,
+		`{"skip":"Cargo.toml: skipping gitdep: path/git dependency"}`,
+		`{"skip":"Cargo.toml: skipping libc: path/git dependency"}`,
+		`{"skip":"Cargo.toml: skipping local: path/git dependency"}`,
+		`{"dir":".","path":"Cargo.toml","package":"log","req":"0.4","current":"0.4.35"}`,
+		`{"dir":".","path":"Cargo.toml","package":"rand","req":"0.8","current":"0.8.5"}`,
+		`{"dir":".","path":"Cargo.toml","package":"serde","req":"1.0","current":"1.0.100"}`,
+		`{"dir":".","path":"Cargo.toml","package":"tokio","req":"1.0","current":"1.54.2"}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+	// No lock: the requirement is the current version; workspace = true is dropped.
+	got, err = cargoDeps(t, "crates/a", "crates/a/Cargo.toml", "member.Cargo.toml", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(got, "\n")
+	for _, w := range []string{`"package":"rand","req":"0.7","current":"0.7"`, `"package":"cc","req":"=1.0.84","current":"1.0.84"`, `"package":"tokio","req":"1","current":"1"`, "skipping shared", "skipping gitdep"} {
+		if !strings.Contains(j, w) {
+			t.Errorf("missing %s in %s", w, j)
+		}
+	}
+	if strings.Contains(j, `"package":"serde"`) {
+		t.Errorf("workspace = true must be dropped: %s", j)
+	}
+	got, err = cargoDeps(t, ".", "Cargo.toml", "workspace.Cargo.toml", "")
+	if err != nil || len(got) != 3 || !strings.Contains(got[0], `"package":"log"`) {
+		t.Errorf("workspace root: %v %v", got, err)
+	}
+	for _, f := range []string{"registry.Cargo.toml", "badname.Cargo.toml"} {
+		if _, err := cargoDeps(t, ".", "Cargo.toml", f, ""); err == nil {
+			t.Errorf("%s must fail", f)
+		}
+	}
+}
+
+func TestLtsCargoGolden(t *testing.T) {
+	needTools(t, "jq")
+	idx := map[string][]json.RawMessage{}
+	for _, n := range []string{"serde", "rand", "log", "cc", "tokio"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "crates", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			idx[n] = append(idx[n], json.RawMessage(l))
+		}
+	}
+	ib, _ := json.Marshal(idx)
+	ip := writeTemp(t, "idx.json", string(ib))
+	run := func(pkg, req, cur string) ([]string, error) {
+		d := writeTemp(t, "deps.jsonl", fmt.Sprintf(`{"dir":".","path":"Cargo.toml","package":%q,"req":%q,"current":%q}`+"\n", pkg, req, cur))
+		return ltsJQ(t, "cargo.jq", "--slurpfile", "deps", d, "--slurpfile", "idx", ip)
+	}
+	for _, c := range []struct{ pkg, req, cur, want string }{
+		// 1.0.229 is yanked: the latest release is 1.0.230.
+		{"serde", "1.0", "1.0.100", `"latest":"1.0.230","major":false,"blocked":false`},
+		{"serde", "0.9", "0.9.15", `"latest":"1.0.230","major":true,"blocked":true`},
+		// 0.x: a new minor is a major; the 0.10.0-rc pre-releases are ignored.
+		{"rand", "0.8", "0.8.5", `"latest":"0.10.5","major":true,"blocked":true`},
+		{"rand", "0.10", "0.10.0", `"latest":"0.10.5","major":false,"blocked":false`},
+		{"cc", "=1.0.84", "1.0.84", `"latest":"1.14.0","major":false,"blocked":true`},
+		{"cc", "1.0", "1.0", `"latest":"1.14.0","major":false,"blocked":false`},
+		{"tokio", "1", "1", `"latest":"1.54.2","major":false,"blocked":false`},
+		{"tokio", ">=1, <2", "1.0.0", `"latest":"1.54.2","major":false,"blocked":false`},
+		{"tokio", "~1.2", "1.2.0", `"blocked":true`},
+		{"tokio", "weird?", "1.2.0", `"blocked":false`},
+	} {
+		got, err := run(c.pkg, c.req, c.cur)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%s %s: got %v, %v; want %s", c.pkg, c.req, got, err, c.want)
+		}
+	}
+	if got, err := run("log", "0.4", "0.4.35"); err != nil || len(got) != 0 {
+		t.Errorf("up to date: %v %v", got, err)
+	}
+	if _, err := run("unknown", "1", "1.0.0"); err == nil {
+		t.Error("a crate missing from the index must fail")
+	}
+	// Synthetic: 1.x -> 2.x is major; 0.0.x patch bump is major; only yanked or pre-release fails.
+	syn := writeTemp(t, "syn.json", `{"a":[{"vers":"2.0.0","yanked":false},{"vers":"3.0.0","yanked":true},{"vers":"4.0.0-beta.1","yanked":false}],
+	  "b":[{"vers":"0.0.4","yanked":false}],"c":[{"vers":"1.0.0-rc.1","yanked":false}]}`)
+	for _, c := range []struct{ pkg, cur, want string }{
+		{"a", "1.5.0", `"latest":"2.0.0","major":true`}, {"b", "0.0.3", `"latest":"0.0.4","major":true`}, {"c", "0.1.0", ""},
+	} {
+		d := writeTemp(t, "d.jsonl", fmt.Sprintf(`{"dir":".","path":"Cargo.toml","package":%q,"req":"*","current":%q}`+"\n", c.pkg, c.cur))
+		got, err := ltsJQ(t, "cargo.jq", "--slurpfile", "deps", d, "--slurpfile", "idx", syn)
+		if c.want == "" {
+			if err == nil {
+				t.Errorf("%s: want an error, got %v", c.pkg, got)
+			}
+			continue
+		}
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%s: %v %v", c.pkg, got, err)
+		}
+	}
+	skip := writeTemp(t, "skip.jsonl", `{"skip":"x: skipping y"}`+"\n")
+	if got, err := ltsJQ(t, "cargo.jq", "--slurpfile", "deps", skip, "--slurpfile", "idx", ip); err != nil || len(got) != 1 {
+		t.Errorf("skip passthrough: %v %v", got, err)
+	}
+}
+
+func TestLtsScanRust(t *testing.T) {
+	needTools(t, "jq", "yq")
+	cg := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "cargo", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	type fnd struct{ Severity, Title, Group, Body string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group, f.Body}
+		}
+		return m, errs
+	}
+	t.Run("single crate", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, errs := scan(t, map[string]string{"Cargo.toml": cg("single.Cargo.toml"), "Cargo.lock": cg("single.Cargo.lock")}, "CURL_LOG="+log)
+		if len(got) != 3 {
+			t.Fatalf("got %v", got)
+		}
+		if s := got["outdated:cargo:.:serde"]; s.Severity != "low" || s.Group != "cargo:." || s.Title != "serde 1.0.100 → 1.0.230 (Cargo.toml)" {
+			t.Errorf("serde: %+v", s)
+		}
+		if r := got["outdated:cargo:.:rand"]; r.Severity != "medium" || !strings.Contains(r.Body, "blocks") {
+			t.Errorf("rand: %+v", r)
+		}
+		if !strings.Contains(errs, "skipping local") || !strings.Contains(errs, "skipping gitdep") {
+			t.Errorf("stderr: %s", errs)
+		}
+		b, _ := os.ReadFile(log)
+		for _, u := range []string{"https://index.crates.io/se/rd/serde\n", "https://index.crates.io/3/l/log\n", "https://index.crates.io/2/cc\n", "https://index.crates.io/ra/nd/rand\n", "https://index.crates.io/to/ki/tokio\n"} {
+			if !strings.Contains(string(b), u) {
+				t.Errorf("missing request %s in %s", u, b)
+			}
+		}
+	})
+	t.Run("workspace", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, map[string]string{
+			"Cargo.toml":            cg("workspace.Cargo.toml"),
+			"Cargo.lock":            cg("single.Cargo.lock"),
+			"crates/a/Cargo.toml":   cg("member.Cargo.toml"),
+			"vendor/x/Cargo.toml":   cg("registry.Cargo.toml"),
+			"testdata/x/Cargo.toml": cg("registry.Cargo.toml"),
+		}, "CURL_LOG="+log)
+		for _, fp := range []string{"outdated:cargo:.:serde", "outdated:cargo:crates/a:rand", "outdated:cargo:crates/a:cc"} {
+			if _, ok := got[fp]; !ok {
+				t.Errorf("missing %s in %v", fp, got)
+			}
+		}
+		if _, ok := got["outdated:cargo:crates/a:serde"]; ok {
+			t.Error("workspace = true must not produce a finding")
+		}
+		if g := got["outdated:cargo:crates/a:rand"]; g.Group != "cargo:crates/a" || g.Severity != "medium" || g.Title != "rand 0.8.5 → 0.10.5 (crates/a/Cargo.toml)" {
+			t.Errorf("member rand: %+v", g)
+		}
+		b, _ := os.ReadFile(log)
+		if n := strings.Count(string(b), "/serde\n"); n != 1 {
+			t.Errorf("serde fetched %d times", n)
+		}
+	})
+	fails := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"index 404", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_404=serde"}},
+		{"index 500", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_500=serde"}},
+		{"curl fails", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_FAIL=1"}},
+		{"bad index body", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_BADJSON=log"}},
+		{"unparsable manifest", map[string]string{"Cargo.toml": "[dependencies\nx = \n"}, nil},
+		{"alternate registry", map[string]string{"Cargo.toml": cg("registry.Cargo.toml")}, nil},
+		{"invalid crate name", map[string]string{"Cargo.toml": cg("badname.Cargo.toml")}, nil},
+	}
+	for _, c := range fails {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
+			}
+		})
+	}
+	t.Run("missing yq", func(t *testing.T) {
+		out, _, code := newLtsEnv(t, false).run(t, map[string]string{"Cargo.toml": cg("single.Cargo.toml")})
+		if code != 2 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
 		}
 	})
 }

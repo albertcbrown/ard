@@ -55,6 +55,15 @@ for spec in com/google/guava/guava org/apache/commons/commons-lang3 org/slf4j/sl
   mv "$here/maven/${spec##*/}.xml.new" "$here/maven/${spec##*/}.xml"
 done
 
+# crates.io sparse index in crates/ (see CAPTURE.md): each line of the response
+# reduced to {name, vers, yanked}, so the fixtures stay small.
+mkdir -p "$here/crates"
+for spec in se/rd/serde ra/nd/rand 3/l/log 2/cc to/ki/tokio; do
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://index.crates.io/$spec" | jq -c '{name, vers, yanked}' > "$here/crates/${spec##*/}.new"
+  mv "$here/crates/${spec##*/}.new" "$here/crates/${spec##*/}"
+done
+
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
 # `pnpm outdated --format json` and `yarn outdated --json` output for a project
 # with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no
