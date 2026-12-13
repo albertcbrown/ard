@@ -271,7 +271,8 @@ func (d *DryRun) Commit(ctx context.Context, op CommitOp) (CommitResult, error) 
 		sort.Strings(paths)
 	}
 	h := sha1.New() //nolint:gosec
-	fmt.Fprintf(h, "%s\x00%s\x00%s", op.Dir, op.Message, strings.Join(paths, "\x00"))
+	// hash.Hash writes never return an error.
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s", op.Dir, op.Message, strings.Join(paths, "\x00"))
 	sha := hex.EncodeToString(h.Sum(nil))
 	p := map[string]any{"dir": op.Dir, "message": d.r(op.Message), "author": op.Author.Name + " <" + op.Author.Email + ">", "staged": paths}
 	if _, err := d.emit(ctx, "Commit", op.Dir, p, false, func(int) map[string]any { return map[string]any{"sha": sha} }); err != nil {
