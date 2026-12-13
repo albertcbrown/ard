@@ -1,13 +1,17 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This stage changes the help screens, footers and toasts in internal/ui so they show the keys from the effective key map rather than fixed key names. The request is clear, but the code has no effective key map to read yet: there is no action registry, no keyboard config block and no config.local.yaml loading. It waits for the earlier stages of the #795 split.
+This stage makes the TUI help screens, footers and key-naming toasts and prompts show keys from the effective key map instead of fixed key names. The earlier stages it waited for have now landed: internal/keymap exists, internal/config/keyboard.go loads the keyboard block and config.local.yaml, and the stage-3 handler moves are merged. So it is no longer blocked and goes to the engineer for a plan.
 
 ## Routing
-None until it is unblocked. After that, route it to triage:engineer with worker engineer. The change stays inside the UI package and its golden tests, and #795 already settles the design.
+- triage:engineer: list every help, footer, toast and prompt string that names a key, map each one to its action, and plan the remapped-config goldens (repo file and local file) while keeping the existing goldens and footer width tests unchanged.
+- worker engineer: changes to internal/ui plus golden tests. This is the only worker role.
 
 ## Open issues
-- Waits for #865 (action registry) and #866 (keyboard config block and config.local.yaml) to merge.
-- The stage-3 handler stages (#867 to #870) should probably land first too. Help and footers read the same action names those stages wire up, so doing this one last keeps golden-test churn and merge conflicts small.
+- Since the last triage the issue body was edited. The edit adds the owner decision on config.local.yaml, which matches the code already on main, so routing stays the same.
+- Open issues 901, 902 and 903 also plan edits to internal/ui/help.go, keys.go, detail.go and jobpage.go. Expect merge conflicts or golden churn, whichever lands second. Sequence them if that matters.
+- The repo only has triage:engineer, so no separate product or design review covers the user-visible help text. The design in 795 already defines that text.
