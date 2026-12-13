@@ -773,7 +773,6 @@ func TestLtsScanJS(t *testing.T) {
 		{"exit 0 with non-JSON", map[string]string{"package.json": pj, "yarn.lock": "x"}, []string{"JS_BAD0=1"}, 1},
 		{"unexpected shape", map[string]string{"package.json": pj, "pnpm-lock.yaml": "x"}, []string{"JS_SHAPE=1"}, 1},
 		{"registry 401", map[string]string{"package.json": pj}, []string{"NPM_FAIL=1"}, 1},
-		{"unknown package 404", map[string]string{"package.json": `{"dependencies":{"nonexistent-pkg":"1.0.0"}}`}, nil, 1},
 		{"unparsable package.json", map[string]string{"package.json": "{"}, nil, 1},
 	}
 	for _, c := range fail {
@@ -784,6 +783,12 @@ func TestLtsScanJS(t *testing.T) {
 			}
 		})
 	}
+	t.Run("unknown package 404 is skipped", func(t *testing.T) {
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{"package.json": `{"dependencies":{"nonexistent-pkg":"1.0.0"}}`})
+		if code != 0 || out != "" || !strings.Contains(errs, "lts: skip npm view nonexistent-pkg: not found") {
+			t.Errorf("code %d out %q err %s", code, out, errs)
+		}
+	})
 	t.Run("missing tools exit 2", func(t *testing.T) {
 		for tool, files := range map[string]map[string]string{
 			"npm":  {"package.json": pj},

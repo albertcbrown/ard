@@ -177,6 +177,10 @@ jsrun() {
   [ "$rc" -le "$maxrc" ] || bad=1
   [ "$rc" = 0 ] || [ -s "$out" ] || bad=1
   [ ! -s "$out" ] || jq . "$out" >/dev/null 2>&1 || bad=1
+  if [ "$bad" = 1 ] && [ "${js404:-}" = 1 ] && grep -q E404 "$tmp/js.err" "$out" 2>/dev/null; then
+    echo "lts: skip $label: not found in the registry" >&2
+    return 1
+  fi
   [ "$bad" = 0 ] || die "$label failed (exit $rc): $(head -n 1 "$tmp/js.err" | cut -c1-300)"
 }
 
@@ -239,8 +243,12 @@ while IFS= read -r f; do
         name=$(printf '%s' "$row" | jq -r .name)
         cur=$(printf '%s' "$row" | jq -r .current)
         range=$(printf '%s' "$row" | jq -r .range)
-        jsrun 0 "npm view $name" "$tmp/neutral" "$tmp/js.latest" npm view "$name" dist-tags.latest --json
-        jsrun 0 "npm view $name@$range" "$tmp/neutral" "$tmp/js.wanted" npm view "$name@$range" version --json
+        # A package the registry does not know (private, unpublished) is skipped;
+        # every other failure still ends the scan.
+        js404=1
+        jsrun 0 "npm view $name" "$tmp/neutral" "$tmp/js.latest" npm view "$name" dist-tags.latest --json || { js404=; continue; }
+        jsrun 0 "npm view $name@$range" "$tmp/neutral" "$tmp/js.wanted" npm view "$name@$range" version --json || { js404=; continue; }
+        js404=
         jq -c -n --arg name "$name" --arg cur "$cur" --slurpfile l "$tmp/js.latest" --slurpfile w "$tmp/js.wanted" \
           '{name: $name, current: $cur, latest: ($l[0] // ""), wanted: (($w[0] // "") | if type == "array" then (last // "") else . end)}' \
           >> "$tmp/js.$nj.rows" || die "unexpected npm view output for $name"

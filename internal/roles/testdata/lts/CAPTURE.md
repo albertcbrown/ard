@@ -34,10 +34,10 @@ Download URL: `https://github.com/mikefarah/yq/releases/download/v4.54.3/<asset>
 
 ## JavaScript / TypeScript fixtures (`npm/`)
 
-- `pnpm-outdated.json` and `yarn-outdated.ndjson` are real outputs of `pnpm outdated --format json` (pnpm 12.28.0) and `yarn outdated --json` (yarn 1.22.22) on 2026-12-13, run without `node_modules` in a project with `left-pad@1.0.0` and `semver@^6.0.0`, so the tools do work from the lockfile alone. An undeclared `ms` entry was added by hand to test that names the manifest does not declare are ignored.
+- `pnpm-outdated.json` and `yarn-outdated.ndjson` are real outputs of `pnpm outdated --format json` (pnpm 12.28.0; the image pins v12.24.0, and the JSON shape, `current`/`wanted`/`latest` per name, is the same in both, so the fixture was not recaptured) and `yarn outdated --json` (yarn 1.22.22) on 2026-12-13, run without `node_modules` in a project with `left-pad@1.0.0` and `semver@^6.0.0`, so the tools do work from the lockfile alone. An undeclared `ms` entry was added by hand to test that names the manifest does not declare are ignored.
 - `npm outdated --json` is NOT used: without `node_modules` it omits `current` and skipped `semver` entirely in the same run. For npm projects the scanner reads the installed version from `package-lock.json` and asks the registry with `npm view <pkg> dist-tags.latest --json` and `npm view <pkg>@<range> version --json` (the last element is the version the range allows).
 - `registry.json` is hand-written: for each package, the `latest` dist-tag and the `wanted` result (a string, or an array as npm prints for several matches) that the fake `npm view` in `internal/roles/lts_test.go` serves. `package-lock.json` is a hand-written lockfile v3 in the documented shape.
-- A real capture is optional: rerun the commands above in a small project and review the diff by hand.
+- `make lts-fixtures` (`regen.sh`) also regenerates `pnpm-outdated.json` and `yarn-outdated.ndjson` with the pinned tools (re-adding the hand-written `ms` entry). Review every diff by hand. `registry.json` and `package-lock.json` stay hand-written.
 
 ## Node.js, pnpm and yarn pins (for `scanners/lts/Dockerfile`)
 
