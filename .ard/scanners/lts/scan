@@ -13,9 +13,37 @@
 #   - stderr is the job log: tool versions, one line per skipped reference,
 #     final count.
 #
-# Tools (pinned in ./Dockerfile): jq, curl, and yq only when a Chart.yaml
-# exists. Network: https://endoflife.date/api/v1/products/<slug>, slugs from
-# products.json only. Exit codes: 0 success, 1 failure, 2 a required tool is
+# It also reports outdated direct dependencies per language (outdated.jq is
+# shared; gomod.jq parses Go): one finding per outdated direct Go module per
+# go.mod directory, fingerprint outdated:go:<dir>:<module>, severity low (go
+# list -u only reports same-major updates).
+#
+# JavaScript / TypeScript works the same way (npm.jq, npmlock.jq): outdated direct
+# dependencies of each package.json directory, severity medium when a newer major
+# exists, fingerprint outdated:npm:<dir>:<package>. npm, pnpm and yarn classic are
+# supported; yarn berry and bun are skipped with a stderr line.
+# Ruby: gemlock.jq reads each Gemfile.lock as text (the Gemfile is Ruby code and
+# is never evaluated; bundle is not used) and rubygems.jq compares the direct
+# gems with one rubygems.org latest.json answer per distinct gem; severity
+# medium on a new major. git/path gems are skipped with a stderr line.
+#
+# Python: pymanifest.jq reads requirements*.txt, pyproject.toml (PEP 621, Poetry,
+# PDM, uv) and Pipfile as data (TOML through yq; setup.py and build backends are
+# never run, nothing is installed), pylock.jq reads the lockfile next to it
+# (uv.lock, poetry.lock, pdm.lock, Pipfile.lock) and pypi.jq compares the direct
+# dependencies with one pypi.org JSON answer per distinct name, ignoring
+# pre-releases and yanked releases; without a lockfile or == pin the range's
+# lower bound is the current version and the finding body says so. A private
+# package index fails the run.
+#
+# Tools (pinned in ./Dockerfile): jq, curl, yq only when a Chart.yaml, pyproject.toml or Pipfile exists,
+# go (from the base image) only when a go.mod exists, and npm (with node), pnpm
+# or yarn only when a package.json needs them. Network:
+# https://endoflife.date/api/v1/products/<slug>, slugs from products.json
+# only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
+# yarn (no credentials, scripts off, caches in the temp dir);
+# https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems;
+# https://pypi.org/pypi/<name>/json for direct Python packages. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -40,13 +68,19 @@ esac
 # 1. Manifests. Symlinks are not followed.
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
   -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
-  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \) -print > "$tmp/files.raw" \
+  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
+  -o -name Gemfile -o -name Gemfile.lock \
+  -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \) -print > "$tmp/files.raw" \
   || die "find failed"
 LC_ALL=C sort "$tmp/files.raw" > "$tmp/files.txt"
 
 need jq
 need curl
-if grep -q '/Chart\.yaml$' "$tmp/files.txt"; then need yq; fi
+if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile)$' "$tmp/files.txt"; then need yq; fi
+if grep -q '/go\.mod$' "$tmp/files.txt"; then
+  need go
+  echo "lts: $(go version 2>&1 | head -n 1)" >&2
+fi
 echo "lts: $(jq --version 2>&1 | head -n 1)" >&2
 
 # 2. inputs.jsonl, one record per manifest.
@@ -65,6 +99,9 @@ while IFS= read -r f; do
           '{kind: "helmvalues", path: $path, json: $j[0]}' >> "$tmp/inputs.jsonl" || die "cannot read $vals"
       fi
       continue ;;
+    Gemfile) continue ;;
+    Gemfile.lock) continue ;;
+    Pipfile|pyproject.toml|requirements*.txt) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -101,6 +138,266 @@ jq -c -n --arg today "$today" --slurpfile refs "$tmp/refs.jsonl" --slurpfile api
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/eol.jsonl" >&2 || die "split failed"
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/refs.jsonl" >&2 || die "split failed"
 jq -c 'select(.fingerprint != null)' "$tmp/eol.jsonl" > "$tmp/out.jsonl" || die "split failed"
+
+# 6. Outdated direct Go modules, one `go list` per go.mod directory. go list
+# runs no project code. The caller's GOFLAGS, GOPRIVATE and GONOSUMDB are
+# replaced so a repository cannot steer the tool or skip the checksum database;
+# caches live in the temp dir; GOTOOLCHAIN=local forbids toolchain downloads.
+# A read-only worktree is fine: go.mod is only read when go list does not need
+# to update it, otherwise the run fails closed.
+: > "$tmp/deps.jsonl"
+n=0
+while IFS= read -r f; do
+  case $f in */go.mod) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  n=$((n + 1))
+  ( cd "$d" && env -u GOPRIVATE -u GONOSUMDB -u GONOSUMCHECK -u GOINSECURE -u GOFLAGS \
+      GOFLAGS=-mod=mod GOMODCACHE="$tmp/gomod" GOCACHE="$tmp/gocache" GOTOOLCHAIN=local \
+      GOPROXY="${GOPROXY:-https://proxy.golang.org}" GOSUMDB=sum.golang.org \
+      go list -u -m -json all > "$tmp/golist.$n" 2> "$tmp/golist.err" ) \
+    || die "go list failed in $d: $(head -n 1 "$tmp/golist.err" | cut -c1-300)"
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile gl "$tmp/golist.$n" -f "$dir/gomod.jq" >> "$tmp/deps.jsonl" \
+    || die "cannot parse go list output for $p"
+done < "$tmp/files.txt"
+# 7. Outdated direct JavaScript / TypeScript dependencies, per package.json
+# directory (each workspace member is its own manifest). The package manager
+# comes from the nearest lockfile in the directory or an ancestor inside the
+# repository: package-lock.json / npm-shrinkwrap.json -> npm, pnpm-lock.yaml ->
+# pnpm, yarn.lock -> yarn classic. Yarn berry (.yarnrc.yml) and bun are skipped
+# with a stderr line, not a failure. Nothing is installed and no lifecycle
+# script runs: scripts are disabled, project .pnpmfile.cjs and .yarnrc (yarn-path)
+# are ignored, and corepack is unused. npm: `npm outdated` needs node_modules
+# to see the installed version, so the installed version is read from
+# package-lock.json and only registry metadata comes from `npm view`, run in an
+# empty directory so a project .npmrc is not read. Without any lockfile the
+# declared range is compared with the registry's latest. Tools exit 1 when
+# something is outdated: 0 or 1 with JSON on stdout is accepted, anything else
+# fails the run.
+jsenv() {
+  env -u NPM_TOKEN -u NODE_AUTH_TOKEN -u NPM_CONFIG_USERCONFIG \
+    HOME="$tmp/home" npm_config_cache="$tmp/npm-cache" npm_config_store_dir="$tmp/pnpm-store" \
+    YARN_CACHE_FOLDER="$tmp/yarn-cache" COREPACK_HOME="$tmp/corepack" \
+    npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false \
+    npm_config_update_notifier=false NO_UPDATE_NOTIFIER=1 \
+    npm_config_registry=https://registry.npmjs.org/ npm_config_userconfig="$tmp/npmrc.user" \
+    npm_config_globalconfig="$tmp/npmrc.global" npm_config_manage_package_manager_versions=false \
+    COREPACK_ENABLE_AUTO_PIN=0 CI=true "$@"
+}
+
+# jsrun <max exit> <label> <dir> <out> <cmd...>: run in <dir>, stdout to <out>.
+# Exit codes above <max exit>, and output that is not JSON, fail the run; exit 1
+# without any output does too.
+jsrun() {
+  maxrc=$1 label=$2 wd=$3 out=$4
+  shift 4
+  rc=0
+  ( cd "$wd" && jsenv "$@" > "$out" 2> "$tmp/js.err" ) || rc=$?
+  bad=0
+  [ "$rc" -le "$maxrc" ] || bad=1
+  [ "$rc" = 0 ] || [ -s "$out" ] || bad=1
+  [ ! -s "$out" ] || jq . "$out" >/dev/null 2>&1 || bad=1
+  if [ "$bad" = 1 ] && [ "${js404:-}" = 1 ] && grep -q E404 "$tmp/js.err" "$out" 2>/dev/null; then
+    echo "lts: skip $label: not found in the registry" >&2
+    return 1
+  fi
+  [ "$bad" = 0 ] || die "$label failed (exit $rc): $(head -n 1 "$tmp/js.err" | cut -c1-300)"
+}
+
+# jslock <dir>: sets lockdir and lockfile to the nearest lockfile, or returns 1.
+jslock() {
+  l=$1
+  while :; do
+    for lf in package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb; do
+      if [ -f "$l/$lf" ] && [ ! -L "$l/$lf" ]; then lockdir=$l lockfile=$lf; return 0; fi
+    done
+    [ "$l" != . ] || return 1
+    l=$(dirname -- "$l")
+  done
+}
+
+mkdir -p "$tmp/home" "$tmp/neutral"
+: > "$tmp/npmrc.user"
+: > "$tmp/npmrc.global"
+nj=0
+while IFS= read -r f; do
+  case $f in */package.json) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  nj=$((nj + 1))
+  jq -e 'type == "object"' "$p" >/dev/null 2>&1 || die "cannot parse $p"
+  if jslock "$d"; then
+    case $lockfile in
+      package-lock.json|npm-shrinkwrap.json) mgr=npm ;;
+      pnpm-lock.yaml) mgr=pnpm ;;
+      yarn.lock) mgr=yarn ;;
+      *) echo "lts: skip $p: bun is not supported" >&2; continue ;;
+    esac
+    if [ "$mgr" = yarn ] && [ -f "$lockdir/.yarnrc.yml" ]; then
+      echo "lts: skip $p: yarn berry is not supported" >&2
+      continue
+    fi
+  else
+    mgr=registry lockdir=. lockfile=
+  fi
+  out="$tmp/js.$nj.json"
+  case $mgr in
+    pnpm)
+      need pnpm
+      jsrun 1 "pnpm outdated in $d" "$d" "$out" pnpm outdated --format json --ignore-pnpmfile --registry https://registry.npmjs.org/ ;;
+    yarn)
+      need yarn
+      jsrun 1 "yarn outdated in $d" "$d" "$out" yarn --no-default-rc --ignore-scripts --registry https://registry.npmjs.org/ outdated --json ;;
+    npm|registry)
+      if [ "$mgr" = npm ]; then
+        if [ "$lockdir" = "$d" ]; then rel=; else rel=${d#"$lockdir"/}; [ "$d" != . ] || rel=; fi
+        lj=$lockdir/$lockfile lockless=false
+      else
+        rel= lj=/dev/null lockless=true
+      fi
+      jq -c -n --arg rel "$rel" --argjson lockless "$lockless" --slurpfile m "$p" --slurpfile l "$lj" \
+        -f "$dir/npmlock.jq" > "$tmp/js.$nj.want" || die "cannot read dependencies of $p"
+      : > "$tmp/js.$nj.rows"
+      if [ -s "$tmp/js.$nj.want" ]; then need npm; fi
+      while IFS= read -r row; do
+        name=$(printf '%s' "$row" | jq -r .name)
+        cur=$(printf '%s' "$row" | jq -r .current)
+        range=$(printf '%s' "$row" | jq -r .range)
+        # A package the registry does not know (private, unpublished) is skipped;
+        # every other failure still ends the scan.
+        js404=1
+        jsrun 0 "npm view $name" "$tmp/neutral" "$tmp/js.latest" npm view "$name" dist-tags.latest --json || { js404=; continue; }
+        jsrun 0 "npm view $name@$range" "$tmp/neutral" "$tmp/js.wanted" npm view "$name@$range" version --json || { js404=; continue; }
+        js404=
+        jq -c -n --arg name "$name" --arg cur "$cur" --slurpfile l "$tmp/js.latest" --slurpfile w "$tmp/js.wanted" \
+          '{name: $name, current: $cur, latest: ($l[0] // ""), wanted: (($w[0] // "") | if type == "array" then (last // "") else . end)}' \
+          >> "$tmp/js.$nj.rows" || die "unexpected npm view output for $name"
+      done < "$tmp/js.$nj.want"
+      jq -s 'map({(.name): {current, wanted, latest}}) | add // {}' "$tmp/js.$nj.rows" > "$out" \
+        || die "cannot combine registry data for $p"
+      ;;
+  esac
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile o "$out" --slurpfile m "$p" -f "$dir/npm.jq" >> "$tmp/deps.jsonl" \
+    || die "cannot parse outdated output for $p"
+done < "$tmp/files.txt"
+
+# 8. Outdated direct gems. Gemfile.lock is parsed as text; no Gemfile is read.
+# One rubygems.org request per distinct direct gem; any failure fails the run.
+: > "$tmp/gems.jsonl"
+while IFS= read -r f; do
+  case $f in */Gemfile.lock) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  jq -c -n --arg dir "$d" --arg path "$p" --rawfile text "$p" -f "$dir/gemlock.jq" >> "$tmp/gemlock.jsonl" \
+    || die "cannot parse $p"
+done < "$tmp/files.txt"
+while IFS= read -r f; do
+  case $f in */Gemfile) ;; *) continue ;; esac
+  [ -f "$f.lock" ] || echo "lts: ${f#./}: no Gemfile.lock, skipped" >&2
+done < "$tmp/files.txt"
+if [ -f "$tmp/gemlock.jsonl" ]; then
+  jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/gemlock.jsonl" >&2 || die "split failed"
+  jq -c 'select(.skip == null)' "$tmp/gemlock.jsonl" > "$tmp/gems.jsonl" || die "split failed"
+fi
+mkdir "$tmp/rubygems"
+jq -r '.package' "$tmp/gems.jsonl" | LC_ALL=C sort -u > "$tmp/gemnames.txt"
+echo '{}' > "$tmp/latest.json"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|.*|*[!A-Za-z0-9._-]*) die "invalid gem name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid gem name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 1M \
+    -A ard-lts-scanner -o "$tmp/rubygems/$g.json" -w '%{http_code}' \
+    "https://rubygems.org/api/v1/versions/$g/latest.json") || die "request for gem $g failed"
+  [ "$code" = 200 ] || die "rubygems.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/rubygems/$g.json" >> "$tmp/latest.lines" \
+    || die "rubygems.org response for $g is not JSON"
+done < "$tmp/gemnames.txt"
+if [ -f "$tmp/latest.lines" ]; then
+  jq -s 'add' "$tmp/latest.lines" > "$tmp/latest.json" || die "cannot merge rubygems.org responses"
+fi
+jq -c -n --slurpfile gems "$tmp/gems.jsonl" --slurpfile latest "$tmp/latest.json" -f "$dir/rubygems.jq" >> "$tmp/deps.jsonl" \
+  || die "cannot evaluate outdated gems"
+
+# 9. Outdated direct Python dependencies. Manifests are read as data (TOML via
+# yq, requirements as text); no pip, setup.py or build backend runs. The lock
+# next to a pyproject.toml (uv.lock, poetry.lock, pdm.lock) or Pipfile
+# (Pipfile.lock) supplies the current version; it is only consulted for names
+# the manifest declares. One pypi.org request per distinct normalised name; any
+# failure fails the run.
+: > "$tmp/py.jsonl"
+pn=0
+while IFS= read -r f; do
+  case ${f##*/} in
+    requirements*.txt) kind=requirements ;;
+    pyproject.toml) kind=pyproject ;;
+    Pipfile) kind=pipfile ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  pn=$((pn + 1))
+  if [ "$kind" = requirements ]; then
+    jq -c -R -s --arg dir "$d" --arg path "$p" '{kind: "requirements", dir: $dir, path: $path, text: .}' "$p" \
+      > "$tmp/py.in" || die "cannot read $p"
+  else
+    yq -p toml -o json '.' "$p" > "$tmp/py.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    jq -c --arg kind "$kind" --arg dir "$d" --arg path "$p" '{kind: $kind, dir: $dir, path: $path, json: .}' "$tmp/py.json" \
+      > "$tmp/py.in" || die "cannot read $p"
+  fi
+  jq -c -n --slurpfile in "$tmp/py.in" -f "$dir/pymanifest.jq" > "$tmp/py.$pn.deps" 2> "$tmp/py.err" \
+    || die "cannot read dependencies of $p: $(head -n 1 "$tmp/py.err" | cut -c1-300)"
+  lk= lkind=
+  if [ "$kind" = pyproject ]; then
+    for l in uv.lock poetry.lock pdm.lock; do
+      if [ -f "$d/$l" ] && [ ! -L "$d/$l" ]; then lk=$d/$l lkind=toml; break; fi
+    done
+  elif [ "$kind" = pipfile ] && [ -f "$d/Pipfile.lock" ] && [ ! -L "$d/Pipfile.lock" ]; then
+    lk=$d/Pipfile.lock lkind=pipfile
+  fi
+  if [ -z "$lk" ]; then
+    echo '{}' > "$tmp/py.lock.json"
+  else
+    if [ "$lkind" = toml ]; then
+      yq -p toml -o json '.' "$lk" > "$tmp/py.lock.raw" 2> "$tmp/yq.err" || die "cannot parse $lk: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    else
+      cp "$lk" "$tmp/py.lock.raw" || die "cannot read $lk"
+    fi
+    jq -c -n --arg kind "$lkind" --slurpfile in "$tmp/py.lock.raw" -f "$dir/pylock.jq" > "$tmp/py.lock.json" \
+      || die "cannot parse $lk"
+  fi
+  jq -c --slurpfile lock "$tmp/py.lock.json" \
+    'if .skip != null then . else . + {locked: ($lock[0][.package] // null)} end' "$tmp/py.$pn.deps" >> "$tmp/py.jsonl" \
+    || die "cannot combine $p with its lockfile"
+done < "$tmp/files.txt"
+mkdir "$tmp/pypi"
+jq -r 'select(.skip == null) | .package' "$tmp/py.jsonl" | LC_ALL=C sort -u > "$tmp/pynames.txt"
+echo '{}' > "$tmp/pypi.json"
+: > "$tmp/pypi.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|*-|*[!a-z0-9-]*) die "invalid Python package name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid Python package name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/pypi/$g.json" -w '%{http_code}' \
+    "https://pypi.org/pypi/$g/json") || die "request for Python package $g failed"
+  [ "$code" = 200 ] || die "pypi.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): {releases: (.releases | map_values([.[] | {yanked: (.yanked == true)}]))}}' "$tmp/pypi/$g.json" >> "$tmp/pypi.lines" \
+    || die "pypi.org response for $g is not valid"
+  rm -f "$tmp/pypi/$g.json"
+done < "$tmp/pynames.txt"
+if [ -s "$tmp/pypi.lines" ]; then
+  jq -s 'add' "$tmp/pypi.lines" > "$tmp/pypi.json" || die "cannot merge pypi.org responses"
+fi
+jq -c -n --slurpfile deps "$tmp/py.jsonl" --slurpfile pypi "$tmp/pypi.json" -f "$dir/pypi.jq" > "$tmp/py.out" \
+  || die "cannot evaluate outdated Python packages"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/py.out" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/py.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
+  || die "cannot evaluate outdated dependencies"
 
 echo "lts: $(wc -l < "$tmp/out.jsonl" | tr -d ' ') finding(s)" >&2
 cat "$tmp/out.jsonl"
