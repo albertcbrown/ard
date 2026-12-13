@@ -30,7 +30,7 @@ func VerifyFetched(worktree string, fs []Fetched) ([]Fetched, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFetchedMissing, err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	for i := range out {
 		n := i + 1
 		sum, err := hashLanded(root, out[i].Path)
@@ -59,7 +59,7 @@ func hashLanded(root *os.Root, rel string) (string, error) {
 	if err != nil {
 		return "", ErrFetchedMissing
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, io.LimitReader(f, maxFetchedBytes)); err != nil {
 		return "", ErrFetchedMissing

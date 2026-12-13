@@ -14,8 +14,12 @@ func TestVerifyFetched(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	os.Mkdir(filepath.Join(dir, "d"), 0o755)
-	os.Symlink("a.txt", filepath.Join(dir, "link"))
+	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name string
 		in   Fetched
