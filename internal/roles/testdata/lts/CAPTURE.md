@@ -73,6 +73,13 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - Cases are real, nothing hand-edited: `requests` has 2.32.0 and 2.32.1 with every file yanked and the dev release 2.34.0.dev1; `django` has 5.0.5 with every file yanked and `6.0rc1`, `6.1b1`, `6.1rc1` pre-releases; `flask` has `2.0.0rc1` and `2.0.0rc2`; `pyyaml` (display name `PyYAML`, PEP 503 name `pyyaml`) has `6.0.2rc1` and `6.0b1`. A partly yanked release, a release with no files and a local version are synthetic and live in `lts_test.go`.
 - `python/` holds hand-written manifests and lockfiles (requirements, PEP 621, Poetry, uv, PDM, Pipfile); edit those, not the PyPI answers, to change a test's mix.
 
+## Maven Central fixtures (`maven/`, `java/`)
+
+- Captured on 2026-12-13 from `GET https://repo1.maven.org/maven2/<group path>/<artifact>/maven-metadata.xml` (HTTP 200) by `regen.sh`, stored unchanged: `guava`, `commons-lang3`, `slf4j-api`, `junit-jupiter`. Maven Central publishes `.sha1`/`.md5` files beside each; they were not compared because the files change with every release, so each diff is reviewed by hand.
+- Real cases: `slf4j-api` has `<release>2.1.0-alpha1</release>` and `junit-jupiter` has `<release>6.2.0-M1</release>`, so the scanner must fall back to the highest stable version; `guava` has `-jre` and `-android` flavours and old `r03` style versions.
+- `maven/prerel.xml` is hand-written: an artifact whose only versions are pre-releases (the fail-closed case).
+- `java/` holds hand-written manifests (`pom.xml`, `gradle/libs.versions.toml`, `build.gradle.kts`, `dynamic.gradle`); edit those, not the metadata, to change a test's mix.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -89,3 +96,7 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://pypi.org/pypi/django/json` | 2026-12-13 | 200 | `b2b07b3df1a6eba2a93dfc44a3d4d91b68bf7633259ce76ddd35d6ce71758bbb` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/django.json` |
 | `https://pypi.org/pypi/flask/json` | 2026-12-13 | 200 | `86c5e4171d5af304684cabbc58e98964694877c729e8fcb2714814b07f2053a6` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/flask.json` |
 | `https://pypi.org/pypi/pyyaml/json` | 2026-12-13 | 200 | `699f9c3918811ad815b4cfac1e5bf3e33d92fbf55997f0f3049a9b6b316c3a60` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/pyyaml.json` |
+| `https://repo1.maven.org/maven2/com/google/guava/guava/maven-metadata.xml` | 2026-12-13 | 200 | `bd996cb2d1f8f1b7e4ab28329e957fd77a22a266bc96c5eb9142697f5a71dc6f` | none (changes per release; reviewed by hand) | `maven/guava.xml` |
+| `https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/maven-metadata.xml` | 2026-12-13 | 200 | `bc1590c84a54b903a0822d010064685d1efc3116d9a09ca1083ae65e7b517e50` | none (changes per release; reviewed by hand) | `maven/commons-lang3.xml` |
+| `https://repo1.maven.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml` | 2026-12-13 | 200 | `25c85978e007536b0427bd92c904e48d0a79593c9be4c1c1bcae7f18e42d0a94` | none (changes per release; reviewed by hand) | `maven/slf4j-api.xml` |
+| `https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter/maven-metadata.xml` | 2026-12-13 | 200 | `cf985dd4fe8edf7edf5caa1e3188d0c1ee697eed1e27efbdc417ade21d4bb6c8` | none (changes per release; reviewed by hand) | `maven/junit-jupiter.xml` |
