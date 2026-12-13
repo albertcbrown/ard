@@ -73,8 +73,8 @@ var configHelp = []helpSection{
 }
 
 // helpFor returns the help sections of a view. Views 1 (Dashboard), 2
-// (Issues) and 3 (Master-detail) list only their own keys; every other view
-// keeps the shared text.
+// (Issues), 3 (Master-detail) and 4 (Timeline) list only their own keys;
+// every other view keeps the shared text.
 func helpFor(view int) []helpSection {
 	switch view {
 	case viewConfig:
@@ -85,6 +85,8 @@ func helpFor(view int) []helpSection {
 		return stagesHelp()
 	case 3:
 		return masterDetailHelp()
+	case 4:
+		return timelineHelp()
 	}
 	return []helpSection{{Rows: helpText}}
 }
@@ -190,6 +192,40 @@ func masterDetailHelp() []helpSection {
 			"  r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now     ?  close",
 			"  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);",
 			"  n, R and w work in other views only.",
+		}},
+	}
+}
+
+// timelineHelp is the help of view 4 (Timeline): exactly the keys that work
+// there.
+func timelineHelp() []helpSection {
+	return []helpSection{
+		{Rows: []string{
+			"Timeline (view 4): what is running, what is due, and what cannot start.",
+			"Anything that changes GitHub asks first.",
+			"",
+		}},
+		{Title: "Move", Rows: []string{
+			"  j/k  down/up   previous / next item in the Not workable list",
+		}},
+		{Title: "Look", Rows: []string{
+			"  enter          show or hide why the highlighted item cannot start (needs an item)",
+			"  esc            hide that explanation",
+			"  o              open the issue in the browser (needs a selection)",
+		}},
+		{Title: "Change the issue (asks y/N)", Rows: []string{
+			"  h              needs a person: toggle ard:needs-human (needs a selection)",
+			"  H              hold: toggle ard:hold (needs a selection)",
+			"  t              retry a failed issue (needs a failed issue selected)",
+			"  a              approve the plan (needs an issue waiting for approval)",
+			"  These four act on the issue selected in views 2 and 3, not the highlighted row here.",
+		}},
+		// #744/#780 add Filter here; no filter or run key works on view 4.
+		{Title: "Other", Rows: []string{
+			"  1-5  tab/shift+tab   switch view     c  config     p  pause / unpause",
+			"  + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now",
+			"  ?  close help",
+			"  Unlike view 2: enter explains instead of opening the issue; n, R, w, left/right do nothing.",
 		}},
 	}
 }
