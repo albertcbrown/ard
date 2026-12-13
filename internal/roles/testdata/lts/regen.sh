@@ -45,6 +45,16 @@ for spec in \
   mv "$here/pypi/$p.json.new" "$here/pypi/$p.json"
 done
 
+# Maven Central metadata in maven/ (see CAPTURE.md): the raw maven-metadata.xml.
+# maven/prerel.xml is hand-written (an artifact with only pre-releases) and is
+# not touched.
+mkdir -p "$here/maven"
+for spec in com/google/guava/guava org/apache/commons/commons-lang3 org/slf4j/slf4j-api org/junit/jupiter/junit-jupiter; do
+  curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 -f -A ard-lts-scanner \
+    "https://repo1.maven.org/maven2/$spec/maven-metadata.xml" > "$here/maven/${spec##*/}.xml.new"
+  mv "$here/maven/${spec##*/}.xml.new" "$here/maven/${spec##*/}.xml"
+done
+
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
 # `pnpm outdated --format json` and `yarn outdated --json` output for a project
 # with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no

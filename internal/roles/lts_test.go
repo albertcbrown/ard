@@ -260,6 +260,7 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	api, _ := filepath.Abs(filepath.Join("testdata", "lts", "api"))
 	gems, _ := filepath.Abs(filepath.Join("testdata", "lts", "rubygems"))
 	pypi, _ := filepath.Abs(filepath.Join("testdata", "lts", "pypi"))
+	maven, _ := filepath.Abs(filepath.Join("testdata", "lts", "maven"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -281,6 +282,15 @@ case $url in
     if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + pypi + `/$g.json" ]; then printf 404; exit 0; fi
     cp "` + pypi + `/$g.json" "$out"
+    printf 200
+    exit 0 ;;
+  https://repo1.maven.org/maven2/*/maven-metadata.xml)
+    g=${url%/maven-metadata.xml}; g=${g##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_EMPTY:-}" ]; then : > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + maven + `/$g.xml" ]; then printf 404; exit 0; fi
+    cp "` + maven + `/$g.xml" "$out"
     printf 200
     exit 0 ;;
 esac
@@ -1383,4 +1393,373 @@ func TestLtsScanPython(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLtsMavenGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	run := func(t *testing.T, xml string) []string {
+		t.Helper()
+		x := writeTemp(t, "pom.xml", xml)
+		j, err := exec.Command("yq", "-p", "xml", "-o", "json", ".", x).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := writeTemp(t, "pom.json", string(j))
+		got, err := ltsJQ(t, "maven.jq", "--arg", "dir", "d", "--arg", "path", "d/pom.xml", "--slurpfile", "in", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	dep := func(g, a, v string) string {
+		return "<dependency><groupId>" + g + "</groupId><artifactId>" + a + "</artifactId>" + v + "</dependency>"
+	}
+	t.Run("literal, property and ignored sections", func(t *testing.T) {
+		b, _ := os.ReadFile(filepath.Join("testdata", "lts", "java", "pom.xml"))
+		got := run(t, string(b))
+		want := []string{
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"com.google.guava:guava","current":"31.0-jre"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.apache.commons:commons-lang3","current":"3.12.0"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.slf4j:slf4j-api","current":"1.7.36"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.junit.jupiter:junit-jupiter","current":"5.10.0"}`,
+		}
+		if len(got) != 7 {
+			t.Fatalf("got %v", got)
+		}
+		for i, w := range want {
+			if got[i] != w {
+				t.Errorf("line %d: %s, want %s", i, got[i], w)
+			}
+		}
+		for i, s := range []string{"managed-by-bom has no version", "ranged version [1.0,2.0) is a range", "unknown-prop version ${not.defined} is not defined"} {
+			if !strings.Contains(got[4+i], s) || !strings.Contains(got[4+i], `"skip"`) {
+				t.Errorf("skip %d: %s", i, got[4+i])
+			}
+		}
+	})
+	t.Run("single dependency is an object", func(t *testing.T) {
+		got := run(t, "<project><dependencies>"+dep("a", "b", "<version>1.10</version>")+"</dependencies></project>")
+		if len(got) != 1 || !strings.Contains(got[0], `"package":"a:b","current":"1.10"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("project properties and import scope", func(t *testing.T) {
+		got := run(t, "<project><groupId>g</groupId><version>2.1</version><dependencies>"+
+			dep("${project.groupId}", "b", "<version>${project.version}</version>")+
+			dep("c", "d", "<version>1</version><scope>import</scope>")+"</dependencies></project>")
+		if len(got) != 1 || !strings.Contains(got[0], `"package":"g:b","current":"2.1"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("no dependencies", func(t *testing.T) {
+		if got := run(t, "<project><artifactId>x</artifactId></project>"); len(got) != 0 {
+			t.Errorf("got %v", got)
+		}
+	})
+}
+
+func TestLtsMavenlatestGolden(t *testing.T) {
+	needTools(t, "jq")
+	meta := func(rel string, vs ...string) string {
+		v := ""
+		for _, x := range vs {
+			v += `"` + x + `",`
+		}
+		r := ""
+		if rel != "" {
+			r = `"release":"` + rel + `",`
+		}
+		return `{"metadata":{"versioning":{` + r + `"versions":{"version":[` + strings.TrimSuffix(v, ",") + `]}}}}`
+	}
+	run := func(cur string, m string) ([]string, error) {
+		d := writeTemp(t, "deps.jsonl", `{"ecosystem":"maven","dir":".","path":"pom.xml","package":"g:a","current":"`+cur+`"}`+"\n")
+		mp := writeTemp(t, "meta.json", `{"g:a":`+m+`}`)
+		return ltsJQ(t, "mavenlatest.jq", "--slurpfile", "deps", d, "--slurpfile", "meta", mp)
+	}
+	latest := func(t *testing.T, cur, m string) (string, bool) {
+		t.Helper()
+		got, err := run(cur, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 {
+			return "", false
+		}
+		var r struct {
+			Latest string
+			Major  bool
+		}
+		if err := json.Unmarshal([]byte(got[0]), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.Latest, r.Major
+	}
+	t.Run("pre-release release element is ignored", func(t *testing.T) {
+		l, major := latest(t, "4.0.0", meta("5.0.0-RC1", "4.9.1", "5.0.0-M2", "5.0.0-SNAPSHOT", "5.0.0-RC1", "4.2.0"))
+		if l != "4.9.1" || major {
+			t.Errorf("latest %q major %v", l, major)
+		}
+	})
+	t.Run("numeric order, not list order", func(t *testing.T) {
+		l, _ := latest(t, "1.0", meta("", "1.10", "1.9", "1.2"))
+		if l != "1.10" {
+			t.Errorf("latest %q", l)
+		}
+	})
+	t.Run("jre and Final are stable", func(t *testing.T) {
+		if l, _ := latest(t, "31.0-jre", meta("33.0-jre", "33.0-jre")); l != "33.0-jre" {
+			t.Errorf("latest %q", l)
+		}
+		if l, _ := latest(t, "1.0.0.Final", meta("", "1.0.0.Final", "1.0.1.Final")); l != "1.0.1.Final" {
+			t.Errorf("latest %q", l)
+		}
+	})
+	t.Run("major and current", func(t *testing.T) {
+		if l, major := latest(t, "1.7.36", meta("2.0.9", "2.0.9")); l != "2.0.9" || !major {
+			t.Errorf("latest %q major %v", l, major)
+		}
+		if l, major := latest(t, "2.0.9", meta("2.0.9", "2.0.9")); l != "" || major {
+			t.Errorf("current at latest gave %q", l)
+		}
+		if l, _ := latest(t, "3.0", meta("2.0.9", "2.0.9")); l != "" {
+			t.Errorf("current above latest gave %q", l)
+		}
+		if l, _ := latest(t, "2.0.9", meta("2.0.9", "2.0.9")); l != "" {
+			t.Errorf("got %q", l)
+		}
+	})
+	t.Run("errors", func(t *testing.T) {
+		if _, err := run("1.0", meta("2.0-beta1", "2.0-beta1", "2.0-rc1", "1.1-SNAPSHOT")); err == nil {
+			t.Error("pre-release only metadata: no error")
+		}
+		if _, err := run("1.0", `{"metadata":{"groupId":"g"}}`); err == nil {
+			t.Error("missing versioning: no error")
+		}
+	})
+	t.Run("skip records pass through", func(t *testing.T) {
+		d := writeTemp(t, "deps.jsonl", `{"skip":"x"}`+"\n")
+		mp := writeTemp(t, "meta.json", `{}`)
+		got, err := ltsJQ(t, "mavenlatest.jq", "--slurpfile", "deps", d, "--slurpfile", "meta", mp)
+		if err != nil || len(got) != 1 || got[0] != `{"skip":"x"}` {
+			t.Errorf("got %v, %v", got, err)
+		}
+	})
+}
+
+func TestLtsGradleGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	jv := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "java", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	t.Run("catalog", func(t *testing.T) {
+		x := writeTemp(t, "libs.versions.toml", jv("gradle/libs.versions.toml"))
+		j, err := exec.Command("yq", "-p", "toml", "-o", "json", ".", x).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := writeTemp(t, "c.json", string(j))
+		got, err := ltsJQ(t, "gradle.jq", "--arg", "dir", ".", "--arg", "path", "gradle/libs.versions.toml", "--slurpfile", "in", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := strings.Join(got, "\n")
+		for _, w := range []string{
+			`"package":"com.google.guava:guava","current":"31.0-jre"`,
+			`"package":"org.apache.commons:commons-lang3","current":"3.12.0"`,
+			`"package":"org.slf4j:slf4j-api","current":"1.7.36"`,
+			`"package":"org.junit.jupiter:junit-jupiter","current":"5.10.0"`,
+			`org.example:managed has no literal version`,
+			`org.example:dynamic version 1.+ is dynamic`,
+		} {
+			if !strings.Contains(all, w) {
+				t.Errorf("missing %s in %s", w, all)
+			}
+		}
+		if len(got) != 6 || strings.Contains(all, "shadow") || strings.Contains(all, "logging") {
+			t.Errorf("got %d lines: %s", len(got), all)
+		}
+	})
+	script := func(t *testing.T, text string) string {
+		t.Helper()
+		got, err := ltsJQ(t, "gradlescript.jq", "--arg", "dir", ".", "--arg", "path", "build.gradle.kts", "--rawfile", "text", writeTemp(t, "b", text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(got, "\n")
+	}
+	t.Run("kotlin script", func(t *testing.T) {
+		all := script(t, jv("build.gradle.kts"))
+		for _, w := range []string{
+			`"package":"org.apache.commons:commons-lang3","current":"3.12.0"`,
+			`"package":"com.google.guava:guava","current":"31.0-jre"`,
+			`libs.junit.jupiter is not a literal`, `project(\":core\") is not a literal`, `platform(\"org.example:bom:1.0\") is not a literal`,
+			`org.example:dynamic version $exampleVersion is dynamic`, `org.example:latest version + is dynamic`,
+		} {
+			if !strings.Contains(all, w) {
+				t.Errorf("missing %s in %s", w, all)
+			}
+		}
+		if strings.Contains(all, "commented.out") || strings.Contains(all, "not parsed") {
+			t.Errorf("unexpected: %s", all)
+		}
+	})
+	t.Run("dynamic-only script is not parsed", func(t *testing.T) {
+		all := script(t, jv("dynamic.gradle"))
+		if !strings.Contains(all, "Gradle script not parsed") || strings.Contains(all, `"package"`) {
+			t.Errorf("got %s", all)
+		}
+	})
+}
+
+func TestLtsScanJava(t *testing.T) {
+	needTools(t, "jq", "yq")
+	jv := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "java", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	type fnd struct{ Severity, Title, Group, Body string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group, f.Body}
+		}
+		return m, errs
+	}
+	t.Run("pom", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, errs := scan(t, map[string]string{"pom.xml": jv("pom.xml")}, "CURL_LOG="+log)
+		if len(got) != 4 {
+			t.Fatalf("got %v", got)
+		}
+		g := got["outdated:maven:.:com.google.guava:guava"]
+		if g.Severity != "medium" || g.Group != "maven:." || g.Title != "com.google.guava:guava 31.0-jre → 33.8.0-jre (pom.xml)" {
+			t.Errorf("guava: %+v", g)
+		}
+		if s := got["outdated:maven:.:org.slf4j:slf4j-api"]; s.Severity != "medium" || !strings.HasPrefix(s.Title, "org.slf4j:slf4j-api 1.7.36 → 2.0.") {
+			t.Errorf("slf4j (alpha must be ignored): %+v", s)
+		}
+		if j := got["outdated:maven:.:org.junit.jupiter:junit-jupiter"]; j.Severity != "medium" || strings.Contains(j.Title, "M1") {
+			t.Errorf("junit (milestone must be ignored): %+v", j)
+		}
+		if !strings.Contains(errs, "managed-by-bom has no version") || !strings.Contains(errs, "is a range") {
+			t.Errorf("stderr: %s", errs)
+		}
+		b, _ := os.ReadFile(log)
+		if n := strings.Count(string(b), "\n"); n != 4 {
+			t.Errorf("want 4 requests, got %d: %s", n, b)
+		}
+		if !strings.Contains(string(b), "https://repo1.maven.org/maven2/com/google/guava/guava/maven-metadata.xml\n") {
+			t.Errorf("curl log: %s", b)
+		}
+	})
+	t.Run("nested pom, catalog and scripts", func(t *testing.T) {
+		got, _ := scan(t, map[string]string{
+			"svc/api/pom.xml":               jv("pom.xml"),
+			"app/gradle/libs.versions.toml": jv("gradle/libs.versions.toml"),
+			"app/build.gradle.kts":          jv("build.gradle.kts"),
+			"app/dynamic.gradle":            jv("dynamic.gradle"),
+			"app/gradlew":                   "#!/bin/sh\nexit 9\n",
+			"vendor/pom.xml":                jv("pom.xml"),
+			"node_modules/x/pom.xml":        jv("pom.xml"),
+			"testdata/pom.xml":              jv("pom.xml"),
+		})
+		g := got["outdated:maven:svc/api:com.google.guava:guava"]
+		if !strings.HasSuffix(g.Title, "(svc/api/pom.xml)") || g.Group != "maven:svc/api" {
+			t.Errorf("nested pom: %+v", g)
+		}
+		c := got["outdated:gradle:app:com.google.guava:guava"]
+		if !strings.HasSuffix(c.Title, "(app/gradle/libs.versions.toml)") || c.Group != "gradle:app" {
+			t.Errorf("catalog: %+v", c)
+		}
+		for fp := range got {
+			if !strings.HasPrefix(fp, "outdated:maven:svc/api:") && !strings.HasPrefix(fp, "outdated:gradle:app:") {
+				t.Errorf("unexpected %s", fp)
+			}
+		}
+		if len(got) != 8 {
+			t.Errorf("want 8 findings, got %d: %v", len(got), got)
+		}
+	})
+	t.Run("unparseable build script", func(t *testing.T) {
+		got, errs := scan(t, map[string]string{"build.gradle": jv("dynamic.gradle")})
+		if len(got) != 0 || !strings.Contains(errs, "Gradle script not parsed") {
+			t.Errorf("got %v, stderr %s", got, errs)
+		}
+	})
+	t.Run("mvn and gradle never run", func(t *testing.T) {
+		e := newLtsEnv(t, true)
+		marker := filepath.Join(t.TempDir(), "ran")
+		for _, n := range []string{"mvn", "gradle", "gradlew"} {
+			if err := os.WriteFile(filepath.Join(e.bin, n), []byte("#!/bin/sh\necho x >> "+marker+"\nexit 9\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, errs, code := e.run(t, map[string]string{"pom.xml": jv("pom.xml"), "gradlew": "#!/bin/sh\ntouch " + marker + "\n", "build.gradle.kts": jv("build.gradle.kts")})
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Error("a build tool was run")
+		}
+	})
+	pom := jv("pom.xml")
+	failures := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"curl error", map[string]string{"pom.xml": pom}, []string{"CURL_FAIL=1"}},
+		{"http 500", map[string]string{"pom.xml": pom}, []string{"CURL_500=guava"}},
+		{"http 404", map[string]string{"pom.xml": pom}, []string{"CURL_404=guava"}},
+		{"not xml", map[string]string{"pom.xml": pom}, []string{"CURL_BADJSON=guava"}},
+		{"empty metadata", map[string]string{"pom.xml": pom}, []string{"CURL_EMPTY=guava"}},
+		{"unknown artifact", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a</groupId><artifactId>nope</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+		{"malformed pom", map[string]string{"pom.xml": "not xml at all"}, nil},
+		{"malformed catalog", map[string]string{"gradle/libs.versions.toml": "[libraries\n"}, nil},
+		{"group with slash", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a/b</groupId><artifactId>x</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+		{"group with dotdot", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a..b</groupId><artifactId>x</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+	}
+	for _, c := range failures {
+		t.Run(c.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "curl.log")
+			out, _, code := newLtsEnv(t, true).run(t, c.files, append(c.extra, "CURL_LOG="+log)...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d (want 1), stdout %q", code, out)
+			}
+			if strings.HasPrefix(c.name, "group") {
+				if b, _ := os.ReadFile(log); len(b) != 0 {
+					t.Errorf("request made: %s", b)
+				}
+			}
+		})
+	}
+	t.Run("pre-release only metadata", func(t *testing.T) {
+		// slf4j-api's metadata is fine; a pom naming an artifact whose only
+		// versions are pre-releases must fail. Build such metadata in a fixture dir.
+		out, _, code := newLtsEnv(t, true).run(t, map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>org.x</groupId><artifactId>prerel</artifactId><version>1.0</version></dependency></dependencies></project>"})
+		if code != 1 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
+		}
+	})
+	t.Run("yq missing", func(t *testing.T) {
+		_, _, code := newLtsEnv(t, false).run(t, map[string]string{"pom.xml": pom})
+		if code != 2 {
+			t.Errorf("code %d, want 2", code)
+		}
+	})
 }
