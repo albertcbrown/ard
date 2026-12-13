@@ -1,0 +1,6 @@
+apply from: 'deps.gradle'
+dependencies {
+    implementation libs.foo
+    implementation "org.example:lib:${libVersion}"
+    implementation group: 'org.example', name: 'x', version: '1.0'
+}
