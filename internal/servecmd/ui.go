@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -26,14 +27,14 @@ var newProgram = func(m tea.Model, in io.Reader, out io.Writer) program {
 // ending (q, Ctrl-C) or ctx being canceled (SIGINT/SIGTERM) cancels the
 // controller; runWithUI returns once run has stopped, so shutdown is the same
 // graceful path as without a UI.
-func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, label string, release bool) (string, error), runNow func(kind, name string) (string, error), jobs ui.JobSource,
+func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, label string, release bool) (string, error), runNow func(kind, name string) (string, error), jobs ui.JobSource, keys *keymap.KeyMap,
 	repo, logPath, version string, in io.Reader, out io.Writer) error {
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- run(rctx) }()
 
-	model := ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs)
+	model := ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs).WithKeyMap(keys)
 	if sc, ok := jobs.(ui.ScannerSource); ok {
 		model = model.WithScanners(sc)
 	}

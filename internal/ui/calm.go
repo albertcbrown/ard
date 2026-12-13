@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -116,9 +117,10 @@ func calmCard(m Model, it snapshot.NeedsItem, w int, compact bool) []string {
 		head += "  " + t
 	}
 	rows = append(rows, row(head))
-	hint := "enter: full reason   o: open"
+	kc := func(name string) string { return m.keyLabel(keymap.ScreenCalm, name) }
+	hint := kc("open") + ": full reason   " + kc("open_browser") + ": open"
 	if it.Code == "approval" || it.Code == "needs-approval" {
-		hint += "   a: approve"
+		hint += "   " + kc("approve") + ": approve"
 	}
 	switch {
 	case m.calmOpen:
@@ -132,7 +134,7 @@ func calmCard(m Model, it snapshot.NeedsItem, w int, compact bool) []string {
 			c := o.Closeout
 			rows = append(rows, row(fmt.Sprintf("  last close-out: %s %s %s", Clean(c.Phase), Clean(c.Status), Clean(c.Reason))))
 		}
-		hint = "esc: collapse   o: open"
+		hint = kc("back") + ": collapse   " + kc("open_browser") + ": open"
 	case compact:
 		rows = append(rows, row("  → "+Clean(it.Clear)))
 	default:
@@ -364,16 +366,17 @@ func asciiOn(m Model) bool { return m.ascii }
 // calmFooter is the footer of view 5: its top keys and "? all keys", at most
 // 5 keys and 80 cells.
 func (m Model) calmFooter() string {
-	parts := []string{"j/k select", "enter details", "o open"}
+	kl := func(name string) string { return m.keyLabel(keymap.ScreenCalm, name) }
+	parts := []string{kl("move_down") + "/" + kl("move_up") + " select", kl("open") + " details", kl("open_browser") + " open"}
 	if m.hold != nil {
-		parts = append(parts, "h human", "H hold")
+		parts = append(parts, kl("needs_human")+" human", kl("hold")+" hold")
 	}
 	if m.approve != nil {
-		parts = append(parts, "a approve")
+		parts = append(parts, kl("approve")+" approve")
 	}
 	if len(parts) < 5 {
-		parts = append(parts, "p pause")
+		parts = append(parts, kl("pause")+" pause")
 	}
 	parts = parts[:min(len(parts), 5)]
-	return strings.Join(append(parts, "? all keys"), "  ")
+	return strings.Join(append(parts, kl("help")+" all keys"), "  ")
 }
