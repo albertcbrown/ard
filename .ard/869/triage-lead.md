@@ -1,14 +1,16 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This stage moves the key handlers for the issue list (view 6) and the issue detail page in internal/ui onto named actions. Stage 1 (#865) is now on main: the action registry is in internal/ui/keymap.go. Stage 2 (#866) is still open. It adds the `keyboard:` config block and `.ard/config.local.yaml`, and until it lands the config loader cannot load a keyboard map, so this work cannot start.
+This stage is no longer blocked. Stage 1 (#865) and stage 2 (#866, merged as #920) are both on main: the action registry is in internal/ui/keymap.go, and the keyboard config block and local config file are in internal/config/keyboard.go. The work is a refactor of the issue list and issue detail key handlers inside internal/ui, with UI tests, and #795 already settles its design. It goes to the engineer.
 
 ## Routing
-None yet. Once #866 merges, the expected routing is triage:engineer with worker engineer. This stage is a refactor inside internal/ui with UI tests, and #795 already settles its design.
+- triage:engineer: implementation steps for moving the issue list (internal/ui/issuelist.go) and issue detail (internal/ui/detail.go) handlers onto actions, keeping input mode and the y/N prompt keys fixed, plus the remap UI tests.
+- worker engineer: refactor inside internal/ui with unit tests; the existing goldens must pass unchanged.
 
 ## Open issues
-- Waits for #866 (the keyboard config block and the local config file) to merge.
-- The issue body changed after the first triage. The only real change is the owner decision to keep personal keys in `.ard/config.local.yaml`. That decision belongs to #866 and does not change the scope of this stage.
-- #900 (data for the issue detail page) also touches internal/ui. #867, #868 and #870 are sibling stage-3 issues in the same package. Landing them one after another will keep merge conflicts small.
+- Sibling stage-3 issues #867 and #868 already have plans that touch the same package, including internal/ui/keys.go and internal/ui/issuelist_test.go, and #870 will too. Landing them one after another keeps merge conflicts small.
+- No product-manager, designer or documentation-planner triage roles exist. User-visible behaviour does not change while no keyboard block is set, so none is needed here.
