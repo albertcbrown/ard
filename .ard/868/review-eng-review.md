@@ -2,24 +2,15 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
-findings:
-  - file: "internal/ui/keys_remap_test.go"
-    line: 165
-    severity: high
-    blocking: true
-    message: |
-      Several test plan cases from plan.md were not written or are too weak to fail.
-      TestRemapAgentsWhyWakeReloadSearch (line 165) is named for wake and reload but only checks why and search; remapped wake and reload, and the loss of old n and R, are never exercised. No test remaps approve, retry or open_browser (plan: TestRemapAgentsMoveStageWhyApproveRetryBrowser). TestRemapTimeline never presses the remapped open key (space) to show it toggles why, and never remaps move_down. TestRemapLog does not remap page_down. Also missing: the open list case (enter and l), a nil keymap equals defaults, and an unbound key being a no-op. Add these cases.
-  - file: "internal/ui/logtab.go"
-    line: 365
-    severity: low
-    message: |
-      The `len(key) == 1` rule treats any multi-character key bound to move_up or move_down (for example a user remap to ctrl+p) as a log scroll, while single-letter keys move the list. This matches the plan for the defaults, but the comment should say that remapped named keys scroll the log too.
+verdict: approve
 ---
-The key dispatch refactor matches plan.md and the code is correct, and defaults are preserved. Changes are needed because several test plan cases (wake, reload, approve, retry, open_browser, timeline open and move, page_down) were not written.
+The key handlers now dispatch through actions, defaults are preserved, and the new tests cover the plan's missing cases from the previous round. Approved.
 
 ## Checks
-- `go build ./...` and `go vet ./internal/ui/` are clean; `go test ./internal/ui/` passes.
-- Lint: I did not run `make lint` separately; go vet only.
-- Diff coverage: not measured; by reading, the wake and reload arms in keys.go and the approve, retry and open_browser arms in stages.go have no remap test.
+- `go build ./...` is clean and `go test ./internal/ui/` passes.
+- `make lint` stops at `go vet ./...` with a parse error in `internal/roles/testdata/docs/skips/src/_x.go`. That file is not in this change, so I ignored it. It reported nothing on the changed files.
+- Diff coverage: not measured. By reading, every changed arm (wake, reload, search, approve, retry, open_browser, timeline, log keys) now has a remap test.
+
+## Previous findings
+- internal/ui/keys_remap_test.go: resolved. Tests now cover wake, reload, approve, retry, open_browser, the timeline open and move_down remaps, page_down, the open list case, nil keymap equals defaults, and an unbound key being a no-op.
+- internal/ui/logtab.go: resolved. The comment now says that named keys, including a remapped ctrl+p, scroll the log.
