@@ -19,6 +19,8 @@
 # scanner skips bun projects. corepack is not used.
 # The Ruby check needs no new tool: it parses Gemfile.lock as text with jq and asks
 # rubygems.org with curl. There is no bundle or ruby here, so no Gemfile is evaluated.
+# The Rust check adds no tool either: yq reads Cargo.toml and Cargo.lock, and curl
+# fetches the crates.io sparse index (https://index.crates.io/); no cargo is installed.
 #
 # The image does NOT copy `scan`: the executor mounts this role directory
 # read-only, so the mounted script is always the one that runs.

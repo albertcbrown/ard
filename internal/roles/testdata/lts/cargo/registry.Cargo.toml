@@ -1,0 +1,6 @@
+[package]
+name = "r"
+version = "0.1.0"
+
+[dependencies]
+priv = { version = "1.0", registry = "internal" }

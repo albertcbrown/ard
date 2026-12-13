@@ -80,6 +80,12 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - `maven/prerel.xml` is hand-written: an artifact whose only versions are pre-releases (the fail-closed case).
 - `java/` holds hand-written manifests (`pom.xml`, `gradle/libs.versions.toml`, `build.gradle.kts`, `dynamic.gradle`); edit those, not the metadata, to change a test's mix.
 
+## crates.io sparse index fixtures (`crates/`, `cargo/`)
+
+- Captured on 2026-12-13 from `GET https://index.crates.io/<path>` (HTTP 200) by `regen.sh`: `serde` (`se/rd/serde`), `rand` (`ra/nd/rand`), `log` (`3/l/log`), `cc` (`2/cc`), `tokio` (`to/ki/tokio`). Each response is JSON lines; `regen.sh` keeps `{name, vers, yanked}` of every line (the dependency lists and checksums are dropped to keep the files small; every version is kept). The index publishes no checksum file, so none is compared; each file was reviewed by hand.
+- Real cases: `serde` 1.0.229 is yanked and there are `-alpha` versions; `rand` has 0.x minors and `0.10.0-rc.*` pre-releases; the index is not sorted by version (rand 0.8.6 comes after 0.9.4), so the scanner compares numerically. `log` and `cc` cover the 3-letter and 2-letter index paths.
+- `cargo/` holds hand-written manifests and a lockfile (`single`, `workspace`, `member`, `registry`, `badname`); edit those, not the index files, to change a test's mix. Tests pick `current` values against the recorded data, so recapturing may change their results.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -100,3 +106,8 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/maven-metadata.xml` | 2026-12-13 | 200 | `bc1590c84a54b903a0822d010064685d1efc3116d9a09ca1083ae65e7b517e50` | none (changes per release; reviewed by hand) | `maven/commons-lang3.xml` |
 | `https://repo1.maven.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml` | 2026-12-13 | 200 | `25c85978e007536b0427bd92c904e48d0a79593c9be4c1c1bcae7f18e42d0a94` | none (changes per release; reviewed by hand) | `maven/slf4j-api.xml` |
 | `https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter/maven-metadata.xml` | 2026-12-13 | 200 | `cf985dd4fe8edf7edf5caa1e3188d0c1ee697eed1e27efbdc417ade21d4bb6c8` | none (changes per release; reviewed by hand) | `maven/junit-jupiter.xml` |
+| `https://index.crates.io/se/rd/serde` | 2026-12-13 | 200 | `c070656a57e60e69de95ff2cfa215ef944db2a4f88a2fd9fb58147c7d2dd9278` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/serde` |
+| `https://index.crates.io/ra/nd/rand` | 2026-12-13 | 200 | `e07708a49deafeaf001ad0d7cdb5ce251740d0f474b1ee337e01ad2381da1799` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/rand` |
+| `https://index.crates.io/3/l/log` | 2026-12-13 | 200 | `4de046bbe460d7f57b7c6c30d997c1ac31e1579712c0e830f6789dfc8fbbd070` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/log` |
+| `https://index.crates.io/2/cc` | 2026-12-13 | 200 | `e321bb27801129753afdfbfa0377d0c380bde4146011baed462266bb0b4d4899` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/cc` |
+| `https://index.crates.io/to/ki/tokio` | 2026-12-13 | 200 | `2b24d6bdbf51afdecaa2f6f914e9beea12f176dc35ff69b5adf7257a617056bb` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/tokio` |

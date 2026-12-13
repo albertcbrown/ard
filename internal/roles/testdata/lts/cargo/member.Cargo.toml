@@ -1,0 +1,15 @@
+[package]
+name = "a"
+version = "0.1.0"
+
+[dependencies]
+serde.workspace = true
+rng = { package = "rand", version = "0.7" }
+shared = { path = "../shared" }
+gitdep = { git = "https://example.invalid/x.git" }
+
+[dev-dependencies]
+tokio = "1"
+
+[build-dependencies]
+cc = "=1.0.84"
