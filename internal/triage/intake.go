@@ -165,6 +165,16 @@ func hasAny(have []string, want []string) bool {
 	return false
 }
 
+func withoutLabel(have []string, drop string) []string {
+	out := make([]string, 0, len(have))
+	for _, h := range have {
+		if !strings.EqualFold(h, drop) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 func hasLabel(have []string, want string) bool {
 	for _, h := range have {
 		if strings.EqualFold(h, want) {
