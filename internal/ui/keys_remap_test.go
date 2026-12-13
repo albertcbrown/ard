@@ -438,14 +438,56 @@ func TestRemapIssueDetailKeys(t *testing.T) {
 	}
 }
 
-func TestRemapIssueDetailOpenEnterInert(t *testing.T) {
-	o := map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"l"}}, keymap.ScreenIssueList: {"filter_bar": {"w"}}}
-	m := remapped(t, detailModel(160, 45, 1), o)
-	if m = pressKey(m, "enter"); m.jobPage {
+func TestRemapIssueDetailOpenAndPrompt(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{
+		keymap.ScreenGlobal:    {"open": {"l"}, "confirm": {"Y"}},
+		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+	}
+	m := remapped(t, pageModel(160, 45, 3, "body").WithJobs(baseJobs()), o)
+	m.hold = func(int, string, bool) (string, error) { return "", nil }
+	if m, _ = send(m, "enter"); m.jobPage {
 		t.Fatal("enter still opens a job")
 	}
-	m = pressKey(m, "l")
-	if m.detail && m.jobPage {
-		t.Fatal("inconsistent state")
+	m, cmd := send(m, "l")
+	if !m.jobPage || cmd == nil {
+		t.Fatal("remapped open does not open the job page")
+	}
+	m.jobPage = false
+	m = pressKey(m, "h")
+	if m.confirmHold == nil {
+		t.Fatal("hold prompt did not open from detail")
+	}
+	if m = pressKey(m, "enter"); m.confirmHold != nil {
+		t.Fatal("enter did not cancel the prompt")
+	}
+	m = pressKey(m, "h")
+	if _, cmd = m.handleKey(keyMsg("Y")); cmd == nil {
+		t.Fatal("remapped confirm key did not confirm the prompt")
+	}
+}
+
+func TestRemapIssueListOpenAndEnter(t *testing.T) {
+	o := map[keymap.Screen]map[string][]string{
+		keymap.ScreenGlobal:    {"open": {"l"}},
+		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+	}
+	m := remapped(t, listModel(120, 30), o)
+	if m, _ = send(m, "enter"); m.detail {
+		t.Fatal("enter still opens the detail")
+	}
+	if m = pressKey(m, "l"); !m.detail {
+		t.Fatal("remapped open does not open the detail")
+	}
+}
+
+func TestIssueListEnterCancelsPrompt(t *testing.T) {
+	m := listModel(120, 30)
+	m.hold = func(int, string, bool) (string, error) { return "", nil }
+	m = pressKey(m, "H")
+	if m.confirmHold == nil {
+		t.Fatal("hold prompt did not open from the list")
+	}
+	if m, _ = send(m, "enter"); m.confirmHold != nil {
+		t.Fatal("enter did not cancel the prompt")
 	}
 }
