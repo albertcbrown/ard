@@ -38,6 +38,11 @@ func load(fsys fs.FS, repoRoot, cfgPath string) (*Resolved, error) {
 	errs = append(errs, applyGlobals(res, raw, cfgPath)...)
 	errs = append(errs, applyOverrides(res, raw, discovered, cfgPath)...)
 
+	local, localErrs := loadLocalKeyboard(fsys)
+	errs = append(errs, localErrs...)
+	res.repoKeys = raw.keyboard
+	errs = append(errs, buildKeyboard(res, raw.keyboard, local, cfgPath)...)
+
 	sortRoles(res.Roles)
 	if len(errs) > 0 {
 		return res, errs
@@ -508,3 +513,5 @@ func applyOverride(res *Resolved, role *Role, ov rawOverride, keyRef, cfgPath st
 		role.When = when
 	}
 }
+
+func osDirFS(root string) fs.FS { return os.DirFS(root) }

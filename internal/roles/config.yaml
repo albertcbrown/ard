@@ -78,3 +78,15 @@ overrides:
   # Runs when the issue had product-manager triage. To also run it for UI
   # changes, add paths, for example: when: { triage: [product-manager], paths: ["web/**", "ui/**"] }
   reviewers/product-manager-review: { model: claude-sonnet-5-5, when: { triage: [product-manager] } }
+
+# Keyboard (command center). Uncomment to rebind keys. Each action takes one
+# key or a list; a conflict, or moving esc, ctrl+c or ? is a config error.
+# Your own keys go in .ard/config.local.yaml (only a keyboard: block), which is
+# never checked in. A key there wins over this file, per action.
+# keyboard:
+#   global:
+#     quit: Q
+#     help: '?'
+#     next_view: [tab, ctrl+n]
+#   agents:
+#     hold: [H, ctrl+h]

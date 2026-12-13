@@ -1,14 +1,17 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This stage moves the key handlers for the job page, scanner page, run-now prompt and dashboard limits in internal/ui onto named actions. Stage 1 (#865, the action registry in internal/ui/keymap.go) is now on main. Stage 2 (#866, the `keyboard:` config block and `.ard/config.local.yaml`) is still in triage, and the config loader cannot load a keyboard map yet, so this work cannot start.
+This stage is no longer blocked. Stage 1 (#865) and stage 2 (#866) are both on main now: the action registry is in internal/keymap and the keyboard config block, including config.local.yaml, is in internal/config. The work is a refactor of the job page, scanner page, run-now and dashboard limits key handlers in internal/ui, and #795 already settles the design, so it goes to the engineer for planning and implementation.
 
 ## Routing
-None for now. Once #866 merges, route it to triage:engineer with worker engineer. The stage is a refactor inside internal/ui with UI tests, and #795 already settles the design.
+- triage:engineer: plan which key arms in jobpage.go, scannerpage.go, runnow.go and dashboard_limits.go move onto actions, how input mode and the y/N prompt keys stay fixed, and the remap tests and golden checks.
+- worker engineer: refactor the handlers inside internal/ui and add UI tests.
 
 ## Open issues
-- Waits for #866 (keyboard config block and the local config file) to merge.
-- #900 also plans changes to internal/ui/jobpage.go and its tests. Landing #900 and this stage one after the other will avoid merge conflicts.
-- Siblings #867, #868 and #869 change nearby key-handling code in internal/ui. Landing the stages in order will reduce conflicts in shared helpers.
+- Siblings #867 and #868 already have engineer plans that change shared key-handling code in internal/ui (for example keys.go and model.go). This stage should reuse their helpers and land after them to avoid merge conflicts.
+- #900 also plans changes to internal/ui/jobpage.go and its tests. Landing it and this stage one after the other will avoid conflicts.
+- The design did not need product, architecture or design triage: it was settled in #795, and the triage roles for those areas do not exist in this repository.

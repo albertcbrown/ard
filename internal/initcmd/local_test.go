@@ -45,8 +45,11 @@ func TestLocalWritesTree(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o755 {
 		t.Errorf("scan mode = %v, %v", fi, err)
 	}
-	if got := strings.TrimSpace(gittest.Run(t, h.clone, "status", "--porcelain", "--untracked-files=all", "--", ":!.ard")); got != "" {
+	if got := strings.TrimSpace(gittest.Run(t, h.clone, "status", "--porcelain", "--untracked-files=all", "--", ":!.ard", ":!.gitignore")); got != "" {
 		t.Errorf("changes outside .ard/: %s", got)
+	}
+	if gi, err := os.ReadFile(filepath.Join(h.clone, ".gitignore")); err != nil || !strings.Contains(string(gi), "\n.ard/config.local.yaml\n") {
+		t.Errorf(".gitignore = %q, %v", gi, err)
 	}
 	if have, _ := h.fake.ListLabels(context.Background()); len(have) != 0 {
 		t.Error("labels written")

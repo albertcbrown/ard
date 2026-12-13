@@ -46,8 +46,9 @@ func imageTag(stage, role, roleDir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(h, "%s\x00%o\x00%d\x00", filepath.ToSlash(rel), st.Mode().Perm(), len(b))
-		h.Write(b)
+		// hash.Hash writes never return an error.
+		_, _ = fmt.Fprintf(h, "%s\x00%o\x00%d\x00", filepath.ToSlash(rel), st.Mode().Perm(), len(b))
+		_, _ = h.Write(b)
 	}
 	return fmt.Sprintf("ard-role-%s-%s:%s", stage, role, hex.EncodeToString(h.Sum(nil))[:12]), nil
 }
@@ -129,8 +130,9 @@ func (l *Local) ensureImage(ctx context.Context, j executor.Job, logPath string)
 	}
 	out, err := l.docker(bctx, append(args, "-f", j.Dockerfile, j.RoleDir)...)
 	if f, ferr := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY, 0o600); ferr == nil {
-		f.Write(out)
-		f.Close()
+		// The log is diagnostic; the docker error is returned regardless.
+		_, _ = f.Write(out)
+		_ = f.Close()
 	}
 	if err != nil {
 		return "", fmt.Errorf("docker build %s: %w", tag, err)
@@ -152,8 +154,9 @@ func (l *Local) ensurePulled(ctx context.Context, ref, logPath string) error {
 	defer cancel()
 	out, err := l.docker(pctx, "pull", ref)
 	if f, ferr := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY, 0o600); ferr == nil {
-		f.Write(out)
-		f.Close()
+		// The log is diagnostic; the docker error is returned regardless.
+		_, _ = f.Write(out)
+		_ = f.Close()
 	}
 	if err != nil {
 		return fmt.Errorf("docker pull %s: %w", ref, err)
@@ -164,7 +167,8 @@ func (l *Local) ensurePulled(ctx context.Context, ref, logPath string) error {
 func (l *Local) dockerKill(sig string, h executor.Handle) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20e9)
 	defer cancel()
-	l.docker(ctx, "kill", "--signal", sig, h.Container)
+	// Best-effort: the container may already be gone.
+	_, _ = l.docker(ctx, "kill", "--signal", sig, h.Container)
 }
 
 func (l *Local) dockerRunning(ctx context.Context, h executor.Handle) bool {

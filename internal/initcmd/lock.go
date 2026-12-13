@@ -62,7 +62,7 @@ func ParseLock(data []byte) (Lock, []string) {
 		sort.Strings(keys)
 		for _, k := range keys {
 			s, ok := m[k].(string)
-			if !ok || !sha256Re.MatchString(s) || committer.CheckInitPath(k) != nil {
+			if !ok || !sha256Re.MatchString(s) || k == GitignorePath || committer.CheckInitPath(k) != nil {
 				warns = append(warns, fmt.Sprintf("%s: ignoring entry %q", LockPath, k))
 				continue
 			}

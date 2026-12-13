@@ -279,7 +279,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 	src, err := configsrc.New(configsrc.Options{
 		Git: gitx.New(""), RepoDir: clone, RemoteURL: d.RemoteURL, Token: d.Token,
-		CacheDir: cacheDir, SharedDir: sharedDir, Log: log,
+		CacheDir: cacheDir, SharedDir: sharedDir, Log: log, LocalDir: root,
 	})
 	if err != nil {
 		return fmt.Errorf("ard serve: %w", err)

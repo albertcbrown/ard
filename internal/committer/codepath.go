@@ -45,6 +45,9 @@ func CheckCodePath(issue int, p string) error {
 			return reason("contains .git")
 		}
 	}
+	if strings.EqualFold(p, ".ard/config.local.yaml") {
+		return reason(".ard/config.local.yaml is never checked in (personal key map)")
+	}
 	if len(segs) > 1 {
 		switch strings.ToLower(segs[0]) {
 		case ".ard":

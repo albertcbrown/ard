@@ -125,6 +125,10 @@ func loadRef(ctx context.Context, root, ref string) (res *config.Resolved, loadE
 	// Name the repo, not the temp directory, in the output.
 	res, loadErr = config.LoadFS(os.DirFS(snap), root)
 	res.SHA = sha
+	if loadErr == nil {
+		// The snapshot never holds the local key map; read the checkout's.
+		loadErr = config.ApplyLocalKeyboard(res, root)
+	}
 	return res, loadErr, nil
 }
 

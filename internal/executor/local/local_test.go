@@ -55,7 +55,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	repo := t.TempDir()
 	sh(t, repo, "git", "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644)
+	mustOK(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644))
 	sh(t, repo, "git", "add", ".")
 	sh(t, repo, "git", "commit", "-q", "-m", "init")
 	root := t.TempDir()
@@ -90,7 +90,7 @@ func (f *fixture) run(t *testing.T, j executor.Job, c executor.Command) (executo
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
+	t.Cleanup(func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
 	h, err = f.l.Start(ctx, h, c)
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestSuccessAndLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(r)
-	r.Close()
+	_ = r.Close()
 	if string(b) != "out\n" {
 		t.Errorf("Logs stdout %q", b)
 	}
@@ -249,7 +249,7 @@ func TestLastOutputAdvances(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.l.Cleanup(ctx, h, executor.CleanupOptions{}) })
+	t.Cleanup(func() { _ = f.l.Cleanup(ctx, h, executor.CleanupOptions{}) })
 	if st, _ := f.l.Status(ctx, h); st.State != executor.Prepared {
 		t.Fatalf("want prepared, got %+v", st)
 	}
@@ -267,7 +267,7 @@ func TestLastOutputAdvances(t *testing.T) {
 	if a.State != executor.Running || !b.LastOutput.After(a.LastOutput) {
 		t.Errorf("a=%+v b=%+v", a, b)
 	}
-	f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	_ = f.l.Cleanup(ctx, h, executor.CleanupOptions{})
 }
 
 func TestStartCtxDoesNotBoundJob(t *testing.T) {
@@ -277,7 +277,7 @@ func TestStartCtxDoesNotBoundJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
+	t.Cleanup(func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
 	h, err = f.l.Start(ctx, h, agent(t, "talk"))
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +314,7 @@ func TestRestartOrphanAndPIDReuse(t *testing.T) {
 	if st, _ := second.Status(ctx, stale); st.State != executor.Gone {
 		t.Fatalf("want gone, got %+v", st)
 	}
-	second.Cleanup(ctx, stale, executor.CleanupOptions{KeepWorktree: true})
+	_ = second.Cleanup(ctx, stale, executor.CleanupOptions{KeepWorktree: true})
 	if !alive(h.PID) {
 		t.Fatal("unverified PID was signalled")
 	}
@@ -325,7 +325,7 @@ func TestRestartOrphanAndPIDReuse(t *testing.T) {
 	if st, _ := second.Status(ctx, h); st.State != executor.Gone {
 		t.Fatalf("want gone after cleanup, got %+v", st)
 	}
-	f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	_ = f.l.Cleanup(ctx, h, executor.CleanupOptions{})
 }
 
 func TestCleanup(t *testing.T) {
@@ -381,7 +381,7 @@ func TestPrepareErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(ctx, h, executor.CleanupOptions{}) }()
 	if _, err := f.l.Prepare(ctx, j); !errors.Is(err, executor.ErrExists) {
 		t.Errorf("duplicate: %v", err)
 	}
@@ -414,7 +414,7 @@ func TestPrune(t *testing.T) {
 	f := newFixture(t)
 	h, _ := f.run(t, f.job(time.Minute), agent(t, "ok"))
 	old := time.Now().Add(-8 * 24 * time.Hour)
-	os.Chtimes(h.LogPath, old, old)
+	mustOK(t, os.Chtimes(h.LogPath, old, old))
 	if err := f.l.Prune(context.Background(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -433,9 +433,9 @@ func TestPruneRemovesEmptyNestedDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, "old.log")
-	os.WriteFile(p, []byte("x"), 0o644)
+	mustOK(t, os.WriteFile(p, []byte("x"), 0o644))
 	old := time.Now().Add(-8 * 24 * time.Hour)
-	os.Chtimes(p, old, old)
+	mustOK(t, os.Chtimes(p, old, old))
 	if err := f.l.Prune(context.Background(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -451,9 +451,9 @@ func TestGitConfigInRepoNotExecuted(t *testing.T) {
 	f := newFixture(t)
 	marker := filepath.Join(t.TempDir(), "marker")
 	hook := filepath.Join(f.repo, "fsm.sh")
-	os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
-	os.WriteFile(filepath.Join(f.repo, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+hook+"\n"), 0o644)
-	os.MkdirAll(filepath.Join(f.repo, ".git/hooks"), 0o755)
+	mustOK(t, os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755))
+	mustOK(t, os.WriteFile(filepath.Join(f.repo, ".gitconfig"), []byte("[core]\n\tfsmonitor = "+hook+"\n"), 0o644))
+	mustOK(t, os.MkdirAll(filepath.Join(f.repo, ".git/hooks"), 0o755))
 	if err := os.WriteFile(filepath.Join(f.repo, ".git/hooks/post-checkout"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestGitConfigInRepoNotExecuted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("repo-controlled config or hook executed")
 	}
@@ -475,8 +475,8 @@ func TestInputSymlinkRejected(t *testing.T) {
 	if err := os.WriteFile(target, []byte("safe\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	os.MkdirAll(filepath.Join(f.repo, ".ard/7"), 0o755)
-	os.Symlink(target, filepath.Join(f.repo, ".ard/7/issue.md"))
+	mustOK(t, os.MkdirAll(filepath.Join(f.repo, ".ard/7"), 0o755))
+	mustOK(t, os.Symlink(target, filepath.Join(f.repo, ".ard/7/issue.md")))
 	sh(t, f.repo, "git", "add", ".")
 	sh(t, f.repo, "git", "commit", "-q", "-m", "link")
 	j := f.job(time.Minute)
@@ -612,7 +612,7 @@ func TestScrubRemovesCommittedFileBeforeStart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
+			t.Cleanup(func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) })
 			if len(h.Scrubbed) != len(c.scrub) {
 				t.Errorf("Scrubbed = %v, want %v", h.Scrubbed, c.scrub)
 			}
@@ -721,7 +721,7 @@ func TestPrepareHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(ctx, h, executor.CleanupOptions{}) }()
 	if h.HistoryDir != f.repo || h.View.History != f.repo {
 		t.Errorf("history dir %q view %q, want %q", h.HistoryDir, h.View.History, f.repo)
 	}
@@ -734,7 +734,7 @@ func TestPrepareHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(ctx, h2, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(ctx, h2, executor.CleanupOptions{}) }()
 	if h2.HistoryDir != "" || h2.View.History != "" || strings.Contains(strings.Join(executor.ArdEnv(h2), "\n"), "ARD_HISTORY") {
 		t.Errorf("a job without History sees history: %+v", h2)
 	}
@@ -826,7 +826,7 @@ func TestPrepareRequireContainerWithImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	defer func() { _ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{}) }()
 	if h.Kind != "docker" {
 		t.Errorf("kind = %q, want docker", h.Kind)
 	}

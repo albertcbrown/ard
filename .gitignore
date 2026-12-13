@@ -19,3 +19,6 @@ coverage.*
 
 # MkDocs build output
 /site/
+
+# Local ard state and scratch
+.ard/config.local.yaml

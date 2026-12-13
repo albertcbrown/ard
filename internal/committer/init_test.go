@@ -16,7 +16,7 @@ import (
 
 func TestCheckInitPath(t *testing.T) {
 	ok := []string{
-		".ard/config.yaml", ".ard/ard-init.lock", ".ard/PRODUCT.md", ".ard/VISION.md", ".ard/TECH_STACK.md", ".ard/scanners/cve/scan", ".ard/triage/lead/prompt.txt",
+		".gitignore", ".ard/config.yaml", ".ard/ard-init.lock", ".ard/PRODUCT.md", ".ard/VISION.md", ".ard/TECH_STACK.md", ".ard/scanners/cve/scan", ".ard/triage/lead/prompt.txt",
 		".ard/workers/engineer/sub/x", ".ard/reviewers/eng-review/prompt.txt",
 	}
 	bad := []string{
