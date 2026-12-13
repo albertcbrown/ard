@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -719,6 +720,30 @@ func TestDashboardWaitingRow(t *testing.T) {
 	for _, want := range []string{"#741  open", "#745  closed (completed)"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("detail missing %q in\n%s", want, joined)
+		}
+	}
+}
+
+func TestRunningJobCPUColumn(t *testing.T) {
+	s := hostSnap(hoststat.LevelOK, hoststat.LevelOK, hoststat.LevelOK)
+	s.Running[0].CPU, s.Running[0].CPUKnown = 12.4, true
+	g := dashGlyphs{}
+	if l := ansi.Strip(jobLine(model(120, 40, s), g, boxRunning, 0, s.Running[0])); !strings.HasSuffix(l, " 12%") {
+		t.Errorf("cpu column: %q", l)
+	}
+	s.Running[0].CPUKnown = false
+	if l := ansi.Strip(jobLine(model(120, 40, s), g, boxRunning, 0, s.Running[0])); !strings.HasSuffix(l, " -") {
+		t.Errorf("unknown: %q", l)
+	}
+	s.Host.Hidden = true
+	if l := ansi.Strip(jobLine(model(120, 40, s), g, boxRunning, 0, s.Running[0])); strings.HasSuffix(l, " -") || strings.Contains(l, "%") {
+		t.Errorf("k8s shows column: %q", l)
+	}
+	for _, w := range []int{18, 80, 120, 200} {
+		for _, row := range strings.Split(ansi.Strip(Render(model(w, 40, s))), "\n") {
+			if ansi.StringWidth(row) > w {
+				t.Errorf("w=%d overflow %q", w, row)
+			}
 		}
 	}
 }
