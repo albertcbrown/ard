@@ -272,6 +272,22 @@ printf 200
 	if err := os.WriteFile(filepath.Join(e.bin, "curl"), []byte(curl), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	gl, _ := filepath.Abs(filepath.Join("testdata", "lts", "golist"))
+	gobin := `#!/bin/sh
+if [ "$1" = version ]; then echo "go version fake"; exit 0; fi
+[ -z "${GO_ENVLOG:-}" ] || { echo "$GOFLAGS|$GOMODCACHE|$GOCACHE|$GOTOOLCHAIN|$GOPRIVATE|$PWD|$*" >> "$GO_ENVLOG"; }
+[ -z "${GO_FAIL:-}" ] || { echo "go: boom" >&2; exit 1; }
+[ -z "${GO_BAD:-}" ] || { echo "not json"; exit 0; }
+[ "${GO_FAIL_DIR:-}" != "$(basename "$PWD")" ] || { echo "go: boom" >&2; exit 1; }
+case $(basename "$PWD") in
+  api) cat "` + gl + `/api.json" ;;
+  empty) cat "` + gl + `/empty.json" ;;
+  *) cat "` + gl + `/root.json" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(e.bin, "go"), []byte(gobin), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 
@@ -325,8 +341,8 @@ func TestLtsScanHermetic(t *testing.T) {
 		for _, f := range decode(t, []byte(out)) {
 			got[f.Fingerprint] = f.Severity
 		}
-		want := map[string]string{"eol:go:1.20": "medium", "eol:nodejs:16": "high"}
-		if len(got) != 2 || got["eol:go:1.20"] != want["eol:go:1.20"] || got["eol:nodejs:16"] != want["eol:nodejs:16"] {
+		want := map[string]string{"eol:go:1.20": "medium", "eol:nodejs:16": "high", "outdated:go:.:github.com/x/y": "low"}
+		if len(got) != 3 || got["outdated:go:.:github.com/x/y"] != "low" || got["eol:go:1.20"] != want["eol:go:1.20"] || got["eol:nodejs:16"] != want["eol:nodejs:16"] {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
@@ -340,6 +356,72 @@ func TestLtsScanHermetic(t *testing.T) {
 			t.Errorf("code %d out %q", code, out)
 		}
 	})
+	t.Run("outdated go modules", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		envlog := filepath.Join(t.TempDir(), "env.log")
+		out, _, code := e.run(t, map[string]string{
+			"go.mod":            "module example.com/app\n\ngo 1.25\n",
+			"svc/api/go.mod":    "module example.com/api\n\ngo 1.25\n",
+			"testdata/x/go.mod": "module x\n",
+			"vendor/v/go.mod":   "module v\n",
+		}, "GO_ENVLOG="+envlog, "GOPRIVATE=evil", "GOFLAGS=-toolexec=evil")
+		if code != 0 {
+			t.Fatalf("code %d", code)
+		}
+		var titles []string
+		for _, f := range decode(t, []byte(out)) {
+			if strings.HasPrefix(f.Fingerprint, "outdated:") {
+				titles = append(titles, f.Fingerprint+"|"+f.Title+"|"+f.Severity)
+			}
+		}
+		want := []string{
+			"outdated:go:.:github.com/x/y|github.com/x/y v1.2.0 → v1.3.1 (go.mod)|low",
+			"outdated:go:svc/api:example.com/lib/v2|example.com/lib/v2 v2.4.0 → v2.4.3 (svc/api/go.mod)|low",
+			"outdated:go:svc/api:github.com/a/b|github.com/a/b v1.0.0 → v1.0.1 (svc/api/go.mod)|low",
+		}
+		if strings.Join(titles, "\n") != strings.Join(want, "\n") {
+			t.Errorf("got:\n%s\nwant:\n%s", strings.Join(titles, "\n"), strings.Join(want, "\n"))
+		}
+		log, _ := os.ReadFile(envlog)
+		lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("go ran %d times: %q", len(lines), log)
+		}
+		for _, l := range lines {
+			f := strings.Split(l, "|")
+			tmp := filepath.Dir(filepath.Dir(f[1]))
+			if f[0] != "-mod=mod" || !strings.Contains(f[1], "ard-lts.") || !strings.HasSuffix(f[1], "/gomod") ||
+				!strings.HasSuffix(f[2], "/gocache") || !strings.HasPrefix(f[2], filepath.Dir(f[1])) || f[3] != "local" || f[4] != "" || tmp == "" {
+				t.Errorf("bad go env: %q", l)
+			}
+		}
+	})
+	t.Run("go list with no modules", func(t *testing.T) {
+		out, _, code := newLtsEnv(t, false).run(t, map[string]string{"empty/go.mod": "module e\n"})
+		if code != 0 || strings.Contains(out, "outdated:") {
+			t.Errorf("code %d out %q", code, out)
+		}
+	})
+	t.Run("go not needed without go.mod", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		if err := os.Remove(filepath.Join(e.bin, "go")); err != nil {
+			t.Fatal(err)
+		}
+		out, _, code := e.run(t, nil)
+		if code != 0 || out != "" {
+			t.Errorf("code %d out %q", code, out)
+		}
+	})
+	t.Run("go missing with go.mod", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		if err := os.Remove(filepath.Join(e.bin, "go")); err != nil {
+			t.Fatal(err)
+		}
+		out, _, code := e.run(t, map[string]string{"go.mod": "module x\n"})
+		if code != 2 || out != "" {
+			t.Errorf("code %d out %q", code, out)
+		}
+	})
 	failures := []struct {
 		name  string
 		files map[string]string
@@ -350,6 +432,9 @@ func TestLtsScanHermetic(t *testing.T) {
 		{"mapped product 404", map[string]string{"Dockerfile": "FROM node:16\n"}, []string{"CURL_404=nodejs"}, false, 1},
 		{"curl error", map[string]string{"Dockerfile": "FROM node:16\n"}, []string{"CURL_FAIL=1"}, false, 1},
 		{"bad package.json", map[string]string{"package.json": "{nope", "Dockerfile": "FROM node:16\n"}, nil, false, 1},
+		{"go list fails", map[string]string{"go.mod": "module x\n"}, []string{"GO_FAIL=1"}, false, 1},
+		{"go list unparsable", map[string]string{"go.mod": "module x\n"}, []string{"GO_BAD=1"}, false, 1},
+		{"second go.mod fails", map[string]string{"go.mod": "module x\n", "svc/api/go.mod": "module y\n"}, []string{"GO_FAIL_DIR=api"}, false, 1},
 		{"bad LTS_TODAY", nil, []string{"LTS_TODAY=tomorrow"}, false, 1},
 		{"Chart.yaml without yq", map[string]string{"c/Chart.yaml": "name: c\n"}, nil, false, 2},
 	}
@@ -361,4 +446,89 @@ func TestLtsScanHermetic(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLtsOutdatedGolden(t *testing.T) {
+	needTools(t, "jq")
+	gl := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "golist", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, name, string(b))
+	}
+	parse := func(file, dir string) ([]string, error) {
+		path := "go.mod"
+		if dir != "." {
+			path = dir + "/go.mod"
+		}
+		return ltsJQ(t, "gomod.jq", "--arg", "dir", dir, "--arg", "path", path, "--slurpfile", "gl", file)
+	}
+	findings := func(t *testing.T, recs []string) []string {
+		t.Helper()
+		in := writeTemp(t, "deps.jsonl", strings.Join(recs, "\n")+"\n")
+		got, err := ltsJQ(t, "outdated.jq", "--slurpfile", "deps", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	t.Run("direct update only", func(t *testing.T) {
+		recs, err := parse(gl("root.json"), ".")
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("%v %v", recs, err)
+		}
+		got := findings(t, recs)
+		want := `{"fingerprint":"outdated:go:.:github.com/x/y","group":"go:.","title":"github.com/x/y v1.2.0 → v1.3.1 (go.mod)","severity":"low","files":["go.mod"],`
+		if len(got) != 1 || !strings.HasPrefix(got[0], want) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("nested dir and sorted", func(t *testing.T) {
+		recs, err := parse(gl("api.json"), "svc/api")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := findings(t, recs)
+		if len(got) != 2 || !strings.Contains(got[0], `"fingerprint":"outdated:go:svc/api:example.com/lib/v2"`) || !strings.Contains(got[0], `(svc/api/go.mod)"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("empty stream", func(t *testing.T) {
+		recs, err := parse(gl("empty.json"), ".")
+		if err != nil || len(recs) != 0 {
+			t.Errorf("%v %v", recs, err)
+		}
+	})
+	t.Run("severity and fingerprint", func(t *testing.T) {
+		a := `{"ecosystem":"x","dir":".","path":"m","package":"p","current":"1","latest":"2","major":true,"blocked":true}`
+		b := `{"ecosystem":"x","dir":".","path":"m","package":"p","current":"1","latest":"3","major":false}`
+		ga, gb := findings(t, []string{a}), findings(t, []string{b})
+		if !strings.Contains(ga[0], `"severity":"medium"`) || !strings.Contains(gb[0], `"severity":"low"`) {
+			t.Errorf("%v %v", ga, gb)
+		}
+		if !strings.Contains(ga[0], "constraint blocks") {
+			t.Errorf("no blocked note: %v", ga)
+		}
+		if strings.Contains(ga[0]+gb[0], `"high"`) || !strings.Contains(ga[0], `"fingerprint":"outdated:x:.:p"`) || !strings.Contains(gb[0], `"fingerprint":"outdated:x:.:p"`) {
+			t.Errorf("%v %v", ga, gb)
+		}
+	})
+	t.Run("hostile strings cleaned", func(t *testing.T) {
+		a := `{"ecosystem":"go","dir":".","path":"go.mod","package":"a` + "`" + `b\nc","current":"v1","latest":"v2","major":false}`
+		got := findings(t, []string{a})
+		if len(got) != 1 || strings.Contains(got[0], "`b") || strings.Contains(got[0], `\n"`) && strings.Contains(got[0], "a`") {
+			t.Errorf("%v", got)
+		}
+		if !strings.Contains(got[0], `"title":"ab c v1`) {
+			t.Errorf("not cleaned: %v", got)
+		}
+	})
+	t.Run("record without Path or Version errors", func(t *testing.T) {
+		for _, in := range []string{`{"Version":"v1","Update":{"Version":"v2"}}`, `{"Path":"a","Update":{"Version":"v2"}}`} {
+			if _, err := parse(writeTemp(t, "bad.json", in), "."); err == nil {
+				t.Errorf("want error for %s", in)
+			}
+		}
+	})
 }

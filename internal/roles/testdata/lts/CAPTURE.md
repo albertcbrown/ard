@@ -26,3 +26,8 @@ go, nodejs, python, alpine-linux, debian, ubuntu, postgresql, redis, nginx, mysq
 | `yq_linux_arm64` | `89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67` |
 
 Download URL: `https://github.com/mikefarah/yq/releases/download/v4.54.3/<asset>`.
+
+## Go module fixtures (`golist/`)
+
+- Hand-written, no network needed, in the documented shape of `go list -u -m -json all`: a stream of JSON objects with `Path`, `Version`, `Update{Path,Version}`, `Main`, `Indirect` and `Replace`. `root.json` is served for a `go.mod` at the repository root and `api.json` for the directory named `api`; the fake `go` in `internal/roles/lts_test.go` picks the file by the directory's base name.
+- A real capture is optional: run `go list -u -m -json all` in a small module and review it by hand before replacing a fixture.
