@@ -4,10 +4,14 @@ status: done
 attempt: 1
 verdict: approve
 ---
-View 3 now has its own grouped help and an 80-cell footer. A table test checks both directions against the real key handler, and the help rows match what the handler does. Approved.
+View 3 has its own grouped help and an 80-cell footer. A table test checks the help against the real key handler in both directions. The previous round's approval still holds after the merge from main. Approved.
 
 ## Checks
-- `go test ./internal/ui`: passes, including the new TestMasterDetailKeyConsistency, TestMDFooterWidths and TestMDHelpGolden.
-- `make lint`: `go vet ./...` stops on `internal/roles/testdata/docs/skips/src/_x.go:3:8` (expected ')', found 'EOF'). That file is a testdata fixture the change did not touch, so I did not count it. `gofmt -l internal/ui` and `go vet ./internal/ui` are clean.
-- Diff coverage: not run as a profile. Reading the diff shows `masterDetailHelp` and `mdFooter` (all four width fallbacks) are exercised by the new tests.
+- `go test ./internal/ui`: passes, including TestMasterDetailKeyConsistency, TestMDFooterWidths and TestMDHelpGolden.
+- `gofmt -l internal/ui` and `go vet ./internal/ui`: clean.
+- `make lint`: not re-run. The previous round saw it stop on an untouched testdata fixture.
+- Diff coverage: not run as a profile. The new tests exercise `masterDetailHelp` and every fallback in `mdFooter`.
 - Fetched files: none.
+
+## Previous findings
+- The previous review had no findings.
