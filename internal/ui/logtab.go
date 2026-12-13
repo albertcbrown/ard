@@ -363,7 +363,7 @@ func (m *Model) logKeyPress(key string) bool {
 	case "raw_log":
 		m.logRaw = !m.logRaw
 	case "move_up", "move_down":
-		// j/k move the list; only the named arrow keys scroll the log.
+		// j/k move the list; only named keys (the arrows, or a remapped ctrl+p) scroll the log.
 		if len(key) == 1 {
 			return false
 		}

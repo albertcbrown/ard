@@ -180,13 +180,83 @@ func TestRemapAgentsOpenAndMove(t *testing.T) {
 	}
 }
 
-func TestRemapAgentsWhyWakeReloadSearch(t *testing.T) {
+func TestRemapAgentsWhySearch(t *testing.T) {
 	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"why": {"W"}, "search": {"S"}}})
 	if pressKey(m, "w").cardWhy || !pressKey(m, "W").cardWhy {
 		t.Fatal("why remap wrong")
 	}
 	if pressKey(m, "/").view == 6 || pressKey(m, "S").view != 6 {
 		t.Fatal("search remap wrong")
+	}
+}
+
+func TestRemapAgentsWakeReload(t *testing.T) {
+	var calls []string
+	run := func(k, n string) (string, error) { calls = append(calls, k+":"+n); return "ok", nil }
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"wake": {"W"}, "reload": {"L"}}}).WithRunNow(run)
+	m.stage = stWork
+	if _, cmd := m.handleKey(keyMsg("n")); cmd != nil {
+		t.Fatal("old key n still wakes")
+	}
+	if _, cmd := m.handleKey(keyMsg("W")); cmd == nil {
+		t.Fatal("remapped key W does not wake")
+	}
+	if _, cmd := m.handleKey(keyMsg("R")); cmd != nil {
+		t.Fatal("old key R still reloads")
+	}
+	if _, cmd := m.handleKey(keyMsg("L")); cmd == nil {
+		t.Fatal("remapped key L does not reload")
+	}
+}
+
+func TestRemapAgentsMoveStageApproveRetryBrowser(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"approve": {"A"}, "retry": {"T"}, "open_browser": {"B"}}})
+	var opened []string
+	m.open = func(u string) error { opened = append(opened, u); return nil }
+	if pressKey(m, "a").confirmApprove != nil {
+		t.Fatal("old key a still approves")
+	}
+	if got := pressKey(m, "A"); got.confirmApprove == nil && !strings.Contains(got.toast, "no plan waiting") {
+		t.Fatalf("remapped key A did nothing: %q", got.toast)
+	}
+	if got := pressKey(m, "t"); got.toast != "" {
+		t.Fatalf("old key t still retries: %q", got.toast)
+	}
+	if got := pressKey(m, "T"); !strings.Contains(got.toast, "nothing to retry") {
+		t.Fatalf("remapped key T: %q", got.toast)
+	}
+	if pressKey(m, "o"); len(opened) != 0 {
+		t.Fatal("old key o still opens the browser")
+	}
+	if got := pressKey(m, "B"); len(opened) != 1 || !strings.Contains(got.toast, "opened") {
+		t.Fatalf("remapped key B: %v", opened)
+	}
+}
+
+func TestRemapAgentsOpenList(t *testing.T) {
+	m := agentsHoldModel(t, kmo{keymap.ScreenAgents: {"open": {"enter", "l"}}})
+	if !pressKey(m, "enter").detail || !pressKey(m, "l").detail {
+		t.Fatal("enter and l should both open")
+	}
+}
+
+func TestRemapUnboundKeyIsNoop(t *testing.T) {
+	m := agentsHoldModel(t, nil)
+	before := m
+	got := pressKey(m, "Z")
+	if got.stage != before.stage || got.card != before.card || got.view != before.view || got.detail || got.confirmHold != nil {
+		t.Fatal("unbound key changed the model")
+	}
+}
+
+func TestNilKeyMapEqualsDefaults(t *testing.T) {
+	a := agentsHoldModel(t, nil)
+	b := agentsHoldModel(t, kmo{})
+	for _, k := range []string{"H", "enter", "w", "j", "a"} {
+		x, y := pressKey(a, k), pressKey(b, k)
+		if x.card != y.card || x.detail != y.detail || x.cardWhy != y.cardWhy || (x.confirmHold == nil) != (y.confirmHold == nil) || x.toast != y.toast {
+			t.Fatalf("key %q differs between nil and empty keymap", k)
+		}
 	}
 }
 
@@ -202,12 +272,20 @@ func TestAgentsFooterRemap(t *testing.T) {
 }
 
 func TestRemapTimeline(t *testing.T) {
-	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenTimeline: {"open": {"space"}}})
-	m.view = 4
+	m := remapped(t, tlModel(120, 40, tlBusy()), kmo{keymap.ScreenTimeline: {"open": {"space"}, "move_down": {"n"}}})
+	if m = pressKey(m, "j"); m.tlSel != 0 {
+		t.Fatalf("old key j moved: %d", m.tlSel)
+	}
+	if m = pressKey(m, "n"); m.tlSel != 1 {
+		t.Fatalf("remapped key n: %d", m.tlSel)
+	}
 	if pressKey(m, "enter").tlWhy {
 		t.Fatal("old key enter toggles why")
 	}
-	m.tlWhy = true
+	m = pressKey(m, " ")
+	if !m.tlWhy {
+		t.Fatal("remapped space does not toggle why")
+	}
 	if got, _ := m.handleKey(keyMsg("esc")); got.tlWhy {
 		t.Fatal("esc does not close why")
 	}
@@ -228,7 +306,7 @@ func TestRemapLog(t *testing.T) {
 	}
 	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
 	m := load(t, logModel(160, 45, "running", src))
-	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}, "follow": {"F"}, "page_up": {"P"}}})
+	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}, "follow": {"F"}, "page_up": {"P"}, "page_down": {"N"}}})
 	if pressKey(m, "v").logRaw || !pressKey(m, "V").logRaw {
 		t.Fatal("raw_log remap wrong")
 	}
@@ -245,6 +323,15 @@ func TestRemapLog(t *testing.T) {
 	if m = pressKey(m, "F"); m.logPaused {
 		t.Fatal("remapped F does not follow")
 	}
+	if got, _ := m.handleKey(keyMsg("pgdown")); got.logTop != m.logTop {
+		t.Fatal("old pgdown still scrolls")
+	}
+	top := m.logTop
+	if m = pressKey(m, "N"); m.logTop <= top {
+		t.Fatal("remapped page_down does not scroll")
+	}
+	m = pressKey(m, "F")
+	m = pressKey(m, "P")
 	// Arrows scroll the log; j/k keep moving the list.
 	if m, _ = send(m, "up"); !m.logPaused {
 		t.Fatal("up does not scroll the log")
