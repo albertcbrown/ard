@@ -20,7 +20,7 @@ func Keys() []string {
 		"redact.gitleaks.enabled", "redact.gitleaks.path",
 		"redact.gitleaks.block_autoclose_when_missing",
 		"sidecars.<name>.repo", "sidecars.<name>.ref",
-		"overrides",
+		"overrides", "keyboard.<screen>.<action>",
 		// Per-role override keys.
 		"every", "max_open", "group_size", "autoclose", "route",
 		"model", "timeout", "sidecar", "after", "plan_section",

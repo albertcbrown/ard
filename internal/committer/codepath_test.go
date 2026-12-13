@@ -1,6 +1,9 @@
 package committer
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCheckCodePath(t *testing.T) {
 	refused := []string{
@@ -25,5 +28,21 @@ func TestCheckCodePath(t *testing.T) {
 		if err := CheckCodePath(12, p); err != nil {
 			t.Errorf("%q refused: %v", p, err)
 		}
+	}
+}
+
+func TestCheckCodePathLocalConfig(t *testing.T) {
+	for _, p := range []string{".ard/config.local.yaml", ".ARD/Config.Local.yaml"} {
+		err := CheckCodePath(12, p)
+		if err == nil || !strings.Contains(err.Error(), "never checked in") {
+			t.Errorf("%q: err = %v", p, err)
+		}
+	}
+	// Neither the issue-directory guard nor the init guard lets it through.
+	if err := CheckPath(12, ".ard/config.local.yaml"); err == nil {
+		t.Error("CheckPath accepted the local config")
+	}
+	if err := CheckInitPath(".ard/config.local.yaml"); err == nil {
+		t.Error("CheckInitPath accepted the local config")
 	}
 }

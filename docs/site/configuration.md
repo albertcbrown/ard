@@ -26,6 +26,25 @@ Durations are Go-style strings such as `30m` or `4h`; `d` is not accepted, so wr
 
 The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one machine), `display.timezone`, the system zone (`TZ`, then `/etc/localtime`), then UTC. An unknown name is a config error and `ard serve` refuses to start. `ard serve` logs the choice once as `display.timezone source=env|config|system|fallback zone=<name>`, and keeps that zone until restarted. If serve starts paused because the config could not be loaded, the zone is taken from the first config that loads. A later change to `display.timezone` logs `display.timezone.changed restart_required=true` once.
 
+## Keyboard
+
+The command center's keys can be rebound with a `keyboard:` block: `keyboard` → `global` or a screen name → an action → one key or a list of keys.
+
+```yaml
+keyboard:
+  global:
+    quit: Q
+    next_view: [tab, ctrl+n]
+  agents:
+    hold: [H, ctrl+h]
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `keyboard.<screen>.<action>` | the built-in keys | one key or a list; an unknown screen, action or key name, or two actions on one key, is a config error naming the key path and both actions |
+
+Personal keys go in `.ard/config.local.yaml` next to `.ard/config.yaml` in the checkout `ard serve` runs from. It may contain only `keyboard:`; any other top-level key is an error naming the file. The file is optional. Keys merge per action: the local file, then `.ard/config.yaml`, then the defaults. The local file is never checked in: this repository's `.gitignore` lists it, `ard init` adds it to yours, the worker diff guard and the committer reject any change to it, and ard never copies it into a job worktree or an agent input. `ard serve` and `ard config check` fail on an invalid key map. Without a `keyboard:` block nothing changes.
+
 It applies to the command center, close-out and digest comments, reaper notes and `serve.log`, and it sets the daily budget day: the repo and role caps roll over at local midnight in this zone (a DST day is 23 or 25 hours). Stored data stays UTC: the database, `.ard/<n>/` files and marker contents.
 
 ## Loop intervals
