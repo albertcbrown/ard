@@ -93,6 +93,11 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - `composer/packagist/<vendor>__<name>.json` are `GET https://repo.packagist.org/p2/<vendor>/<name>.json` (HTTP 200, 2026-12-13, `-A ard-lts-scanner`) for `laravel/framework`, `guzzlehttp/guzzle`, `monolog/monolog` and `mockery/mockery`, each reduced to `{packages: {name: [{version, version_normalized}]}}`. Packagist publishes no checksum; the raw body sha256 values are in the table below and each file was reviewed by hand. Recapture with the commands in `regen.sh`.
 - The captured composer.json and the Composer tool were not run against the network by the tests; there is no `composer.lock` fixture because the fake serves the recorded output.
 
+## NuGet fixtures (`nuget/`)
+
+- `nuget/<id>.json` are `GET https://api.nuget.org/v3-flatcontainer/<id>/index.json` (HTTP 200, 2026-12-13, `-A ard-lts-scanner`) for `newtonsoft.json`, `serilog` and `xunit`, stored as `jq .` output with no other edit. NuGet publishes no checksum for these listings; the raw body sha256 values are in the table below and each file was reviewed by hand. At capture time the newest stable versions were Newtonsoft.Json 13.0.4 (with a 14.0.1 beta), Serilog 4.4.2 (with a dev build) and xunit 2.9.3; the tests pin manifests relative to those. Recapture with `regen.sh`.
+- The scanner relies on the shape `yq -p=xml -o=json` gives a project file: attributes become `+@Include` and `+@Version`, a child `<Version>` element becomes `Version`, and one `PackageReference` is an object where several are an array (`nuget.jq` normalizes both). A UTF-8 BOM and an `xmlns` attribute on `Project` do not change that shape.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -124,3 +129,6 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://repo.packagist.org/p2/monolog/monolog.json` | 2026-12-13 | 200 | `8b9cec332fbcb1929f98c3f17f83da92534abc55494bf1c55f4f6685fbfdd519` | none (same) | `composer/packagist/monolog__monolog.json` |
 | `https://repo.packagist.org/p2/mockery/mockery.json` | 2026-12-13 | 200 | `691de101719ef8e70e07152dc12cec7f09d42f01b3d83659bff4cc15817b648c` | none (same) | `composer/packagist/mockery__mockery.json` |
 | `composer outdated` tool output | 2026-12-13 | n/a | n/a | none (captured locally; see above) | `composer/laravel.outdated.json` |
+| `https://api.nuget.org/v3-flatcontainer/newtonsoft.json/index.json` | 2026-12-13 | 200 | `3977fc0175bfc1d0310fd1ba4ae098f9ce6c5b937472e58d6493fcd239961010` | none (NuGet publishes no checksum; reviewed by hand) | `nuget/newtonsoft.json.json` |
+| `https://api.nuget.org/v3-flatcontainer/serilog/index.json` | 2026-12-13 | 200 | `034a6339c8dac68fa0c5ae611ecc935d9c4675d185c933557efbfa0309445a9f` | none (same) | `nuget/serilog.json` |
+| `https://api.nuget.org/v3-flatcontainer/xunit/index.json` | 2026-12-13 | 200 | `e2b8daf501fa3a63588dea78c24d980df47c5883038dfa8678d46a4d13b03a25` | none (same) | `nuget/xunit.json` |

@@ -21,6 +21,8 @@
 # rubygems.org with curl. There is no bundle or ruby here, so no Gemfile is evaluated.
 # The Rust check adds no tool either: yq reads Cargo.toml and Cargo.lock, and curl
 # fetches the crates.io sparse index (https://index.crates.io/); no cargo is installed.
+# The NuGet check adds no tool: yq reads project XML (*.csproj, Directory.Packages.props) and
+# curl fetches https://api.nuget.org/v3-flatcontainer/; no dotnet or MSBuild is installed.
 # The PHP check runs `composer outdated --locked` (Composer 2.11.3, the newest 2.x
 # release more than two weeks old on 2026-12-13; checksum from getcomposer.org's own
 # composer.phar.sha256sum). PHP comes from Debian's php-cli package (apt verifies
