@@ -3,15 +3,12 @@ role: eng-review
 status: done
 attempt: 1
 verdict: approve
-findings:
-  - file: "internal/ui/calm.go"
-    line: 366
-    severity: info
-    message: |
-      The footer's 80-cell limit is checked by a test but not enforced in code. Today's longest footer is well under 80, so no action is needed.
 ---
-The Calm page help and footer match the issue. The table test checks both directions against the key handler: every listed key has an effect, and every key in the ASCII sweep that has an effect is listed. Approved.
+The Calm page help and footer match the issue and the plan, the key-consistency tests check both directions against the key handler, and the goldens are updated. Approved.
 
 ## Checks
-- Lint: `make lint` stops on `internal/roles/testdata/docs/skips/src/_x.go` (a parse error). That file is a test fixture the change did not touch, so I ignored it. `gofmt` printed nothing for the changed files.
-- Tests: `go test ./internal/ui -cover` passes at 94.1% coverage. The new calmHelp, calmFooter and the view.go branch are all executed by the new tests and goldens.
+- Lint: `make lint` was not re-run. Last round it failed on an untouched test fixture. `gofmt -l internal/ui` prints nothing.
+- Tests: `go test ./internal/ui -cover` passes at 94.1% coverage. calmHelp, calmFooter and the view.go branch are executed by the new tests and goldens.
+
+## Previous findings
+- internal/ui/calm.go (info: the footer's 80-cell limit is checked by a test but not enforced in code): still present, and it needs no action.
