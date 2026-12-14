@@ -9,12 +9,14 @@
 ║ Look                                                                                                                 ║
 ║   enter              open the selected job's page (needs a job)                                                      ║
 ║   o                  open the issue in the browser                                                                   ║
+║   O                  open the pull request in the browser (needs a PR)                                               ║
 ║   esc                back to the list                                                                                ║
 ║ Change the issue (asks y/N)                                                                                          ║
 ║   h                  needs a person: toggle ard:needs-human                                                          ║
 ║   H                  hold: toggle ard:hold                                                                           ║
 ║   t                  retry a failed issue (needs a failed issue)                                                     ║
-║                      there is no a (approve) here, unlike view 2                                                     ║
+║   a                  approve a plan that waits for approval                                                          ║
+║                      on a closed issue every change refuses: #N is closed                                            ║
 ║ Other                                                                                                                ║
 ║   c                  config                                                                                          ║
 ║   q                  quit (asks y/N)                                                                                 ║
@@ -22,7 +24,7 @@
 ║   ctrl+c             stop now                                                                                        ║
 ║   ?  esc             close help                                                                                      ║
 ║                                                                                                                      ║
-║ Every other key does nothing here, including 1-6, tab, a, n, p, +/-, R, w.                                           ║
+║ Every other key does nothing here, including 1-6, tab, n, p, +/-, R, w.                                              ║
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
@@ -35,6 +37,4 @@
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ║ not-approved: not approved yet -> add ard:approved                                                                   ║
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
-║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
-║ reviews-pending: reviews are pending -> wait for the reviewers                                                       ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

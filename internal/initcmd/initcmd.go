@@ -199,7 +199,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		return fmt.Errorf("ard init: %w", err)
 	}
 	snap := filepath.Join(tmp, "main")
-	if err := gitx.New("").ExportPaths(ctx, root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath)...); err != nil {
+	if err := gitx.New("").ExportPaths(ctx, root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath, GitignorePath)...); err != nil {
 		return fmt.Errorf("ard init: read main's .ard/: %w", err)
 	}
 	existing := os.DirFS(snap)
@@ -226,6 +226,10 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 			return fmt.Errorf("ard init: %w", err)
 		}
 		toWrite = append(toWrite, committer.InitFile{Path: LockPath, Data: data})
+	}
+	if gi, ok := gitignoreFile(existing); ok {
+		toWrite = append(toWrite, gi)
+		pl.Gitignore = true
 	}
 	merged, err := overlay(existing, toWrite)
 	if err != nil {

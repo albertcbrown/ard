@@ -2,12 +2,17 @@ package servecmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agent/claude"
+	"github.com/albertcbrown/ard/internal/agentjob"
+	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/state"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -23,6 +28,7 @@ const logWindow = 10 * time.Minute
 type jobStore interface {
 	Job(ctx context.Context, id string) (state.Job, error)
 	JobUsage(ctx context.Context, jobID string) (state.JobUsage, error)
+	IssueJobs(ctx context.Context, issue int) ([]state.Job, error)
 }
 
 // jobGit is the read-only slice of gitx the job page uses, on the
@@ -85,6 +91,25 @@ func (s *jobInfoSource) Job(ctx context.Context, id string) (ui.JobFacts, []ui.J
 	return f, files, nil
 }
 
+// IssueJobs lists every job of one issue, oldest first. Cost is the job
+// record's own; it does not query usage per job.
+func (s *jobInfoSource) IssueJobs(ctx context.Context, issue int) ([]ui.IssueJob, error) {
+	jobs, err := s.store.IssueJobs(ctx, issue)
+	if err != nil {
+		return nil, fmt.Errorf("load issue jobs: %w", err)
+	}
+	out := make([]ui.IssueJob, 0, len(jobs))
+	for _, j := range jobs {
+		ij := ui.IssueJob{JobID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status), Attempt: j.Attempt,
+			Start: j.CreatedAt, End: j.EndedAt, CostUSD: j.CostUSD, PR: j.PR}
+		if !j.EndedAt.IsZero() && !j.CreatedAt.IsZero() {
+			ij.Duration = j.EndedAt.Sub(j.CreatedAt)
+		}
+		out = append(out, ij)
+	}
+	return out, nil
+}
+
 // refs returns the refs of the clone that resolve.
 func (s *jobInfoSource) refs(ctx context.Context) []string {
 	var out []string
@@ -117,12 +142,12 @@ func (s *jobInfoSource) files(ctx context.Context, j state.Job) ([]ui.JobFile, e
 	refs := s.refs(ctx)
 	closeout := fmt.Sprintf(".ard/%d/%s-%s.md", j.Issue, j.Stage, j.Role)
 	costs := fmt.Sprintf(".ard/%d/costs/%s.json", j.Issue, j.ID)
-	out := []ui.JobFile{{Label: "close-out", Path: closeout}, {Label: "log"}, {Label: "costs", Path: costs}}
+	out := []ui.JobFile{{Label: "close-out", Path: closeout}, {Label: "log"}, {Label: "prompt"}, {Label: "costs", Path: costs}}
 	var err error
 	if out[0].Present, err = s.has(ctx, refs, closeout); err != nil {
 		return nil, fmt.Errorf("list close-out: %w", err)
 	}
-	if out[2].Present, err = s.has(ctx, refs, costs); err != nil {
+	if out[3].Present, err = s.has(ctx, refs, costs); err != nil {
 		return nil, fmt.Errorf("list costs record: %w", err)
 	}
 	logPath, err := s.findLog(ctx, refs, j)
@@ -132,6 +157,12 @@ func (s *jobInfoSource) files(ctx context.Context, j state.Job) ([]ui.JobFile, e
 	out[1].Path, out[1].Present = logPath, logPath != ""
 	if logPath == "" {
 		out[1].Note = ui.NoRedactedCopy
+	}
+	if pp := promptPath(j); pp != "" {
+		prefs, _ := s.promptRefs(ctx, j, refs)
+		if out[2].Present, err = s.has(ctx, prefs, pp); err != nil {
+			return nil, fmt.Errorf("list role prompt: %w", err)
+		}
 	}
 	for i := range out {
 		if !out[i].Present && out[i].Note == "" {
@@ -240,4 +271,80 @@ func (s *jobInfoSource) File(ctx context.Context, jobID, p string) (string, bool
 		return "", false, fmt.Errorf("read %s: %w", p, errors.Join(errs...))
 	}
 	return "", false, nil
+}
+
+// promptDirs maps a job stage to its role directory under .ard/.
+var promptDirs = map[string]string{"triage": "triage", "worker": "workers", "review": "reviewers"}
+
+var roleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// promptPath is the committed path of the job's role prompt, or "" when the
+// job has none (a scanner job, or an unknown stage or role).
+func promptPath(j state.Job) string {
+	d, ok := promptDirs[j.Stage]
+	if !ok || j.Issue <= 0 || !roleNameRE.MatchString(j.Role) {
+		return ""
+	}
+	return fmt.Sprintf(".ard/%s/%s/prompt.txt", d, j.Role)
+}
+
+// promptRefs lists the refs to read the role prompt from: the job's config
+// snapshot (the base commit recorded in its handle) when the clone has it,
+// then the clone's own refs. snapshot is false when only the latter apply.
+func (s *jobInfoSource) promptRefs(ctx context.Context, j state.Job, refs []string) (out []string, snapshot bool) {
+	var h executor.Handle
+	if len(j.Handle) > 0 && json.Unmarshal(j.Handle, &h) == nil && h.BaseSHA != "" && !strings.HasPrefix(h.BaseSHA, "-") {
+		if _, err := s.git.RevParse(ctx, s.clone, h.BaseSHA); err == nil {
+			return []string{h.BaseSHA}, true
+		}
+	}
+	return refs, false
+}
+
+// Prompt returns the role prompt of the job at its config snapshot, the user
+// message the adapter sent (as far as it can be rebuilt) and the input file
+// names. It reads committed blobs of the clone only, never the host role dir.
+func (s *jobInfoSource) Prompt(ctx context.Context, jobID string) (ui.JobPrompt, error) {
+	j, err := s.store.Job(ctx, jobID)
+	if err != nil {
+		return ui.JobPrompt{}, fmt.Errorf("load job: %w", err)
+	}
+	var p ui.JobPrompt
+	pp := promptPath(j)
+	if pp == "" {
+		p.Note = "no role prompt for this job"
+		return p, nil
+	}
+	refs, snap := s.promptRefs(ctx, j, s.refs(ctx))
+	var errs []error
+	for _, r := range refs {
+		b, ok, err := s.git.FileAt(ctx, s.clone, r, pp, maxJobFile)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if ok {
+			p.RolePrompt, p.RolePromptOK = string(b), true
+			break
+		}
+	}
+	switch {
+	case p.RolePromptOK && !snap:
+		p.Note = "config snapshot not found; showing the current committed copy"
+	case !p.RolePromptOK && len(errs) > 0:
+		return p, fmt.Errorf("read %s: %w", pp, errors.Join(errs...))
+	case !p.RolePromptOK:
+		p.Note = "role prompt not found in the clone: " + pp
+	}
+	dir := agentjob.InputDir(j.Issue)
+	p.Inputs = []string{dir + "/issue.md", dir + "/comments.md"}
+	p.UserMessage = claude.UserMessage(agent.Spec{Stage: j.Stage, Role: j.Role, Issue: j.Issue,
+		PromptFile: j.Role + "/prompt.txt", Untrusted: p.Inputs})
+	// Network, worker roles and the full input list are not stored on the job.
+	p.UserMessageOK = false
+	if p.Note != "" {
+		p.Note += "; "
+	}
+	p.Note += "user message partly rebuilt"
+	return p, nil
 }

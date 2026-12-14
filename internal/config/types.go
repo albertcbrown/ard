@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
+
+	"github.com/albertcbrown/ard/internal/keymap"
 )
 
 // Kind is the type of a role directory.
@@ -229,6 +231,11 @@ type Resolved struct {
 	// against Repo. The loader's caller sets it right after loading; Resolved
 	// is read-only after that.
 	SHA string
+
+	// Keyboard is the effective key map: defaults, then the repo's keyboard:
+	// block, then .ard/config.local.yaml. Never nil after a load.
+	Keyboard *keymap.KeyMap
+	repoKeys keyOverrides // the repo's keyboard: overrides, kept for ApplyLocalKeyboard
 
 	MaxPods         int     // job slots shared by every loop; default 3
 	Executor        string  // "local" or "k8s"

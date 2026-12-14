@@ -9,7 +9,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/albertcbrown/ard/internal/controller"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
 // IssueURL is the browser URL of issue n; it is built from the integer only.
@@ -39,10 +41,41 @@ func PRURL(repo string, n int) string {
 // openURL opens url in the browser and tells the user how it went.
 func (m *Model) openURL(n int, url string) {
 	if err := m.open(url); err != nil {
-		m.setToast("could not open the browser: " + Clean(err.Error()))
+		m.setToast("could not open the browser: " + Clean(url))
 		return
 	}
 	m.setToast(fmt.Sprintf("opened #%d in the browser", n))
+}
+
+// viewScreen is the keymap screen of the current view.
+func (m Model) viewScreen() keymap.Screen {
+	switch m.view {
+	case 1:
+		return keymap.ScreenDashboard
+	case 2:
+		return keymap.ScreenAgents
+	case 3:
+		return keymap.ScreenMasterDetail
+	case 4:
+		return keymap.ScreenTimeline
+	case 5:
+		return keymap.ScreenCalm
+	case 6:
+		return keymap.ScreenIssueList
+	}
+	return keymap.ScreenGlobal
+}
+
+// act is the action key triggers on screen s, or "" when it is unbound.
+func (m Model) act(s keymap.Screen, key string) string {
+	a, _ := m.km().Resolve(s, key)
+	return a
+}
+
+// viewActions maps the view actions to their view numbers.
+var viewActions = map[string]int{
+	"view_dashboard": 1, "view_agents": 2, "view_master_detail": 3,
+	"view_timeline": 4, "view_calm": 5, "view_issue_list": 6,
 }
 
 func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -55,36 +88,39 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.issueListKey(k) // search and the filter bar swallow every key: q and digits are text
 		return m, nil
 	}
-	if key == "r" || key == "ctrl+l" {
+	if m.act(keymap.ScreenGlobal, key) == "redraw" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}
 	if m.cfgScreen {
+		ga := m.act(keymap.ScreenGlobal, key)
 		if m.help { // help drawn over the config screen
-			if key == "?" || key == "esc" {
+			if ga == "help" || ga == "back" {
 				m.help = false
 			}
 			return m, nil
 		}
-		switch key {
-		case "?":
+		switch ca := m.act(keymap.ScreenConfig, key); ca {
+		case "help":
 			m.help = true
-		case "c", "esc":
+		case "config", "back":
 			m.cfgScreen, m.cfgTop = false, 0
-		case "j", "down":
+		case "move_down":
 			m.cfgTop = min(m.cfgTop+1, m.cfgMaxTop())
-		case "k", "up":
+		case "move_up":
 			m.cfgTop = max(m.cfgTop-1, 0)
 		}
 		return m, nil // every other key is inert here
 	}
 	if m.help {
-		if key == "?" || key == "esc" {
+		if a := m.act(keymap.ScreenGlobal, key); a == "help" || a == "back" {
 			m.help = false
 		}
 		return m, nil
 	}
+	// A y/N prompt: confirm accepts; enter and every other key cancel.
+	confirmed := m.act(keymap.ScreenGlobal, key) == "confirm"
 	if m.confirmQuit {
-		if key == "y" || key == "enter" {
+		if confirmed {
 			return m, tea.Quit
 		}
 		m.confirmQuit = false
@@ -92,7 +128,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	if m.confirmUnpause {
 		m.confirmUnpause = false
-		if key == "y" || key == "enter" {
+		if confirmed {
 			if err := m.ctl.Unpause(); err != nil {
 				m.setToast("unpause failed: " + err.Error())
 			} else {
@@ -103,7 +139,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	if it := m.confirmApprove; it != nil {
 		m.confirmApprove = nil
-		if key != "y" || m.approve == nil {
+		if !confirmed || m.approve == nil {
 			return m, nil // default No: every other key cancels
 		}
 		n, role, run := it.Issue, it.Role, m.approve
@@ -115,14 +151,14 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	if p := m.confirmRunNow; p != nil {
 		m.confirmRunNow = nil
-		if key != "y" || m.runNow == nil {
+		if !confirmed || m.runNow == nil {
 			return m, nil // default No: every other key cancels
 		}
 		return m, m.runNowCmd("scanner", p.Name)
 	}
 	if it := m.confirmHold; it != nil {
 		m.confirmHold = nil
-		if key != "y" || m.hold == nil {
+		if !confirmed || m.hold == nil {
 			return m, nil // default No: every other key cancels
 		}
 		n, label, release, run := it.Issue, it.Label, it.Release, m.hold
@@ -139,51 +175,66 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.scannerKey(key)
 	}
 	if m.detail {
-		switch key {
-		case "h":
+		switch m.act(keymap.ScreenIssueDetail, key) {
+		case "needs_human":
 			m.holdKey(m.detailIssue, labels.NeedsHuman)
-		case "H":
+		case "hold":
 			m.holdKey(m.detailIssue, labels.Hold)
-		case "t":
+		case "retry":
 			m.retryKey(m.detailIssue)
-		case "esc":
+		case "back":
 			m.closeDetail()
-		case "o":
+		case "approve":
+			m.approveKey(m.detailIssue)
+		case "open_browser":
 			if m.open != nil {
-				_ = m.open(IssueURL(m.Repo, m.detailIssue))
+				m.openURL(m.detailIssue, IssueURL(m.Repo, m.detailIssue))
 			}
-		case "j":
+		case "open_pr":
+			if m.open != nil {
+				if pr := m.detailPR(m.detailIssue); pr > 0 {
+					m.openURL(pr, PRURL(m.Repo, pr))
+				} else {
+					m.setToast(fmt.Sprintf("#%d has no pull request", m.detailIssue))
+				}
+			}
+		case "next_blocked":
 			m.nextBlocked(1)
-		case "k":
+		case "prev_blocked":
 			m.nextBlocked(-1)
-		case "down":
+		case "move_down":
 			m.detailJobMove(1)
-		case "up":
+		case "move_up":
 			m.detailJobMove(-1)
-		case "pgdown", "ctrl+d":
+		case "page_down":
 			m.detailScrollBy(5)
-		case "pgup", "ctrl+u":
+		case "page_up":
 			m.detailScrollBy(-5)
-		case "enter":
+		case "open":
 			return m, m.openJob()
-		case "?":
+		case "help":
 			m.help = true
-		case "c":
+		case "config":
 			m.cfgScreen, m.cfgTop = true, 0
-		case "q":
+		case "quit":
 			m.confirmQuit = true
 		}
 		return m, nil // R, U, views and the rest are inert here
 	}
-	if m.view == 2 && key == "n" {
-		return m, m.stageWake()
-	}
-	if key == "R" && (m.view == 2 || m.view == 6) {
-		return m, m.reloadKey()
-	}
-	if m.view == 2 && key == "/" { // search lives on the issue list
-		m.view, m.il.searching = 6, true
-		return m, nil
+	if m.view == 2 || m.view == 6 {
+		switch m.act(m.viewScreen(), key) {
+		case "wake":
+			if m.view == 2 {
+				return m, m.stageWake()
+			}
+		case "reload":
+			return m, m.reloadKey()
+		case "search": // search lives on the issue list
+			if m.view == 2 {
+				m.view, m.il.searching = 6, true
+				return m, nil
+			}
+		}
 	}
 	if m.view == 6 && m.issueListKey(k) {
 		return m, nil
@@ -192,17 +243,17 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.view == 4 {
-		switch key {
-		case "j", "down":
+		switch m.act(keymap.ScreenTimeline, key) {
+		case "move_down":
 			m.tlMove(1)
 			return m, nil
-		case "k", "up":
+		case "move_up":
 			m.tlMove(-1)
 			return m, nil
-		case "enter":
+		case "open":
 			m.tlWhy = !m.tlWhy && len(tlItems(m.snap)) > 0
 			return m, nil
-		case "esc":
+		case "back":
 			m.tlWhy = false
 			return m, nil
 		}
@@ -210,10 +261,11 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.view == 3 && m.logKeyPress(key) {
 		return m, nil
 	}
-	if key == "n" && m.view == 1 && m.focus == boxTick {
+	act := m.act(m.viewScreen(), key)
+	if act == "run_now" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()
 	}
-	if key == "enter" && m.view == 1 && m.focus == boxTick {
+	if act == "open" && m.view == 1 && m.focus == boxTick {
 		if cmd, ok := m.openScanner(); ok {
 			return m, cmd
 		}
@@ -221,75 +273,125 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.view == 1 && m.dashKey(key) {
 		return m, nil
 	}
-	switch key {
-	case "1", "2", "3", "4", "5", "6":
-		m.view = int(key[0] - '0')
-	case "tab":
+	if v, ok := viewActions[act]; ok {
+		m.view = v
+		return m, nil
+	}
+	switch act {
+	case "next_view":
 		m.view = m.view%6 + 1
-	case "shift+tab":
+	case "prev_view":
 		m.view = (m.view+4)%6 + 1
-	case "p":
+	case "pause":
 		m.pauseKey()
-	case "+", "=":
+	case "slot_up":
 		m.slotKey(func() (string, error) { return m.ctl.SlotUp() })
-	case "-", "_":
+	case "slot_down":
 		m.slotKey(func() (string, error) { return m.ctl.SlotDown() })
-	case "h":
+	case "needs_human":
 		m.holdKey(m.selectedIssue(), labels.NeedsHuman)
-	case "H":
+	case "hold":
 		m.holdKey(m.selectedIssue(), labels.Hold)
-	case "t":
+	case "retry":
 		m.retryKey(m.selectedIssue())
-	case "a":
-		if n := m.selectedIssue(); m.approve != nil && n > 0 {
-			for _, q := range m.snap.Queue {
-				if q.Issue == n && n > 0 {
-					q := q
-					m.confirmApprove = &q
-					m.status = ""
-					break
-				}
-			}
-		}
-	case "?":
+	case "approve":
+		m.approveKey(m.selectedIssue())
+	case "help":
 		m.help = !m.help
-	case "c":
+	case "config":
 		m.cfgScreen, m.cfgTop = true, 0
-	case "j", "down":
+	case "move_down":
 		m.move(1)
-	case "k", "up":
+	case "move_up":
 		m.move(-1)
-	case "o":
+	case "open_browser":
 		if n := m.selectedIssue(); n > 0 && m.open != nil {
 			m.openURL(n, IssueURL(m.Repo, n))
 		}
-	case "[":
+	case "prev_tab":
 		if m.view == 3 {
 			m.tab = (m.tab + len(detailTabs) - 1) % len(detailTabs)
 		}
-	case "]":
+	case "next_tab":
 		if m.view == 3 {
 			m.tab = (m.tab + 1) % len(detailTabs)
 		}
-	case "enter":
+	case "open":
 		switch {
 		case m.view == 5:
 			m.calmOpen = !m.calmOpen
 		default:
 			m.openDetail(m.sel())
 		}
-	case "esc":
+	case "back":
 		m.calmOpen = false
-	case "q":
+	case "quit":
 		m.confirmQuit = true
 	}
 	return m, nil
 }
 
+// issueClosed reports whether the snapshot knows issue n only as closed: it is
+// not open and not in the approval queue (the rule the detail page uses),
+// and known as closed from the closed cache, the issue list or a finish record.
+func issueClosed(s snapshot.Snapshot, n int) bool {
+	if findOpen(s, n) != nil {
+		return false
+	}
+	known := false
+	if _, ok := s.ClosedIssue(n); ok {
+		known = true
+	}
+	for _, l := range s.IssueList {
+		if l.Number == n && l.Closed {
+			known = true
+		}
+	}
+	for _, f := range s.Finished {
+		if f.Issue == n {
+			known = true
+		}
+	}
+	if !known {
+		return false // no data at all: keep today's behaviour
+	}
+	for _, q := range s.Queue {
+		if q.Issue == n {
+			return false
+		}
+	}
+	return true
+}
+
+// refuseClosed toasts and returns true when issue n is closed.
+func (m *Model) refuseClosed(n int) bool {
+	if !issueClosed(m.snap, n) {
+		return false
+	}
+	m.setToast(fmt.Sprintf("#%d is closed", n))
+	return true
+}
+
+// approveKey opens the approve prompt for issue n when a plan waits for it.
+func (m *Model) approveKey(n int) {
+	if m.approve == nil || n <= 0 || m.refuseClosed(n) {
+		return
+	}
+	for _, q := range m.snap.Queue {
+		if q.Issue == n {
+			q := q
+			m.confirmApprove = &q
+			m.status = ""
+			return
+		}
+	}
+	m.setToast(fmt.Sprintf("#%d has no plan waiting for approval", n))
+}
+
 // holdKey opens the hold or release prompt for issue n and label: release
 // when the issue carries the label, hold when it does not.
 func (m *Model) holdKey(n int, label string) {
-	if m.hold == nil || n <= 0 {
+	if m.hold == nil || n <= 0 || m.refuseClosed(n) {
 		return
 	}
 	release := false
@@ -307,7 +409,7 @@ func (m *Model) holdKey(n int, label string) {
 // retryKey opens the retry prompt for a failed issue n. On an issue that has
 // not failed it only toasts.
 func (m *Model) retryKey(n int) {
-	if m.hold == nil || n <= 0 {
+	if m.hold == nil || n <= 0 || m.refuseClosed(n) {
 		return
 	}
 	failed := false

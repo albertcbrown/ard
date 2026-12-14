@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -253,39 +254,39 @@ func (m *Model) issueListKey(k tea.KeyPressMsg) bool {
 		}
 		return true
 	}
-	switch key {
-	case "j", "down":
+	switch m.act(keymap.ScreenIssueList, key) {
+	case "move_down":
 		m.il.sel++
-	case "k", "up":
+	case "move_up":
 		m.il.sel--
-	case "pgdown", "ctrl+d":
+	case "page_down":
 		m.il.sel += 10
-	case "pgup", "ctrl+u":
+	case "page_up":
 		m.il.sel -= 10
-	case "enter":
+	case "open":
 		m.openDetail(m.ilSelected())
 		return true
-	case "/":
+	case "search":
 		m.il.searching = true
-	case "esc":
+	case "back":
 		if m.il.search != "" {
 			m.il.search = ""
 			m.il.sel, m.il.top = 0, 0
 		}
 		return true
-	case "f":
+	case "state_next":
 		m.il.state = (m.il.state + 1) % 3
 		m.il.sel, m.il.top = 0, 0
-	case "F":
+	case "state_prev":
 		m.il.state = (m.il.state + 2) % 3
 		m.il.sel, m.il.top = 0, 0
-	case "l":
+	case "filter_bar":
 		m.il.bar, m.il.barSel = true, 0
-	case "s":
+	case "sort":
 		m.il.sort = (m.il.sort + 1) % ilSortCount
-	case "S":
+	case "sort_reverse":
 		m.il.asc = !m.il.asc
-	case "h", "H", "t", "a":
+	case "needs_human", "hold", "retry", "approve":
 		if n := m.ilSelected(); n > 0 {
 			for _, is := range m.snap.IssueList {
 				if is.Number == n && is.Closed {
@@ -308,9 +309,9 @@ func (m Model) ilFooter() string {
 	case m.il.searching:
 		return "type to search  enter keep  esc clear"
 	case m.il.bar:
-		return "j/k move  space toggle  c clear  esc close"
+		return m.expandRow(keymap.ScreenIssueList, "{move_down}/{move_up} move  space toggle  c clear  esc close")
 	}
-	return "j/k move  enter open  / search  f state  l filter  s sort  R reload  ? help"
+	return m.expandRow(keymap.ScreenIssueList, "{move_down}/{move_up} move  {open} open  {search} search  {state_next} state  {filter_bar} filter  {sort} sort  {reload} reload  ? help")
 }
 
 // ilCol is one column of the table.

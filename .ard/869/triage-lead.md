@@ -1,13 +1,16 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This stage moves the key handlers for the issue list (view 6) and the issue detail page in internal/ui onto named actions. It needs the action registry from stage 1 (#865) and the loaded keyboard map from stage 2 (#866). Neither is in the tree yet: no Go file under internal mentions a keyboard map or keymap. So the work cannot start.
+This stage is now unblocked. Stage 3a (#867) is on main as #922. The UI Model now has a key map field, a `WithKeyMap` method and an `act` helper in internal/ui/keys.go, and serve passes the loaded map through. The work moves the issue list and issue detail key handlers in internal/ui onto actions and adds remap UI tests. It goes back to the engineer for a plan.
 
 ## Routing
-None. Once this is unblocked, the expected routing is triage:engineer with worker engineer. The work is a refactor inside internal/ui with UI tests, and #795 already settles its design.
+- triage:engineer: write the plan now that the wiring from #867 exists. It should move `issueListKey` (internal/ui/issuelist.go) and the issue detail arms in `handleKey` (internal/ui/keys.go) onto `m.act`, keep input mode, the filter bar and the y/N prompt keys fixed, and add the remap tests.
+- worker engineer: refactor inside internal/ui with unit tests. The existing goldens must pass unchanged.
 
 ## Open issues
-- Waits for #865 (action registry and key parsing) and #866 (keyboard config block and the local config file) to merge.
-- #867, #868 and #870 are sibling stage-3 issues in the same package. They all touch handleKey in internal/ui/keys.go, so landing them one after another will keep merge conflicts small.
+- Sibling #868 has a fresh plan that also edits internal/ui/keys.go, and #870 is still to come. Landing them one at a time keeps merge conflicts small.
+- The earlier engineer note still applies: the filter bar has no registered actions. Treating it as fixed input mode fits the #795 design. If a maintainer wants `filter_bar` actions, that belongs in a separate issue.

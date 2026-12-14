@@ -1,13 +1,17 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This stage moves the global, dashboard, calm and header key handlers in internal/ui onto named actions. It relies on the action registry from #865 and the loaded keyboard map from #866. Both issues are still open, and the tree has neither of them yet, so this work cannot start.
+Both earlier stages are now on main: the action registry (#865) and the keyboard config block with the local config file (#866). This stage is no longer blocked. It is a refactor inside internal/ui that moves the global, dashboard, calm and header key handlers onto named actions and adds UI tests. Default behaviour stays the same and the design was settled in #795, so only the engineer needs to plan it.
 
 ## Routing
-None. Once it is unblocked, the expected routing is triage:engineer with worker engineer. That stage is a refactor inside internal/ui with UI tests, and its design is already settled in #795.
+- triage:engineer: lists the handler arms to convert in keys.go, dashfocus.go, calm.go and header.go, says how the UI gets the loaded map, and writes the test plan (remapped key test, goldens unchanged).
+- worker engineer: code change in internal/ui with unit and golden tests.
 
 ## Open issues
-- Waits for #865 (action registry and key parsing) and #866 (keyboard config block and the per-user file) to merge.
-- #868, #869 and #870 are sibling stage-3 issues that touch other screens in the same package. Landing them one after another will keep merge conflicts in keys.go small.
+- The registry no longer lives at internal/ui/keymap.go. Stage 2 moved it into its own leaf package, internal/keymap. The plan should use the new location.
+- The engineer should check whether the merged config is already passed into the UI model, or whether this stage has to wire it through.
+- #868, #869 and #870 are sibling stage-3 issues in the same package. Landing them one at a time will keep merge conflicts in keys.go small.

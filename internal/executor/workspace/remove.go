@@ -28,7 +28,9 @@ func (w *Workspace) Remove(ctx context.Context, h executor.Handle) error {
 			}
 		} else if err := w.git.WorktreeRemove(context.WithoutCancel(ctx), h.RepoDir, h.Worktree, true); err != nil {
 			errs = append(errs, err)
-			RemoveAllWritable(h.Worktree)
+			if rerr := RemoveAllWritable(h.Worktree); rerr != nil {
+				errs = append(errs, rerr)
+			}
 		}
 	}
 	// Home holds a-w trees (sidecar, Go module cache); derived from Home, not h.SidecarDir
@@ -65,7 +67,7 @@ func (w *Workspace) Prune(ctx context.Context, olderThan time.Duration) error {
 		return nil
 	})
 	for i := len(dirs) - 1; i > 0; i-- { // deepest first, keep logs/ itself
-		os.Remove(dirs[i]) // fails harmlessly when not empty
+		_ = os.Remove(dirs[i]) // fails harmlessly when not empty
 	}
 	if err != nil {
 		return fmt.Errorf("prune logs: %w", err)

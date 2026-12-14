@@ -78,7 +78,7 @@ func (c *connector) get(ctx context.Context, rt http.RoundTripper, path string) 
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, resp.Header, body, nil
 }

@@ -15,7 +15,7 @@ const (
 	// issuesName is the loop's name; the UI's R key wakes it by this name.
 	issuesName = "issues"
 	// closedWindow is how far back the loop lists closed issues (#745).
-	closedWindow = 7 * 24 * time.Hour
+	closedWindow = snapshot.ClosedWindow
 )
 
 // issuesTicker owns the command center's issue list: each tick it lists the

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"os"
 	"regexp"
 	"sort"
@@ -525,15 +526,15 @@ func jobIDOf(m Model, n int) string {
 }
 
 func hints(m Model, r mdRow, ok bool) string {
-	h := "j/k move  enter detail  [/] tab"
+	h := m.expandRow(keymap.ScreenMasterDetail, "{move_down}/{move_up} move  {open} detail  {prev_tab}/{next_tab} tab")
 	if m.agentLog != nil && detailTabs[m.tab] == "Log" {
-		h += "  v raw/parsed  ↑/↓ pgup/pgdn scroll  G follow"
+		h += m.expandRow(keymap.ScreenMasterDetail, "  {raw_log} raw/parsed  ↑/↓ {page_up}/{page_down} scroll  {follow} follow")
 	}
 	if ok && r.Group == grpApprove && m.approve != nil {
-		h += "  a approve"
+		h += m.expandRow(keymap.ScreenMasterDetail, "  {approve} approve")
 	}
 	if m.open != nil {
-		h += "  o open"
+		h += m.expandRow(keymap.ScreenMasterDetail, "  {open_browser} open")
 	}
 	return h
 }
@@ -615,7 +616,7 @@ func narrowSummary(m Model, r mdRow, ok bool, g glyphs) []string {
 	s := m.snap
 	o := findOpen(s, r.Number)
 	why := r.Reason
-	do := "enter for full detail"
+	do := m.expandRow(keymap.ScreenMasterDetail, "{open} for full detail")
 	if o != nil && o.Block != nil {
 		why = o.Block.Text
 		do = o.Block.Clear
@@ -631,23 +632,24 @@ func narrowSummary(m Model, r mdRow, ok bool, g glyphs) []string {
 // cells. When too long it drops H hold, then h human, then a approve.
 func (m Model) mdFooter() string {
 	build := func(hold, human, approve bool) string {
-		parts := []string{"j/k move", "enter detail", "[ ] tabs"}
+		kf := func(t string) string { return m.expandRow(keymap.ScreenMasterDetail, t) }
+		parts := []string{kf("{move_down}/{move_up} move"), kf("{open} detail"), kf("{prev_tab} {next_tab} tabs")}
 		if m.open != nil {
-			parts = append(parts, "o open")
+			parts = append(parts, kf("{open_browser} open"))
 		}
 		if approve && m.approve != nil {
-			parts = append(parts, "a approve")
+			parts = append(parts, kf("{approve} approve"))
 		}
 		if m.hold != nil {
 			if human {
-				parts = append(parts, "h human")
+				parts = append(parts, kf("{needs_human} human"))
 			}
 			if hold {
-				parts = append(parts, "H hold")
+				parts = append(parts, kf("{hold} hold"))
 			}
 		}
 		if m.agentLog != nil && detailTabs[m.tab] == "Log" {
-			parts = append(parts, "v raw")
+			parts = append(parts, kf("{raw_log} raw"))
 		}
 		return strings.Join(append(parts, "? all keys"), "  ")
 	}

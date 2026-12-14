@@ -45,7 +45,7 @@ func TestDockerRun(t *testing.T) {
 		if !ro && (st.ExitCode != 0 || werr != nil) {
 			t.Errorf("write failed: %+v", st)
 		}
-		f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+		_ = f.l.Cleanup(ctx, h, executor.CleanupOptions{})
 		if out, _ := exec.Command("docker", "ps", "-aq", "--filter", "name="+h.Container).Output(); len(strings.TrimSpace(string(out))) > 0 {
 			t.Error("container left behind")
 		}
@@ -81,7 +81,7 @@ func TestDockerRun(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(oh.Worktree, "y")); err == nil {
 		t.Error("write to read-only /work reached the host")
 	}
-	f.l.Cleanup(ctx, oh, executor.CleanupOptions{})
+	_ = f.l.Cleanup(ctx, oh, executor.CleanupOptions{})
 
 	j := f.job(time.Second)
 	j.Dockerfile = filepath.Join(f.roleDir, "Dockerfile")
@@ -90,7 +90,7 @@ func TestDockerRun(t *testing.T) {
 	if st.State != executor.TimedOut {
 		t.Fatalf("%+v", st)
 	}
-	f.l.Cleanup(ctx, h, executor.CleanupOptions{})
+	_ = f.l.Cleanup(ctx, h, executor.CleanupOptions{})
 	if out, _ := exec.Command("docker", "ps", "-aq", "--filter", "name="+h.Container).Output(); len(strings.TrimSpace(string(out))) > 0 {
 		t.Error("container left after timeout")
 	}
@@ -127,5 +127,5 @@ func TestDockerHistory(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(bare, "probe")); err == nil {
 		t.Error("write to read-only /history reached the host")
 	}
-	f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
+	_ = f.l.Cleanup(context.Background(), h, executor.CleanupOptions{})
 }

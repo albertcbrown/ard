@@ -73,6 +73,31 @@ bun is not pinned: the scanner skips bun projects with a stderr line.
 - Cases are real, nothing hand-edited: `requests` has 2.32.0 and 2.32.1 with every file yanked and the dev release 2.34.0.dev1; `django` has 5.0.5 with every file yanked and `6.0rc1`, `6.1b1`, `6.1rc1` pre-releases; `flask` has `2.0.0rc1` and `2.0.0rc2`; `pyyaml` (display name `PyYAML`, PEP 503 name `pyyaml`) has `6.0.2rc1` and `6.0b1`. A partly yanked release, a release with no files and a local version are synthetic and live in `lts_test.go`.
 - `python/` holds hand-written manifests and lockfiles (requirements, PEP 621, Poetry, uv, PDM, Pipfile); edit those, not the PyPI answers, to change a test's mix.
 
+## Maven Central fixtures (`maven/`, `java/`)
+
+- Captured on 2026-12-13 from `GET https://repo1.maven.org/maven2/<group path>/<artifact>/maven-metadata.xml` (HTTP 200) by `regen.sh`, stored unchanged: `guava`, `commons-lang3`, `slf4j-api`, `junit-jupiter`. Maven Central publishes `.sha1`/`.md5` files beside each; they were not compared because the files change with every release, so each diff is reviewed by hand.
+- Real cases: `slf4j-api` has `<release>2.1.0-alpha1</release>` and `junit-jupiter` has `<release>6.2.0-M1</release>`, so the scanner must fall back to the highest stable version; `guava` has `-jre` and `-android` flavours and old `r03` style versions.
+- `maven/prerel.xml` is hand-written: an artifact whose only versions are pre-releases (the fail-closed case).
+- `java/` holds hand-written manifests (`pom.xml`, `gradle/libs.versions.toml`, `build.gradle.kts`, `dynamic.gradle`); edit those, not the metadata, to change a test's mix.
+
+## crates.io sparse index fixtures (`crates/`, `cargo/`)
+
+- Captured on 2026-12-13 from `GET https://index.crates.io/<path>` (HTTP 200) by `regen.sh`: `serde` (`se/rd/serde`), `rand` (`ra/nd/rand`), `log` (`3/l/log`), `cc` (`2/cc`), `tokio` (`to/ki/tokio`). Each response is JSON lines; `regen.sh` keeps `{name, vers, yanked}` of every line (the dependency lists and checksums are dropped to keep the files small; every version is kept). The index publishes no checksum file, so none is compared; each file was reviewed by hand.
+- Real cases: `serde` 1.0.229 is yanked and there are `-alpha` versions; `rand` has 0.x minors and `0.10.0-rc.*` pre-releases; the index is not sorted by version (rand 0.8.6 comes after 0.9.4), so the scanner compares numerically. `log` and `cc` cover the 3-letter and 2-letter index paths.
+- `cargo/` holds hand-written manifests and a lockfile (`single`, `workspace`, `member`, `registry`, `badname`); edit those, not the index files, to change a test's mix. Tests pick `current` values against the recorded data, so recapturing may change their results.
+
+## Composer pin and Packagist fixtures (`composer/`)
+
+- Composer 2.11.3 (`composer.phar`, published 2026-11-24, the newest 2.x release more than two weeks old on 2026-12-13; 2.11.4 was published 2026-12-09, too new). The checksum `04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec` was read from the publisher's `composer.phar.sha256sum` and matched the downloaded file; it is the Dockerfile's `COMPOSER_SHA256` (one value for every architecture).
+- `composer/laravel.outdated.json` is the unedited output of `composer outdated --direct --locked --format=json --no-plugins --no-scripts` (Composer 2.11.3, PHP 8.6.0, 2026-12-13) for a project requiring `laravel/framework ^10.0`, `guzzlehttp/guzzle ^7.0`, `monolog/monolog ~3.0.0` and (dev) `mockery/mockery ^1.6`, locked by `composer update --no-install --no-scripts --no-plugins --ignore-platform-reqs` with `config.policy.advisories.block=false` (the 10.x line is blocked by security advisories otherwise). It shows a new major (laravel, guzzle) and a same-major update (monolog); mockery is current, so it is absent. The scan tests serve this file from a fake `composer`; they do not need a lockfile.
+- `composer/packagist/<vendor>__<name>.json` are `GET https://repo.packagist.org/p2/<vendor>/<name>.json` (HTTP 200, 2026-12-13, `-A ard-lts-scanner`) for `laravel/framework`, `guzzlehttp/guzzle`, `monolog/monolog` and `mockery/mockery`, each reduced to `{packages: {name: [{version, version_normalized}]}}`. Packagist publishes no checksum; the raw body sha256 values are in the table below and each file was reviewed by hand. Recapture with the commands in `regen.sh`.
+- The captured composer.json and the Composer tool were not run against the network by the tests; there is no `composer.lock` fixture because the fake serves the recorded output.
+
+## NuGet fixtures (`nuget/`)
+
+- `nuget/<id>.json` are `GET https://api.nuget.org/v3-flatcontainer/<id>/index.json` (HTTP 200, 2026-12-13, `-A ard-lts-scanner`) for `newtonsoft.json`, `serilog` and `xunit`, stored as `jq .` output with no other edit. NuGet publishes no checksum for these listings; the raw body sha256 values are in the table below and each file was reviewed by hand. At capture time the newest stable versions were Newtonsoft.Json 13.0.4 (with a 14.0.1 beta), Serilog 4.4.2 (with a dev build) and xunit 2.9.3; the tests pin manifests relative to those. Recapture with `regen.sh`.
+- The scanner relies on the shape `yq -p=xml -o=json` gives a project file: attributes become `+@Include` and `+@Version`, a child `<Version>` element becomes `Version`, and one `PackageReference` is an object where several are an array (`nuget.jq` normalizes both). A UTF-8 BOM and an `xmlns` attribute on `Project` do not change that shape.
+
 ## Fetched files (per-file record)
 
 Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sources above (Dockerfile pins).
@@ -89,3 +114,21 @@ Regenerate with `make lts-fixtures` (fixtures) or by re-reading the checksum sou
 | `https://pypi.org/pypi/django/json` | 2026-12-13 | 200 | `b2b07b3df1a6eba2a93dfc44a3d4d91b68bf7633259ce76ddd35d6ce71758bbb` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/django.json` |
 | `https://pypi.org/pypi/flask/json` | 2026-12-13 | 200 | `86c5e4171d5af304684cabbc58e98964694877c729e8fcb2714814b07f2053a6` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/flask.json` |
 | `https://pypi.org/pypi/pyyaml/json` | 2026-12-13 | 200 | `699f9c3918811ad815b4cfac1e5bf3e33d92fbf55997f0f3049a9b6b316c3a60` | none (PyPI publishes no checksum; trimmed by `regen.sh`, reviewed by hand) | `pypi/pyyaml.json` |
+| `https://repo1.maven.org/maven2/com/google/guava/guava/maven-metadata.xml` | 2026-12-13 | 200 | `bd996cb2d1f8f1b7e4ab28329e957fd77a22a266bc96c5eb9142697f5a71dc6f` | none (changes per release; reviewed by hand) | `maven/guava.xml` |
+| `https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/maven-metadata.xml` | 2026-12-13 | 200 | `bc1590c84a54b903a0822d010064685d1efc3116d9a09ca1083ae65e7b517e50` | none (changes per release; reviewed by hand) | `maven/commons-lang3.xml` |
+| `https://repo1.maven.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml` | 2026-12-13 | 200 | `25c85978e007536b0427bd92c904e48d0a79593c9be4c1c1bcae7f18e42d0a94` | none (changes per release; reviewed by hand) | `maven/slf4j-api.xml` |
+| `https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter/maven-metadata.xml` | 2026-12-13 | 200 | `cf985dd4fe8edf7edf5caa1e3188d0c1ee697eed1e27efbdc417ade21d4bb6c8` | none (changes per release; reviewed by hand) | `maven/junit-jupiter.xml` |
+| `https://index.crates.io/se/rd/serde` | 2026-12-13 | 200 | `c070656a57e60e69de95ff2cfa215ef944db2a4f88a2fd9fb58147c7d2dd9278` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/serde` |
+| `https://index.crates.io/ra/nd/rand` | 2026-12-13 | 200 | `e07708a49deafeaf001ad0d7cdb5ce251740d0f474b1ee337e01ad2381da1799` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/rand` |
+| `https://index.crates.io/3/l/log` | 2026-12-13 | 200 | `4de046bbe460d7f57b7c6c30d997c1ac31e1579712c0e830f6789dfc8fbbd070` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/log` |
+| `https://index.crates.io/2/cc` | 2026-12-13 | 200 | `e321bb27801129753afdfbfa0377d0c380bde4146011baed462266bb0b4d4899` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/cc` |
+| `https://index.crates.io/to/ki/tokio` | 2026-12-13 | 200 | `2b24d6bdbf51afdecaa2f6f914e9beea12f176dc35ff69b5adf7257a617056bb` | none (no checksum published; trimmed by `regen.sh`, reviewed by hand) | `crates/tokio` |
+| `https://getcomposer.org/download/2.11.3/composer.phar` | 2026-12-13 | 200 | `04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec` | `https://getcomposer.org/download/2.11.3/composer.phar.sha256sum` | Dockerfile `COMPOSER_SHA256` |
+| `https://repo.packagist.org/p2/laravel/framework.json` | 2026-12-13 | 200 | `bd062385a05cc421d6a15346f52b05b1532684bb3c0a38094d7c916b4179d473` | none (no checksum published; raw body hash; trimmed, reviewed by hand) | `composer/packagist/laravel__framework.json` |
+| `https://repo.packagist.org/p2/guzzlehttp/guzzle.json` | 2026-12-13 | 200 | `f4fa477179ccdfda662cec7d7eae3c3f5a9514511dccd5d75f11c46c632b1cf2` | none (same) | `composer/packagist/guzzlehttp__guzzle.json` |
+| `https://repo.packagist.org/p2/monolog/monolog.json` | 2026-12-13 | 200 | `8b9cec332fbcb1929f98c3f17f83da92534abc55494bf1c55f4f6685fbfdd519` | none (same) | `composer/packagist/monolog__monolog.json` |
+| `https://repo.packagist.org/p2/mockery/mockery.json` | 2026-12-13 | 200 | `691de101719ef8e70e07152dc12cec7f09d42f01b3d83659bff4cc15817b648c` | none (same) | `composer/packagist/mockery__mockery.json` |
+| `composer outdated` tool output | 2026-12-13 | n/a | n/a | none (captured locally; see above) | `composer/laravel.outdated.json` |
+| `https://api.nuget.org/v3-flatcontainer/newtonsoft.json/index.json` | 2026-12-13 | 200 | `3977fc0175bfc1d0310fd1ba4ae098f9ce6c5b937472e58d6493fcd239961010` | none (NuGet publishes no checksum; reviewed by hand) | `nuget/newtonsoft.json.json` |
+| `https://api.nuget.org/v3-flatcontainer/serilog/index.json` | 2026-12-13 | 200 | `034a6339c8dac68fa0c5ae611ecc935d9c4675d185c933557efbfa0309445a9f` | none (same) | `nuget/serilog.json` |
+| `https://api.nuget.org/v3-flatcontainer/xunit/index.json` | 2026-12-13 | 200 | `e2b8daf501fa3a63588dea78c24d980df47c5883038dfa8678d46a4d13b03a25` | none (same) | `nuget/xunit.json` |

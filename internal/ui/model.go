@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -21,6 +23,7 @@ type Model struct {
 
 	take func(context.Context) snapshot.Snapshot
 	open func(url string) error
+	keys *keymap.KeyMap // effective key map; nil means the built-in defaults
 	// approve runs the approval and returns a status line. It may block.
 	approve func(n int) (string, error)
 	// runNow forces a scanner or wakes a loop now; kind is "scanner" or "loop".
@@ -55,7 +58,10 @@ type Model struct {
 	detail         bool                // full-screen issue detail is open
 	detailIssue    int                 // issue shown in the detail
 	detailScroll   int                 // first visible line of the description
-	detailJob      int                 // selected job in the detail, newest first
+	detailJob      int                 // selected job row in the detail, oldest first; -1 until chosen
+	detailJobs     []IssueJob          // every job of detailIssue, oldest first; nil until loaded
+	detailJobsFor  int                 // issue detailJobs was requested for; 0 when none
+	detailJobsErr  string
 	back           struct{ view, selected int }
 
 	jobs          JobSource // job page data; nil keeps enter inert
@@ -72,6 +78,19 @@ type Model struct {
 	jobTextErr    string
 	jobTextOK     bool
 	jobTextLoaded bool
+
+	jobLive         bool      // the open log view tails a running job
+	jobLog          logHolder // tail entries held for the live log view
+	jobLogState     string
+	jobLogNote      string
+	jobLogErr       string
+	jobLogLoaded    bool
+	jobLogPaused    bool // the live view stopped following the end
+	jobLogRaw       bool
+	jobPromptFolded bool // the prompt header of the log view is collapsed
+	jobPrompt       *JobPrompt
+	jobPromptErr    string
+	jobPromptFor    string // job the prompt was requested for
 
 	scanners    ScannerSource // scanner page data; nil keeps enter inert on scanner rows
 	scPage      bool          // the scanner page is open
@@ -162,6 +181,36 @@ type runNowDoneMsg struct {
 	err              error
 }
 
+// WithKeyMap sets the effective key map. Nil keeps the built-in defaults.
+func (m Model) WithKeyMap(k *keymap.KeyMap) Model {
+	m.keys = k
+	return m
+}
+
+var (
+	defaultKeysOnce sync.Once
+	defaultKeys     *keymap.KeyMap
+)
+
+// km is the key map in effect: the one set with WithKeyMap, else the defaults.
+func (m Model) km() *keymap.KeyMap {
+	if m.keys != nil {
+		return m.keys
+	}
+	defaultKeysOnce.Do(func() { defaultKeys, _ = keymap.NewKeyMap(nil) })
+	return defaultKeys
+}
+
+// keyLabel is the first effective key of an action on a screen, as shown in
+// footers; "space" is shown as written.
+func (m Model) keyLabel(s keymap.Screen, name string) string {
+	ks := m.km().Keys(s, name)
+	if len(ks) == 0 {
+		return ""
+	}
+	return ks[0]
+}
+
 // WithRunNow enables the n key; fn forces a scanner or wakes a loop.
 func (m Model) WithRunNow(fn func(kind, name string) (string, error)) Model {
 	m.runNow = fn
@@ -232,6 +281,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c := m.logRefresh(); c != nil {
 			cmds = append(cmds, c)
 		}
+		if c := m.jobLogRefresh(); c != nil {
+			cmds = append(cmds, c)
+		}
 		return m, tea.Batch(cmds...)
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
@@ -249,7 +301,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case runLogLoadedMsg:
 		m.onRunLogLoaded(msg)
 	case jobLoadedMsg:
+		was := m.jobFacts != nil && m.jobFacts.Status == "running"
 		m.onJobLoaded(msg)
+		if c := m.jobLogSwitch(was); c != nil {
+			return m, c
+		}
+	case jobAgentLogMsg:
+		m.onJobAgentLog(msg)
+	case promptLoadedMsg:
+		m.onPromptLoaded(msg)
 	case fileLoadedMsg:
 		m.onFileLoaded(msg)
 	case runNowDoneMsg:
@@ -300,8 +360,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.setToast(line)
 		}
+	case issueJobsLoadedMsg:
+		m.onIssueJobsLoaded(msg)
 	case tea.KeyPressMsg:
-		return m.handleKey(msg)
+		nm, cmd := m.handleKey(msg)
+		nm, load := nm.loadDetailJobs()
+		if load == nil {
+			return nm, cmd
+		}
+		return nm, tea.Batch(cmd, load)
 	}
 	return m, nil
 }

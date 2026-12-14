@@ -26,6 +26,9 @@ func initBody(pl Result, res *config.Resolved, kind github.AuthKind) string {
 		fmt.Fprintf(&b, "- %s `%s`%s\n", o.Act, o.File.Path, mode)
 	}
 	fmt.Fprintf(&b, "- add or update `%s`, the hashes of the starter files written\n", LockPath)
+	if pl.Gitignore {
+		fmt.Fprintf(&b, "- add `%s` to `%s`, so a personal key map is never checked in\n", config.LocalConfigPath, GitignorePath)
+	}
 	var edited []string
 	for _, o := range ops {
 		if o.Act == actEdited {

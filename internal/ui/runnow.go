@@ -62,6 +62,6 @@ func (m Model) runNowCmd(kind, name string) tea.Cmd {
 	}
 }
 
-func runNowPromptLine(p *runNowPrompt, w int) string {
-	return warnStyle.Render(Trunc(fmt.Sprintf("Run scanner %s now? [y/N]", Clean(p.Name)), w))
+func runNowPromptLine(m Model, p *runNowPrompt, w int) string {
+	return warnStyle.Render(Trunc(m.yn(fmt.Sprintf("Run scanner %s now? [y/N]", Clean(p.Name))), w))
 }

@@ -9,16 +9,16 @@
 ║ Look                                                                         ║
 ║   enter              open the selected job's page (needs a job)              ║
 ║   o                  open the issue in the browser                           ║
+║   O                  open the pull request in the browser (needs a PR)       ║
 ║   esc                back to the list                                        ║
 ║ Change the issue (asks y/N)                                                  ║
 ║   h                  needs a person: toggle ard:needs-human                  ║
 ║   H                  hold: toggle ard:hold                                   ║
 ║   t                  retry a failed issue (needs a failed issue)             ║
-║                      there is no a (approve) here, unlike view 2             ║
+║   a                  approve a plan that waits for approval                  ║
+║                      on a closed issue every change refuses: #N is closed    ║
 ║ Other                                                                        ║
 ║   c                  config                                                  ║
 ║   q                  quit (asks y/N)                                         ║
 ║   r  ctrl+l          redraw the screen                                       ║
-║   ctrl+c             stop now                                                ║
-║   ?  esc             close help                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

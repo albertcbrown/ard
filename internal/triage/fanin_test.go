@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/costblock"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
@@ -570,5 +573,98 @@ func TestGateTracksApprovalQueue(t *testing.T) {
 	nilQ.Remove(1)
 	if nilQ.Snapshot() != nil {
 		t.Fatal("nil queue not empty")
+	}
+}
+
+func TestGateStalePending(t *testing.T) {
+	t.Run("pending with lead done is removed and the worker starts", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
+		h.mustTick()
+		if h.has(n, labels.Pending) || !h.has(n, "ard:worker:engineer") {
+			t.Fatalf("labels %v", h.issue(n).Labels)
+		}
+		if es := h.events(state.EventGate); len(es) != 1 || !strings.Contains(string(es[0].Data), `"verdict":"start"`) {
+			t.Errorf("events = %+v", es)
+		}
+		w := h.writes()
+		h.mustTick()
+		if h.writes() != w {
+			t.Errorf("second tick wrote: %v", h.gh.Writes()[w:])
+		}
+	})
+	t.Run("regate, re-apply, triage done, approved starts", func(t *testing.T) {
+		h := gateHarness(t, true)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending, labels.Approved)
+		h.gh.SeedTimeline(n, github.TimelineEvent{Event: "labeled", Label: "ard:triage:engineer:done", Actor: self, CreatedAt: tDone})
+		h.labelledBy(n, labels.Approved, "maint", "triage", tDone.Add(time.Minute))
+		h.mustTick()
+		if h.has(n, labels.Pending) || !h.has(n, "ard:worker:engineer") {
+			t.Fatalf("labels %v comments %+v", h.issue(n).Labels, h.comments(n))
+		}
+		if es := h.events(state.EventGate); len(es) != 1 || !strings.Contains(string(es[0].Data), `"verdict":"start"`) {
+			t.Errorf("events = %+v", es)
+		}
+	})
+	t.Run("dry-run writes nothing and does not start", func(t *testing.T) {
+		h := gateHarness(t, false, dryRun)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
+		w := h.writes()
+		h.mustTick()
+		if h.writes() != w || !h.has(n, labels.Pending) || h.has(n, "ard:worker:engineer") {
+			t.Errorf("wrote: %v labels %v", h.gh.Writes()[w:], h.issue(n).Labels)
+		}
+	})
+	t.Run("a RemoveLabel failure is returned and no worker is added", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
+		h.gh.FailNext("RemoveLabel", errors.New("boom"))
+		err := h.loop.Tick(context.Background(), controller.Env{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop})
+		if err == nil || !strings.Contains(err.Error(), "remove") {
+			t.Fatalf("err = %v", err)
+		}
+		if h.has(n, "ard:worker:engineer") || !h.has(n, labels.Pending) {
+			t.Errorf("labels %v", h.issue(n).Labels)
+		}
+	})
+	t.Run("needs-human is left alone", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready(labels.Pending, labels.NeedsHuman)
+		w := h.writes()
+		h.mustTick()
+		if h.writes() != w || !h.has(n, labels.Pending) {
+			t.Errorf("wrote: %v", h.gh.Writes()[w:])
+		}
+	})
+}
+
+func TestGateApprovedSkipLogsReason(t *testing.T) {
+	var runOpt func(dry bool, extra ...string) string
+	run := func(extra ...string) string { return runOpt(false, extra...) }
+	runOpt = func(dry bool, extra ...string) string {
+		var buf strings.Builder
+		var opts []option
+		if dry {
+			opts = append(opts, dryRun)
+		}
+		h := gateHarness(t, false, opts...)
+		h.ready(extra...)
+		log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		if err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	if out := run("ard:triage:architect", labels.Approved); !strings.Contains(out, "triage.gate_wait") {
+		t.Errorf("approved wait not logged: %s", out)
+	}
+	if out := runOpt(true, labels.Pending, labels.Approved); !strings.Contains(out, "triage.gate_skip") {
+		t.Errorf("approved skip not logged: %s", out)
+	}
+	if out := runOpt(true, labels.Pending); strings.Contains(out, "triage.gate_skip") {
+		t.Errorf("unapproved skip logged at info: %s", out)
+	}
+	if out := run("ard:triage:architect"); strings.Contains(out, "triage.gate_wait") {
+		t.Errorf("unapproved wait logged at info: %s", out)
 	}
 }

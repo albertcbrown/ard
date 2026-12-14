@@ -1,4 +1,4 @@
-package ui
+package keymap
 
 import (
 	"fmt"
@@ -104,6 +104,10 @@ func buildActionTable() []Action {
 		sc(ScreenMasterDetail, "raw_log", "toggle the raw log", "v"),
 		sc(ScreenMasterDetail, "follow", "follow the end of the log", "G", "end"),
 
+		sc(ScreenJob, "raw_log", "toggle the raw log", "v"),
+		sc(ScreenJob, "follow", "follow the end of a live log", "G", "end"),
+		sc(ScreenJob, "toggle_prompt", "collapse or expand the prompt header of the log", "i"),
+
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),
 		sc(ScreenIssueList, "state_next", "next state filter", "f"),
@@ -112,6 +116,7 @@ func buildActionTable() []Action {
 		sc(ScreenIssueList, "sort", "change the sort column", "s"),
 		sc(ScreenIssueList, "sort_reverse", "reverse the sort order", "S"),
 
+		sc(ScreenIssueDetail, "open_pr", "open the pull request in the browser", "O"),
 		sc(ScreenIssueDetail, "next_blocked", "go to the next blocked issue", "j"),
 		sc(ScreenIssueDetail, "prev_blocked", "go to the previous blocked issue", "k"),
 	}
@@ -433,4 +438,17 @@ func (k *KeyMap) Validate() []error {
 		}
 	}
 	return errs
+}
+
+// NewKeyMapAll is NewKeyMap but reports every problem, not only the first.
+// Each error text starts with the key path ("keyboard.agents.quit: ").
+func NewKeyMapAll(overrides map[Screen]map[string][]string) (*KeyMap, []error) {
+	k, err := newKeyMap(overrides)
+	if err != nil {
+		return nil, []error{err}
+	}
+	if errs := k.Validate(); len(errs) > 0 {
+		return nil, errs
+	}
+	return k, nil
 }

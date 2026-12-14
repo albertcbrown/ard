@@ -1,25 +1,27 @@
 ard › o/r › #1  needs human                                                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (1 of 5)
 ! BLOCKED  needs-human · 18:28 PST                                                                                                                              
-┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
-┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ ard:needs-human  ard:approved                                │
-┃ Held      close-out done failed gave up: the tests need a database                           ┃└──────────────────────────────────────────────────────────────┘
-┃ Needs     The worker asked for a human.                                                      ┃┌─ Description ────────────────────────────────────────────────┐
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ no description                                               │
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐└──────────────────────────────────────────────────────────────┘
-│ ┊ close-out done: failed                                                                     │┌─ Jobs & cost ─────────────────────── lifetime $1.23 (total) ─┐
-│ ┊ gave up: the tests need a database                                                         ││   stage:role      status  start took   cost                  │
-│ ┊ ard gave up and needs a person                                                             ││ ▸ worker:engineer failed  -     -      $1.23                 │
-│                                                                                              ││ lifetime $1.23 (total) · this session (all issues) $2.50     │
-│ Written by ard.                                                                              │└──────────────────────────────────────────────────────────────┘
-└──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
-╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗                                                                
-║ 1  answer on the issue, then remove ard:needs-human                                          ║                                                                
-║ 2  ard picks it up at its next tick.                                                         ║                                                                
-║                                                                                              ║                                                                
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────────────────────┐
+┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ issue  https://github.com/o/r/issues/1                       │
+┃ Held      close-out done failed gave up: the tests need a database                           ┃│ by - · no PR                                                 │
+┃ Needs     The worker asked for a human.                                                      ┃│ labels ard:needs-human  ard:approved                         │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ totals $1.23 · 1 jobs: 1 worker                              │
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗└──────────────────────────────────────────────────────────────┘
+║ 1  answer on the issue, then remove ard:needs-human                                          ║┌─ Description ────────────────────────────────────────────────┐
+║ 2  ard picks it up at its next tick.                                                         ║│ no description                                               │
+║                                                                                              ║└──────────────────────────────────────────────────────────────┘
 ║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
 ╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
-┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
-│ issue https://github.com/o/r/issues/1   (o opens it)                                         │                                                                
+┌─ Jobs & cost ─────────────────────────────────────────────────────── lifetime $1.23 (total) ─┐                                                                
+│   #   start stage:role      try status  took   cost                                          │                                                                
+│ ▸ 1   -     worker:engineer 1   failed  -      $1.23                                         │                                                                
+│ lifetime $1.23 (total) · this session (all issues) $2.50                                     │                                                                
+└──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐                                                                
+│ ┊ close-out done: failed                                                                     │                                                                
+│ ┊ gave up: the tests need a database                                                         │                                                                
+│ ┊ ard gave up and needs a person                                                             │                                                                
+│                                                                                              │                                                                
+│ Written by ard.                                                                              │                                                                
 └──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
                                                                                                                                                                 
                                                                                                                                                                 
@@ -40,6 +42,4 @@ ard › o/r › #1  needs human                                                 
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-                                                                                                                                                                
-                                                                                                                                                                
-esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                                                                                                           
+esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                                                           

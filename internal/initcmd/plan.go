@@ -67,6 +67,8 @@ func starter() ([]committer.InitFile, error) {
 // Result is the plan for one run.
 type Result struct {
 	Ops []op
+	// Gitignore is set when the PR also adds the local config line to .gitignore.
+	Gitignore bool
 	// Dropped lists files the lock records that the starter no longer ships.
 	// They are reported and never deleted.
 	Dropped []string

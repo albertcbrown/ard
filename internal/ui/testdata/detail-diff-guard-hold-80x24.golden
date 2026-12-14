@@ -10,15 +10,15 @@ ard › o/r › #2  diff guard hold                               esc back  (2 o
 ║                                                                              ║
 ║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ Links ──────────────────────────────────────────────────────────────────────┐
-│ issue https://github.com/o/r/issues/2   (o opens it)                         │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│ ard:needs-human                                                              │
-└──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ─────────────────────────────────────── lifetime $1.23 (total) ─┐
-│   stage:role      status  start took   cost                                  │
-│ ▸ worker:engineer held    -     -      $1.23                                 │
+│   #   start stage:role      try status  took   cost                          │
+│ ▸ 1   -     worker:engineer 1   held    -      $1.23                         │
 │ lifetime $1.23 (total) · this session (all issues) $2.50                     │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                           
+┌─ Facts ──────────────────────────────────────────────────────────────────────┐
+│ issue  https://github.com/o/r/issues/2                                       │
+│ by - · no PR                                                                 │
+│ labels ard:needs-human                                                       │
+│ totals $1.23 · 1 jobs: 1 worker                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back  ↑/↓ job  enter job  o/O browser  ? all keys                           

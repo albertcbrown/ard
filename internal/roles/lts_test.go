@@ -260,6 +260,10 @@ func newLtsEnv(t *testing.T, withYq bool) *ltsEnv {
 	api, _ := filepath.Abs(filepath.Join("testdata", "lts", "api"))
 	gems, _ := filepath.Abs(filepath.Join("testdata", "lts", "rubygems"))
 	pypi, _ := filepath.Abs(filepath.Join("testdata", "lts", "pypi"))
+	maven, _ := filepath.Abs(filepath.Join("testdata", "lts", "maven"))
+	crates, _ := filepath.Abs(filepath.Join("testdata", "lts", "crates"))
+	packagist, _ := filepath.Abs(filepath.Join("testdata", "lts", "composer", "packagist"))
+	nuget, _ := filepath.Abs(filepath.Join("testdata", "lts", "nuget"))
 	curl := `#!/bin/sh
 prev= out= url=
 for a; do
@@ -281,6 +285,40 @@ case $url in
     if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
     if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + pypi + `/$g.json" ]; then printf 404; exit 0; fi
     cp "` + pypi + `/$g.json" "$out"
+    printf 200
+    exit 0 ;;
+  https://repo1.maven.org/maven2/*/maven-metadata.xml)
+    g=${url%/maven-metadata.xml}; g=${g##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_EMPTY:-}" ]; then : > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + maven + `/$g.xml" ]; then printf 404; exit 0; fi
+    cp "` + maven + `/$g.xml" "$out"
+    printf 200
+    exit 0 ;;
+  https://api.nuget.org/v3-flatcontainer/*/index.json)
+    g=${url%/index.json}; g=${g##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_EMPTY:-}" ]; then echo '{"versions":[]}' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + nuget + `/$g.json" ]; then printf 404; exit 0; fi
+    cp "` + nuget + `/$g.json" "$out"
+    printf 200
+    exit 0 ;;
+  https://repo.packagist.org/p2/*.json)
+    g=${url%.json}; g=${g#https://repo.packagist.org/p2/}
+    f=$(printf '%s' "$g" | sed 's|/|__|')
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + packagist + `/$f.json" ]; then printf 404; exit 0; fi
+    cp "` + packagist + `/$f.json" "$out"
+    printf 200
+    exit 0 ;;
+  https://index.crates.io/*)
+    g=${url##*/}
+    if [ "$g" = "${CURL_500:-}" ]; then printf 500; exit 0; fi
+    if [ "$g" = "${CURL_BADJSON:-}" ]; then echo '<html>' > "$out"; printf 200; exit 0; fi
+    if [ "$g" = "${CURL_404:-}" ] || [ ! -f "` + crates + `/$g" ]; then printf 404; exit 0; fi
+    cp "` + crates + `/$g" "$out"
     printf 200
     exit 0 ;;
 esac
@@ -306,6 +344,20 @@ case $(basename "$PWD") in
 esac
 `
 	if err := os.WriteFile(filepath.Join(e.bin, "go"), []byte(gobin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	co, _ := filepath.Abs(filepath.Join("testdata", "lts", "composer", "laravel.outdated.json"))
+	composer := `#!/bin/sh
+[ "$1" != --version ] || { echo "Composer version fake"; exit 0; }
+[ -z "${COMPOSER_ENVLOG:-}" ] || echo "$COMPOSER_HOME|$COMPOSER_CACHE_DIR|${COMPOSER_AUTH:-}|${COMPOSER_MIRROR_PATH_REPOS:-}|$PWD|$*" >> "$COMPOSER_ENVLOG"
+[ -z "${COMPOSER_FAIL:-}" ] || { echo "composer: boom" >&2; exit 1; }
+[ -z "${COMPOSER_BAD:-}" ] || { echo "not json"; exit 0; }
+cat "` + co + `"
+`
+	if err := os.WriteFile(filepath.Join(e.bin, "composer"), []byte(composer), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.bin, "php"), []byte("#!/bin/sh\necho PHP fake\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	nj, _ := filepath.Abs(filepath.Join("testdata", "lts", "npm"))
@@ -1380,6 +1432,1094 @@ func TestLtsScanPython(t *testing.T) {
 			out, _, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
 			if code != 1 || out != "" {
 				t.Errorf("code %d (want 1), stdout %q", code, out)
+			}
+		})
+	}
+}
+
+func TestLtsMavenGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	run := func(t *testing.T, xml string) []string {
+		t.Helper()
+		x := writeTemp(t, "pom.xml", xml)
+		j, err := exec.Command("yq", "-p", "xml", "-o", "json", ".", x).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := writeTemp(t, "pom.json", string(j))
+		got, err := ltsJQ(t, "maven.jq", "--arg", "dir", "d", "--arg", "path", "d/pom.xml", "--slurpfile", "in", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	dep := func(g, a, v string) string {
+		return "<dependency><groupId>" + g + "</groupId><artifactId>" + a + "</artifactId>" + v + "</dependency>"
+	}
+	t.Run("literal, property and ignored sections", func(t *testing.T) {
+		b, _ := os.ReadFile(filepath.Join("testdata", "lts", "java", "pom.xml"))
+		got := run(t, string(b))
+		want := []string{
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"com.google.guava:guava","current":"31.0-jre"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.apache.commons:commons-lang3","current":"3.12.0"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.slf4j:slf4j-api","current":"1.7.36"}`,
+			`{"ecosystem":"maven","dir":"d","path":"d/pom.xml","package":"org.junit.jupiter:junit-jupiter","current":"5.10.0"}`,
+		}
+		if len(got) != 7 {
+			t.Fatalf("got %v", got)
+		}
+		for i, w := range want {
+			if got[i] != w {
+				t.Errorf("line %d: %s, want %s", i, got[i], w)
+			}
+		}
+		for i, s := range []string{"managed-by-bom has no version", "ranged version [1.0,2.0) is a range", "unknown-prop version ${not.defined} is not defined"} {
+			if !strings.Contains(got[4+i], s) || !strings.Contains(got[4+i], `"skip"`) {
+				t.Errorf("skip %d: %s", i, got[4+i])
+			}
+		}
+	})
+	t.Run("single dependency is an object", func(t *testing.T) {
+		got := run(t, "<project><dependencies>"+dep("a", "b", "<version>1.10</version>")+"</dependencies></project>")
+		if len(got) != 1 || !strings.Contains(got[0], `"package":"a:b","current":"1.10"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("project properties and import scope", func(t *testing.T) {
+		got := run(t, "<project><groupId>g</groupId><version>2.1</version><dependencies>"+
+			dep("${project.groupId}", "b", "<version>${project.version}</version>")+
+			dep("c", "d", "<version>1</version><scope>import</scope>")+"</dependencies></project>")
+		if len(got) != 1 || !strings.Contains(got[0], `"package":"g:b","current":"2.1"`) {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("no dependencies", func(t *testing.T) {
+		if got := run(t, "<project><artifactId>x</artifactId></project>"); len(got) != 0 {
+			t.Errorf("got %v", got)
+		}
+	})
+}
+
+func TestLtsMavenlatestGolden(t *testing.T) {
+	needTools(t, "jq")
+	meta := func(rel string, vs ...string) string {
+		v := ""
+		for _, x := range vs {
+			v += `"` + x + `",`
+		}
+		r := ""
+		if rel != "" {
+			r = `"release":"` + rel + `",`
+		}
+		return `{"metadata":{"versioning":{` + r + `"versions":{"version":[` + strings.TrimSuffix(v, ",") + `]}}}}`
+	}
+	run := func(cur string, m string) ([]string, error) {
+		d := writeTemp(t, "deps.jsonl", `{"ecosystem":"maven","dir":".","path":"pom.xml","package":"g:a","current":"`+cur+`"}`+"\n")
+		mp := writeTemp(t, "meta.json", `{"g:a":`+m+`}`)
+		return ltsJQ(t, "mavenlatest.jq", "--slurpfile", "deps", d, "--slurpfile", "meta", mp)
+	}
+	latest := func(t *testing.T, cur, m string) (string, bool) {
+		t.Helper()
+		got, err := run(cur, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 {
+			return "", false
+		}
+		var r struct {
+			Latest string
+			Major  bool
+		}
+		if err := json.Unmarshal([]byte(got[0]), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.Latest, r.Major
+	}
+	t.Run("pre-release release element is ignored", func(t *testing.T) {
+		l, major := latest(t, "4.0.0", meta("5.0.0-RC1", "4.9.1", "5.0.0-M2", "5.0.0-SNAPSHOT", "5.0.0-RC1", "4.2.0"))
+		if l != "4.9.1" || major {
+			t.Errorf("latest %q major %v", l, major)
+		}
+	})
+	t.Run("numeric order, not list order", func(t *testing.T) {
+		l, _ := latest(t, "1.0", meta("", "1.10", "1.9", "1.2"))
+		if l != "1.10" {
+			t.Errorf("latest %q", l)
+		}
+	})
+	t.Run("jre and Final are stable", func(t *testing.T) {
+		if l, _ := latest(t, "31.0-jre", meta("33.0-jre", "33.0-jre")); l != "33.0-jre" {
+			t.Errorf("latest %q", l)
+		}
+		if l, _ := latest(t, "1.0.0.Final", meta("", "1.0.0.Final", "1.0.1.Final")); l != "1.0.1.Final" {
+			t.Errorf("latest %q", l)
+		}
+	})
+	t.Run("major and current", func(t *testing.T) {
+		if l, major := latest(t, "1.7.36", meta("2.0.9", "2.0.9")); l != "2.0.9" || !major {
+			t.Errorf("latest %q major %v", l, major)
+		}
+		if l, major := latest(t, "2.0.9", meta("2.0.9", "2.0.9")); l != "" || major {
+			t.Errorf("current at latest gave %q", l)
+		}
+		if l, _ := latest(t, "3.0", meta("2.0.9", "2.0.9")); l != "" {
+			t.Errorf("current above latest gave %q", l)
+		}
+		if l, _ := latest(t, "2.0.9", meta("2.0.9", "2.0.9")); l != "" {
+			t.Errorf("got %q", l)
+		}
+	})
+	t.Run("errors", func(t *testing.T) {
+		if _, err := run("1.0", meta("2.0-beta1", "2.0-beta1", "2.0-rc1", "1.1-SNAPSHOT")); err == nil {
+			t.Error("pre-release only metadata: no error")
+		}
+		if _, err := run("1.0", `{"metadata":{"groupId":"g"}}`); err == nil {
+			t.Error("missing versioning: no error")
+		}
+	})
+	t.Run("skip records pass through", func(t *testing.T) {
+		d := writeTemp(t, "deps.jsonl", `{"skip":"x"}`+"\n")
+		mp := writeTemp(t, "meta.json", `{}`)
+		got, err := ltsJQ(t, "mavenlatest.jq", "--slurpfile", "deps", d, "--slurpfile", "meta", mp)
+		if err != nil || len(got) != 1 || got[0] != `{"skip":"x"}` {
+			t.Errorf("got %v, %v", got, err)
+		}
+	})
+}
+
+func TestLtsGradleGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	jv := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "java", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	t.Run("catalog", func(t *testing.T) {
+		x := writeTemp(t, "libs.versions.toml", jv("gradle/libs.versions.toml"))
+		j, err := exec.Command("yq", "-p", "toml", "-o", "json", ".", x).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := writeTemp(t, "c.json", string(j))
+		got, err := ltsJQ(t, "gradle.jq", "--arg", "dir", ".", "--arg", "path", "gradle/libs.versions.toml", "--slurpfile", "in", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := strings.Join(got, "\n")
+		for _, w := range []string{
+			`"package":"com.google.guava:guava","current":"31.0-jre"`,
+			`"package":"org.apache.commons:commons-lang3","current":"3.12.0"`,
+			`"package":"org.slf4j:slf4j-api","current":"1.7.36"`,
+			`"package":"org.junit.jupiter:junit-jupiter","current":"5.10.0"`,
+			`org.example:managed has no literal version`,
+			`org.example:dynamic version 1.+ is dynamic`,
+		} {
+			if !strings.Contains(all, w) {
+				t.Errorf("missing %s in %s", w, all)
+			}
+		}
+		if len(got) != 6 || strings.Contains(all, "shadow") || strings.Contains(all, "logging") {
+			t.Errorf("got %d lines: %s", len(got), all)
+		}
+	})
+	script := func(t *testing.T, text string) string {
+		t.Helper()
+		got, err := ltsJQ(t, "gradlescript.jq", "--arg", "dir", ".", "--arg", "path", "build.gradle.kts", "--rawfile", "text", writeTemp(t, "b", text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(got, "\n")
+	}
+	t.Run("kotlin script", func(t *testing.T) {
+		all := script(t, jv("build.gradle.kts"))
+		for _, w := range []string{
+			`"package":"org.apache.commons:commons-lang3","current":"3.12.0"`,
+			`"package":"com.google.guava:guava","current":"31.0-jre"`,
+			`libs.junit.jupiter is not a literal`, `project(\":core\") is not a literal`, `platform(\"org.example:bom:1.0\") is not a literal`,
+			`org.example:dynamic version $exampleVersion is dynamic`, `org.example:latest version + is dynamic`,
+		} {
+			if !strings.Contains(all, w) {
+				t.Errorf("missing %s in %s", w, all)
+			}
+		}
+		if strings.Contains(all, "commented.out") || strings.Contains(all, "not parsed") {
+			t.Errorf("unexpected: %s", all)
+		}
+	})
+	t.Run("dynamic-only script is not parsed", func(t *testing.T) {
+		all := script(t, jv("dynamic.gradle"))
+		if !strings.Contains(all, "Gradle script not parsed") || strings.Contains(all, `"package"`) {
+			t.Errorf("got %s", all)
+		}
+	})
+}
+
+func TestLtsScanJava(t *testing.T) {
+	needTools(t, "jq", "yq")
+	jv := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "java", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	type fnd struct{ Severity, Title, Group, Body string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group, f.Body}
+		}
+		return m, errs
+	}
+	t.Run("pom", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, errs := scan(t, map[string]string{"pom.xml": jv("pom.xml")}, "CURL_LOG="+log)
+		if len(got) != 4 {
+			t.Fatalf("got %v", got)
+		}
+		g := got["outdated:maven:.:com.google.guava:guava"]
+		if g.Severity != "medium" || g.Group != "maven:." || g.Title != "com.google.guava:guava 31.0-jre → 33.8.0-jre (pom.xml)" {
+			t.Errorf("guava: %+v", g)
+		}
+		if s := got["outdated:maven:.:org.slf4j:slf4j-api"]; s.Severity != "medium" || !strings.HasPrefix(s.Title, "org.slf4j:slf4j-api 1.7.36 → 2.0.") {
+			t.Errorf("slf4j (alpha must be ignored): %+v", s)
+		}
+		if j := got["outdated:maven:.:org.junit.jupiter:junit-jupiter"]; j.Severity != "medium" || strings.Contains(j.Title, "M1") {
+			t.Errorf("junit (milestone must be ignored): %+v", j)
+		}
+		if !strings.Contains(errs, "managed-by-bom has no version") || !strings.Contains(errs, "is a range") {
+			t.Errorf("stderr: %s", errs)
+		}
+		b, _ := os.ReadFile(log)
+		if n := strings.Count(string(b), "\n"); n != 4 {
+			t.Errorf("want 4 requests, got %d: %s", n, b)
+		}
+		if !strings.Contains(string(b), "https://repo1.maven.org/maven2/com/google/guava/guava/maven-metadata.xml\n") {
+			t.Errorf("curl log: %s", b)
+		}
+	})
+	t.Run("nested pom, catalog and scripts", func(t *testing.T) {
+		got, _ := scan(t, map[string]string{
+			"svc/api/pom.xml":               jv("pom.xml"),
+			"app/gradle/libs.versions.toml": jv("gradle/libs.versions.toml"),
+			"app/build.gradle.kts":          jv("build.gradle.kts"),
+			"app/dynamic.gradle":            jv("dynamic.gradle"),
+			"app/gradlew":                   "#!/bin/sh\nexit 9\n",
+			"vendor/pom.xml":                jv("pom.xml"),
+			"node_modules/x/pom.xml":        jv("pom.xml"),
+			"testdata/pom.xml":              jv("pom.xml"),
+		})
+		g := got["outdated:maven:svc/api:com.google.guava:guava"]
+		if !strings.HasSuffix(g.Title, "(svc/api/pom.xml)") || g.Group != "maven:svc/api" {
+			t.Errorf("nested pom: %+v", g)
+		}
+		c := got["outdated:gradle:app:com.google.guava:guava"]
+		if !strings.HasSuffix(c.Title, "(app/gradle/libs.versions.toml)") || c.Group != "gradle:app" {
+			t.Errorf("catalog: %+v", c)
+		}
+		for fp := range got {
+			if !strings.HasPrefix(fp, "outdated:maven:svc/api:") && !strings.HasPrefix(fp, "outdated:gradle:app:") {
+				t.Errorf("unexpected %s", fp)
+			}
+		}
+		if len(got) != 8 {
+			t.Errorf("want 8 findings, got %d: %v", len(got), got)
+		}
+	})
+	t.Run("unparseable build script", func(t *testing.T) {
+		got, errs := scan(t, map[string]string{"build.gradle": jv("dynamic.gradle")})
+		if len(got) != 0 || !strings.Contains(errs, "Gradle script not parsed") {
+			t.Errorf("got %v, stderr %s", got, errs)
+		}
+	})
+	t.Run("mvn and gradle never run", func(t *testing.T) {
+		e := newLtsEnv(t, true)
+		marker := filepath.Join(t.TempDir(), "ran")
+		for _, n := range []string{"mvn", "gradle", "gradlew"} {
+			if err := os.WriteFile(filepath.Join(e.bin, n), []byte("#!/bin/sh\necho x >> "+marker+"\nexit 9\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, errs, code := e.run(t, map[string]string{"pom.xml": jv("pom.xml"), "gradlew": "#!/bin/sh\ntouch " + marker + "\n", "build.gradle.kts": jv("build.gradle.kts")})
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Error("a build tool was run")
+		}
+	})
+	pom := jv("pom.xml")
+	failures := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"curl error", map[string]string{"pom.xml": pom}, []string{"CURL_FAIL=1"}},
+		{"http 500", map[string]string{"pom.xml": pom}, []string{"CURL_500=guava"}},
+		{"http 404", map[string]string{"pom.xml": pom}, []string{"CURL_404=guava"}},
+		{"not xml", map[string]string{"pom.xml": pom}, []string{"CURL_BADJSON=guava"}},
+		{"empty metadata", map[string]string{"pom.xml": pom}, []string{"CURL_EMPTY=guava"}},
+		{"unknown artifact", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a</groupId><artifactId>nope</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+		{"malformed pom", map[string]string{"pom.xml": "not xml at all"}, nil},
+		{"malformed catalog", map[string]string{"gradle/libs.versions.toml": "[libraries\n"}, nil},
+		{"group with slash", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a/b</groupId><artifactId>x</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+		{"group with dotdot", map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>a..b</groupId><artifactId>x</artifactId><version>1.0</version></dependency></dependencies></project>"}, nil},
+	}
+	for _, c := range failures {
+		t.Run(c.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "curl.log")
+			out, _, code := newLtsEnv(t, true).run(t, c.files, append(c.extra, "CURL_LOG="+log)...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d (want 1), stdout %q", code, out)
+			}
+			if strings.HasPrefix(c.name, "group") {
+				if b, _ := os.ReadFile(log); len(b) != 0 {
+					t.Errorf("request made: %s", b)
+				}
+			}
+		})
+	}
+	t.Run("pre-release only metadata", func(t *testing.T) {
+		// slf4j-api's metadata is fine; a pom naming an artifact whose only
+		// versions are pre-releases must fail. Build such metadata in a fixture dir.
+		out, _, code := newLtsEnv(t, true).run(t, map[string]string{"pom.xml": "<project><dependencies><dependency><groupId>org.x</groupId><artifactId>prerel</artifactId><version>1.0</version></dependency></dependencies></project>"})
+		if code != 1 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
+		}
+	})
+	t.Run("yq missing", func(t *testing.T) {
+		_, _, code := newLtsEnv(t, false).run(t, map[string]string{"pom.xml": pom})
+		if code != 2 {
+			t.Errorf("code %d, want 2", code)
+		}
+	})
+}
+
+// cargoDeps runs cargodeps.jq over a fixture manifest and optional lockfile.
+func cargoDeps(t *testing.T, dir, path, manifest, lock string) ([]string, error) {
+	t.Helper()
+	toJSON := func(name string) string {
+		if name == "" {
+			return writeTemp(t, "lock.json", "{}")
+		}
+		out, err := exec.Command("yq", "-p", "toml", "-o", "json", ".", filepath.Join("testdata", "lts", "cargo", name)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, name+".json", string(out))
+	}
+	return ltsJQ(t, "cargodeps.jq", "--arg", "dir", dir, "--arg", "path", path,
+		"--slurpfile", "m", toJSON(manifest), "--slurpfile", "lock", toJSON(lock))
+}
+
+func TestLtsCargodepsGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	got, err := cargoDeps(t, ".", "Cargo.toml", "single.Cargo.toml", "single.Cargo.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`{"dir":".","path":"Cargo.toml","package":"cc","req":"1.0","current":"1.0.80"}`,
+		`{"skip":"Cargo.toml: skipping gitdep: path/git dependency"}`,
+		`{"skip":"Cargo.toml: skipping libc: path/git dependency"}`,
+		`{"skip":"Cargo.toml: skipping local: path/git dependency"}`,
+		`{"dir":".","path":"Cargo.toml","package":"log","req":"0.4","current":"0.4.35"}`,
+		`{"dir":".","path":"Cargo.toml","package":"rand","req":"0.8","current":"0.8.5"}`,
+		`{"dir":".","path":"Cargo.toml","package":"serde","req":"1.0","current":"1.0.100"}`,
+		`{"dir":".","path":"Cargo.toml","package":"tokio","req":"1.0","current":"1.54.2"}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+	// No lock: the requirement is the current version; workspace = true is dropped.
+	got, err = cargoDeps(t, "crates/a", "crates/a/Cargo.toml", "member.Cargo.toml", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(got, "\n")
+	for _, w := range []string{`"package":"rand","req":"0.7","current":"0.7"`, `"package":"cc","req":"=1.0.84","current":"1.0.84"`, `"package":"tokio","req":"1","current":"1"`, "skipping shared", "skipping gitdep"} {
+		if !strings.Contains(j, w) {
+			t.Errorf("missing %s in %s", w, j)
+		}
+	}
+	if strings.Contains(j, `"package":"serde"`) {
+		t.Errorf("workspace = true must be dropped: %s", j)
+	}
+	// Several 0.x versions in one lock: the requirement's minor picks the entry.
+	got, err = cargoDeps(t, "crates/a", "crates/a/Cargo.toml", "member.Cargo.toml", "single.Cargo.lock")
+	if err != nil || !strings.Contains(strings.Join(got, "\n"), `"package":"rand","req":"0.7","current":"0.7.3"`) {
+		t.Errorf("0.x lock selection: %v %v", got, err)
+	}
+	got, err = cargoDeps(t, ".", "Cargo.toml", "workspace.Cargo.toml", "")
+	if err != nil || len(got) != 3 || !strings.Contains(got[0], `"package":"log"`) {
+		t.Errorf("workspace root: %v %v", got, err)
+	}
+	for _, f := range []string{"registry.Cargo.toml", "badname.Cargo.toml"} {
+		if _, err := cargoDeps(t, ".", "Cargo.toml", f, ""); err == nil {
+			t.Errorf("%s must fail", f)
+		}
+	}
+}
+
+func TestLtsCargoGolden(t *testing.T) {
+	needTools(t, "jq")
+	idx := map[string][]json.RawMessage{}
+	for _, n := range []string{"serde", "rand", "log", "cc", "tokio"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "crates", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			idx[n] = append(idx[n], json.RawMessage(l))
+		}
+	}
+	ib, _ := json.Marshal(idx)
+	ip := writeTemp(t, "idx.json", string(ib))
+	run := func(pkg, req, cur string) ([]string, error) {
+		d := writeTemp(t, "deps.jsonl", fmt.Sprintf(`{"dir":".","path":"Cargo.toml","package":%q,"req":%q,"current":%q}`+"\n", pkg, req, cur))
+		return ltsJQ(t, "cargo.jq", "--slurpfile", "deps", d, "--slurpfile", "idx", ip)
+	}
+	for _, c := range []struct{ pkg, req, cur, want string }{
+		// 1.0.229 is yanked: the latest release is 1.0.230.
+		{"serde", "1.0", "1.0.100", `"latest":"1.0.230","major":false,"blocked":false`},
+		{"serde", "0.9", "0.9.15", `"latest":"1.0.230","major":true,"blocked":true`},
+		// 0.x: a new minor is a major; the 0.10.0-rc pre-releases are ignored.
+		{"rand", "0.8", "0.8.5", `"latest":"0.10.5","major":true,"blocked":true`},
+		{"rand", "0.10", "0.10.0", `"latest":"0.10.5","major":false,"blocked":false`},
+		{"cc", "=1.0.84", "1.0.84", `"latest":"1.14.0","major":false,"blocked":true`},
+		{"cc", "1.0", "1.0", `"latest":"1.14.0","major":false,"blocked":false`},
+		{"tokio", "1", "1", `"latest":"1.54.2","major":false,"blocked":false`},
+		{"tokio", ">=1, <2", "1.0.0", `"latest":"1.54.2","major":false,"blocked":false`},
+		{"tokio", "~1.2", "1.2.0", `"blocked":true`},
+		{"tokio", "weird?", "1.2.0", `"blocked":false`},
+	} {
+		got, err := run(c.pkg, c.req, c.cur)
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%s %s: got %v, %v; want %s", c.pkg, c.req, got, err, c.want)
+		}
+	}
+	if got, err := run("log", "0.4", "0.4.35"); err != nil || len(got) != 0 {
+		t.Errorf("up to date: %v %v", got, err)
+	}
+	if _, err := run("unknown", "1", "1.0.0"); err == nil {
+		t.Error("a crate missing from the index must fail")
+	}
+	// Synthetic: 1.x -> 2.x is major; 0.0.x patch bump is major; only yanked or pre-release fails.
+	syn := writeTemp(t, "syn.json", `{"a":[{"vers":"2.0.0","yanked":false},{"vers":"3.0.0","yanked":true},{"vers":"4.0.0-beta.1","yanked":false}],
+	  "b":[{"vers":"0.0.4","yanked":false}],"c":[{"vers":"1.0.0-rc.1","yanked":false}]}`)
+	for _, c := range []struct{ pkg, cur, want string }{
+		{"a", "1.5.0", `"latest":"2.0.0","major":true`}, {"b", "0.0.3", `"latest":"0.0.4","major":true`}, {"c", "0.1.0", ""},
+	} {
+		d := writeTemp(t, "d.jsonl", fmt.Sprintf(`{"dir":".","path":"Cargo.toml","package":%q,"req":"*","current":%q}`+"\n", c.pkg, c.cur))
+		got, err := ltsJQ(t, "cargo.jq", "--slurpfile", "deps", d, "--slurpfile", "idx", syn)
+		if c.want == "" {
+			if err == nil {
+				t.Errorf("%s: want an error, got %v", c.pkg, got)
+			}
+			continue
+		}
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%s: %v %v", c.pkg, got, err)
+		}
+	}
+	skip := writeTemp(t, "skip.jsonl", `{"skip":"x: skipping y"}`+"\n")
+	if got, err := ltsJQ(t, "cargo.jq", "--slurpfile", "deps", skip, "--slurpfile", "idx", ip); err != nil || len(got) != 1 {
+		t.Errorf("skip passthrough: %v %v", got, err)
+	}
+}
+
+func TestLtsScanRust(t *testing.T) {
+	needTools(t, "jq", "yq")
+	cg := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "cargo", p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	type fnd struct{ Severity, Title, Group, Body string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group, f.Body}
+		}
+		return m, errs
+	}
+	t.Run("single crate", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, errs := scan(t, map[string]string{"Cargo.toml": cg("single.Cargo.toml"), "Cargo.lock": cg("single.Cargo.lock")}, "CURL_LOG="+log)
+		if len(got) != 3 {
+			t.Fatalf("got %v", got)
+		}
+		if s := got["outdated:cargo:.:serde"]; s.Severity != "low" || s.Group != "cargo:." || s.Title != "serde 1.0.100 → 1.0.230 (Cargo.toml)" {
+			t.Errorf("serde: %+v", s)
+		}
+		if r := got["outdated:cargo:.:rand"]; r.Severity != "medium" || !strings.Contains(r.Body, "blocks") {
+			t.Errorf("rand: %+v", r)
+		}
+		if !strings.Contains(errs, "skipping local") || !strings.Contains(errs, "skipping gitdep") {
+			t.Errorf("stderr: %s", errs)
+		}
+		b, _ := os.ReadFile(log)
+		for _, u := range []string{"https://index.crates.io/se/rd/serde\n", "https://index.crates.io/3/l/log\n", "https://index.crates.io/2/cc\n", "https://index.crates.io/ra/nd/rand\n", "https://index.crates.io/to/ki/tokio\n"} {
+			if !strings.Contains(string(b), u) {
+				t.Errorf("missing request %s in %s", u, b)
+			}
+		}
+	})
+	t.Run("workspace", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, map[string]string{
+			"Cargo.toml":            cg("workspace.Cargo.toml"),
+			"Cargo.lock":            cg("single.Cargo.lock"),
+			"crates/a/Cargo.toml":   cg("member.Cargo.toml"),
+			"vendor/x/Cargo.toml":   cg("registry.Cargo.toml"),
+			"testdata/x/Cargo.toml": cg("registry.Cargo.toml"),
+		}, "CURL_LOG="+log)
+		for _, fp := range []string{"outdated:cargo:.:serde", "outdated:cargo:crates/a:rand", "outdated:cargo:crates/a:cc"} {
+			if _, ok := got[fp]; !ok {
+				t.Errorf("missing %s in %v", fp, got)
+			}
+		}
+		if _, ok := got["outdated:cargo:crates/a:serde"]; ok {
+			t.Error("workspace = true must not produce a finding")
+		}
+		if g := got["outdated:cargo:crates/a:rand"]; g.Group != "cargo:crates/a" || g.Severity != "medium" || g.Title != "rand 0.7.3 → 0.10.5 (crates/a/Cargo.toml)" {
+			t.Errorf("member rand: %+v", g)
+		}
+		b, _ := os.ReadFile(log)
+		if n := strings.Count(string(b), "/serde\n"); n != 1 {
+			t.Errorf("serde fetched %d times", n)
+		}
+	})
+	fails := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"index 404", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_404=serde"}},
+		{"index 500", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_500=serde"}},
+		{"curl fails", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_FAIL=1"}},
+		{"bad index body", map[string]string{"Cargo.toml": cg("single.Cargo.toml")}, []string{"CURL_BADJSON=log"}},
+		{"unparsable manifest", map[string]string{"Cargo.toml": "[dependencies\nx = \n"}, nil},
+		{"alternate registry", map[string]string{"Cargo.toml": cg("registry.Cargo.toml")}, nil},
+		{"invalid crate name", map[string]string{"Cargo.toml": cg("badname.Cargo.toml")}, nil},
+	}
+	for _, c := range fails {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
+			}
+		})
+	}
+	t.Run("missing yq", func(t *testing.T) {
+		out, _, code := newLtsEnv(t, false).run(t, map[string]string{"Cargo.toml": cg("single.Cargo.toml")})
+		if code != 2 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
+		}
+	})
+}
+
+func TestLtsComposerGolden(t *testing.T) {
+	needTools(t, "jq")
+	b, err := os.ReadFile(filepath.Join("testdata", "lts", "composer", "laravel.outdated.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(in string) ([]string, error) {
+		return ltsJQ(t, "composer.jq", "--arg", "dir", ".", "--arg", "path", "composer.json", "--slurpfile", "co", writeTemp(t, "co.json", in))
+	}
+	got, err := run(string(b))
+	if err != nil || len(got) != 3 {
+		t.Fatalf("laravel fixture: %v %v", got, err)
+	}
+	for i, w := range []string{
+		`"package":"guzzlehttp/guzzle","current":"7.18.0","latest":"8.7.0","major":true,"blocked":true`,
+		`"package":"laravel/framework","current":"v10.50.5","latest":"v13.46.0","major":true,"blocked":true`,
+		`"package":"monolog/monolog","current":"3.0.0","latest":"3.13.0","major":false,"blocked":false`,
+	} {
+		if !strings.Contains(got[i], w) || !strings.Contains(got[i], `"ecosystem":"composer"`) {
+			t.Errorf("record %d: %s", i, got[i])
+		}
+	}
+	rec := func(name, ver, lat, status string) string {
+		return fmt.Sprintf(`{"locked":[{"name":%q,"version":%q,"latest":%q,"latest-status":%q}]}`, name, ver, lat, status)
+	}
+	for _, n := range []string{"php", "hhvm", "ext-json", "lib-curl", "composer-plugin-api"} {
+		if got, err := run(rec(n, "8.1.0", "8.4.0", "semver-safe-update")); err != nil || len(got) != 0 {
+			t.Errorf("platform %s: %v %v", n, got, err)
+		}
+	}
+	if got, err := run(rec("a/b", "1.0.0", "1.0.0", "up-to-date")); err != nil || len(got) != 0 {
+		t.Errorf("up to date: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "dev-main", "2.0.0", "update-possible")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false`) {
+		t.Errorf("dev-main: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "v1.2.0", "v2.0.0", "update-possible")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":true`) {
+		t.Errorf("v prefix: %v %v", got, err)
+	}
+	if got, err := run(rec("a/b", "1.2.0", "1.3.0", "semver-safe-update")); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false,"blocked":false`) {
+		t.Errorf("minor: %v %v", got, err)
+	}
+	if _, err := run(`{"locked":[{"name":"a/b","version":"1.0.0","abandoned":true}]}`); err == nil {
+		t.Error("a record without latest must fail")
+	}
+	if got, err := run(`{"locked":[]}`); err != nil || len(got) != 0 {
+		t.Errorf("empty: %v %v", got, err)
+	}
+}
+
+func TestLtsComposerPackagist(t *testing.T) {
+	needTools(t, "jq")
+	run := func(pk, name, constraint string) ([]string, error) {
+		return ltsJQ(t, "composer-packagist.jq", "--arg", "dir", ".", "--arg", "path", "composer.json", "--arg", "name", name,
+			"--arg", "constraint", constraint, "--slurpfile", "pk", writeTemp(t, "pk.json", pk))
+	}
+	pk := `{"packages":{"a/b":[{"version":"12.0.0-beta1","version_normalized":"12.0.0.0-beta1"},{"version":"dev-main","version_normalized":"dev-main"},
+	  {"version":"11.3.0","version_normalized":"11.3.0.0"},{"version":"10.5.0","version_normalized":"10.5.0.0"}]}}`
+	got, err := run(pk, "a/b", "^10.2")
+	if err != nil || len(got) != 1 || !strings.Contains(got[0], `"current":"10.2","latest":"11.3.0","major":true,"blocked":true`) {
+		t.Errorf("^10.2: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "~10.2|^11.0"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":true`) {
+		t.Errorf("alternatives: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "^11.3"); err != nil || len(got) != 0 {
+		t.Errorf("current: %v %v", got, err)
+	}
+	if got, err := run(pk, "a/b", "11.0.*"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"major":false`) {
+		t.Errorf("minor: %v %v", got, err)
+	}
+	for _, c := range []string{"*", "dev-main", "@dev"} {
+		if got, err := run(pk, "a/b", c); err != nil || len(got) != 1 || !strings.Contains(got[0], `"skip":"composer: skip a/b`) {
+			t.Errorf("%s: %v %v", c, got, err)
+		}
+	}
+	if _, err := run(`{"packages":{}}`, "a/b", "^1.0"); err == nil {
+		t.Error("a response without the package must fail")
+	}
+	if _, err := run(`{"packages":{"a/b":[]}}`, "a/b", "^1.0"); err == nil {
+		t.Error("an empty response must fail")
+	}
+	if _, err := run(`{"packages":{"a/b":[{"version":"1.0.0-RC1","version_normalized":"1.0.0.0-RC1"}]}}`, "a/b", "^1.0"); err == nil {
+		t.Error("only pre-releases must fail")
+	}
+	// The recorded Laravel response: v13.46.0 is the newest stable.
+	b, err := os.ReadFile(filepath.Join("testdata", "lts", "composer", "packagist", "laravel__framework.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(string(b), "laravel/framework", "^10.0"); err != nil || len(got) != 1 || !strings.Contains(got[0], `"latest":"v13.46.0"`) {
+		t.Errorf("fixture: %v %v", got, err)
+	}
+}
+
+func TestLtsScanComposer(t *testing.T) {
+	needTools(t, "jq")
+	const manifest = `{"require":{"php":"^8.1","ext-json":"*","laravel/framework":"^10.0","monolog/monolog":"~3.0.0"},"require-dev":{"mockery/mockery":"^1.0"}}`
+	type fnd struct{ Severity, Title, Group string }
+	scan := func(t *testing.T, e *ltsEnv, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := e.run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group}
+		}
+		return m, errs
+	}
+	t.Run("outdated composer", func(t *testing.T) {
+		envlog := filepath.Join(t.TempDir(), "composer.log")
+		curlLog := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{
+			"composer.json":            manifest,
+			"composer.lock":            `{"packages":[]}`,
+			"svc/web/composer.json":    manifest,
+			"svc/web/composer.lock":    `{"packages":[]}`,
+			"vendor/x/composer.json":   manifest,
+			"vendor/x/composer.lock":   `{}`,
+			"testdata/x/composer.json": manifest,
+		}, "COMPOSER_ENVLOG="+envlog, "CURL_LOG="+curlLog, "COMPOSER_AUTH=secret", "COMPOSER_MIRROR_PATH_REPOS=1")
+		if len(got) != 6 {
+			t.Fatalf("got %v", got)
+		}
+		if g := got["outdated:composer:.:laravel/framework"]; g.Severity != "medium" || g.Group != "composer:." || g.Title != "laravel/framework v10.50.5 → v13.46.0 (composer.json)" {
+			t.Errorf("laravel: %+v", g)
+		}
+		if g := got["outdated:composer:svc/web:monolog/monolog"]; g.Severity != "low" || g.Title != "monolog/monolog 3.0.0 → 3.13.0 (svc/web/composer.json)" {
+			t.Errorf("monolog: %+v", g)
+		}
+		b, _ := os.ReadFile(envlog)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("composer calls: %s", b)
+		}
+		for _, l := range lines {
+			f := strings.SplitN(l, "|", 6)
+			if !strings.Contains(f[0], "ard-lts.") || !strings.Contains(f[1], "ard-lts.") || f[2] != "" || f[3] != "" {
+				t.Errorf("composer env: %s", l)
+			}
+			for _, a := range []string{"--no-plugins", "--no-scripts", "--locked", "--direct"} {
+				if !strings.Contains(f[5], a) {
+					t.Errorf("composer args lack %s: %s", a, l)
+				}
+			}
+		}
+		if c, _ := os.ReadFile(curlLog); strings.Contains(string(c), "packagist") {
+			t.Errorf("curl used with a lockfile: %s", c)
+		}
+	})
+	t.Run("without lockfile", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		for _, n := range []string{"composer", "php"} {
+			os.Remove(filepath.Join(e.bin, n))
+		}
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, e, map[string]string{"composer.json": manifest}, "CURL_LOG="+log)
+		if len(got) != 3 {
+			t.Fatalf("got %v", got)
+		}
+		if g := got["outdated:composer:.:laravel/framework"]; g.Severity != "medium" || g.Title != "laravel/framework 10.0 → v13.46.0 (composer.json)" {
+			t.Errorf("laravel: %+v", g)
+		}
+		if g := got["outdated:composer:.:monolog/monolog"]; g.Severity != "low" {
+			t.Errorf("monolog: %+v", g)
+		}
+		b, _ := os.ReadFile(log)
+		for _, p := range []string{"laravel/framework", "monolog/monolog", "mockery/mockery"} {
+			if !strings.Contains(string(b), "https://repo.packagist.org/p2/"+p+".json\n") {
+				t.Errorf("missing request for %s: %s", p, b)
+			}
+		}
+		if strings.Contains(string(b), "ext-json") || strings.Contains(string(b), "/php.json") {
+			t.Errorf("platform requirement requested: %s", b)
+		}
+	})
+	t.Run("require-dev only and empty", func(t *testing.T) {
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"require-dev":{"monolog/monolog":"^2.0"}}`, "a/composer.json": `{}`})
+		if len(got) != 1 {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("wildcard skipped", func(t *testing.T) {
+		got, errs := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"require":{"monolog/monolog":"*"}}`})
+		if len(got) != 0 || !strings.Contains(errs, "skip monolog/monolog") {
+			t.Errorf("got %v: %s", got, errs)
+		}
+	})
+	many := map[string]any{}
+	for i := 0; i < 201; i++ {
+		many[fmt.Sprintf("a/p%d", i)] = "^1.0"
+	}
+	mb, _ := json.Marshal(map[string]any{"require": many})
+	fails := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"composer exit 1", map[string]string{"composer.json": manifest, "composer.lock": "{}"}, []string{"COMPOSER_FAIL=1"}},
+		{"composer bad output", map[string]string{"composer.json": manifest, "composer.lock": "{}"}, []string{"COMPOSER_BAD=1"}},
+		{"invalid composer.json", map[string]string{"composer.json": "{nope"}, nil},
+		{"composer.json not an object", map[string]string{"composer.json": "[]"}, nil},
+		{"custom repository", map[string]string{"composer.json": `{"repositories":[{"type":"composer","url":"https://example.com"}],"require":{}}`, "composer.lock": "{}"}, nil},
+		{"custom repository object", map[string]string{"composer.json": `{"repositories":{"x":{"type":"vcs","url":"https://example.com/x"}}}`}, nil},
+		{"registry config", map[string]string{"composer.json": `{"config":{"cafile":"/x"}}`}, nil},
+		{"packagist 404", map[string]string{"composer.json": manifest}, []string{"CURL_404=monolog/monolog"}},
+		{"packagist 500", map[string]string{"composer.json": manifest}, []string{"CURL_500=monolog/monolog"}},
+		{"curl fails", map[string]string{"composer.json": manifest}, []string{"CURL_FAIL=1"}},
+		{"unknown package", map[string]string{"composer.json": `{"require":{"nobody/nothing":"^1.0"}}`}, nil},
+		{"name with dots", map[string]string{"composer.json": `{"require":{"../etc":"^1.0"}}`}, nil},
+		{"name with space", map[string]string{"composer.json": `{"require":{"a/b c":"^1.0"}}`}, nil},
+		{"over 200 requirements", map[string]string{"composer.json": string(mb)}, nil},
+	}
+	for _, c := range fails {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, false).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
+			}
+		})
+	}
+	t.Run("allowed repositories settings", func(t *testing.T) {
+		got, _ := scan(t, newLtsEnv(t, false), map[string]string{"composer.json": `{"repositories":[{"packagist.org":false}],"config":{"sort-packages":true},"require":{"monolog/monolog":"^2.0"}}`})
+		if len(got) != 1 {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("missing composer", func(t *testing.T) {
+		e := newLtsEnv(t, false)
+		os.Remove(filepath.Join(e.bin, "composer"))
+		out, _, code := e.run(t, map[string]string{"composer.json": manifest, "composer.lock": "{}"})
+		if code != 2 || out != "" {
+			t.Errorf("code %d, stdout %q", code, out)
+		}
+	})
+}
+
+func nugetXML(t *testing.T, xml string) string {
+	t.Helper()
+	if _, err := exec.LookPath("yq"); err != nil {
+		t.Skip("yq not available")
+	}
+	in := writeTemp(t, "in.xml", xml)
+	out, err := exec.Command("yq", "-p=xml", "-o=json", ".", in).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeTemp(t, "m.json", string(out))
+}
+
+func nugetRecords(t *testing.T, path, xml string) ([]string, error) {
+	t.Helper()
+	m := nugetXML(t, xml)
+	dir := filepath.Dir(path)
+	return ltsJQ(t, "nuget.jq", "--arg", "dir", dir, "--arg", "path", path, "--slurpfile", "x", m)
+}
+
+func TestLtsNugetGolden(t *testing.T) {
+	needTools(t, "jq", "yq")
+	pkgs := func(lines []string) string {
+		var out []string
+		for _, l := range lines {
+			var r struct{ Package, Current, Skip string }
+			if err := json.Unmarshal([]byte(l), &r); err != nil {
+				t.Fatal(err)
+			}
+			if r.Skip != "" {
+				out = append(out, "skip")
+			} else {
+				out = append(out, r.Package+"="+r.Current)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	cases := []struct {
+		name, path, xml, want string
+	}{
+		{"attribute and child version", "app/App.csproj",
+			"\ufeff<Project Sdk=\"Microsoft.NET.Sdk\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"><ItemGroup><PackageReference Include=\"A.B\" Version=\"1.0.0\"/><PackageReference Include=\"C\"><Version>2.0.1</Version><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup></Project>",
+			"A.B=1.0.0,C=2.0.1"},
+		{"single reference object", "App.fsproj",
+			`<Project><ItemGroup><PackageReference Include="Solo" Version="3.1"/></ItemGroup></Project>`, "Solo=3.1"},
+		{"two item groups", "App.vbproj",
+			`<Project><ItemGroup><PackageReference Include="A" Version="1.0"/></ItemGroup><ItemGroup><PackageReference Include="B" Version="2.0"/></ItemGroup></Project>`, "A=1.0,B=2.0"},
+		{"central management props", "src/Directory.Packages.props",
+			`<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="X" Version="1.2.3"/><PackageVersion Include="Y" Version="4.0.0"/></ItemGroup></Project>`, "X=1.2.3,Y=4.0.0"},
+		{"reference without version is not reported", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Central"/><PackageReference Include="Lit" Version="1.0"/></ItemGroup></Project>`, "Lit=1.0"},
+		{"range lower bound", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="R" Version="[1.0.0,2.0)"/></ItemGroup></Project>`, "R=1.0.0"},
+		{"unusable versions are skipped", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="P" Version="$(PVer)"/><PackageReference Include="F" Version="1.*"/><PackageReference Include="O" Version="(1.0,)"/><PackageReference Include="U" Version="(,2.0]"/></ItemGroup></Project>`, "skip,skip,skip,skip"},
+		{"invalid ids are skipped", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="../evil" Version="1.0"/><PackageReference Include="a/b" Version="1.0"/></ItemGroup></Project>`, "skip,skip"},
+		{"duplicate ids keep the first", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Dup" Version="1.0"/><PackageReference Include="dup" Version="2.0"/></ItemGroup></Project>`, "Dup=1.0"},
+		{"pre-release current", "App.csproj",
+			`<Project><ItemGroup><PackageReference Include="Pre" Version="2.0.0-beta.1"/></ItemGroup></Project>`, "Pre=2.0.0-beta.1"},
+		{"no item groups", "App.csproj", `<Project Sdk="Microsoft.NET.Sdk"/>`, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := nugetRecords(t, c.path, strings.ReplaceAll(c.xml, "\ufeff", "\uFEFF"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g := pkgs(got); g != c.want {
+				t.Errorf("got %s, want %s", g, c.want)
+			}
+		})
+	}
+	t.Run("dir and path", func(t *testing.T) {
+		got, err := nugetRecords(t, "src/Directory.Packages.props", `<Project><ItemGroup><PackageVersion Include="X" Version="1.0"/></ItemGroup></Project>`)
+		if err != nil || len(got) != 1 || got[0] != `{"ecosystem":"nuget","dir":"src","path":"src/Directory.Packages.props","package":"X","current":"1.0"}` {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("non-object root fails", func(t *testing.T) {
+		m := writeTemp(t, "m.json", `[1]`)
+		if _, err := ltsJQ(t, "nuget.jq", "--arg", "dir", ".", "--arg", "path", "a.csproj", "--slurpfile", "x", m); err == nil {
+			t.Error("want an error")
+		}
+	})
+
+	// nugetlatest.jq against the recorded flat-container listings.
+	idx := map[string]json.RawMessage{}
+	for _, id := range []string{"newtonsoft.json", "serilog", "xunit"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "lts", "nuget", id+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx[id] = b
+	}
+	ib, _ := json.Marshal(idx)
+	ip := writeTemp(t, "idx.json", string(ib))
+	latest := func(t *testing.T, recs ...[2]string) ([]string, error) {
+		var sb strings.Builder
+		for _, r := range recs {
+			fmt.Fprintf(&sb, `{"ecosystem":"nuget","dir":".","path":"a.csproj","package":%q,"current":%q}`+"\n", r[0], r[1])
+		}
+		return ltsJQ(t, "nugetlatest.jq", "--slurpfile", "recs", writeTemp(t, "r.jsonl", sb.String()), "--slurpfile", "idx", ip)
+	}
+	t.Run("latest and severity", func(t *testing.T) {
+		got, err := latest(t, [2]string{"Newtonsoft.Json", "12.0.3"}, [2]string{"Serilog", "4.0.0"}, [2]string{"xunit", "2.9.3"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 ||
+			!strings.Contains(got[0], `"latest":"13.0.4","major":true`) ||
+			!strings.Contains(got[1], `"latest":"4.4.2","major":false`) {
+			t.Errorf("%v", got)
+		}
+	})
+	t.Run("pre-releases are not latest", func(t *testing.T) {
+		got, err := latest(t, [2]string{"newtonsoft.json", "13.0.3"})
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], `"latest":"13.0.4"`) {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("pre-release current of the latest core is current", func(t *testing.T) {
+		got, err := latest(t, [2]string{"xunit", "2.9.3-rc.1"})
+		if err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
+	})
+	t.Run("unknown listing fails", func(t *testing.T) {
+		if _, err := latest(t, [2]string{"nope", "1.0"}); err == nil {
+			t.Error("want an error")
+		}
+	})
+}
+
+func TestLtsScanNuget(t *testing.T) {
+	needTools(t, "jq", "yq")
+	proj := func(refs ...string) string {
+		return "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>" + strings.Join(refs, "") + "</ItemGroup></Project>"
+	}
+	ref := func(id, v string) string { return `<PackageReference Include="` + id + `" Version="` + v + `"/>` }
+	type fnd struct{ Severity, Title, Group string }
+	scan := func(t *testing.T, files map[string]string, extra ...string) (map[string]fnd, string) {
+		t.Helper()
+		out, errs, code := newLtsEnv(t, true).run(t, files, extra...)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		m := map[string]fnd{}
+		for _, f := range decode(t, []byte(out)) {
+			if f.Severity == "high" {
+				t.Errorf("high severity: %s", f.Fingerprint)
+			}
+			m[f.Fingerprint] = fnd{f.Severity, f.Title, f.Group}
+		}
+		return m, errs
+	}
+	t.Run("projects per directory", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		got, _ := scan(t, map[string]string{
+			"a/A.csproj":              proj(ref("Newtonsoft.Json", "12.0.3"), ref("Serilog", "4.4.2")),
+			"b/B.fsproj":              proj(ref("Serilog", "4.0.0"), ref("xunit", "2.9.3")),
+			"c/C.vbproj":              proj(ref("Newtonsoft.Json", "13.0.3")),
+			"vendor/V.csproj":         proj(ref("Newtonsoft.Json", "1.0.0")),
+			"node_modules/n/N.csproj": proj(ref("Newtonsoft.Json", "1.0.0")),
+			"testdata/T.csproj":       proj(ref("Newtonsoft.Json", "1.0.0")),
+			".git/G.csproj":           proj(ref("Newtonsoft.Json", "1.0.0")),
+			"d/D.csproj":              proj(ref("xunit", "$(X)")),
+		}, "CURL_LOG="+log)
+		want := map[string]fnd{
+			"outdated:nuget:a:Newtonsoft.Json": {"medium", "Newtonsoft.Json 12.0.3 → 13.0.4 (a/A.csproj)", "nuget:a"},
+			"outdated:nuget:b:Serilog":         {"low", "Serilog 4.0.0 → 4.4.2 (b/B.fsproj)", "nuget:b"},
+			"outdated:nuget:c:Newtonsoft.Json": {"low", "Newtonsoft.Json 13.0.3 → 13.0.4 (c/C.vbproj)", "nuget:c"},
+		}
+		if len(got) != len(want) {
+			t.Fatalf("got %v", got)
+		}
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("%s: got %v, want %v", k, got[k], w)
+			}
+		}
+		b, _ := os.ReadFile(log)
+		for _, id := range []string{"newtonsoft.json", "serilog", "xunit"} {
+			u := "https://api.nuget.org/v3-flatcontainer/" + id + "/index.json"
+			if n := strings.Count(string(b), u+"\n"); n != 1 {
+				t.Errorf("%s requested %d times: %s", u, n, b)
+			}
+		}
+	})
+	t.Run("central package management", func(t *testing.T) {
+		got, _ := scan(t, map[string]string{
+			"Directory.Packages.props": `<Project><ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="12.0.3"/></ItemGroup></Project>`,
+			"src/App.csproj":           `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Newtonsoft.Json"/></ItemGroup></Project>`,
+		})
+		f, ok := got["outdated:nuget:.:Newtonsoft.Json"]
+		if len(got) != 1 || !ok || f.Title != "Newtonsoft.Json 12.0.3 → 13.0.4 (Directory.Packages.props)" || f.Group != "nuget:." {
+			t.Errorf("%v", got)
+		}
+	})
+	t.Run("skips are logged", func(t *testing.T) {
+		got, errs := scan(t, map[string]string{"A.csproj": proj(ref("Serilog", "1.*"), ref("xunit", "2.9.3"))})
+		if len(got) != 0 || !strings.Contains(errs, "nuget: skip Serilog") {
+			t.Errorf("%v %s", got, errs)
+		}
+	})
+	t.Run("no dotnet manifests: no nuget request", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "curl.log")
+		scan(t, map[string]string{"Dockerfile": "FROM scratch\n"}, "CURL_LOG="+log)
+		if b, _ := os.ReadFile(log); strings.Contains(string(b), "nuget") {
+			t.Errorf("%s", b)
+		}
+	})
+	t.Run("missing yq exits 2", func(t *testing.T) {
+		out, errs, code := newLtsEnv(t, false).run(t, map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))})
+		if code != 2 || out != "" || !strings.Contains(errs, "yq not found") {
+			t.Errorf("%d %q %s", code, out, errs)
+		}
+	})
+	fail := []struct {
+		name  string
+		files map[string]string
+		extra []string
+	}{
+		{"curl fails", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_FAIL=1"}},
+		{"404", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_404=serilog"}},
+		{"500", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_500=serilog"}},
+		{"unknown package", map[string]string{"A.csproj": proj(ref("Private.Pkg", "1.0.0"))}, nil},
+		{"not json", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_BADJSON=serilog"}},
+		{"empty version list", map[string]string{"A.csproj": proj(ref("Serilog", "4.0.0"))}, []string{"CURL_EMPTY=serilog"}},
+		{"malformed xml", map[string]string{"A.csproj": "<Project><ItemGroup>"}, nil},
+		{"malformed props", map[string]string{"Directory.Packages.props": "not xml <"}, nil},
+	}
+	for _, c := range fail {
+		t.Run("fails closed: "+c.name, func(t *testing.T) {
+			out, errs, code := newLtsEnv(t, true).run(t, c.files, c.extra...)
+			if code != 1 || out != "" {
+				t.Errorf("code %d, stdout %q, stderr %s", code, out, errs)
 			}
 		})
 	}

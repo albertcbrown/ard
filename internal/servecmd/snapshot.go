@@ -152,7 +152,7 @@ func cachedIssue(h github.Issue) snapshot.CachedIssue {
 			ard = append(ard, l)
 		}
 	}
-	c := snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Labels: ard, AllLabels: append([]string(nil), h.Labels...), Assignees: h.Assignees, UpdatedAt: h.UpdatedAt, StateReason: string(h.StateReason)}
+	c := snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Author: h.Author, Labels: ard, AllLabels: append([]string(nil), h.Labels...), Assignees: h.Assignees, UpdatedAt: h.UpdatedAt, StateReason: string(h.StateReason)}
 	if h.ClosedAt != nil {
 		c.ClosedAt = *h.ClosedAt
 	}

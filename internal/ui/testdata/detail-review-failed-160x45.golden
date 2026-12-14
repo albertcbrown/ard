@@ -1,21 +1,24 @@
 ard › o/r › #3  review failed                                                                        esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (3 of 5)
 ! BLOCKED  review failed · 18:28 PST                                                                                                                            
-┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────────────────────┐
-┃ Rule      review failed: The eng-review job failed before a verdict.                         ┃│ ard:review:eng-review:failed                                 │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────────────────────┐
-│ ┊ The eng-review job failed before a verdict.                                                ││ no description                                               │
-│                                                                                              │└──────────────────────────────────────────────────────────────┘
-│ Written by ard.                                                                              │┌─ Jobs & cost ────────────────────────────────────────────────┐
-└──────────────────────────────────────────────────────────────────────────────────────────────┘│   stage:role      status  start took   cost                  │
-╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ ▸ review:eng-rev… failed  -     -      $1.23                 │
-║ 1  remove the failed label to re-run the review                                              ║│   worker:engineer done    -     -      $1.23                 │
-║ 2  ard picks it up at its next tick.                                                         ║│ lifetime - · this session (all issues) $2.50                 │
-║                                                                                              ║└──────────────────────────────────────────────────────────────┘
-║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║                                                                
-╚══════════════════════════════════════════════════════════════════════════════════════════════╝                                                                
-┌─ Links ──────────────────────────────────────────────────────────────────────────────────────┐                                                                
-│ issue https://github.com/o/r/issues/3   (o opens it)                                         │                                                                
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────────────────────┐
+┃ Rule      review failed: The eng-review job failed before a verdict.                         ┃│ issue  https://github.com/o/r/issues/3                       │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ by - · no PR                                                 │
+╔═ What you should do ═════════════════════════════════════════════════════════════════════════╗│ labels ard:review:eng-review:failed                          │
+║ 1  remove the failed label to re-run the review                                              ║│ totals $2.46 · 2 jobs: 1 worker, 1 review                    │
+║ 2  ard picks it up at its next tick.                                                         ║└──────────────────────────────────────────────────────────────┘
+║                                                                                              ║┌─ Description ────────────────────────────────────────────────┐
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)                        ║│ no description                                               │
+╚══════════════════════════════════════════════════════════════════════════════════════════════╝└──────────────────────────────────────────────────────────────┘
+┌─ Jobs & cost ────────────────────────────────────────────────────────────────────────────────┐                                                                
+│   #   start stage:role      try status  took   cost                                          │                                                                
+│ ▸ 1   -     worker:engineer 1   done    -      $1.23                                         │                                                                
+│   2   -     review:eng-rev… 1   failed  -      $1.23                                         │                                                                
+│ lifetime - · this session (all issues) $2.50                                                 │                                                                
+└──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
+┌─ What ard said ──────────────────────────────────────────────────────────────────────────────┐                                                                
+│ ┊ The eng-review job failed before a verdict.                                                │                                                                
+│                                                                                              │                                                                
+│ Written by ard.                                                                              │                                                                
 └──────────────────────────────────────────────────────────────────────────────────────────────┘                                                                
                                                                                                                                                                 
                                                                                                                                                                 
@@ -39,7 +42,4 @@ ard › o/r › #3  review failed                                               
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-                                                                                                                                                                
-                                                                                                                                                                
-                                                                                                                                                                
-esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                                                                                                           
+esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                                                           

@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -461,19 +462,29 @@ func (m *Model) stageWake() tea.Cmd {
 
 // stagesFooter is the footer of view 2: the top keys, cut to fit 80 cells.
 func (m Model) stagesFooter() string {
-	parts := []string{"←/→ stage", "j/k move"}
+	k := func(name string) string {
+		l := m.keyLabel(keymap.ScreenAgents, name)
+		switch l {
+		case "left":
+			return "←"
+		case "right":
+			return "→"
+		}
+		return l
+	}
+	parts := []string{k("move_left") + "/" + k("move_right") + " stage", k("move_down") + "/" + k("move_up") + " move"}
 	if m.cardIssue() == 0 {
-		parts = append(parts, "enter: nothing to open")
+		parts = append(parts, k("open")+": nothing to open")
 	} else {
-		parts = append(parts, "enter open")
+		parts = append(parts, k("open")+" open")
 	}
 	if m.hold != nil {
-		parts = append(parts, "h human", "H hold")
+		parts = append(parts, k("needs_human")+" human", k("hold")+" hold")
 	}
 	if m.approve != nil {
-		parts = append(parts, "a approve")
+		parts = append(parts, k("approve")+" approve")
 	}
-	parts = append(parts, "R reload", "? help")
+	parts = append(parts, k("reload")+" reload", k("help")+" help")
 	return strings.Join(parts, "  ")
 }
 
@@ -481,23 +492,23 @@ func (m Model) stagesFooter() string {
 // reports whether it took the key.
 func (m *Model) stageKey(key string) bool {
 	cols := buildStages(m.snap, m.clock())
-	switch key {
-	case "left":
+	switch m.act(keymap.ScreenAgents, key) {
+	case "move_left":
 		m.stage, m.card, m.cardWhy = max(0, m.stage-1), 0, false
-	case "right":
+	case "move_right":
 		m.stage, m.card, m.cardWhy = min(stageCount-1, m.stage+1), 0, false
-	case "j", "down":
+	case "move_down":
 		m.card++
-	case "k", "up":
+	case "move_up":
 		m.card--
-	case "enter":
+	case "open":
 		if n := m.cardIssue(); n > 0 {
 			m.openDetail(n)
 		}
 		return true
-	case "w":
+	case "why":
 		m.cardWhy = !m.cardWhy
-	case "a":
+	case "approve":
 		if n := m.cardIssue(); m.approve != nil && n > 0 {
 			found := false
 			for _, q := range m.snap.Queue {
@@ -513,16 +524,16 @@ func (m *Model) stageKey(key string) bool {
 			}
 		}
 		return true
-	case "h":
+	case "needs_human":
 		m.holdKey(m.cardIssue(), labels.NeedsHuman)
 		return true
-	case "H":
+	case "hold":
 		m.holdKey(m.cardIssue(), labels.Hold)
 		return true
-	case "t":
+	case "retry":
 		m.retryKey(m.cardIssue())
 		return true
-	case "o":
+	case "open_browser":
 		if m.open == nil {
 			return true
 		}
@@ -840,7 +851,11 @@ func (m Model) colBox(cols [stageCount]stageCol, i, w, h int) []string {
 	if i == m.stage {
 		sel = m.card
 	}
-	return m.sectionBox(stageNames[i], c.Cards, c.Countdown, sel, w, h, i == m.stage, "nothing")
+	countdown := c.Countdown
+	if i == stYou {
+		countdown = m.expandRow(keymap.ScreenAgents, "{approve} approve · {open} open")
+	}
+	return m.sectionBox(stageNames[i], c.Cards, countdown, sel, w, h, i == m.stage, "nothing")
 }
 
 func stageRow(boxes ...[]string) []string {

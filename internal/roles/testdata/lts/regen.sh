@@ -45,6 +45,48 @@ for spec in \
   mv "$here/pypi/$p.json.new" "$here/pypi/$p.json"
 done
 
+# Maven Central metadata in maven/ (see CAPTURE.md): the raw maven-metadata.xml.
+# maven/prerel.xml is hand-written (an artifact with only pre-releases) and is
+# not touched.
+mkdir -p "$here/maven"
+for spec in com/google/guava/guava org/apache/commons/commons-lang3 org/slf4j/slf4j-api org/junit/jupiter/junit-jupiter; do
+  curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 -f -A ard-lts-scanner \
+    "https://repo1.maven.org/maven2/$spec/maven-metadata.xml" > "$here/maven/${spec##*/}.xml.new"
+  mv "$here/maven/${spec##*/}.xml.new" "$here/maven/${spec##*/}.xml"
+done
+
+# crates.io sparse index in crates/ (see CAPTURE.md): each line of the response
+# reduced to {name, vers, yanked}, so the fixtures stay small.
+mkdir -p "$here/crates"
+for spec in se/rd/serde ra/nd/rand 3/l/log 2/cc to/ki/tokio; do
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://index.crates.io/$spec" | jq -c '{name, vers, yanked}' > "$here/crates/${spec##*/}.new"
+  mv "$here/crates/${spec##*/}.new" "$here/crates/${spec##*/}"
+done
+
+# Packagist p2 metadata in composer/packagist/ (see CAPTURE.md): each response
+# reduced to {version, version_normalized} per release. composer/laravel.outdated.json
+# is a one-off capture of `composer outdated --direct --locked --format=json
+# --no-plugins --no-scripts` (see CAPTURE.md for the project it was run on) and is
+# not regenerated here.
+mkdir -p "$here/composer/packagist"
+for p in laravel/framework guzzlehttp/guzzle monolog/monolog mockery/mockery; do
+  f=$here/composer/packagist/$(printf '%s' "$p" | sed 's|/|__|').json
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://repo.packagist.org/p2/$p.json" \
+    | jq -c --arg n "$p" '{packages: {($n): [.packages[$n][] | {version, version_normalized}]}}' > "$f.new"
+  mv "$f.new" "$f"
+done
+
+# NuGet flat-container listings (nuget/<id>.json), stored as `jq .` output with no
+# other edit. NuGet publishes no checksum for them; review the diff by hand.
+mkdir -p "$here/nuget"
+for p in newtonsoft.json serilog xunit; do
+  curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 -f -A ard-lts-scanner \
+    "https://api.nuget.org/v3-flatcontainer/$p/index.json" | jq . > "$here/nuget/$p.json.new"
+  mv "$here/nuget/$p.json.new" "$here/nuget/$p.json"
+done
+
 # JavaScript fixtures (npm/pnpm-outdated.json, npm/yarn-outdated.ndjson): real
 # `pnpm outdated --format json` and `yarn outdated --json` output for a project
 # with left-pad@1.0.0 and semver@^6.0.0, run from the lockfile alone (no

@@ -1,0 +1,40 @@
+ard › o/r › #7  Detail layout                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+open · not blocked · 21:01 PST                                                                                          
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────┐
+┃ Nothing is stopping ard on this issue.                               ┃│ issue  https://github.com/o/r/issues/7       │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ by dana · PR #31  https://github.com/o/r/pul…│
+╔═ What you should do ═════════════════════════════════════════════════╗│ labels ard:approved  bug                     │
+║ Nothing for you to do here.                                          ║│ totals $0.75 · 4 jobs: 1 triage, 2 worker, 1…│
+╚══════════════════════════════════════════════════════════════════════╝└──────────────────────────────────────────────┘
+┌─ Jobs & cost ────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────┐
+│   #   start stage:role      try status  took   cost                  ││ Intro line.                                  │
+│   1   18:00 triage:lead     1   done    3m00s  $0.25                 ││                                              │
+│   2   19:00 worker:engineer 1   failed  12m00s $0.25                 ││ ## Steps                                     │
+│   3   20:00 worker:engineer 2   done    20m00s $0.25                 ││ - first item                                 │
+│ ▸ 4   21:00 review:code     1   running 1m30s  —                     ││ - second item that is long enough to wrap    │
+│ lifetime - · this session (all issues) -                             ││   around the description panel at narrow     │
+└──────────────────────────────────────────────────────────────────────┘│   widths                                     │
+┌─ What ard said ──────────────────────────────────────────────────────┐│ 1. numbered                                  │
+│ no close-out recorded                                                ││                                              │
+└──────────────────────────────────────────────────────────────────────┘│ End.                                         │
+                                                                        └──────────────────────────────────────────────┘
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                   

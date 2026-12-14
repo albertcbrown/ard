@@ -69,7 +69,7 @@ func (s *stubAPI) requests() []reqRec {
 }
 
 func respond(code int, body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code); io.WriteString(w, body) }
+	return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code); _, _ = io.WriteString(w, body) }
 }
 
 func newTestHTTP(t *testing.T, s *stubAPI, mod func(*Config)) *HTTP {
@@ -129,11 +129,11 @@ func TestListIssuesPaginatesFiltersPRsAndSendsParams(t *testing.T) {
 	s.routes = map[string]http.HandlerFunc{
 		"GET /repos/o/r/issues": func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
-				fmt.Fprint(w, `[{"number":3,"state":"open"}]`)
+				_, _ = fmt.Fprint(w, `[{"number":3,"state":"open"}]`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/issues?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `[{"number":1,"state":"open"},{"number":2,"state":"open","pull_request":{"url":"x"}}]`)
+			_, _ = fmt.Fprint(w, `[{"number":1,"state":"open"},{"number":2,"state":"open","pull_request":{"url":"x"}}]`)
 		},
 	}
 	base = s.URL
@@ -177,11 +177,11 @@ func TestSearchIssues(t *testing.T) {
 	s.routes = map[string]http.HandlerFunc{
 		"GET /search/issues": func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
-				fmt.Fprint(w, `{"total_count":3,"items":[{"number":3}]}`)
+				_, _ = fmt.Fprint(w, `{"total_count":3,"items":[{"number":3}]}`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/search/issues?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `{"total_count":3,"items":[{"number":1},{"number":2}]}`)
+			_, _ = fmt.Fprint(w, `{"total_count":3,"items":[{"number":1},{"number":2}]}`)
 		},
 	}
 	base = s.URL
@@ -352,10 +352,10 @@ func TestMergePR(t *testing.T) {
 		"PUT /repos/o/r/pulls/9/merge": func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(status)
 			if status == 200 {
-				fmt.Fprint(w, `{"sha":"merged123","merged":true,"message":"ok"}`)
+				_, _ = fmt.Fprint(w, `{"sha":"merged123","merged":true,"message":"ok"}`)
 				return
 			}
-			fmt.Fprint(w, `{"message":"nope"}`)
+			_, _ = fmt.Fprint(w, `{"message":"nope"}`)
 		},
 	}
 	h := newTestHTTP(t, s, nil)
@@ -519,7 +519,7 @@ func TestErrorMapping(t *testing.T) {
 						w.Header().Set(k, v)
 					}
 					w.WriteHeader(tc.status)
-					io.WriteString(w, tc.body)
+					_, _ = io.WriteString(w, tc.body)
 				},
 			})
 			h := newTestHTTP(t, s, func(c *Config) { c.MaxWait = time.Millisecond })
@@ -626,11 +626,11 @@ func TestListReviewsPaginates(t *testing.T) {
 	s.routes = map[string]http.HandlerFunc{
 		"GET /repos/o/r/pulls/9/reviews": func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
-				fmt.Fprint(w, `[{"id":2,"user":{"login":"b"},"body":"two","state":"CHANGES_REQUESTED","commit_id":"c2"}]`)
+				_, _ = fmt.Fprint(w, `[{"id":2,"user":{"login":"b"},"body":"two","state":"CHANGES_REQUESTED","commit_id":"c2"}]`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/pulls/9/reviews?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `[{"id":1,"user":{"login":"a"},"body":"one","state":"COMMENTED","commit_id":"c1","submitted_at":"2026-01-02T03:04:05Z"}]`)
+			_, _ = fmt.Fprint(w, `[{"id":1,"user":{"login":"a"},"body":"one","state":"COMMENTED","commit_id":"c1","submitted_at":"2026-01-02T03:04:05Z"}]`)
 		},
 	}
 	base = s.URL
@@ -653,7 +653,7 @@ func redirect(t *testing.T, code int, path string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "http://"+r.Host+path+"?token=x")
 		w.WriteHeader(code)
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}
 }
 
@@ -842,11 +842,11 @@ func TestRequiredChecks(t *testing.T) {
 	var base string
 	paged := func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "2" {
-			fmt.Fprint(w, `[{"type":"required_status_checks","ruleset_id":2,"parameters":{"required_status_checks":[{"context":"build","integration_id":15368},{"context":"lint"}]}}]`)
+			_, _ = fmt.Fprint(w, `[{"type":"required_status_checks","ruleset_id":2,"parameters":{"required_status_checks":[{"context":"build","integration_id":15368},{"context":"lint"}]}}]`)
 			return
 		}
 		w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/rules/branches/main?page=2>; rel="next"`, base))
-		fmt.Fprint(w, `[{"type":"deletion","ruleset_id":1},{"type":"required_status_checks","ruleset_id":1,"parameters":{"required_status_checks":[{"context":"test"},{"context":"build","integration_id":15368}]}}]`)
+		_, _ = fmt.Fprint(w, `[{"type":"deletion","ruleset_id":1},{"type":"required_status_checks","ruleset_id":1,"parameters":{"required_status_checks":[{"context":"test"},{"context":"build","integration_id":15368}]}}]`)
 	}
 	tests := []struct {
 		name    string
@@ -868,18 +868,18 @@ func TestRequiredChecks(t *testing.T) {
 			w.Header().Set("X-RateLimit-Remaining", "0")
 			w.Header().Set("X-RateLimit-Reset", "4102444800")
 			w.WriteHeader(403)
-			fmt.Fprint(w, `{"message":"API rate limit exceeded"}`)
+			_, _ = fmt.Fprint(w, `{"message":"API rate limit exceeded"}`)
 		}, RequiredChecksResult{}, IsTransient},
 		{"403 secondary rate limit is a transient error", respond(403, `{"message":"You have exceeded a secondary rate limit. Please wait."}`), RequiredChecksResult{}, IsTransient},
 		{"403 upgrade to Team is unavailable", respond(403, `{"message":"Upgrade to GitHub Team or make this repository public to enable this feature."}`), RequiredChecksResult{}, nil},
 		{"404 on page 2 is an error", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
 				w.WriteHeader(404)
-				fmt.Fprint(w, `{"message":"Not Found"}`)
+				_, _ = fmt.Fprint(w, `{"message":"Not Found"}`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/rules/branches/main?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `[{"type":"required_status_checks","ruleset_id":1,"parameters":{"required_status_checks":[{"context":"test"}]}}]`)
+			_, _ = fmt.Fprint(w, `[{"type":"required_status_checks","ruleset_id":1,"parameters":{"required_status_checks":[{"context":"test"}]}}]`)
 		}, RequiredChecksResult{}, func(e error) bool { return errors.Is(e, ErrNotFound) }},
 		{"500 is a transient error", respond(500, `{"message":"boom"}`), RequiredChecksResult{}, IsTransient},
 		{"unexpected status is an error", respond(418, `{"message":"teapot"}`), RequiredChecksResult{},
@@ -916,11 +916,11 @@ func TestListCheckRunsPaginates(t *testing.T) {
 				t.Errorf("filter = %q", r.URL.Query().Get("filter"))
 			}
 			if r.URL.Query().Get("page") == "2" {
-				fmt.Fprint(w, `{"total_count":2,"check_runs":[{"id":8,"name":"lint","status":"in_progress"}]}`)
+				_, _ = fmt.Fprint(w, `{"total_count":2,"check_runs":[{"id":8,"name":"lint","status":"in_progress"}]}`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/commits/abc/check-runs?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `{"total_count":2,"check_runs":[{"id":7,"name":"build","status":"completed","conclusion":"success","completed_at":"2026-01-02T03:04:05Z","app":{"id":15368}}]}`)
+			_, _ = fmt.Fprint(w, `{"total_count":2,"check_runs":[{"id":7,"name":"build","status":"completed","conclusion":"success","completed_at":"2026-01-02T03:04:05Z","app":{"id":15368}}]}`)
 		},
 	}
 	base = s.URL
@@ -944,11 +944,11 @@ func TestListCommitStatusesPaginates(t *testing.T) {
 		"GET /repos/o/r/commits/abc/statuses": func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
 				// An older jenkins status and the only lint status.
-				fmt.Fprint(w, `[{"context":"continuous-integration/jenkins/pr-merge","state":"pending","updated_at":"2026-01-02T03:00:00Z","creator":{"login":"jenkins-app[bot]","type":"Bot"}},{"context":"lint","state":"pending","creator":{"login":"someone","type":"User"}}]`)
+				_, _ = fmt.Fprint(w, `[{"context":"continuous-integration/jenkins/pr-merge","state":"pending","updated_at":"2026-01-02T03:00:00Z","creator":{"login":"jenkins-app[bot]","type":"Bot"}},{"context":"lint","state":"pending","creator":{"login":"someone","type":"User"}}]`)
 				return
 			}
 			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/commits/abc/statuses?page=2>; rel="next"`, base))
-			fmt.Fprint(w, `[{"context":"continuous-integration/jenkins/pr-merge","state":"success","updated_at":"2026-01-02T03:04:05Z","creator":{"login":"jenkins-app[bot]","type":"Bot"}}]`)
+			_, _ = fmt.Fprint(w, `[{"context":"continuous-integration/jenkins/pr-merge","state":"success","updated_at":"2026-01-02T03:04:05Z","creator":{"login":"jenkins-app[bot]","type":"Bot"}}]`)
 		},
 	}
 	base = s.URL

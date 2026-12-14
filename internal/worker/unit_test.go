@@ -321,3 +321,12 @@ func TestCheckBackupNames(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRejectsLocalConfig(t *testing.T) {
+	for _, p := range []string{".ard/config.local.yaml", ".ARD/config.local.yaml"} {
+		v := Check(7, []Change{rc(p)}, 1, false, defaultLines)
+		if v.Hold == "" || len(v.Commit) != 0 || !strings.Contains(v.Hold, "never checked in") {
+			t.Errorf("%s: hold %q commit %v", p, v.Hold, v.Commit)
+		}
+	}
+}

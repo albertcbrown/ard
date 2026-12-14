@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/timefmt"
 )
@@ -151,21 +152,39 @@ func (m *Model) onLogLoaded(msg logLoadedMsg) {
 	m.mergeTail(msg.res.Entries)
 }
 
+// logHolder is the agent output held for one log view: the Log tab and the
+// job page each keep one.
+type logHolder struct {
+	entries []logEntry
+	trimmed bool
+}
+
+func (m *Model) mergeTail(win []AgentEntry) {
+	h := logHolder{m.logEntries, m.logTrimmed}
+	h.mergeTail(win, m.clock())
+	m.logEntries, m.logTrimmed = h.entries, h.trimmed
+}
+
+func (m *Model) trimLog() {
+	h := logHolder{m.logEntries, m.logTrimmed}
+	h.trim()
+	m.logEntries, m.logTrimmed = h.entries, h.trimmed
+}
+
 // mergeTail appends the entries of a new tail window that are not held yet.
 // The window is a rolling suffix of the log, so the held lines it starts
 // after are found by their raw text; no overlap means output scrolled past.
-func (m *Model) mergeTail(win []AgentEntry) {
-	now := m.clock()
+func (h *logHolder) mergeTail(win []AgentEntry, now time.Time) {
 	start := 0
-	if k := len(m.logEntries); k > 0 {
+	if k := len(h.entries); k > 0 {
 		start = -1
 		for i := len(win) - 1; i >= 0 && start < 0; i-- {
-			if win[i].Raw != m.logEntries[k-1].Raw {
+			if win[i].Raw != h.entries[k-1].Raw {
 				continue
 			}
 			match := true
 			for d := 1; d <= 2 && i-d >= 0 && k-1-d >= 0; d++ {
-				if win[i-d].Raw != m.logEntries[k-1-d].Raw {
+				if win[i-d].Raw != h.entries[k-1-d].Raw {
 					match = false
 				}
 			}
@@ -175,7 +194,7 @@ func (m *Model) mergeTail(win []AgentEntry) {
 		}
 		if start < 0 {
 			start = 0
-			m.logTrimmed = true
+			h.trimmed = true
 		}
 	} else {
 		size := 0
@@ -183,27 +202,27 @@ func (m *Model) mergeTail(win []AgentEntry) {
 			size += len(e.Raw) + 1
 		}
 		// A window near the tail file's 64 KiB cap started mid-log.
-		m.logTrimmed = m.logTrimmed || size >= 60<<10
+		h.trimmed = h.trimmed || size >= 60<<10
 	}
 	for _, e := range win[start:] {
-		m.logEntries = append(m.logEntries, logEntry{e, now})
+		h.entries = append(h.entries, logEntry{e, now})
 	}
-	m.trimLog()
+	h.trim()
 }
 
-func (m *Model) trimLog() {
+func (h *logHolder) trim() {
 	size := 0
-	for _, e := range m.logEntries {
+	for _, e := range h.entries {
 		size += len(e.Raw)
 	}
 	drop := 0
-	for (len(m.logEntries)-drop > logMaxEntries || size > logMaxBytes) && drop < len(m.logEntries) {
-		size -= len(m.logEntries[drop].Raw)
+	for (len(h.entries)-drop > logMaxEntries || size > logMaxBytes) && drop < len(h.entries) {
+		size -= len(h.entries[drop].Raw)
 		drop++
 	}
 	if drop > 0 {
-		m.logEntries = append([]logEntry(nil), m.logEntries[drop:]...)
-		m.logTrimmed = true
+		h.entries = append([]logEntry(nil), h.entries[drop:]...)
+		h.trimmed = true
 	}
 }
 
@@ -271,10 +290,14 @@ func (m Model) logWidthRows() (w, rows int) {
 
 // logAllLines renders the whole timeline wrapped to a pane of width w.
 func (m Model) logAllLines(w int) []string {
+	return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w)
+}
+
+// renderLogItems wraps merged log items to width w.
+func renderLogItems(items []logItem, trimmed bool, w int) []string {
 	const lw = 10
-	items := mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii)
 	var out []string
-	if m.logTrimmed {
+	if trimmed {
 		out = append(out, " "+dimStyle.Render("earlier output trimmed"))
 	}
 	tw := max(w-4-9-4-lw, 8)
@@ -358,18 +381,24 @@ func (m *Model) logKeyPress(key string) bool {
 		top = min(max(top+d, 0), bottom)
 		m.logTop, m.logPaused = top, top < bottom
 	}
-	switch key {
-	case "v":
+	switch a := m.act(keymap.ScreenMasterDetail, key); a {
+	case "raw_log":
 		m.logRaw = !m.logRaw
-	case "up":
-		scroll(-1)
-	case "down":
-		scroll(1)
-	case "pgup", "ctrl+u":
+	case "move_up", "move_down":
+		// j/k move the list; only named keys (the arrows, or a remapped ctrl+p) scroll the log.
+		if len(key) == 1 {
+			return false
+		}
+		if a == "move_up" {
+			scroll(-1)
+		} else {
+			scroll(1)
+		}
+	case "page_up":
 		scroll(-(rows - 1))
-	case "pgdown", "ctrl+d":
+	case "page_down":
 		scroll(rows - 1)
-	case "G", "end":
+	case "follow":
 		m.logPaused = false
 	default:
 		return false

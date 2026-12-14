@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -196,18 +197,18 @@ func (m *Model) popDash() {
 
 // dashKey handles the view 1 keys; it reports whether it used the key.
 func (m *Model) dashKey(key string) bool {
-	switch key {
-	case "left":
+	switch m.act(keymap.ScreenDashboard, key) {
+	case "move_left":
 		m.moveFocus(-1)
-	case "right":
+	case "move_right":
 		m.moveFocus(1)
-	case "j", "down":
+	case "move_down":
 		m.dashMove(1)
-	case "k", "up":
+	case "move_up":
 		m.dashMove(-1)
-	case "enter":
+	case "open":
 		m.dashEnter()
-	case "esc":
+	case "back":
 		m.popDash()
 	default:
 		return false
@@ -218,11 +219,14 @@ func (m *Model) dashKey(key string) bool {
 // dashFooter is the footer of view 1: its top keys (at most five) and
 // "? all keys", about 60 cells at most.
 func (m Model) dashFooter() string {
-	keys := []string{"left/right box", "j/k move"}
+	d := keymap.ScreenDashboard
+	kl := func(name string) string { return m.keyLabel(d, name) }
+	enter := kl("open")
+	keys := []string{kl("move_left") + "/" + kl("move_right") + " box", kl("move_down") + "/" + kl("move_up") + " move"}
 	runNow := false
 	switch m.focus {
 	case boxLimits, boxJobs:
-		keys = append(keys, "enter: nothing here")
+		keys = append(keys, enter+": nothing here")
 	case boxTick:
 		scanner := false
 		if items := tickItems(m.snap); len(items) > 0 {
@@ -230,23 +234,23 @@ func (m Model) dashFooter() string {
 		}
 		runNow = m.runNow != nil
 		if scanner && m.scanners != nil {
-			keys = append(keys, "enter open")
+			keys = append(keys, enter+" open")
 		} else {
-			keys = append(keys, "enter: nothing here")
+			keys = append(keys, enter+": nothing here")
 		}
 	default:
-		keys = append(keys, "enter open")
+		keys = append(keys, enter+" open")
 	}
 	if runNow {
-		keys = append(keys, "n run now")
+		keys = append(keys, kl("run_now")+" run now")
 	}
 	if m.hold != nil {
-		keys = append(keys, "h human")
+		keys = append(keys, kl("needs_human")+" human")
 	}
 	if m.approve != nil {
-		keys = append(keys, "a approve")
+		keys = append(keys, kl("approve")+" approve")
 	}
 	// #744 and #780 add "f filter" and "/ search" here.
 	keys = keys[:min(len(keys), 5)]
-	return strings.Join(append(keys, "? all keys"), "  ")
+	return strings.Join(append(keys, kl("help")+" all keys"), "  ")
 }

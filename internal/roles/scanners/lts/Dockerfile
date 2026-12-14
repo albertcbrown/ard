@@ -19,6 +19,14 @@
 # scanner skips bun projects. corepack is not used.
 # The Ruby check needs no new tool: it parses Gemfile.lock as text with jq and asks
 # rubygems.org with curl. There is no bundle or ruby here, so no Gemfile is evaluated.
+# The Rust check adds no tool either: yq reads Cargo.toml and Cargo.lock, and curl
+# fetches the crates.io sparse index (https://index.crates.io/); no cargo is installed.
+# The NuGet check adds no tool: yq reads project XML (*.csproj, Directory.Packages.props) and
+# curl fetches https://api.nuget.org/v3-flatcontainer/; no dotnet or MSBuild is installed.
+# The PHP check runs `composer outdated --locked` (Composer 2.11.3, the newest 2.x
+# release more than two weeks old on 2026-12-13; checksum from getcomposer.org's own
+# composer.phar.sha256sum). PHP comes from Debian's php-cli package (apt verifies
+# it against the distro keyring); no extension beyond mbstring, curl and xml.
 #
 # The image does NOT copy `scan`: the executor mounts this role directory
 # read-only, so the mounted script is always the one that runs.
@@ -42,6 +50,8 @@ ARG PNPM_SHA256_AMD64=1c67021e5203fb4c9cf11d9a4ade225417b299e6ef0316203e15b85cbe
 ARG PNPM_SHA256_ARM64=25d9b8ba9f192fa645240f4070380db80ce69b329aebd2b10155683dbb3e10ff
 ARG YARN_VERSION=v1.22.22
 ARG YARN_SHA256=88268464199d1611fcf73ce9c0a6c4d44c7d5363682720d8506f6508addf36a0
+ARG COMPOSER_VERSION=2.11.3
+ARG COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) jq_sha="${JQ_SHA256_AMD64}"; yq_sha="${YQ_SHA256_AMD64}"; node_sha="${NODE_SHA256_AMD64}"; pnpm_sha="${PNPM_SHA256_AMD64}"; node_arch=x64 ;; \
@@ -63,7 +73,10 @@ RUN set -eu; \
     tar -xzf /tmp/pnpm.tar.gz -C /out/pnpm; \
     curl -fsSL -o /tmp/yarn.tar.gz "https://github.com/yarnpkg/yarn/releases/download/${YARN_VERSION}/yarn-${YARN_VERSION}.tar.gz"; \
     echo "${YARN_SHA256}  /tmp/yarn.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/yarn.tar.gz -C /out/yarn --strip-components=1
+    tar -xzf /tmp/yarn.tar.gz -C /out/yarn --strip-components=1; \
+    curl -fsSL -o /out/composer.phar "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"; \
+    echo "${COMPOSER_SHA256}  /out/composer.phar" | sha256sum -c -; \
+    chmod 0755 /out/composer.phar
 
 FROM ${GO_IMAGE}
 COPY --from=tools /out/jq /usr/local/bin/jq
@@ -71,6 +84,10 @@ COPY --from=tools /out/yq /usr/local/bin/yq
 COPY --from=tools /out/node /opt/node
 COPY --from=tools /out/pnpm /opt/pnpm
 COPY --from=tools /out/yarn /opt/yarn
+COPY --from=tools /out/composer.phar /usr/local/bin/composer
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends php-cli php-mbstring php-curl php-xml unzip \
+    && rm -rf /var/lib/apt/lists/*
 RUN ln -s /opt/node/bin/node /usr/local/bin/node \
     && ln -s /opt/node/bin/npm /usr/local/bin/npm \
     && ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm \

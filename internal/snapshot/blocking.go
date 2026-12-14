@@ -134,6 +134,7 @@ type TimelineEntry struct {
 	Cause   string // the fail reason; "" for a job that did not fail
 	RetryOf string
 	CostUSD *float64
+	PR      int // the job's pull request; 0 when none
 	// StartedAt is the job creation time; Duration is zero while it runs.
 	StartedAt time.Time
 	Duration  time.Duration
@@ -160,7 +161,7 @@ func Timeline(jobs []state.Job) ([]TimelineEntry, Closeout) {
 			d = j.EndedAt.Sub(j.CreatedAt)
 		}
 		out = append(out, TimelineEntry{StartedAt: j.CreatedAt, Duration: d, JobID: j.ID, Stage: j.Stage, Role: j.Role, Status: string(j.Status),
-			Attempt: j.Attempt, Cause: j.FailReason, RetryOf: j.RetryOf, CostUSD: j.CostUSD})
+			Attempt: j.Attempt, Cause: j.FailReason, RetryOf: j.RetryOf, CostUSD: j.CostUSD, PR: j.PR})
 		if last.ID == "" || j.CreatedAt.After(last.CreatedAt) {
 			last = j
 		}

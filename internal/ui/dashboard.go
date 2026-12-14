@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"sort"
 	"strings"
 	"time"
@@ -544,14 +545,14 @@ func renderDashboard(m Model, bodyH int) []string {
 	runTitle := runningHeading(s.Pool)
 	panels := struct{ issues, detail, run, jobs, limits, tick func(w, h int) []string }{}
 	panels.issues = func(pw, ph int) []string {
-		return dashBox(g, issuesTitle, "j/k  enter", issuesRows(m, g, rows, pw-2, ph-2), pw, ph, m.focus == boxIssues)
+		return dashBox(g, issuesTitle, m.expandRow(keymap.ScreenDashboard, "{move_down}/{move_up}  {open}"), issuesRows(m, g, rows, pw-2, ph-2), pw, ph, m.focus == boxIssues)
 	}
 	panels.detail = func(pw, ph int) []string {
 		title := "Selected"
 		if len(rows) > 0 {
 			title = fmt.Sprintf("#%d %s", rows[m.clampSel(len(rows))].Issue, Trunc(rows[m.clampSel(len(rows))].Title, 40))
 		}
-		return dashBox(g, title, "enter: open", detailRows(m, rows, false), pw, ph, m.focus == boxSelected)
+		return dashBox(g, title, m.expandRow(keymap.ScreenDashboard, "{open}: open"), detailRows(m, rows, false), pw, ph, m.focus == boxSelected)
 	}
 	panels.run = func(pw, ph int) []string {
 		return dashBox(g, runTitle, "pool  + / -", runningRows(m, g, m.clock()), pw, ph, m.focus == boxRunning)

@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
@@ -120,45 +121,59 @@ func frameTop(m Model, w int) []string {
 	return []string{header1(m, w), header2(m, w, rights, warn)}
 }
 
-const defaultFooter = "1-6 views  tab  ? help  c config  j/k select  o open  a approve  p pause  +/- slots  r redraw  q quit"
+func (m Model) defaultFooter() string {
+	return m.expandRow(keymap.ScreenAgents, "1-6 views  {next_view}  {help} help  {config} config  {move_down}/{move_up} select  {open_browser} open  {approve} approve  {pause} pause  {slot_up}/{slot_down} slots  {redraw} redraw  {quit} quit")
+}
+
+// yn renders the [y/N] of a prompt with the effective confirm key.
+func (m Model) yn(s string) string {
+	return strings.ReplaceAll(s, "[y/N]", "["+m.keyLabel(keymap.ScreenGlobal, "confirm")+"/N]")
+}
+
+// gk expands key tokens of a global-scope text.
+func (m Model) gk(t string) string { return m.expandRow(keymap.ScreenGlobal, t) }
 
 func (m Model) footer() string {
 	if m.scPage {
-		footer := "esc back  ↑/↓ run  enter log  ? all keys  q quit"
+		footer := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false) + m.gk("  ? all keys  {quit} quit")
 		if m.scLog {
-			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
+			footer = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
 		}
 		if m.confirmQuit {
-			footer = "quit? y/n"
+			footer = m.gk("quit? {confirm}/n")
 		}
 		return footer
 	}
 	if m.jobPage {
-		footer := "esc back  ↑/↓ file  enter view  ? all keys  q quit"
+		footer := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false) + m.gk("  ? all keys  {quit} quit")
 		if m.jobView {
-			footer = "esc back  pgup/pgdn scroll  ? all keys  q quit"
+			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
+			if m.jobIsLog() {
+				footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true) +
+					m.expandRow(keymap.ScreenJob, "  {follow} follow  {raw_log} raw  {toggle_prompt} prompt") + m.gk("  ? all keys  {quit} quit")
+			}
 		}
 		if m.confirmQuit {
-			footer = "quit? y/n"
+			footer = m.gk("quit? {confirm}/n")
 		}
 		return footer
 	}
 	if m.detail {
-		footer := "esc back  ↑/↓ job  enter job  j/k blocked  ? all keys"
+		footer := m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {open_browser}/{open_pr} browser  ? all keys")
 		if m.hold != nil {
-			footer = "esc back  ↑/↓ job  enter job  h human  H hold  ? all keys"
+			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {hold} hold  {open_browser}/{open_pr} browser  ? all keys")
 		}
 		if m.confirmHold != nil {
-			footer = "y confirm  any other key cancels"
+			footer = m.gk("{confirm} confirm  any other key cancels")
 		}
 		if m.confirmQuit {
-			footer = "quit? y/n"
+			footer = m.gk("quit? {confirm}/n")
 		}
 		return footer
 	}
-	footer := defaultFooter
+	footer := m.defaultFooter()
 	if m.hold != nil {
-		footer = strings.Replace(footer, "a approve", "a approve  h needs-human  H hold  t retry", 1)
+		footer = strings.Replace(footer, m.gk("{approve} approve"), m.gk("{approve} approve  {needs_human} needs-human  {hold} hold  {retry} retry"), 1)
 	}
 	if m.view == 1 {
 		footer = m.dashFooter()
@@ -182,22 +197,22 @@ func (m Model) footer() string {
 		footer = m.status
 	}
 	if m.confirmUnpause {
-		footer = "unpause? y/enter"
+		footer = m.gk("unpause? {confirm}/enter")
 	}
 	if m.confirmQuit {
-		footer = "quit? y/n"
+		footer = m.gk("quit? {confirm}/n")
 	}
-	if m.view == 2 && strings.HasPrefix(footer, "1-6 views  tab  ? help  c config  j/k select") {
+	if m.view == 2 && strings.HasPrefix(footer, m.expandRow(keymap.ScreenAgents, "1-6 views  {next_view}  {help} help  {config} config  {move_down}/{move_up} select")) {
 		footer = m.stagesFooter()
 	}
 	if m.confirmHold != nil {
-		footer = "y confirm  any other key cancels"
+		footer = m.gk("{confirm} confirm  any other key cancels")
 	}
 	if m.confirmRunNow != nil {
-		footer = "y run now  any other key cancels"
+		footer = m.gk("{confirm} run now  any other key cancels")
 	}
 	if m.confirmApprove != nil {
-		footer = "y approve  any other key cancels"
+		footer = m.gk("{confirm} approve  any other key cancels")
 	}
 	return Clean(footer)
 }
@@ -242,7 +257,7 @@ func Render(m Model) string {
 		bodyH := h - 3
 		rows = renderDetail(m, bodyH)
 		if p := m.confirmHold; p != nil && len(rows) > 0 {
-			rows[0] = holdPromptLine(p, w)
+			rows[0] = holdPromptLine(m, p, w)
 		}
 		if len(rows) > bodyH+2 {
 			rows = rows[:bodyH+2]
@@ -272,10 +287,10 @@ func Render(m Model) string {
 			body = body[:bodyH]
 		}
 		if p := m.confirmHold; p != nil && (m.view == 2 || m.view == 6) && m.confirmApprove == nil && len(body) > 0 {
-			body[0] = holdPromptLine(p, w)
+			body[0] = holdPromptLine(m, p, w)
 		}
 		if p := m.confirmRunNow; p != nil && len(body) > 0 {
-			body[0] = runNowPromptLine(p, w)
+			body[0] = runNowPromptLine(m, p, w)
 		}
 		rows = append(rows, body...)
 		for len(rows) < h-1 {
@@ -504,7 +519,7 @@ func renderBody(m Model, bodyH int) []string {
 	lines = append(lines, tail...)
 
 	if p := m.confirmHold; p != nil {
-		lines = []string{holdPromptLine(p, w)}
+		lines = []string{holdPromptLine(m, p, w)}
 	}
 	if q := m.confirmApprove; q != nil {
 		lines = []string{
@@ -513,7 +528,7 @@ func renderBody(m Model, bodyH int) []string {
 			Trunc("worker: "+Clean(q.Role), w),
 			Trunc("plan: "+Clean(q.PlanURL), w),
 			"",
-			warnStyle.Render("Approve? [y/N]"),
+			warnStyle.Render(m.yn("Approve? [y/N]")),
 		}
 	}
 	return lines
@@ -556,7 +571,7 @@ func countdown(t snapshot.TickView, running, paused bool, now time.Time) string 
 }
 
 // holdPromptLine is the styled hold/release confirmation, cut to w cells.
-func holdPromptLine(p *holdPrompt, w int) string {
+func holdPromptLine(m Model, p *holdPrompt, w int) string {
 	// long is the full wording; short drops the explanation so [y/N] stays
 	// visible on a narrow terminal.
 	long := fmt.Sprintf("#%d needs a person? Adds ard:needs-human; ard stops working on it until you clear it. [y/N]", p.Issue)
@@ -579,5 +594,5 @@ func holdPromptLine(p *holdPrompt, w int) string {
 	if ansi.StringWidth(text) > w {
 		text = short
 	}
-	return warnStyle.Render(Trunc(text, w))
+	return warnStyle.Render(Trunc(m.yn(text), w))
 }

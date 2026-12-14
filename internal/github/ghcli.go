@@ -43,7 +43,7 @@ func GhFallback(ctx context.Context, lookPath func(string) (string, error), run 
 		}
 		return nil, ErrGhNotLoggedIn
 	}
-	fmt.Fprintln(out, "ard: no GitHub credentials set; using the gh token for this session (running: gh auth token --hostname github.com). It is kept in memory only.")
+	_, _ = fmt.Fprintln(out, "ard: no GitHub credentials set; using the gh token for this session (running: gh auth token --hostname github.com). It is kept in memory only.")
 	b, err := run(ctx, gh, "auth", "token", "--hostname", "github.com")
 	if err != nil {
 		return nil, errors.New("github: gh auth token failed")

@@ -21,6 +21,21 @@ type fakeJobs struct {
 	err   error
 	ferr  error
 	calls []string
+	// issueJobs is what IssueJobs returns; issueCalls counts its calls.
+	issueJobs  []IssueJob
+	issueErr   error
+	issueCalls []int
+	prompt     JobPrompt
+	perr       error
+}
+
+func (f *fakeJobs) Prompt(_ context.Context, id string) (JobPrompt, error) {
+	return f.prompt, f.perr
+}
+
+func (f *fakeJobs) IssueJobs(_ context.Context, n int) ([]IssueJob, error) {
+	f.issueCalls = append(f.issueCalls, n)
+	return f.issueJobs, f.issueErr
 }
 
 func (f *fakeJobs) Job(_ context.Context, id string) (JobFacts, []JobFile, error) {
@@ -46,8 +61,12 @@ func baseJobs() *fakeJobs {
 		files: []JobFile{
 			{Label: "close-out", Path: ".ard/7/worker-engineer.md", Present: true},
 			{Label: "log", Path: ".ard/7/logs/worker-engineer-20261210T040000.000Z.log", Present: true},
+			{Label: "prompt", Present: true},
 			{Label: "costs", Path: ".ard/7/costs/01JOBID.json", Present: true},
 		},
+		prompt: JobPrompt{RolePrompt: "You are the engineer.\nBe brief.", RolePromptOK: true,
+			UserMessage: "You are the ard worker role \"engineer\" for issue #7.", Inputs: []string{".ard-input/7/issue.md", ".ard-input/7/comments.md"},
+			Note: "user message partly rebuilt"},
 		text: map[string]string{
 			".ard/7/worker-engineer.md":                            "# done\nline two",
 			".ard/7/logs/worker-engineer-20261210T040000.000Z.log": "redacted log line",
@@ -56,18 +75,29 @@ func baseJobs() *fakeJobs {
 	}
 }
 
-// run feeds msgs produced by cmd back into the model, to a fixpoint.
+// jrun feeds msgs produced by cmd back into the model, to a fixpoint. Batches
+// are run in order; messages other than job page loads are dropped.
 func jrun(m Model, cmd tea.Cmd) Model {
-	for cmd != nil {
-		msg := cmd()
-		var next tea.Model
-		next, cmd = m.Update(msg)
-		m = next.(Model)
-		if _, ok := msg.(jobLoadedMsg); !ok {
-			if _, ok := msg.(fileLoadedMsg); !ok {
-				break
-			}
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
 		}
+		msg := c()
+		if b, ok := msg.(tea.BatchMsg); ok {
+			queue = append(queue, b...)
+			continue
+		}
+		switch msg.(type) {
+		case jobLoadedMsg, fileLoadedMsg, promptLoadedMsg, jobAgentLogMsg:
+		default:
+			continue
+		}
+		next, c2 := m.Update(msg)
+		m = next.(Model)
+		queue = append(queue, c2)
 	}
 	return m
 }
@@ -91,7 +121,7 @@ func jpress(m Model, key string) (Model, tea.Cmd) {
 
 func jobModel(w, h int, src JobSource) Model {
 	m := pageModel(w, h, 3, "body").WithJobs(src)
-	m.detailJob = 2
+	m.detailJob, m.detailJobsFor = 2, 7 // the detail's issue jobs are not under test here
 	return m
 }
 
@@ -134,7 +164,7 @@ func TestJobPageEnterEsc(t *testing.T) {
 	if m.jobPage || !m.detail || m.detailJob != 2 {
 		t.Fatalf("second esc: jobPage=%v detail=%v detailJob=%d", m.jobPage, m.detail, m.detailJob)
 	}
-	if !strings.Contains(ansi.Strip(Render(m)), "▸"+" worker:engineer") {
+	if !strings.Contains(ansi.Strip(Render(m)), "▸ 3 ") {
 		t.Errorf("selected row not marked:\n%s", ansi.Strip(Render(m)))
 	}
 }
@@ -146,6 +176,7 @@ func TestJobPageInert(t *testing.T) {
 		t.Error("enter without a source must be inert")
 	}
 	m = pageModel(120, 40, 0, "b").WithJobs(baseJobs())
+	m.detailJobsFor = 7 // already loaded: only enter is under test
 	m, cmd = press(m, "enter")
 	if m.jobPage || cmd != nil {
 		t.Error("enter without jobs must be inert")
@@ -171,9 +202,7 @@ func TestJobLogNoRedactedCopy(t *testing.T) {
 	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if cmd != nil {
-		t.Error("a missing log must not call the source")
-	}
+	m = jrun(m, cmd)
 	if out := ansi.Strip(Render(m)); !strings.Contains(out, NoRedactedCopy) {
 		t.Errorf("view:\n%s", out)
 	}
@@ -318,4 +347,62 @@ func TestJobPageGolden(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDetailLoadsIssueJobsOnOpenOnly(t *testing.T) {
+	src := baseJobs()
+	src.issueJobs = []IssueJob{{JobID: "a", Stage: "triage", Role: "lead", Status: "done", Attempt: 1}, {JobID: "b", Stage: "worker", Role: "engineer", Status: "running"}}
+	m := model(120, 40, detailSnap()).WithJobs(src)
+	m.view = 6
+	m, cmd := m.loadDetailJobs()
+	if cmd != nil || len(src.issueCalls) != 0 {
+		t.Fatal("no detail open: nothing to load")
+	}
+	m.openDetail(2)
+	m, cmd = m.loadDetailJobs()
+	if cmd == nil {
+		t.Fatal("opening the detail must start a load")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if len(src.issueCalls) != 1 || src.issueCalls[0] != 2 || len(m.detailJobs) != 2 {
+		t.Fatalf("calls %v, jobs %d", src.issueCalls, len(m.detailJobs))
+	}
+	// a snapshot tick and another key on the same page load nothing more
+	next, cmd = m.Update(snapMsg(m.snap))
+	m = next.(Model)
+	if cmd != nil {
+		if _, ok := cmd().(tickMsg); !ok && len(src.issueCalls) != 1 {
+			t.Error("snapshot tick loaded issue jobs")
+		}
+	}
+	m, cmd = m.loadDetailJobs()
+	if cmd != nil || len(src.issueCalls) != 1 {
+		t.Errorf("repeat load: calls %v", src.issueCalls)
+	}
+	// a stale message for another issue is ignored
+	next, _ = m.Update(issueJobsLoadedMsg{issue: 99, jobs: []IssueJob{{JobID: "z"}}})
+	m = next.(Model)
+	if len(m.detailJobs) != 2 {
+		t.Errorf("stale message replaced the jobs: %+v", m.detailJobs)
+	}
+	// closing resets, so reopening loads again
+	m.closeDetail()
+	if m.detailJobs != nil {
+		t.Error("closeDetail kept the jobs")
+	}
+}
+
+func TestDetailIssueJobsErrorHeld(t *testing.T) {
+	src := baseJobs()
+	src.issueErr = errors.New("db down")
+	m := model(120, 40, detailSnap()).WithJobs(src)
+	m.openDetail(2)
+	m, cmd := m.loadDetailJobs()
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.detailJobsErr != "db down" || m.detailJobs != nil {
+		t.Errorf("err %q jobs %v", m.detailJobsErr, m.detailJobs)
+	}
+	_ = m.View()
 }

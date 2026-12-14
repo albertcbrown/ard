@@ -15,6 +15,7 @@ import (
 	"github.com/albertcbrown/ard/internal/effects"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/fake"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -24,7 +25,7 @@ func forceUI(t *testing.T, fn func(ctx context.Context, take func(context.Contex
 	t.Helper()
 	oldW, oldR := uiWantedFn, runUI
 	uiWantedFn = func(string, io.Reader, io.Writer, func(string) string) (bool, error) { return true, nil }
-	runUI = func(ctx context.Context, _ func(context.Context) error, take func(context.Context) snapshot.Snapshot, _ ui.Controls, _ func(int) (string, error), _ func(int, string, bool) (string, error), _ func(string, string) (string, error), _ ui.JobSource, _, _, _ string, _ io.Reader, _ io.Writer) error {
+	runUI = func(ctx context.Context, _ func(context.Context) error, take func(context.Context) snapshot.Snapshot, _ ui.Controls, _ func(int) (string, error), _ func(int, string, bool) (string, error), _ func(string, string) (string, error), _ ui.JobSource, _ *keymap.KeyMap, _, _, _ string, _ io.Reader, _ io.Writer) error {
 		fn(ctx, take)
 		return nil
 	}

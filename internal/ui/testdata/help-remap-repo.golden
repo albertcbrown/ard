@@ -1,0 +1,152 @@
+Dashboard (view 1). Keys act on the selected issue; changes ask y/N.
+
+Move
+  left/right     previous / next box (not a stage column as in view 2)
+  j/k  down/up   move inside the focused box (Budget, Jobs: no rows)
+Look
+  E              open the box's pick (issue, job, event; scanner row: page)
+  esc            back to where you were
+  o              open the issue in the browser (needs an issue)
+Change the issue (asks y/N)
+  h              needs a person: toggle ard:needs-human (needs an issue)
+  H              hold: toggle ard:hold (needs an issue)
+  t              retry a failed issue (needs a failed issue)
+  a              approve the plan (needs an issue waiting for approval)
+Run
+  n              Next tick box only: wake the loop; scanner row: run it
+Other
+  1-6 tab/shift+tab   switch view     c  config     p  pause / unpause
+  +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close
+  (w and R work in view 2 only)
+--
+Agents (view 2): what each agent does, by stage. Keys act on the selected card.
+Anything that changes GitHub asks first.
+
+Move
+  left/right     previous / next stage column
+  j/k  down/up   next / previous card
+Look
+  E              open the issue page (esc comes back here)
+  w              show why this card is waiting, and how to clear it
+  o              open the issue (or PR) in the browser
+Change the issue (asks y/N)
+  h              needs a person: add or remove ard:needs-human
+  H              hold: add or remove ard:hold (ard stops starting work on it)
+  a              approve the plan (cards waiting for approval only)
+  t              retry a failed issue: clear ard:executor:failed
+Choose what you see
+  /              search and filter issues: jumps to the Issue list (view 6)
+  n              wake this column's loop (Scanners: run the scanner, y/N)
+  R              reload the issues from GitHub now
+Everywhere
+  1-6 tab        switch view     c  config     p  pause / unpause
+  + / -          more / fewer job slots       r  redraw     q  quit
+--
+Master-detail (view 3): the issue list and the selected issue's detail.
+Keys act on the selected issue. Anything that changes GitHub asks first.
+
+Move
+  j/k  down/up   next / previous issue (on the Log tab only j/k move)
+  1-6  tab/shift+tab   switch view / next or previous view
+Look
+  E              open the issue page; esc comes back (needs an issue)
+  [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)
+  o              open the issue in the browser (needs an issue)
+  Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
+            (scrolling stops following)     G  end  follow the log again
+Change the issue (asks y/N)
+  h              needs a person: toggle ard:needs-human (needs an issue)
+  H              hold: toggle ard:hold (needs an issue)
+  t              retry a failed issue (needs a failed issue)
+  a              approve the plan (needs an issue waiting for approval)
+Other
+  c  config      p  pause / unpause      + / -  job slots
+  ctrl+l     redraw     q  quit (asks)     ctrl+c  stop now     ?  close
+  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);
+  n, R and w work in other views only.
+--
+Issue list (view 6): open and recently closed issues in a table.
+Closed issues older than 7 days are not shown. Anything that changes GitHub asks first.
+
+Move
+  j/k  down/up   next / previous row     pgup/pgdn  ctrl+u/ctrl+d  ten rows
+Look
+  E              open the issue page (esc comes back to this row)
+  o              open the issue in the browser
+Search and filter
+  /              search the title and description as you type (plain text, any case)
+                 enter keeps the search, esc clears it
+  f / F          show open, closed or all issues (next / previous; starts at open)
+  l              filter bar: pick statuses and one label (space toggles, c clears, esc closes)
+Sort
+  z              next sort column: #, Title, Status, Cost, Updated (arrow in the header)
+  S              reverse the order (the default is number, newest first)
+Change the issue (asks y/N)
+  h              needs a person: toggle ard:needs-human
+  H              hold: toggle ard:hold
+  t              retry a failed issue
+  a              approve the plan (issues waiting for approval only)
+Everywhere
+  R              reload the issues from GitHub now
+  1-6 tab        switch view     c  config     p  pause / unpause
+  + / -          more / fewer job slots       r  redraw     q  quit
+--
+Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.
+
+Move
+  up/down            select a job
+  pgup/pgdn  ctrl+u/ctrl+d   scroll the text
+  j/k                next / previous blocked issue (not the next card, as in view 2)
+                     does nothing when no issue is blocked
+Look
+  E                  open the selected job's page (needs a job)
+  o                  open the issue in the browser
+  O                  open the pull request in the browser (needs a PR)
+  esc                back to the list
+Change the issue (asks y/N)
+  h                  needs a person: toggle ard:needs-human
+  H                  hold: toggle ard:hold
+  t                  retry a failed issue (needs a failed issue)
+  a                  approve a plan that waits for approval
+                     on a closed issue every change refuses: #N is closed
+Other
+  c                  config
+  q                  quit (asks y/N)
+  ctrl+l             redraw the screen
+  ctrl+c             stop now
+  ?  esc             close help
+
+Every other key does nothing here, including 1-6, tab, n, p, +/-, R, w.
+--
+Job page: a job's facts and files. Read-only; nothing here changes GitHub.
+
+Move
+  up/down  j/k       select a file (here j/k pick a file, not a card)
+  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing
+Look
+  E                  view the selected file, read-only (needs a file)
+                     unlike view 2, it does not open the issue
+  G                  follow the end of a running job's live log
+  v                  toggle the raw log lines (live log)
+  i                  collapse or expand the prompt at the top of the log
+  esc                back: file to list, list to the issue detail
+Other
+  ctrl+l             redraw the screen
+  q                  quit (asks y/N)
+  ctrl+c             stop now
+  ?  esc             close help
+
+Every other key does nothing on this page.
+--
+Config (c): how this serve is set up. Read-only: nothing here changes GitHub or settings.
+
+Move
+  j/k  down/up   scroll the rows
+Other
+  ?              this help (esc or ? comes back to config)
+  esc  c         close the config screen
+  ctrl+l         redraw the screen
+  ctrl+c         stop now
+
+Every other key does nothing here, including q (it does not quit on this page).
+--
