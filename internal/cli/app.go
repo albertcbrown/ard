@@ -34,6 +34,7 @@ type Env struct {
 type Handlers struct {
 	Serve        func(ctx context.Context, e *Env, o ServeOpts) error       // #15
 	ConfigCheck  func(ctx context.Context, e *Env, o ConfigCheckOpts) error // #11
+	ConfigKeys   func(ctx context.Context, e *Env, o ConfigKeysOpts) error  // #872
 	LabelsSync   func(ctx context.Context, e *Env) error                    // #22
 	RebuildState func(ctx context.Context, e *Env, scanner string) error    // #23
 	Init         func(ctx context.Context, e *Env, o InitOpts) error        // #27
@@ -82,6 +83,9 @@ type ConfigCheckOpts struct {
 	// working tree.
 	Ref string
 }
+
+// ConfigKeysOpts is the parsed flag set of `ard config keys`.
+type ConfigKeysOpts struct{}
 
 // InitOpts is the parsed flag set of `ard init`.
 type InitOpts struct {

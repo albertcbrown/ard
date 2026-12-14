@@ -143,7 +143,30 @@ func buildKeyboard(res *Resolved, repo, local keyOverrides, cfgPath string) Erro
 		km, _ = keymap.NewKeyMapAll(nil)
 	}
 	res.Keyboard = km
+	res.localKeys = local
 	return errs
+}
+
+// KeySource says where an action's effective keys come from.
+type KeySource string
+
+// The sources of a key binding, in rising precedence.
+const (
+	KeySourceDefault KeySource = "default"
+	KeySourceRepo    KeySource = "repo"
+	KeySourceLocal   KeySource = "local"
+)
+
+// KeySource reports whether the effective keys of an action are the built-in
+// default, set by .ard/config.yaml, or set by .ard/config.local.yaml.
+func (r *Resolved) KeySource(screen keymap.Screen, action string) KeySource {
+	if _, ok := r.localKeys[screen][action]; ok {
+		return KeySourceLocal
+	}
+	if _, ok := r.repoKeys[screen][action]; ok {
+		return KeySourceRepo
+	}
+	return KeySourceDefault
 }
 
 // keyErrors turns keymap errors ("keyboard.a.b: msg") into *Error values.

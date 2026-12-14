@@ -47,6 +47,7 @@ func resolveVersion(v string, info *debug.BuildInfo, ok bool) string {
 func handlers() cli.Handlers {
 	return cli.Handlers{
 		ConfigCheck:  configcmd.Check,
+		ConfigKeys:   configcmd.Keys,
 		Serve:        servecmd.Serve,
 		LabelsSync:   labelsync.Command,
 		RebuildState: servecmd.RebuildState,

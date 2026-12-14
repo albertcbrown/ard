@@ -244,6 +244,21 @@ type KeyMap struct {
 	overGlobal map[Screen]map[string]bool
 }
 
+// AllScreens returns every scope, global first, in the registry order.
+func AllScreens() []Screen { return append([]Screen(nil), allScreens...) }
+
+// Actions returns the effective rows of one scope in registry order. The
+// returned Keys are copies.
+func (k *KeyMap) Actions(screen Screen) []Action {
+	rows := k.rows[screen]
+	out := make([]Action, len(rows))
+	for i, a := range rows {
+		a.Keys = append([]string(nil), a.Keys...)
+		out[i] = a
+	}
+	return out
+}
+
 func knownScreen(s Screen) bool {
 	for _, a := range allScreens {
 		if a == s {
