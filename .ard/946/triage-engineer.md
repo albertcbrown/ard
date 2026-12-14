@@ -3,8 +3,9 @@ role: engineer
 status: done
 attempt: 1
 ---
-Plans a new operator-facing page, docs/site/labels.md, with a nav entry and cross-links from related pages. Each claim is to be checked against the label package, the status mapping in the snapshot package and the proposal. Size M, risk low.
+Refreshed the plan against main: adds docs/site/labels.md (label catalogue, Blocked by, status words and row marks, how to move an issue on), a nav entry in mkdocs.yml and cross-links from related pages. Docs only, size M, risk low.
 
 ## Open issues
-- The proposal's statement of the status order differs from the list order in the command center page; the plan follows the code's precedence. Row marks were not located at planning time; the worker should document only marks that exist.
-- Open issues 952 and 971 also edit docs/site pages and may conflict textually with the cross-link edits.
+- The audit's status-word order differs from the code's precedence in the snapshot package; the page follows the code.
+- Row marks do exist in the UI (masterdetail.go); the worker should document them from where they are assigned.
+- Open issues 909 and others touching docs/site/keys.md may conflict textually with the cross-link edits.
