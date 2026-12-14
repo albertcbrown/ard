@@ -26,6 +26,8 @@ func (d *dispatcher) Handle(ev mirror.Event) {
 	switch ev.Kind {
 	case mirror.KindLabels, mirror.KindNew:
 		d.labels(ev)
+	case mirror.KindPR:
+		d.pr(ev)
 	case mirror.KindState:
 		if ev.State == string(github.StateClosed) && d.hasWaitingDependent(ev.Number) {
 			d.wake(controller.WakeUnblockedDeps, controller.ApprovalsName)
@@ -35,6 +37,16 @@ func (d *dispatcher) Handle(ev mirror.Event) {
 			d.wake(controller.WakeUnblockedDeps, controller.ApprovalsName)
 		}
 	}
+}
+
+// pr wakes the merger when a ready (not draft) PR's checks turned green, or
+// when a draft PR became ready or its reviews changed while its checks are green.
+func (d *dispatcher) pr(ev mirror.Event) {
+	it, ok := d.m.Get(ev.Number)
+	if !ok || it.State != string(github.StateOpen) || it.Draft || it.Checks.State != "green" || it.Checks.Head != it.HeadSHA {
+		return
+	}
+	d.wake(controller.WakeChecksGreen, "merger")
 }
 
 func (d *dispatcher) labels(ev mirror.Event) {

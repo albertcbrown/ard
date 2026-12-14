@@ -8,6 +8,7 @@ const (
 	KindState   = "state"   // the item closed or reopened
 	KindBlocker = "blocker" // the blocked-by edges changed
 	KindNew     = "new"     // the item entered the mirror after the first load
+	KindPR      = "pr"      // a pull request's head, draft state, checks or reviews changed
 )
 
 // Event is one change to an item, from a poll delta or a write-through.
@@ -17,6 +18,11 @@ type Event struct {
 	Added, Removed []string // labels, for KindLabels and KindNew
 	State, Reason  string   // the new state and its reason, for KindState
 	IsPR           bool
+	// For KindPR: the new head, the checks state before and after (on the
+	// same head; "" when the head changed), and whether the reviews changed.
+	Head                 string
+	ChecksFrom, ChecksTo string
+	ReviewsChanged       bool
 }
 
 // Subscribe registers fn to receive every change event. Events are delivered
@@ -59,6 +65,9 @@ func (m *Mirror) note(old Item, had bool, cur Item) {
 	if old.State != cur.State || old.StateReason != cur.StateReason {
 		m.pending = append(m.pending, Event{Number: cur.Number, Kind: KindState, State: cur.State, Reason: cur.StateReason, IsPR: cur.IsPR})
 	}
+	if cur.IsPR {
+		m.notePR(old, cur)
+	}
 	if !sameEdges(old.BlockedBy, cur.BlockedBy) {
 		m.pending = append(m.pending, Event{Number: cur.Number, Kind: KindBlocker, IsPR: cur.IsPR})
 	}
@@ -86,5 +95,23 @@ func (m *Mirror) flush() {
 		for _, fn := range subs {
 			fn(ev)
 		}
+	}
+}
+
+// notePR records a KindPR event when a pull request's head, draft state,
+// check state (on an unchanged head) or review set changed.
+func (m *Mirror) notePR(old, cur Item) {
+	ev := Event{Number: cur.Number, Kind: KindPR, IsPR: true, Head: cur.HeadSHA}
+	changed := old.HeadSHA != cur.HeadSHA || old.Draft != cur.Draft
+	if (old.Checks.Head == cur.Checks.Head || old.Checks.State == "") && old.Checks.State != cur.Checks.State {
+		ev.ChecksFrom, ev.ChecksTo = old.Checks.State, cur.Checks.State
+		changed = true
+	}
+	if !slices.Equal(old.Reviews, cur.Reviews) {
+		ev.ReviewsChanged = true
+		changed = true
+	}
+	if changed {
+		m.pending = append(m.pending, ev)
 	}
 }

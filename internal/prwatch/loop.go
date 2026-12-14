@@ -13,6 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/prgate"
 	"github.com/albertcbrown/ard/internal/state"
 )
@@ -28,7 +29,6 @@ const (
 // Reader is the part of github.Reader the loop uses.
 type Reader interface {
 	Identity(ctx context.Context) (github.Identity, error)
-	ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error)
 	GetPR(ctx context.Context, n int) (github.PullRequest, error)
 	GetIssue(ctx context.Context, n int) (github.Issue, error)
 	ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error)
@@ -36,6 +36,15 @@ type Reader interface {
 	ListCheckRuns(ctx context.Context, sha string) ([]github.CheckRun, error)
 	ListCommitStatuses(ctx context.Context, sha string) ([]github.CommitStatus, error)
 	AppID(ctx context.Context, slug string) (int64, error)
+}
+
+// Mirror is the part of *mirror.Mirror the loop uses: the open PRs and the
+// closed items kept for the mirror's closed window. The loop never lists PRs
+// from GitHub.
+type Mirror interface {
+	Loaded() bool
+	PRs() []mirror.Item
+	Closed() []mirror.Item
 }
 
 // Effects is the part of effects.Effects the loop uses: labels and comments
@@ -58,6 +67,7 @@ type Store interface {
 // Deps are the loop's collaborators. StatusIssue returns 0 until the status
 // issue is known. Now nil means time.Now; Log nil means slog.Default.
 type Deps struct {
+	Mirror      Mirror
 	Reader      Reader
 	Effects     Effects
 	Store       Store
@@ -145,19 +155,35 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	if timeout <= 0 {
 		timeout = defaultPendingTimeout
 	}
-	all, err := d.Reader.ListPRs(ctx, github.ListPRsOpts{State: github.StateAll, Base: "main"})
-	if err != nil {
-		return fmt.Errorf("prwatch: list PRs: %w", err)
+	if d.Mirror == nil || !d.Mirror.Loaded() {
+		log.Debug("prwatch.mirror_not_loaded")
+		return nil
 	}
 	t := &tick{l: l, log: log, self: id.Login, dry: d.Effects.DryRun(), timeout: timeout, now: d.Now()}
-	for _, pr := range all {
-		if pr.BaseRef != "main" || !strings.EqualFold(pr.Author, t.self) {
+	for _, it := range d.Mirror.PRs() {
+		t.add(toPR(it))
+	}
+	// Closed PRs come from the mirror's closed window. Only a PR with a
+	// stored row matters (one prwatch saw open), and a settled one needs no
+	// read; the mirror does not know whether a closed PR merged, so GetPR says.
+	for _, it := range d.Mirror.Closed() {
+		if !it.IsPR || !t.mine(toPR(it)) {
 			continue
 		}
-		if _, _, ok := prgate.ParseWorkerBranch(pr.HeadRef); !ok {
+		row, have, err := l.getRow(ctx, t.dry, it.Number)
+		if err != nil {
+			t.fail(it.Number, "read_row", err)
 			continue
 		}
-		t.prs = append(t.prs, pr)
+		if !have || row.ClosedNotified || row.MergeRecorded {
+			continue
+		}
+		pr, err := d.Reader.GetPR(ctx, it.Number)
+		if err != nil {
+			t.fail(it.Number, "get_pr", err)
+			continue
+		}
+		t.add(pr)
 	}
 	sort.Slice(t.prs, func(i, j int) bool { return t.prs[i].Number < t.prs[j].Number })
 	if len(t.prs) == 0 {
@@ -185,6 +211,27 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 		t.watch(ctx, pr)
 	}
 	return errors.Join(t.errs...)
+}
+
+// toPR converts a mirror item to the PR fields the loop reads.
+func toPR(it mirror.Item) github.PullRequest {
+	return github.PullRequest{Number: it.Number, Title: it.Title, State: github.State(it.State), Draft: it.Draft,
+		Merged: it.Merged, Author: it.Author, Labels: it.Labels, HeadRef: it.HeadRef, HeadSHA: it.HeadSHA, BaseRef: it.BaseRef}
+}
+
+// mine reports whether pr is one of ard's worker PRs on main.
+func (t *tick) mine(pr github.PullRequest) bool {
+	if pr.BaseRef != "main" || !strings.EqualFold(pr.Author, t.self) {
+		return false
+	}
+	_, _, ok := prgate.ParseWorkerBranch(pr.HeadRef)
+	return ok
+}
+
+func (t *tick) add(pr github.PullRequest) {
+	if t.mine(pr) {
+		t.prs = append(t.prs, pr)
+	}
 }
 
 func (t *tick) fail(pr int, step string, err error) {

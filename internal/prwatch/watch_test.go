@@ -304,7 +304,7 @@ func TestCheckCalls(t *testing.T) {
 	h.rd.reset()
 	h.mustTick()
 	c := h.rd
-	if got := c.get("ListCheckRuns") + c.get("ListCommitStatuses"); got != 2*n || c.get("ListPRs") != 1 || c.get("RequiredChecks") != 1 {
+	if got := c.get("ListCheckRuns") + c.get("ListCommitStatuses"); got != 2*n || c.get("ListPRs") != 0 || c.get("RequiredChecks") != 1 {
 		t.Fatalf("first tick calls = %v", c.calls)
 	}
 	c.reset()

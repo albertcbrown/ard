@@ -18,6 +18,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github/fake"
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -53,10 +54,34 @@ func (c *counting) reset() {
 	c.mu.Unlock()
 }
 
-func (c *counting) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error) {
-	c.n("ListPRs")
-	return c.Fake.ListPRs(ctx, o)
+// fakeMirror serves the fake's PRs the way the mirror would: open ones as
+// open items, closed ones as closed items (no merged flag, no list call).
+type fakeMirror struct {
+	gh     *fake.Fake
+	loaded bool
 }
+
+func (m *fakeMirror) Loaded() bool { return m.loaded }
+
+func (m *fakeMirror) items(state github.State) []mirror.Item {
+	prs, err := m.gh.ListPRs(context.Background(), github.ListPRsOpts{State: github.StateAll})
+	if err != nil {
+		panic(err)
+	}
+	var out []mirror.Item
+	for _, p := range prs {
+		open := p.State == github.StateOpen && !p.Merged
+		if open != (state == github.StateOpen) {
+			continue
+		}
+		out = append(out, mirror.Item{Number: p.Number, IsPR: true, Title: p.Title, Author: p.Author,
+			State: string(state), Draft: p.Draft, Labels: p.Labels, HeadRef: p.HeadRef, HeadSHA: p.HeadSHA, BaseRef: p.BaseRef})
+	}
+	return out
+}
+
+func (m *fakeMirror) PRs() []mirror.Item    { return m.items(github.StateOpen) }
+func (m *fakeMirror) Closed() []mirror.Item { return m.items(github.StateClosed) }
 
 func (c *counting) RequiredChecks(ctx context.Context, b string) (github.RequiredChecksResult, error) {
 	c.n("RequiredChecks")
@@ -84,12 +109,13 @@ type harness struct {
 	status int
 	cfg    *config.Resolved
 	ledger string
+	mir    *fakeMirror
 }
 
 func newHarness(t *testing.T, dry bool) *harness {
 	t.Helper()
 	gh := fake.New(fake.WithIdentity(github.Identity{Login: self, ID: 7, Kind: github.AuthApp}))
-	h := &harness{t: t, gh: gh, rd: &counting{Fake: gh, calls: map[string]int{}}, now: t0,
+	h := &harness{t: t, gh: gh, rd: &counting{Fake: gh, calls: map[string]int{}}, now: t0, mir: &fakeMirror{gh: gh, loaded: true},
 		cfg: &config.Resolved{SHA: "abc", PRWatch: config.PRWatch{PendingTimeout: config.Duration(2 * time.Hour)}}}
 	st, err := state.Open(context.Background(), t.TempDir(), state.Options{})
 	if err != nil {
@@ -115,7 +141,7 @@ func newHarness(t *testing.T, dry bool) *harness {
 
 // restart replaces the loop with a fresh one over the same store.
 func (h *harness) restart() {
-	h.loop = New(Deps{Reader: h.rd, Effects: h.fx, Store: h.store, StatusIssue: func() int { return h.status },
+	h.loop = New(Deps{Mirror: h.mir, Reader: h.rd, Effects: h.fx, Store: h.store, StatusIssue: func() int { return h.status },
 		Now: func() time.Time { return h.now }, Log: quiet})
 }
 
@@ -204,4 +230,45 @@ func has(ls []string, l string) bool {
 		}
 	}
 	return false
+}
+
+func TestTickNoStateAllListing(t *testing.T) {
+	h := newHarness(t, false)
+	h.pr("sha1", draft)
+	h.mustTick()
+	if h.rd.get("ListPRs") != 0 {
+		t.Fatalf("prwatch listed PRs: %v", h.rd.calls)
+	}
+	if _, ok, _ := h.store.GetPRWatch(context.Background(), 1); !ok && len(h.rd.calls) == 0 {
+		t.Fatal("tick read nothing")
+	}
+}
+
+func TestTickMirrorNotLoaded(t *testing.T) {
+	h := newHarness(t, false)
+	h.pr("sha1", draft)
+	h.mir.loaded = false
+	h.rd.reset()
+	h.mustTick()
+	if len(h.rd.calls) != 0 {
+		t.Fatalf("calls with an unloaded mirror: %v", h.rd.calls)
+	}
+}
+
+func TestTickClosedPRFromMirrorWindow(t *testing.T) {
+	h := newHarness(t, false)
+	pr, issue := h.pr("sha1")
+	h.mustTick() // saw it open: a row exists
+	h.close(pr)
+	h.mustTick()
+	if !has(h.issueLabels(issue), labels.NeedsHuman) {
+		t.Fatalf("closed PR did not mark the issue: %v", h.issueLabels(issue))
+	}
+	// A closed PR prwatch never saw open is history.
+	pr2, issue2 := h.pr("sha2")
+	h.close(pr2)
+	h.mustTick()
+	if has(h.issueLabels(issue2), labels.NeedsHuman) {
+		t.Fatal("a PR closed before it was seen was acted on")
+	}
 }
