@@ -182,7 +182,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 
 	var res RunResult
 	var jobID string
-	record := func(outcome string) {
+	record := func(outcome string, cause ...error) {
 		res.Outcome = outcome
 		_, rerr := store.RecordRun(context.WithoutCancel(ctx), scannerdb.Run{
 			StartedAt: start, FinishedAt: p.now(), SHA: res.SHA, Outcome: outcome, JobID: jobID,
@@ -192,6 +192,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			log.Error("scanner.record_run_failed", "error", rerr)
 		}
 		p.noteRun(ctx, store, role, res)
+		p.trackFailure(ctx, store, role.Name, outcome, errors.Join(cause...))
 		log.Info("scanner.run", "sha", res.SHA, "outcome", outcome, "found", res.Found, "new", res.New,
 			"regressions", res.Regress, "suppressed", res.Suppressed, "joined", res.Joined, "created", res.Created,
 			"closed", res.Closed, "edited", res.Edited, "deferred", res.Deferred, "over_budget", res.OverBudget, "near_duplicates", res.NearDup,
@@ -201,7 +202,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 	routeLbl, routeOK := routeLabel(role.Route)
 	if !routeOK {
 		log.Warn("scanner.bad_route", "route", string(role.Route))
-		record(OutcomeError)
+		record(OutcomeError, fmt.Errorf("bad route %q", string(role.Route)))
 		return res, nil
 	}
 
@@ -247,7 +248,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 	if err := p.apply(ctx, store, &snap, rec.Batch); err != nil {
 		// A stale snapshot would re-file what reconcile was adopting.
 		errs = append(errs, err)
-		record(OutcomeError)
+		record(OutcomeError, errors.Join(errs...))
 		return res, errors.Join(errs...)
 	}
 
@@ -255,7 +256,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 		// Before any counting: an adopted synthetic issue counts towards max_open.
 		if err := p.adoptLedger(ctx, store, &snap, role, start, ""); err != nil {
 			errs = append(errs, err)
-			record(OutcomeError)
+			record(OutcomeError, errors.Join(errs...))
 			return res, errors.Join(errs...)
 		}
 	}
@@ -322,7 +323,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			return res, errors.Join(append(errs, fmt.Errorf("scanner %s: %w", role.Name, err))...)
 		default:
 			errs = append(errs, fmt.Errorf("scanner %s: scan: %w", role.Name, err))
-			record(OutcomeError)
+			record(OutcomeError, errors.Join(errs...))
 			return res, errors.Join(errs...)
 		}
 	}
@@ -408,7 +409,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 		ex.edits(plan, views)
 		errs = append(errs, ex.errs...)
 		if len(ex.errs) > 0 {
-			record(OutcomeError)
+			record(OutcomeError, errors.Join(errs...))
 		} else {
 			record(OutcomeScanFailed)
 		}
@@ -458,7 +459,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 
 	errs = append(errs, ex.errs...)
 	if len(errs) > 0 {
-		record(OutcomeError)
+		record(OutcomeError, errors.Join(errs...))
 		return res, errors.Join(errs...)
 	}
 	record(OutcomeOK)
