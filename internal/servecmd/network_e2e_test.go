@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -231,21 +232,21 @@ func newNetworkE2E(t *testing.T) *networkE2E {
 		t.Fatal(err)
 	}
 	e.triage = triage.New(triage.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Pool:   func() triage.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Poll: 20 * time.Millisecond, Log: w.Log,
 		PlanExists: planExists(w), MainSHA: mainSHA(w), MainEntry: mainEntry(w),
 	})
 	e.worker = worker.New(worker.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Code: w.branchCommitter(), Git: gitx.New(""),
 		Pool:   func() worker.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo, RepoDir: w.Root, RemoteURL: w.RemoteURL, Poll: 20 * time.Millisecond, Log: w.Log,
 	})
 	e.reviewer = reviewer.New(reviewer.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin, Git: gitx.New(""),
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin, Git: gitx.New(""),
 		Pool:   func() reviewer.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo, RepoDir: w.Root, RemoteURL: w.RemoteURL, Poll: 20 * time.Millisecond, Log: w.Log,

@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -157,7 +158,7 @@ func newReviewE2E(t *testing.T, script string) *reviewE2E {
 		t.Fatal(err)
 	}
 	e.loop = reviewer.New(reviewer.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin, Git: gitx.New(""),
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin, Git: gitx.New(""),
 		Pool:   func() reviewer.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo, RepoDir: w.Root, RemoteURL: w.RemoteURL, Poll: 20 * time.Millisecond, Log: w.Log,

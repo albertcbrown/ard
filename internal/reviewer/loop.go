@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"log/slog"
 	"sort"
 	"sync"
@@ -37,7 +38,6 @@ type Reader interface {
 	Identity(ctx context.Context) (github.Identity, error)
 	GetIssue(ctx context.Context, n int) (github.Issue, error)
 	GetPR(ctx context.Context, n int) (github.PullRequest, error)
-	SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error)
 	ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error)
 }
 
@@ -84,10 +84,17 @@ type Offerer interface {
 	Offer(loop string, ttl time.Duration, cands []pool.Candidate) []pool.Decision
 }
 
+// Candidates is the mirror's candidate query. Claims still re-read GitHub live.
+type Candidates interface {
+	Candidates(mirror.Filter) []mirror.Item
+	Loaded() bool
+}
+
 // Deps are the loop's collaborators. Executor, Finisher and Parse must be the
 // ones the Reaper uses: the Reaper asks the same executor, and the Finisher
 // shares the one Closer.
 type Deps struct {
+	Mirror   Candidates
 	Reader   Reader
 	Effects  Effects
 	Store    Store

@@ -3,6 +3,7 @@ package servecmd
 import (
 	"context"
 	"encoding/json"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -125,7 +126,7 @@ func newE2E(t *testing.T, script string) *e2e {
 		t.Fatal(err)
 	}
 	loop := triage.New(triage.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Pool: func() triage.Offerer { return w.Pool() }, Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Poll: 20 * time.Millisecond, Log: w.Log,
 	})

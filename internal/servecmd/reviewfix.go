@@ -10,7 +10,7 @@ import (
 // clone, and writes labels, one comment and events.
 func reviewfixLoop(w *wiring) *reviewfix.Loop {
 	return reviewfix.New(reviewfix.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Git: gitx.New(""),
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Git: gitx.New(""),
 		RepoDir: w.Root, RemoteURL: w.RemoteURL, Token: w.Token, Log: w.Log,
 	})
 }

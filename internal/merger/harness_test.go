@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -98,7 +99,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	} else {
 		h.fx = effects.NewLive(h.gh, gitx.New(""), quiet)
 	}
-	h.loop = New(Deps{Reader: h.gh, Effects: h.fx, Store: st, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare,
+	h.loop = New(Deps{Mirror: mirrortest.Live{L: h.gh}, Reader: h.gh, Effects: h.fx, Store: st, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare,
 		Now: func() time.Time { return h.now }, Log: quiet})
 	return h
 }

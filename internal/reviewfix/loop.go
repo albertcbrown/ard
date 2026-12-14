@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"log/slog"
 	"strings"
 	"time"
@@ -26,7 +27,6 @@ type Reader interface {
 	Identity(ctx context.Context) (github.Identity, error)
 	GetIssue(ctx context.Context, n int) (github.Issue, error)
 	GetPR(ctx context.Context, n int) (github.PullRequest, error)
-	SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error)
 	ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error)
 }
 
@@ -54,8 +54,15 @@ type Git interface {
 	Parents(ctx context.Context, repoDir, rev string) ([]string, error)
 }
 
+// Candidates is the mirror's candidate query. Claims still re-read GitHub live.
+type Candidates interface {
+	Candidates(mirror.Filter) []mirror.Item
+	Loaded() bool
+}
+
 // Deps are the loop's collaborators.
 type Deps struct {
+	Mirror  Candidates
 	Reader  Reader
 	Effects Effects
 	Store   Store
@@ -149,13 +156,11 @@ func (t *tick) candidates(ctx context.Context) ([]int, error) {
 			out = append(out, n)
 		}
 	}
+	if !d.Mirror.Loaded() {
+		return nil, nil
+	}
 	for _, role := range t.cfg.RolesOf(config.KindReviewer) {
-		q := `is:pr is:open label:"` + labels.Changes(role.Name) + `"`
-		hits, err := d.Reader.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 50})
-		if err != nil {
-			t.log.Warn("reviewfix.search_failed", "role", role.Name, "error", err)
-			continue
-		}
+		hits := d.Mirror.Candidates(mirror.Filter{PR: true, Has: []string{labels.Changes(role.Name)}})
 		for _, h := range hits {
 			add(h.Number)
 		}

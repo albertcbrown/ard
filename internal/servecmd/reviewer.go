@@ -24,7 +24,7 @@ func reviewerLoop(w *wiring) controller.Loop {
 	}
 	reg := newAgentRegistry()
 	return reviewer.New(reviewer.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin, Git: gitx.New(""),
 		Pool:   func() reviewer.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,

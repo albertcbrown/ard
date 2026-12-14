@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"log/slog"
 	"sort"
 	"strings"
@@ -25,13 +26,18 @@ const (
 	mainRef         = "refs/ard/merge/main"
 )
 
+// Mirror is the mirror's item read. The PR list itself stays live until the
+// mirror holds head and base refs (part 6).
+type Mirror interface {
+	Get(n int) (mirror.Item, bool)
+}
+
 // Reader is the part of github.Reader the loop uses.
 type Reader interface {
 	Identity(ctx context.Context) (github.Identity, error)
 	ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.PullRequest, error)
 	GetPR(ctx context.Context, n int) (github.PullRequest, error)
 	GetIssue(ctx context.Context, n int) (github.Issue, error)
-	SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error)
 	ListComments(ctx context.Context, n int, since time.Time) ([]github.Comment, error)
 	ListReviews(ctx context.Context, n int) ([]github.Review, error)
 	GetPermission(ctx context.Context, login string) (github.Permission, error)
@@ -81,6 +87,7 @@ type Rounds interface {
 
 // Deps are the loop's collaborators.
 type Deps struct {
+	Mirror  Mirror
 	Reader  Reader
 	Effects Effects
 	Store   Store
@@ -248,26 +255,16 @@ func (t *tick) candidates(ctx context.Context) ([]github.PullRequest, error) {
 }
 
 // sortByPriority orders prs by priority (ard:p0 first), then by number. A
-// PR's priority is the higher of its own labels and its issue's. One search
-// finds the issues labelled P0, P1 or P3; any other issue is P2. A failed
-// search is logged and leaves every issue at P2, so the PRs' own labels and
-// their numbers still order the queue.
+// PR's priority is the higher of its own labels and its issue's, read from
+// the mirror (no search). An issue the mirror lacks counts as P2, so the PRs'
+// own labels and their numbers still order the queue.
 func (t *tick) sortByPriority(ctx context.Context, prs []github.PullRequest) {
-	byIssue := map[int]int{}
-	q := fmt.Sprintf("is:open is:issue label:%q,%q,%q", labels.P0, labels.P1, labels.P3)
-	hits, err := t.l.d.Reader.SearchIssues(ctx, q, github.SearchOpts{Max: 100})
-	if err != nil {
-		t.log.Warn("merge.priority_search_failed", "error", err)
-	}
-	for _, h := range hits {
-		byIssue[h.Number] = labels.Priority(h.Labels)
-	}
 	prio := make(map[int]int, len(prs))
 	for _, pr := range prs {
 		p := labels.Priority(pr.Labels)
 		if _, n, ok := parseBranch(pr.HeadRef); ok {
-			if ip, found := byIssue[n]; found {
-				p = min(p, ip)
+			if it, found := t.l.d.Mirror.Get(n); found && !it.IsPR {
+				p = min(p, labels.Priority(it.Labels))
 			}
 		}
 		prio[pr.Number] = p

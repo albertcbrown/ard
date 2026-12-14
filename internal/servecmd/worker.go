@@ -37,7 +37,7 @@ func workerLoop(w *wiring) controller.Loop {
 	}
 	reg := newAgentRegistry()
 	return worker.New(worker.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin, Code: w.branchCommitter(), Git: gitx.New(""),
 		Pool:   func() worker.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model, Readings: readingObserver{w},

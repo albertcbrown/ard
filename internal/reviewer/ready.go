@@ -7,6 +7,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/prgate"
 )
 
@@ -17,14 +18,12 @@ func (t *tick) sweepReady(ctx context.Context) {
 	if len(t.cfg.RolesOf(config.KindReviewer)) == 0 {
 		return
 	}
+	if !t.l.d.Mirror.Loaded() {
+		return
+	}
 	seen := map[int]bool{}
 	for _, role := range t.cfg.RolesOf(config.KindReviewer) {
-		q := `is:pr is:open label:"` + labels.Done(labels.StageReview, role.Name) + `"`
-		hits, err := t.l.d.Reader.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 50})
-		if err != nil {
-			t.log.Warn("review.ready_sweep_failed", "role", role.Name, "error", err)
-			continue
-		}
+		hits := t.l.d.Mirror.Candidates(mirror.Filter{PR: true, Has: []string{labels.Done(labels.StageReview, role.Name)}})
 		for _, hit := range hits {
 			if seen[hit.Number] {
 				continue

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"net/http"
@@ -231,6 +232,7 @@ func (e *env) newScenario(files map[string]string, from string) *scenario {
 		e.t.Fatal(err)
 	}
 	s.loop = merger.New(merger.Deps{
+		Mirror: mirrortest.Live{L: e.c},
 		Reader: e.c, Effects: effects.NewLive(e.c, g, slog.New(slog.NewTextHandler(io.Discard, nil))), Store: st, Git: g,
 		RepoDir: clone, RemoteURL: fmt.Sprintf("https://github.com/%s.git", e.repo), Token: e.auth.Token,
 		Log: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),

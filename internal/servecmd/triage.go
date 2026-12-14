@@ -32,7 +32,7 @@ func triageLoop(w *wiring) controller.Loop {
 	}
 	reg := newAgentRegistry()
 	return triage.New(triage.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin,
 		Pool: func() triage.Offerer { return w.Pool() },
 		Wake: w.wakeLoops, Agents: reg, Parse: w.parseFunc(), Model: w.Model,

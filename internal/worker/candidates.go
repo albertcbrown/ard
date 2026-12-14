@@ -10,9 +10,9 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
-	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/intake"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 )
 
 // candidate is an issue a worker role may claim, with the fresh re-read.
@@ -38,40 +38,16 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 			busy[j.Issue] = true
 		}
 	}
+	if !l.d.Mirror.Loaded() {
+		return nil, nil
+	}
 	var out []candidate
 	var errs []error
 	for _, role := range t.cfg.RolesOf(config.KindWorker) {
-		q, err := query.RoleQuery{
-			Type: query.TypeIssue, Request: labels.Request(labels.StageWorker, role.Name),
-			States: []string{labels.Running(labels.StageWorker, role.Name), labels.Done(labels.StageWorker, role.Name)},
-			Guards: []string{labels.ExecutorFailed, labels.NeedsHuman, labels.Hold},
-		}.Build()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("worker role %s: %w", role.Name, err))
-			continue
-		}
-		hits, err := l.d.Reader.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 50})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("worker role %s: search: %w", role.Name, err))
-			continue
-		}
-		// A P0 or P1 beyond the oldest 50 would never be seen, so search for
-		// those on their own and merge. A failure here only loses that reach.
-		hq, qerr := query.RoleQuery{
-			Type: query.TypeIssue, Request: labels.Request(labels.StageWorker, role.Name),
-			States: []string{labels.Running(labels.StageWorker, role.Name), labels.Done(labels.StageWorker, role.Name)},
-			Guards: []string{labels.ExecutorFailed, labels.NeedsHuman, labels.Hold},
-			AnyOf:  []string{labels.P0, labels.P1},
-		}.Build()
-		if qerr == nil {
-			var more []github.Issue
-			if more, qerr = l.d.Reader.SearchIssues(ctx, hq, github.SearchOpts{Sort: "created", Order: "asc", Max: 50}); qerr == nil {
-				hits = mergeHits(hits, more)
-			}
-		}
-		if qerr != nil {
-			t.log.Warn("worker.priority_search_failed", "role", role.Name, "error", qerr)
-		}
+		hits := l.d.Mirror.Candidates(mirror.Filter{
+			Has:     []string{labels.Request(labels.StageWorker, role.Name)},
+			Without: []string{labels.Running(labels.StageWorker, role.Name), labels.Done(labels.StageWorker, role.Name), labels.ExecutorFailed, labels.NeedsHuman, labels.Hold},
+		})
 		for _, hit := range hits {
 			if busy[hit.Number] {
 				l.out.Skip(hit.Number, controller.SkipBusy)
@@ -91,7 +67,7 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 	return out, errs
 }
 
-// consider re-reads issue n (search is eventually consistent), then checks
+// consider re-reads issue n live (the mirror may be stale; a disagreement aborts the claim), then checks
 // approval and admission. #30 owns adding ard:worker:<role>; these checks are
 // defence in depth.
 func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate, bool, error) {
@@ -142,19 +118,4 @@ func hasLabel(have []string, want string) bool {
 		}
 	}
 	return false
-}
-
-// mergeHits appends the hits of more that are not already in hits.
-func mergeHits(hits, more []github.Issue) []github.Issue {
-	seen := make(map[int]bool, len(hits))
-	for _, h := range hits {
-		seen[h.Number] = true
-	}
-	for _, h := range more {
-		if !seen[h.Number] {
-			seen[h.Number] = true
-			hits = append(hits, h)
-		}
-	}
-	return hits
 }
