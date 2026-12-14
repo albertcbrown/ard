@@ -169,3 +169,4 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | log | `search` | `ctrl+f` | highlight matches of a regular expression without hiding lines |
 | log | `match_next` | `n` | jump to the next match |
 | log | `match_prev` | `N` | jump to the previous match |
+| log | `mark` | `m` | insert a marker at the end of a live log |
