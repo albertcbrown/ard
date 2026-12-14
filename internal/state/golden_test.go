@@ -25,7 +25,7 @@ func dumpSchema(t *testing.T, ctx context.Context, db *sql.DB) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var b strings.Builder
 	for rows.Next() {
 		var s string

@@ -51,7 +51,7 @@ func Convert(ctx context.Context, apiBase string, hc *http.Client, code string) 
 	if err != nil {
 		return Conversion{}, errors.New("setup: manifest conversion request failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		var m struct {
