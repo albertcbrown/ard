@@ -1097,7 +1097,7 @@ func TestJobPageKeyConsistency(t *testing.T) {
 	}
 	// Every other key has no effect on the page, in the list or the file view.
 	listed := map[string]bool{"down": true, "j": true, "up": true, "k": true, "enter": true, "esc": true,
-		"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "q": true, "?": true, "r": true, "ctrl+l": true, "ctrl+c": true, "g": true, "G": true, "s": true}
+		"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "q": true, "?": true, "r": true, "ctrl+l": true, "ctrl+c": true, "g": true, "G": true, "s": true, "m": true}
 	var keys []string
 	for _, r := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=_[]" {
 		keys = append(keys, string(r))

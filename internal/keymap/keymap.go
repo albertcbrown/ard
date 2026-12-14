@@ -129,6 +129,7 @@ func buildActionTable() []Action {
 		sc(ScreenLog, "search", "highlight matches of a regular expression without hiding lines", "ctrl+f"),
 		sc(ScreenLog, "match_next", "jump to the next match", "n"),
 		sc(ScreenLog, "match_prev", "jump to the previous match", "N"),
+		sc(ScreenLog, "mark", "insert a marker at the end of a live log", "m"),
 
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),
