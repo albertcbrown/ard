@@ -407,12 +407,16 @@ type PathChange struct {
 // own repository (where base lives), and the comparison is a Snapshot, which
 // uses a private index and ignores wt's .git, config, index and attributes. An
 // empty repoDir is an error.
-func (g *Git) ChangedSince(ctx context.Context, repoDir, wt, base string, paths ...string) ([]PathChange, error) {
-	s, err := g.Snapshot(ctx, repoDir, wt, base)
-	if err != nil {
-		return nil, err
+func (g *Git) ChangedSince(ctx context.Context, repoDir, wt, base string, paths ...string) (changes []PathChange, err error) {
+	s, serr := g.Snapshot(ctx, repoDir, wt, base)
+	if serr != nil {
+		return nil, serr
 	}
-	defer s.Close()
+	defer func() {
+		if cerr := s.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("gitx: changed since: close snapshot: %w", cerr)
+		}
+	}()
 	return s.Changed(ctx, paths...)
 }
 
@@ -593,7 +597,7 @@ func (g *Git) exportPaths(ctx context.Context, repoDir, sha, dest string, whole 
 	if err != nil {
 		return fmt.Errorf("gitx: export: %w", err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	for _, e := range entries {
 		hdr, rest, ok := strings.Cut(blobs, "\n")
 		hf := strings.Fields(hdr)
@@ -628,11 +632,11 @@ func writeExported(root *os.Root, rel, content string, exec bool) error {
 		return err
 	}
 	if _, err := f.WriteString(content); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	if err := f.Chmod(mode); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
