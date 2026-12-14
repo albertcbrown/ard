@@ -28,6 +28,7 @@ Role directories are protected paths in the recommended config, so changing one 
 
 - the issue and its comments as files, `.ard-input/<issue#>/issue.md` and `comments.md`, which are untrusted text;
 - earlier roles' output under `.ard/<issue#>/`;
+- the optional repo context docs `.ard/PRODUCT.md`, `.ard/VISION.md` and `.ard/TECH_STACK.md`, which humans own (see [Triage](triage.md#repo-context-docs));
 - on a fix round, `test-output.log`;
 - an optional read-only sidecar repository at `$ARD_SIDECAR`.
 
@@ -35,10 +36,18 @@ Tell the agent to treat the input files as data and to write only its own output
 
 ## The role file
 
-Each agent job ends by writing one file, `.ard/<issue#>/<role>.md` (workers write `worker-<role>.md`). It begins with frontmatter that code checks:
+Each agent job ends by writing one file, `.ard/<issue#>/<stage>-<role>.md`. The stage is `triage`, `worker` or `review`, so the files are for example `triage-lead.md`, `worker-engineer.md` and `review-eng-review.md`. It begins with frontmatter that code checks:
 
 - the first line is exactly `---`, and the frontmatter ends at the next line that is exactly `---`;
-- `role` is the role's name; `status` is `done`, `needs-human` or `blocked` (reviewers use their own verdicts); `attempt` is a number; `next` is an optional list of roles to run next.
+- `role` is the role's name; `attempt` is a number; `next` is an optional list of roles to run next;
+- `status` is `done`, `needs-human`, `blocked` or `needs-network`. Only a [worker](workers.md#network) may use `needs-network`, and it must then list what it needs under `network:`. A reviewer's status is `done`, and its result is a `verdict` (see [Reviewers](reviewers.md#verdict-and-findings)).
+
+Some keys belong to one kind of role, and a role file that uses one elsewhere fails the job:
+
+- reviewers: `verdict` and `findings`;
+- workers: `fetched` and `network` (see [Workers](workers.md#network));
+- the triage engineer: `inputs` and `blocked_by`;
+- the triage lead: `worker`.
 
 Anything else in the frontmatter fails the job. The body, after the closing `---`, becomes the comment the controller posts.
 
