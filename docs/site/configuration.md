@@ -1,19 +1,19 @@
 # Configuration reference
 
-ard is configured by convention. A role exists because its directory exists, and `.ard/config.yaml` holds only global settings and overrides. Anything unset takes the default below. Check your file with `ard config check`; `ard serve` reads it from `origin/main`, so a change takes effect once it is merged. The full design is in the [proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
+ard is configured by convention. A role exists because its directory exists, and `.ard/config.yaml` holds only global settings and overrides. Anything unset takes the default below. Check your file with `ard config check`; `ard serve` reads it from `origin/main`, so a change takes effect once it is merged. `ard config check --ref origin/main` checks the config as it stands at that git ref, which is what `ard serve` will read; a ref that does not resolve is an error. The full design is in the [proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
 
-Durations are Go-style strings such as `30m` or `4h`; `d` is not accepted, so write `720h` for 30 days. No loop interval may be under `1m`.
+Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`, `s`, `m`, `h`, `d` (24 hours) and `w` (7 days), and they combine (`1h30m`, `30d`). `d` and `w` take whole numbers only. A bare number, zero, a negative value or anything under `1s` is an error. No loop interval may be under `1m`.
 
 ## Global keys
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `max_pods` | `3` | Job slots shared by all loops |
-| `executor` | `local` | Where jobs run |
-| `agent` | `claude` | The agent CLI adapter |
+| `executor` | `local` | Where jobs run: `local` or `k8s` |
+| `agent` | `claude` | The agent CLI adapter: `claude` or `kimi`. `kimi` runs only in a container, so a role that uses it needs its own Dockerfile or [`ARD_AGENT_IMAGE`](#environment-variables); it is not supported on executor `k8s` |
 | `require_approval` | `true` | A worker starts only after a human adds `ard:approved` |
 | `budget_usd_per_day` | `50` | Daily dollar cap for the repository (local day in the display time zone) |
-| `tokens_per_day` | unset | Default daily token cap per role (`40M`, `1.5M`, `500k` or an integer). Tokens are recorded now; no cap is enforced yet. A job that reports no tokens is not counted and is marked on the issue |
+| `tokens_per_day` | unset | Default daily token cap per role (`40M`, `1.5M`, `500k` or an integer). The cap is enforced when a job is claimed: a role is refused once its tokens used today reach the cap, or when the room left is less than its largest recorded job. Running jobs reserve nothing, and the count clears at local midnight in the display zone. A job that reports no tokens is not counted and is marked on the issue |
 | `max_budget_usd` | `5` | Dollar cap for one job |
 | `global_max_open` | `30` | Cap on open ard-filed issues across all scanners |
 | `paused` | `false` | Kill switch: no new claims while true |
@@ -24,7 +24,18 @@ Durations are Go-style strings such as `30m` or `4h`; `d` is not accepted, so wr
 | --- | --- | --- |
 | `display.timezone` | unset | IANA name (`America/Los_Angeles`, `Europe/Berlin`, `UTC`) for every time ard shows a person |
 
-The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one machine), `display.timezone`, the system zone (`TZ`, then `/etc/localtime`), then UTC. An unknown name is a config error and `ard serve` refuses to start. `ard serve` logs the choice once as `display.timezone source=env|config|system|fallback zone=<name>`, and keeps that zone until restarted. If serve starts paused because the config could not be loaded, the zone is taken from the first config that loads. A later change to `display.timezone` logs `display.timezone.changed restart_required=true` once.
+The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one machine), `display.timezone`, the system zone (`TZ`, then `/etc/localtime`), then UTC. An unknown name is a config error and `ard serve` refuses to start. `ard serve` logs the choice once as `display.timezone source=env|config|system|fallback zone=<name>`, and keeps that zone until restarted. If serve starts paused because the config could not be loaded, the zone is taken from the first config that loads. A later change to `display.timezone` logs `display.timezone.changed restart_required=true` once. `ARD_TIMEZONE` is described under [Environment variables](#environment-variables).
+
+It applies to the command center, close-out and digest comments, reaper notes and `serve.log`, and it sets the daily budget day: the repo and role caps roll over at local midnight in this zone (a DST day is 23 or 25 hours). Stored data stays UTC: the database, `.ard/<n>/` files and marker contents.
+
+## Environment variables
+
+Set these in the environment of `ard serve` (and of `ard config check`, for `ARD_AGENT_IMAGE`).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ARD_TIMEZONE` | unset | Display time zone for this machine. It wins over `display.timezone` |
+| `ARD_AGENT_IMAGE` | unset | Default container image for agent jobs on the `local` executor. A job that reads untrusted input and has no role Dockerfile runs in this image instead of on the host. Unset, such a job runs as a host subprocess, and a role whose agent needs a container (`kimi`) is a config error |
 
 ## Keyboard
 
@@ -153,8 +164,6 @@ Every action, as the built-in registry defines it. A screen entry overrides a gl
 | log | `scroll_page_up` | `pgup`, `ctrl+u` | scroll the log up a page |
 | log | `scroll_page_down` | `pgdown`, `ctrl+d` | scroll the log down a page |
 
-It applies to the command center, close-out and digest comments, reaper notes and `serve.log`, and it sets the daily budget day: the repo and role caps roll over at local midnight in this zone (a DST day is 23 or 25 hours). Stored data stays UTC: the database, `.ard/<n>/` files and marker contents.
-
 ## Loop intervals
 
 | Key | Default | Meaning |
@@ -218,7 +227,7 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 
 ## Overrides
 
-`overrides` maps a role path (`scanners/cve`, `triage/lead`, `workers/engineer`, `reviewers/eng-review`) to a mapping of the keys below. A role may also set `agent`, `max_budget_usd`, `budget_usd_per_day` and `tokens_per_day` to override the global values. An unknown key is an error.
+`overrides` maps a role path (`scanners/cve`, `triage/lead`, `workers/engineer`, `reviewers/eng-review`) to a mapping of the keys below. A role may also set `agent`, `max_budget_usd`, `budget_usd_per_day` and `tokens_per_day` to override the global values, and `network` (below). An unknown key is an error.
 
 | Key | Default | Applies to | Meaning |
 | --- | --- | --- | --- |
@@ -230,12 +239,17 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `route` | `pending` (executable) or `none` (LLM) | scanners | Where filed issues go: `pending` enters triage, `none` files with the scanner label only, `needs-human` files with `ard:needs-human` |
 | `model` | adapter default | agents | Model name passed to the agent |
 | `timeout` | `30m` | all roles | Job deadline |
+| `network` | `false` | all roles | Advisory only: `ard config check` shows it, but ard does not enforce network access |
 | `sidecar` | none | agents | Name of a `sidecars` entry to mount |
 | `after` | none | triage | Roles whose plan sections must exist first |
 | `plan_section` | none | triage | The `plan.md` heading the role owns |
-| `tests` | `make test` | workers | Command the worker runs before opening a PR |
+| `tests` | `make test` | workers | Command the worker runs before opening a PR. `tests: ""` runs no tests |
 | `max_test_fixes` | `2` | workers | Fix attempts after a red test run |
 | `max_review_rounds` | `3` | workers | Review rounds before `needs-human` |
 | `reviewers` | all reviewer roles | workers | Reviewer roles requested for this worker's PRs |
 | `diff_warn_lines` | `2000` | workers | Changed lines above which the PR carries a large-change note |
 | `diff_max_lines` | `3000` | workers | Changed lines above which the change is held for a human |
+| `when.paths` | none | reviewers | Globs of changed files that call this reviewer in. An entry ending in `/` is a directory; others are globs anchored at the repo root |
+| `when.triage` | none | reviewers | Triage role names; the reviewer is also called in when any of them ran on the issue. An unknown name is an error |
+
+A reviewer with `when:` runs when any path matches or any listed triage role ran; set at least one of the two. Without `when:` it reviews every pull request.
