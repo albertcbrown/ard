@@ -7,6 +7,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/state"
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 func TestOverrideStepBounds(t *testing.T) {
@@ -89,5 +90,35 @@ func TestGateUsesOverride(t *testing.T) {
 	*now = now.Add(2 * time.Minute) // past midnight UTC
 	if d, _ := g.Denied(c); !d {
 		t.Error("midnight clears the override, cap is $50 again")
+	}
+}
+
+func TestOverrideStepBackClears(t *testing.T) {
+	o := NewOverride(nil)
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	o.Step(10, 50, now)
+	if got, ok := o.Step(-10, 50, now); !ok || got != 50 {
+		t.Fatalf("step back: %v %v", got, ok)
+	}
+	if got, on := o.Active(50, now); on || got != 50 {
+		t.Errorf("at config cap must not be an override: %v %v", got, on)
+	}
+}
+
+func TestOverrideMidnightNonUTC(t *testing.T) {
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Skip(err)
+	}
+	timefmt.Set(timefmt.Zone{Loc: loc, Source: timefmt.SourceEnv})
+	t.Cleanup(func() { timefmt.Set(timefmt.Zone{}) })
+	o := NewOverride(nil)
+	now := time.Date(2026, 3, 4, 23, 0, 0, 0, loc)
+	o.Step(10, 50, now)
+	if _, on := o.Active(50, now.Add(30*time.Minute)); !on {
+		t.Error("same local day must keep the override")
+	}
+	if got, on := o.Active(50, now.Add(2*time.Hour)); on || got != 50 {
+		t.Errorf("local midnight must clear: %v %v", got, on)
 	}
 }

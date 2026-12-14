@@ -209,7 +209,7 @@ func TestRegistry_MatchesHandlers(t *testing.T) {
 		{ScreenAgents, "enter", "open"}, {ScreenAgents, "left", "move_left"},
 		{ScreenGlobal, "tab", "next_view"}, {ScreenGlobal, "shift+tab", "prev_view"},
 		{ScreenGlobal, "ctrl+l", "redraw"}, {ScreenGlobal, "=", "slot_up"}, {ScreenGlobal, "_", "slot_down"},
-		{ScreenDashboard, "n", "run_now"}, {ScreenDashboard, "j", "move_down"},
+		{ScreenDashboard, "n", "run_now"}, {ScreenDashboard, "]", "budget_up"}, {ScreenDashboard, "[", "budget_down"}, {ScreenDashboard, "j", "move_down"},
 		{ScreenMasterDetail, "]", "next_tab"}, {ScreenMasterDetail, "end", "follow"},
 		{ScreenMasterDetail, "ctrl+u", "page_up"},
 		{ScreenIssueList, "/", "search"}, {ScreenIssueList, "F", "state_prev"},
@@ -225,5 +225,21 @@ func TestRegistry_MatchesHandlers(t *testing.T) {
 	}
 	if got := k.Keys(ScreenAgents, "hold"); len(got) != 1 || got[0] != "H" {
 		t.Errorf("Keys = %v", got)
+	}
+}
+
+func TestBudgetActionsRemappable(t *testing.T) {
+	k, err := newKeyMap(map[Screen]map[string][]string{ScreenDashboard: {"budget_up": {"+"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := k.Resolve(ScreenDashboard, "+"); !ok || n != "budget_up" {
+		t.Errorf("remapped key: %q %v", n, ok)
+	}
+	if _, ok := k.Resolve(ScreenDashboard, "]"); ok {
+		t.Error("old key must stop resolving")
+	}
+	if n, _ := k.Resolve(ScreenDashboard, "["); n != "budget_down" {
+		t.Errorf("budget_down: %q", n)
 	}
 }

@@ -135,3 +135,42 @@ func TestBudgetKeys(t *testing.T) {
 		t.Errorf("no config: %q", msg)
 	}
 }
+
+func TestBudgetKeysWake(t *testing.T) {
+	clk := &budgetClock{t: time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)}
+	w, _ := budgetWiring(t, t.TempDir(), clk)
+	var wakes int
+	w.wakeHook = func(reason string, names ...string) {
+		if reason == "budget" {
+			wakes++
+		}
+	}
+	c := &controls{w: w, loops: []string{"workers"}}
+	c.BudgetUp()
+	c.BudgetUp()
+	if wakes != 2 {
+		t.Fatalf("wakes after two changes: %d", wakes)
+	}
+	c.BudgetUp() // at the ceiling
+	if wakes != 2 {
+		t.Errorf("a bound must not wake: %d", wakes)
+	}
+	c.BudgetDown()
+	if wakes != 3 {
+		t.Errorf("down wakes: %d", wakes)
+	}
+}
+
+func TestBudgetKeysSpendAboveCap(t *testing.T) {
+	clk := &budgetClock{t: time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)}
+	w, st := budgetWiring(t, t.TempDir(), clk)
+	c := &controls{w: w}
+	spend(t, st, "worker", "eng", 1, "s", 37)
+	// Lowering below today's spend is allowed: it only stops new claims.
+	if msg, _ := c.BudgetDown(); msg != "daily cap $10 (config $20)" {
+		t.Errorf("down with spend: %q", msg)
+	}
+	if eff, _, _ := w.budgetGate().EffectiveRepoCap(); eff != 10 {
+		t.Errorf("effective cap: %v", eff)
+	}
+}

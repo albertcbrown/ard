@@ -98,7 +98,12 @@ func (o *Override) Step(delta, cfgCap float64, now time.Time) (float64, bool) {
 	if (delta < 0 && want > cur) || (delta > 0 && want < cur) || want == cur {
 		return cur, false
 	}
-	o.usd, o.base, o.day = want, cfgCap, zoneDayStart(now)
 	o.logf(cur, want, cfgCap, "key")
+	if want == cfgCap {
+		// Back at the configured cap: no override remains.
+		o.usd, o.base = 0, 0
+		return want, true
+	}
+	o.usd, o.base, o.day = want, cfgCap, zoneDayStart(now)
 	return want, true
 }

@@ -498,6 +498,8 @@ type wiring struct {
 	// ctl is the controller, set once it is built (after the loops and the
 	// Closer); close-out and the approval watch wake loops through it.
 	ctl atomic.Pointer[controller.Controller]
+	// wakeHook replaces the controller wake in tests.
+	wakeHook func(reason string, names ...string)
 
 	statusIssue atomic.Int64 // the status issue number; 0 until the startup hook has run
 
