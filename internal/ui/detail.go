@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"strings"
 	"time"
 
@@ -226,7 +227,7 @@ func renderDetail(m Model, bodyH int) []string {
 			pos = fmt.Sprintf("  (%d of %d)", i+1, len(blocked))
 		}
 	}
-	hint := "esc back  ↑/↓ job  pgup/dn text  j/k next blocked" + pos
+	hint := m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {page_up}/dn text  {next_blocked}/{prev_blocked} next blocked") + pos
 	if w < 100 {
 		hint = "esc back" + pos
 	}

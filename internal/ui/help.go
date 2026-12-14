@@ -1,5 +1,13 @@
 package ui
 
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/albertcbrown/ard/internal/keymap"
+)
+
 // helpSection is one titled group of help rows. The title is empty for the
 // text of views that have no page-specific help yet.
 type helpSection struct {
@@ -67,12 +75,12 @@ var configHelp = []helpSection{
 		"",
 	}},
 	{Title: "Move", Rows: []string{
-		"  j/k  down/up   scroll the rows",
+		"  {move_down}/{move_up}  down/up   scroll the rows",
 	}},
 	{Title: "Other", Rows: []string{
 		"  ?              this help (esc or ? comes back to config)",
-		"  esc  c         close the config screen",
-		"  r  ctrl+l      redraw the screen",
+		"  esc  {config}         close the config screen",
+		"  {redraw+:15}redraw the screen",
 		"  ctrl+c         stop now",
 		"",
 		"Every other key does nothing here, including q (it does not quit on this page).",
@@ -82,28 +90,91 @@ var configHelp = []helpSection{
 // helpFor returns the help sections of a view. Views 1 (Dashboard), 2
 // (Agents), 3 (Master-detail), 4 (Timeline), 5 (Calm) and 6 (Issue list) list only their own
 // keys.
-func helpFor(view int) []helpSection {
+func helpFor(view int) []helpSection { return Model{}.helpFor(view) }
+
+// helpFor returns the help sections of a view with the keys of m's key map.
+func (m Model) helpFor(view int) []helpSection {
 	switch view {
 	case viewConfig:
-		return configHelp
+		return m.expandHelp(keymap.ScreenConfig, configHelp)
 	case viewJobPage:
-		return jobPageHelp()
+		return m.expandHelp(keymap.ScreenJob, jobPageHelp())
 	case viewDetail:
-		return detailHelp()
+		return m.expandHelp(keymap.ScreenIssueDetail, detailHelp())
 	case 1:
-		return dashHelp()
+		return m.expandHelp(keymap.ScreenDashboard, dashHelp())
 	case 2:
-		return stagesHelp()
+		return m.expandHelp(keymap.ScreenAgents, stagesHelp())
 	case 3:
-		return masterDetailHelp()
+		return m.expandHelp(keymap.ScreenMasterDetail, masterDetailHelp())
 	case 4:
-		return timelineHelp()
+		return m.expandHelp(keymap.ScreenTimeline, timelineHelp())
 	case 5:
-		return calmHelp()
+		return m.expandHelp(keymap.ScreenCalm, calmHelp())
 	case 6:
-		return issueListHelp()
+		return m.expandHelp(keymap.ScreenIssueList, issueListHelp())
 	}
 	return []helpSection{{Rows: helpText}}
+}
+
+var helpTokenRe = regexp.MustCompile(`\{([a-z_]+)(\+?)(?::(\d+))?\}`)
+
+// helpKey is a key as help shows it.
+func helpKey(k string) string {
+	switch k {
+	case "pgdown":
+		return "pgdn"
+	case "space":
+		return "space"
+	}
+	return k
+}
+
+// expandHelp replaces the {action}, {action+} (all keys, two spaces apart)
+// and {action:N} (padded to N columns) tokens of the help templates with the
+// effective keys of the screen. {paging} is the page up/down pair.
+func (m Model) expandHelp(s keymap.Screen, secs []helpSection) []helpSection {
+	out := make([]helpSection, len(secs))
+	for i, sec := range secs {
+		out[i].Title = sec.Title
+		for _, row := range sec.Rows {
+			out[i].Rows = append(out[i].Rows, m.expandRow(s, row))
+		}
+	}
+	return out
+}
+
+func (m Model) expandRow(s keymap.Screen, row string) string {
+	if strings.Contains(row, "{paging}") {
+		up, dn := m.km().Keys(s, "page_up"), m.km().Keys(s, "page_down")
+		var parts []string
+		for j := 0; j < len(up) && j < len(dn); j++ {
+			parts = append(parts, helpKey(up[j])+"/"+helpKey(dn[j]))
+		}
+		row = strings.ReplaceAll(row, "{paging}", strings.Join(parts, "  "))
+	}
+	return helpTokenRe.ReplaceAllStringFunc(row, func(tok string) string {
+		g := helpTokenRe.FindStringSubmatch(tok)
+		ks := m.km().Keys(s, g[1])
+		if len(ks) == 0 {
+			return tok
+		}
+		lab := helpKey(ks[0])
+		if g[2] == "+" {
+			hs := make([]string, len(ks))
+			for j, k := range ks {
+				hs[j] = helpKey(k)
+			}
+			lab = strings.Join(hs, "  ")
+		}
+		if g[3] != "" {
+			w, _ := strconv.Atoi(g[3])
+			if n := w - len([]rune(lab)); n > 0 {
+				lab += strings.Repeat(" ", n)
+			}
+		}
+		return lab
+	})
 }
 
 // dashHelp is the help of view 1 (Dashboard): exactly the keys that work there.
@@ -114,27 +185,27 @@ func dashHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  left/right     previous / next box (not a stage column as in view 2)",
-			"  j/k  down/up   move inside the focused box (Budget, Jobs: no rows)",
+			"  {move_left}/{move_right}     previous / next box (not a stage column as in view 2)",
+			"  {move_down}/{move_up}  down/up   move inside the focused box (Budget, Jobs: no rows)",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          open the box's pick (issue, job, event; scanner row: page)",
+			"  {open:15}open the box's pick (issue, job, event; scanner row: page)",
 			"  esc            back to where you were",
-			"  o              open the issue in the browser (needs an issue)",
+			"  {open_browser:15}open the issue in the browser (needs an issue)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: toggle ard:needs-human (needs an issue)",
-			"  H              hold: toggle ard:hold (needs an issue)",
-			"  t              retry a failed issue (needs a failed issue)",
-			"  a              approve the plan (needs an issue waiting for approval)",
+			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
+			"  {hold:15}hold: toggle ard:hold (needs an issue)",
+			"  {retry:15}retry a failed issue (needs a failed issue)",
+			"  {approve:15}approve the plan (needs an issue waiting for approval)",
 		}},
 		// #744 and #780 add the Filter group here; no filter key works on view 1 yet.
 		{Title: "Run", Rows: []string{
-			"  n              Next tick box only: wake the loop; scanner row: run it",
+			"  {run_now:15}Next tick box only: wake the loop; scanner row: run it",
 		}},
 		{Title: "Other", Rows: []string{
-			"  1-6 tab/shift+tab   switch view     c  config     p  pause / unpause",
-			"  +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close",
+			"  1-6 {next_view}/{prev_view}   switch view     {config}  config     {pause}  pause / unpause",
+			"  {slot_up}/{slot_down}  job slots     r  redraw     {quit}  quit     ctrl+c  stop now     ?  close",
 			"  (w and R work in view 2 only)",
 		}},
 	}
@@ -149,28 +220,28 @@ func stagesHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  left/right     previous / next stage column",
-			"  j/k  down/up   next / previous card",
+			"  {move_left}/{move_right}     previous / next stage column",
+			"  {move_down}/{move_up}  down/up   next / previous card",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          open the issue page (esc comes back here)",
-			"  w              show why this card is waiting, and how to clear it",
-			"  o              open the issue (or PR) in the browser",
+			"  {open:15}open the issue page (esc comes back here)",
+			"  {why:15}show why this card is waiting, and how to clear it",
+			"  {open_browser:15}open the issue (or PR) in the browser",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: add or remove ard:needs-human",
-			"  H              hold: add or remove ard:hold (ard stops starting work on it)",
-			"  a              approve the plan (cards waiting for approval only)",
-			"  t              retry a failed issue: clear ard:executor:failed",
+			"  {needs_human:15}needs a person: add or remove ard:needs-human",
+			"  {hold:15}hold: add or remove ard:hold (ard stops starting work on it)",
+			"  {approve:15}approve the plan (cards waiting for approval only)",
+			"  {retry:15}retry a failed issue: clear ard:executor:failed",
 		}},
 		{Title: "Choose what you see", Rows: []string{
-			"  /              search and filter issues: jumps to the Issue list (view 6)",
-			"  n              wake this column's loop (Scanners: run the scanner, y/N)",
-			"  R              reload the issues from GitHub now",
+			"  {search:15}search and filter issues: jumps to the Issue list (view 6)",
+			"  {wake:15}wake this column's loop (Scanners: run the scanner, y/N)",
+			"  {reload:15}reload the issues from GitHub now",
 		}},
 		{Title: "Everywhere", Rows: []string{
-			"  1-6 tab        switch view     c  config     p  pause / unpause",
-			"  + / -          more / fewer job slots       r  redraw     q  quit",
+			"  1-6 {next_view:11}switch view     {config}  config     {pause}  pause / unpause",
+			"  {slot_up} / {slot_down}          more / fewer job slots       r  redraw     {quit}  quit",
 		}},
 	}
 }
@@ -184,32 +255,32 @@ func issueListHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  j/k  down/up   next / previous row     pgup/pgdn  ctrl+u/ctrl+d  ten rows",
+			"  {move_down}/{move_up}  down/up   next / previous row     {paging}  ten rows",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          open the issue page (esc comes back to this row)",
-			"  o              open the issue in the browser",
+			"  {open:15}open the issue page (esc comes back to this row)",
+			"  {open_browser:15}open the issue in the browser",
 		}},
 		{Title: "Search and filter", Rows: []string{
-			"  /              search the title and description as you type (plain text, any case)",
+			"  {search:15}search the title and description as you type (plain text, any case)",
 			"                 enter keeps the search, esc clears it",
-			"  f / F          show open, closed or all issues (next / previous; starts at open)",
-			"  l              filter bar: pick statuses and one label (space toggles, c clears, esc closes)",
+			"  {state_next} / {state_prev}          show open, closed or all issues (next / previous; starts at open)",
+			"  {filter_bar:15}filter bar: pick statuses and one label (space toggles, c clears, esc closes)",
 		}},
 		{Title: "Sort", Rows: []string{
-			"  s              next sort column: #, Title, Status, Cost, Updated (arrow in the header)",
-			"  S              reverse the order (the default is number, newest first)",
+			"  {sort:15}next sort column: #, Title, Status, Cost, Updated (arrow in the header)",
+			"  {sort_reverse:15}reverse the order (the default is number, newest first)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: toggle ard:needs-human",
-			"  H              hold: toggle ard:hold",
-			"  t              retry a failed issue",
-			"  a              approve the plan (issues waiting for approval only)",
+			"  {needs_human:15}needs a person: toggle ard:needs-human",
+			"  {hold:15}hold: toggle ard:hold",
+			"  {retry:15}retry a failed issue",
+			"  {approve:15}approve the plan (issues waiting for approval only)",
 		}},
 		{Title: "Everywhere", Rows: []string{
-			"  R              reload the issues from GitHub now",
-			"  1-6 tab        switch view     c  config     p  pause / unpause",
-			"  + / -          more / fewer job slots       r  redraw     q  quit",
+			"  {reload:15}reload the issues from GitHub now",
+			"  1-6 {next_view:11}switch view     {config}  config     {pause}  pause / unpause",
+			"  {slot_up} / {slot_down}          more / fewer job slots       r  redraw     {quit}  quit",
 		}},
 	}
 }
@@ -224,26 +295,26 @@ func masterDetailHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  j/k  down/up   next / previous issue (on the Log tab only j/k move)",
-			"  1-6  tab/shift+tab   switch view / next or previous view",
+			"  {move_down}/{move_up}  down/up   next / previous issue (on the Log tab only j/k move)",
+			"  1-6  {next_view}/{prev_view}   switch view / next or previous view",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          open the issue page; esc comes back (needs an issue)",
-			"  [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-			"  o              open the issue in the browser (needs an issue)",
-			"  Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll",
-			"            (scrolling stops following)     G  end  follow the log again",
+			"  {open:15}open the issue page; esc comes back (needs an issue)",
+			"  {prev_tab} / {next_tab}          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+			"  {open_browser:15}open the issue in the browser (needs an issue)",
+			"  Log tab:  {raw_log}  raw / parsed     up/down  {paging}  scroll",
+			"            (scrolling stops following)     {follow+}  follow the log again",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: toggle ard:needs-human (needs an issue)",
-			"  H              hold: toggle ard:hold (needs an issue)",
-			"  t              retry a failed issue (needs a failed issue)",
-			"  a              approve the plan (needs an issue waiting for approval)",
+			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
+			"  {hold:15}hold: toggle ard:hold (needs an issue)",
+			"  {retry:15}retry a failed issue (needs a failed issue)",
+			"  {approve:15}approve the plan (needs an issue waiting for approval)",
 		}},
 		// #780 adds f/F and / (Filter) here; no filter key works on view 3 yet.
 		{Title: "Other", Rows: []string{
-			"  c  config      p  pause / unpause      + / -  job slots",
-			"  r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now     ?  close",
+			"  {config:3}config      {pause}  pause / unpause      {slot_up} / {slot_down}  job slots",
+			"  {redraw+:11}redraw     {quit}  quit (asks)     ctrl+c  stop now     ?  close",
 			"  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);",
 			"  n, R and w work in other views only.",
 		}},
@@ -260,24 +331,24 @@ func timelineHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  j/k  down/up   previous / next item in the Not workable list",
+			"  {move_down}/{move_up}  down/up   previous / next item in the Not workable list",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          show or hide why the highlighted item cannot start (needs an item)",
+			"  {open:15}show or hide why the highlighted item cannot start (needs an item)",
 			"  esc            hide that explanation",
-			"  o              open the issue in the browser (needs a selection)",
+			"  {open_browser:15}open the issue in the browser (needs a selection)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: toggle ard:needs-human (needs a selection)",
-			"  H              hold: toggle ard:hold (needs a selection)",
-			"  t              retry a failed issue (needs a failed issue selected)",
-			"  a              approve the plan (needs an issue waiting for approval)",
+			"  {needs_human:15}needs a person: toggle ard:needs-human (needs a selection)",
+			"  {hold:15}hold: toggle ard:hold (needs a selection)",
+			"  {retry:15}retry a failed issue (needs a failed issue selected)",
+			"  {approve:15}approve the plan (needs an issue waiting for approval)",
 			"  These four act on the issue selected in views 2 and 3, not the highlighted row here.",
 		}},
 		// #744/#780 add Filter here; no filter or run key works on view 4.
 		{Title: "Other", Rows: []string{
-			"  1-6  tab/shift+tab   switch view     c  config     p  pause / unpause",
-			"  + / -  job slots     r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now",
+			"  1-6  {next_view}/{prev_view}   switch view     {config}  config     {pause}  pause / unpause",
+			"  {slot_up} / {slot_down}  job slots     {redraw+:11}redraw     {quit}  quit (asks)     ctrl+c  stop now",
 			"  ?  close help",
 			"  Unlike view 2: enter explains instead of opening the issue; n, R, w, left/right do nothing.",
 		}},
@@ -293,29 +364,29 @@ func calmHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  j/k  down/up   select the next / previous Do next item",
-			"  1-6  tab/shift+tab   switch view / next or previous view",
+			"  {move_down}/{move_up}  down/up   select the next / previous Do next item",
+			"  1-6  {next_view}/{prev_view}   switch view / next or previous view",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          open or close the card details (not the issue page, as in view 2)",
+			"  {open:15}open or close the card details (not the issue page, as in view 2)",
 			"  esc            close the card details",
-			"  o              open the issue in the browser (needs a selection)",
+			"  {open_browser:15}open the issue in the browser (needs a selection)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h              needs a person: toggle ard:needs-human (needs a selection)",
-			"  H              hold: toggle ard:hold (needs a selection)",
-			"  t              retry a failed issue (needs a failed issue selected)",
-			"  a              approve the plan (needs an issue waiting for approval)",
+			"  {needs_human:15}needs a person: toggle ard:needs-human (needs a selection)",
+			"  {hold:15}hold: toggle ard:hold (needs a selection)",
+			"  {retry:15}retry a failed issue (needs a failed issue selected)",
+			"  {approve:15}approve the plan (needs an issue waiting for approval)",
 		}},
 		// #744/#780 add Filter here; no filter key works on view 5.
 		{Title: "Run", Rows: []string{
-			"  p              pause / unpause",
-			"  + / -          more / fewer job slots",
+			"  {pause:15}pause / unpause",
+			"  {slot_up} / {slot_down}          more / fewer job slots",
 		}},
 		{Title: "Other", Rows: []string{
-			"  c              config",
-			"  r  ctrl+l      redraw the screen",
-			"  q              quit (asks)",
+			"  {config:15}config",
+			"  {redraw+:15}redraw the screen",
+			"  {quit:15}quit (asks)",
 			"  ctrl+c         stop now",
 			"  ?              close help",
 			"  Here: n, R, w, [ ] and left/right do nothing.",
@@ -333,17 +404,17 @@ func scannerHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  j/k  down/up   previous / next run (run list only)",
-			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only)",
+			"  {move_down}/{move_up}  down/up   previous / next run (run list only)",
+			"  {paging}   scroll the log (log only)",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter          read the selected run's log, read-only (needs a run)",
+			"  {open:15}read the selected run's log, read-only (needs a run)",
 			"                 running: live tail; finished: redacted copy only",
 			"  esc            close the log, or leave the page (back to Next tick)",
 		}},
 		{Title: "Other", Rows: []string{
-			"  r  ctrl+l      redraw the screen",
-			"  q              quit (asks)     ctrl+c  stop now",
+			"  {redraw+:15}redraw the screen",
+			"  {quit:15}quit (asks)     ctrl+c  stop now",
 			"  ?  esc         close help",
 			"",
 			"Unlike the dashboard: n does not run the scanner here.",
@@ -375,16 +446,16 @@ func jobPageHelp() []helpSection {
 		}},
 		{Title: "Move", Rows: []string{
 			"  up/down  j/k       select a file (here j/k pick a file, not a card)",
-			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing",
+			"  {paging}   scroll the file you are viewing",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter              view the selected file, read-only (needs a file)",
+			"  {open:19}view the selected file, read-only (needs a file)",
 			"                     unlike view 2, it does not open the issue",
 			"  esc                back: file to list, list to the issue detail",
 		}},
 		{Title: "Other", Rows: []string{
-			"  r  ctrl+l          redraw the screen",
-			"  q                  quit (asks y/N)",
+			"  {redraw+:19}redraw the screen",
+			"  {quit:19}quit (asks y/N)",
 			"  ctrl+c             stop now",
 			"  ?  esc             close help",
 			"",
@@ -403,26 +474,26 @@ func detailHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  up/down            select a job",
-			"  pgup/pgdn  ctrl+u/ctrl+d   scroll the text",
-			"  j/k                next / previous blocked issue (not the next card, as in view 2)",
+			"  {move_up}/{move_down}            select a job",
+			"  {paging}   scroll the text",
+			"  {next_blocked}/{prev_blocked}                next / previous blocked issue (not the next card, as in view 2)",
 			"                     does nothing when no issue is blocked",
 		}},
 		{Title: "Look", Rows: []string{
-			"  enter              open the selected job's page (needs a job)",
-			"  o                  open the issue in the browser",
+			"  {open:19}open the selected job's page (needs a job)",
+			"  {open_browser:19}open the issue in the browser",
 			"  esc                back to the list",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
-			"  h                  needs a person: toggle ard:needs-human",
-			"  H                  hold: toggle ard:hold",
-			"  t                  retry a failed issue (needs a failed issue)",
+			"  {needs_human:19}needs a person: toggle ard:needs-human",
+			"  {hold:19}hold: toggle ard:hold",
+			"  {retry:19}retry a failed issue (needs a failed issue)",
 			"                     there is no a (approve) here, unlike view 2",
 		}},
 		{Title: "Other", Rows: []string{
-			"  c                  config",
-			"  q                  quit (asks y/N)",
-			"  r  ctrl+l          redraw the screen",
+			"  {config:19}config",
+			"  {quit:19}quit (asks y/N)",
+			"  {redraw+:19}redraw the screen",
 			"  ctrl+c             stop now",
 			"  ?  esc             close help",
 			"",
@@ -434,13 +505,15 @@ func detailHelp() []helpSection {
 // helpLines flattens helpFor(view) into display lines.
 func helpLines(view int) []string { return flattenHelp(helpFor(view)) }
 
+func (m Model) helpLines(view int) []string { return flattenHelp(m.helpFor(view)) }
+
 // helpLinesFor returns the help lines of what the model shows now.
 func helpLinesFor(m Model) []string {
 	if m.scPage {
-		return flattenHelp(scannerHelp())
+		return flattenHelp(m.expandHelp(keymap.ScreenScanner, scannerHelp()))
 	}
 	if m.detail && !m.jobPage && !m.cfgScreen {
-		return helpLines(viewDetail)
+		return m.helpLines(viewDetail)
 	}
-	return helpLines(m.view)
+	return m.helpLines(m.view)
 }

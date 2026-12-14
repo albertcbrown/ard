@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"os"
 	"strings"
 	"time"
@@ -470,12 +471,13 @@ func renderTimeline(m Model, bodyH int) []string {
 // timelineFooter is the footer of view 4: its top keys and "? all keys", at
 // most 5 keys and 80 cells.
 func (m Model) timelineFooter() string {
-	parts := []string{"j/k move", "enter why"}
+	kf := func(t string) string { return m.expandRow(keymap.ScreenTimeline, t) }
+	parts := []string{kf("{move_down}/{move_up} move"), kf("{open} why")}
 	if m.hold != nil {
-		parts = append(parts, "h human", "H hold")
+		parts = append(parts, kf("{needs_human} human"), kf("{hold} hold"))
 	}
 	if m.approve != nil {
-		parts = append(parts, "a approve")
+		parts = append(parts, kf("{approve} approve"))
 	}
 	if len(parts) < 5 {
 		parts = append(parts, "1-6 views")
