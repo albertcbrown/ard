@@ -2,9 +2,9 @@
 
 ## Running and stopping
 
-`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
+`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. The names are `scanners`, `stale`, `triage`, `workers`, `reviewers`, `reviewfix`, `merger`, `prwatch`, `janitor`, `reaper`, `budget`, `limits`, `digest`, `approvals` and `issues`. `budget` and `limits` post the status-issue notices, `digest` posts the [daily digest](#the-daily-digest), and `issues` feeds the command center's issue list (read-only). An unknown name exits with code 2 and lists the known ones. The spending gate stays on whatever `--loops` says. (The built-in command help lists fewer names; the list here is the full one.) A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
 
-In a terminal `ard serve` draws [the command center](command-center.md), where you can watch every loop, approve, hold, retry and pause; `--no-ui` keeps plain logs.
+In a terminal `ard serve` draws [the command center](command-center.md), where you can watch every loop, approve, hold, retry, pause (`p`) and change the [job slots](#job-slots) (`+`/`-`); `--no-ui` keeps plain logs. The page lists every key.
 
 Send `SIGUSR1` to the process to make every loop run one tick now (waking loops, #161).
 
@@ -12,19 +12,41 @@ Send `SIGUSR1` to the process to make every loop run one tick now (waking loops,
 
 Any one of these pauses all new claims (running jobs finish):
 
-- set `paused: true` in `config.yaml` on `main`;
-- add the `ard:pause` label to the status issue.
+- the local pause file `~/.ard/pause/<owner>/<repo>` (owner and repo in lower case; `ard serve` creates the directory). `touch` it to pause and `rm` it to resume; its content is ignored;
+- `paused: true` in the `config.yaml` in the host's working tree;
+- the `ard:pause` label on the status issue;
+- `paused: true` in `config.yaml` on `origin/main`.
 
-Remove it to resume. The costs loop keeps running while paused.
+Remove the source to resume. The `p` key in [the command center](command-center.md) creates the pause file, and when that file is the pause in force it removes it after a confirm. It never lifts the label or either `config.yaml` setting. The pause file and the local `paused` cannot be lifted from GitHub.
+
+The switch fails closed: a status issue that cannot be read, a failed fetch of `origin/main` or a config that fails to load all count as paused. If the config cannot load when `ard serve` starts, it starts paused, says so on the status issue and retries every tick.
+
+The costs, Reaper, budget, limits and issues loops keep running while paused.
+
+## One controller per repository
+
+A second `ard serve` for the same repository exits with an error naming the holder (process id, host and start time). The lock is a file, `~/.ard/locks/<owner>/<repo>.lock`, on the local filesystem; live and dry runs share it. Stop the first controller, or wait for it to exit, before starting another.
+
+## Low disk
+
+When free space on `~/.ard` (and on the clone, except with the Kubernetes executor) falls below 2 GiB, ard stops starting jobs. It starts again once free space is back above 3 GiB. Running jobs continue. ard posts one status-issue comment when the pause begins and one when it ends. This is separate from the kill switch.
+
+## Job slots
+
+The `+` and `-` keys in the command center add or remove one worker slot while `ard serve` runs. The change overrides `max_pods` in memory only: it stays between 1 and the smaller of twice `max_pods` and 16, `.ard/config.yaml` is never written, and it clears when `max_pods` on `origin/main` changes or `ard serve` restarts. Lowering the count below the number of running jobs drains: running jobs finish and the command center shows `draining`. It works under `--dry-run`.
 
 ## The status issue
 
 ard keeps one pinned status issue per repository. It shows what each loop last did, and it carries `ard:pause`.
 
+## Labels
+
+`ard labels sync` creates or updates the `ard:` labels on the repository. It is the labels-only part of `ard setup` (see [Getting started](getting-started.md)).
+
 ## Logs and state
 
-- **Logs.** Every agent run's full output is committed to `.ard/<issue#>/logs/<stage>-<role>-<timestamp>.log`, after redaction. The controller logs to stderr as structured lines; `--log-level debug` shows more.
-- **State directory.** `~/.ard/` on the host holds the config snapshots (`config/`), scanner state (`state/<owner>/<repo>/<scanner>.db`) and job worktrees. It is a cache: GitHub is the truth.
+- **Logs.** Every agent run's full output is committed to `.ard/<issue#>/logs/<stage>-<role>-<timestamp>.log`, after redaction. With `--no-ui` (or when output is not a terminal) the controller logs to stderr as structured lines; `--log-level debug` shows more. With [the command center](command-center.md), logs go to `~/.ard/logs/<owner>/<repo>/serve.log` instead (rotated to `serve.log.1` at 10 MiB); the path is shown on the config screen and printed when you quit.
+- **State directory.** `~/.ard/` on the host holds the config snapshots (`config/`), scanner state (`state/<owner>/<repo>/<scanner>.db`), job worktrees, logs (`logs/`) and the leader locks (`locks/`). It is a cache: GitHub is the truth.
 
 ## The Reaper and failure causes
 
@@ -49,6 +71,10 @@ When an agent reports its usage limit is exhausted, ard records it and stops sta
 ## The cost table
 
 ard writes a cost table into each issue body, between ard-owned markers, from recorded usage (#172). Do not edit it by hand; ard rewrites it.
+
+## The daily digest
+
+The `digest` loop posts one status-issue comment a day, "daily digest for <date> (<zone>)", covering the previous full day in the display time zone: open issues per `ard:` label, jobs run, failures split by role, and spend. A restart does not post it again. Set the zone with `display.timezone` or `ARD_TIMEZONE` ([Configuration](configuration.md)). Leave `digest` out of `--loops` to turn it off.
 
 ## Upgrades
 

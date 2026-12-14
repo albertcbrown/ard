@@ -28,12 +28,30 @@ type rig struct {
 	errc      chan error
 }
 
+func mustWrite(t *testing.T, name string, data []byte, perm os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(name, data, perm); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustChmod(t *testing.T, name string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(name, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func start(t *testing.T) *rig {
 	t.Helper()
 	root := t.TempDir()
 	r := &rig{work: filepath.Join(root, "work"), out: filepath.Join(root, "out"), errc: make(chan error, 1)}
-	os.MkdirAll(r.work, 0o755)
-	os.MkdirAll(r.out, 0o755)
+	if err := os.MkdirAll(r.work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(r.out, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	workDir, outDir = r.work, r.out
 	t.Cleanup(func() { workDir, outDir = jobpod.MountWork, jobpod.MountOut })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -58,18 +76,18 @@ func (r *rig) get(t *testing.T, path, auth string) (*http.Response, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
 	return resp, b
 }
 
 func (r *rig) finish(t *testing.T) {
 	t.Helper()
-	os.WriteFile(filepath.Join(r.work, "a.txt"), []byte("A"), 0o644)
-	os.WriteFile(filepath.Join(r.out, jobpod.StdoutName), []byte("log"), 0o644)
-	os.WriteFile(filepath.Join(r.out, jobpod.FindingsName), []byte("{}\n"), 0o644)
-	os.WriteFile(filepath.Join(r.out, "other"), []byte("no"), 0o644)
-	os.WriteFile(filepath.Join(r.out, jobpod.DoneName), []byte("0\n"), 0o644)
+	mustWrite(t, filepath.Join(r.work, "a.txt"), []byte("A"), 0o644)
+	mustWrite(t, filepath.Join(r.out, jobpod.StdoutName), []byte("log"), 0o644)
+	mustWrite(t, filepath.Join(r.out, jobpod.FindingsName), []byte("{}\n"), 0o644)
+	mustWrite(t, filepath.Join(r.out, "other"), []byte("no"), 0o644)
+	mustWrite(t, filepath.Join(r.out, jobpod.DoneName), []byte("0\n"), 0o644)
 }
 
 func names(t *testing.T, b []byte) []string {
@@ -98,8 +116,8 @@ func TestPost(t *testing.T) {
 	t.Run("auth", func(t *testing.T) {
 		r := start(t)
 		r.finish(t)
-		os.Chmod(r.work, 0o000) // a read before auth would fail loudly
-		defer os.Chmod(r.work, 0o755)
+		mustChmod(t, r.work, 0o000) // a read before auth would fail loudly
+		defer func() { _ = os.Chmod(r.work, 0o755) }()
 		for _, a := range []string{"", "Bearer wrong", testKey, "Bearer "} {
 			if resp, body := r.get(t, jobpod.ResultPath, a); resp.StatusCode != 401 || strings.Contains(string(body), testKey) {
 				t.Errorf("auth %q: %d %q", a, resp.StatusCode, body)
@@ -108,11 +126,11 @@ func TestPost(t *testing.T) {
 	})
 	t.Run("not ready then ready", func(t *testing.T) {
 		r := start(t)
-		os.Chmod(r.work, 0o000)
+		mustChmod(t, r.work, 0o000)
 		if resp, _ := r.get(t, jobpod.ResultPath, auth); resp.StatusCode != 409 {
 			t.Errorf("before marker: %d", resp.StatusCode)
 		}
-		os.Chmod(r.work, 0o755)
+		mustChmod(t, r.work, 0o755)
 		r.finish(t)
 		resp, b1 := r.get(t, jobpod.ResultPath, auth)
 		if resp.StatusCode != 200 {
@@ -143,14 +161,14 @@ func TestPost(t *testing.T) {
 		r := start(t)
 		r.finish(t)
 		// A big file and a client that does not read keep the first request busy.
-		os.WriteFile(filepath.Join(r.work, "big"), bytes.Repeat([]byte{1}, 64<<20), 0o644)
+		mustWrite(t, filepath.Join(r.work, "big"), bytes.Repeat([]byte{1}, 64<<20), 0o644)
 		req, _ := http.NewRequest("GET", r.url+jobpod.ResultPath, nil)
 		req.Header.Set("Authorization", auth)
 		first, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer first.Body.Close()
+		defer func() { _ = first.Body.Close() }()
 		resp, _ := r.get(t, jobpod.ResultPath, auth)
 		if resp.StatusCode != 429 {
 			t.Errorf("second request: %d", resp.StatusCode)
@@ -179,15 +197,20 @@ func TestRunKeyAndPort(t *testing.T) {
 	if err := Run(ctx, &cli.Env{}, cli.JobPostOpts{}); err == nil {
 		t.Error("missing key accepted")
 	}
-	os.WriteFile(filepath.Join(dir, jobpod.ItemResultKey), []byte("\n"), 0o444)
+	mustWrite(t, filepath.Join(dir, jobpod.ItemResultKey), []byte("\n"), 0o444)
 	if err := Run(ctx, &cli.Env{}, cli.JobPostOpts{}); err == nil {
 		t.Error("empty key accepted")
 	}
-	os.Remove(filepath.Join(dir, jobpod.ItemResultKey))
-	os.WriteFile(filepath.Join(dir, jobpod.ItemResultKey), []byte(testKey), 0o444)
+	if err := os.Remove(filepath.Join(dir, jobpod.ItemResultKey)); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(dir, jobpod.ItemResultKey), []byte(testKey), 0o444)
 	// Port already bound.
-	busy, _ := net.Listen("tcp", "127.0.0.1:0")
-	defer busy.Close()
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
 	listen = func() (net.Listener, error) { return net.Listen("tcp", busy.Addr().String()) }
 	defer func() {
 		listen = func() (net.Listener, error) { return net.Listen("tcp", ":8080") }
