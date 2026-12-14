@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 )
@@ -29,7 +30,7 @@ func TestContainerCPUThroughDocker(t *testing.T) {
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	l, err := New(Options{Root: t.TempDir(), DockerBin: bin})
+	l, err := New(Options{Root: t.TempDir(), DockerBin: bin, StatsTimeout: 2 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,9 +45,30 @@ func TestContainerCPUThroughDocker(t *testing.T) {
 	if m, err := l.ContainerCPU(context.Background(), nil); m != nil || err != nil {
 		t.Fatal("no names, no call")
 	}
-	bad, _ := New(Options{Root: t.TempDir(), DockerBin: "/bin/false"})
+	bad, _ := New(Options{Root: t.TempDir(), DockerBin: "/bin/false", StatsTimeout: 2 * time.Minute})
 	if _, err := bad.ContainerCPU(context.Background(), []string{"x"}); err == nil {
 		t.Fatal("docker failure must be an error")
+	}
+}
+
+func TestContainerCPUTimeoutKillsHungDocker(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "docker")
+	// exec so the kill hits sleep itself and no orphan holds the output pipe.
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := New(Options{Root: t.TempDir(), DockerBin: bin, StatsTimeout: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err = l.ContainerCPU(context.Background(), []string{"x"})
+	if err == nil || !strings.Contains(err.Error(), "docker stats") {
+		t.Fatalf("hung docker must time out with an error, got %v", err)
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("timeout did not kill the command: %v", d)
 	}
 }
 
