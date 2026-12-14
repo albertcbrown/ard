@@ -59,7 +59,7 @@ keyboard:
 
 `esc`, `ctrl+c` and `?` cannot be unbound. `enter` on a y/N prompt always cancels; only `confirm` (default `y`) can be remapped. While you type in the search box or the filter bar, keys are not mapped: `enter` accepts, `esc` cancels and the rest is text. The local file may hold only `keyboard:` and is never checked in.
 
-Every action, as the built-in registry defines it. A screen entry overrides a global action of the same name for that screen only.
+Every action, as the built-in registry defines it. A screen entry overrides a global action of the same name for that screen only. The `log` scope holds the scroll keys of a log that has focus (the view 3 Log tab, a job page file and a scanner run log).
 
 | Scope | Action | Default keys | Does |
 | --- | --- | --- | --- |
@@ -145,6 +145,13 @@ Every action, as the built-in registry defines it. A screen entry overrides a gl
 | scanner | `page_up` | `pgup`, `ctrl+u` | scroll a page up |
 | config | `move_down` | `j`, `down` | move the selection down |
 | config | `move_up` | `k`, `up` | move the selection up |
+| log | `autoscroll` | `s` | toggle autoscroll (follow the end of the log) |
+| log | `scroll_top` | `g`, `home` | scroll to the top of the log |
+| log | `scroll_bottom` | `G`, `end` | scroll to the end of the log and resume autoscroll |
+| log | `scroll_up` | `up` | scroll the log up a line |
+| log | `scroll_down` | `down` | scroll the log down a line |
+| log | `scroll_page_up` | `pgup`, `ctrl+u` | scroll the log up a page |
+| log | `scroll_page_down` | `pgdown`, `ctrl+d` | scroll the log down a page |
 
 It applies to the command center, close-out and digest comments, reaper notes and `serve.log`, and it sets the daily budget day: the repo and role caps roll over at local midnight in this zone (a DST day is 23 or 25 hours). Stored data stays UTC: the database, `.ard/<n>/` files and marker contents.
 

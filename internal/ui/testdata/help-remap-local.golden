@@ -53,7 +53,7 @@ Look
   [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)
   o              open the issue in the browser (needs an issue)
   Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
-            (scrolling stops following)     G  end  follow the log again
+            s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top
 Change the issue (asks y/N)
   h              needs a person: toggle ard:needs-human (needs an issue)
   H              hold: toggle ard:hold (needs an issue)
@@ -123,11 +123,12 @@ Job page: a job's facts and files. Read-only; nothing here changes GitHub.
 
 Move
   up/down  j/k       select a file (here j/k pick a file, not a card)
-  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing
+  up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing;  g  home  top
 Look
   ctrl+e             view the selected file, read-only (needs a file)
                      unlike view 2, it does not open the issue
-  G                  follow the end of a running job's live log
+  G                  bottom of the file; resume autoscroll on a running job's live log
+  s                  toggle autoscroll (a running job's live log)
   v                  toggle the raw log lines (live log)
   i                  collapse or expand the prompt at the top of the log
   esc                back: file to list, list to the issue detail

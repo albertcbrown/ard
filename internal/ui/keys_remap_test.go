@@ -306,38 +306,41 @@ func TestRemapLog(t *testing.T) {
 	}
 	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
 	m := load(t, logModel(160, 45, "running", src))
-	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}, "follow": {"F"}, "page_up": {"P"}, "page_down": {"N"}}})
+	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}}, keymap.ScreenLog: {"scroll_bottom": {"F"}, "scroll_page_up": {"P"}, "scroll_page_down": {"N"}}})
 	if pressKey(m, "v").logRaw || !pressKey(m, "V").logRaw {
 		t.Fatal("raw_log remap wrong")
 	}
-	if got, _ := m.handleKey(keyMsg("pgup")); got.logPaused {
+	if got, _ := m.handleKey(keyMsg("pgup")); got.logVP.off {
 		t.Fatal("old pgup still scrolls")
 	}
 	m = pressKey(m, "P")
-	if !m.logPaused {
+	if !m.logVP.off {
 		t.Fatal("remapped page_up does not scroll")
 	}
-	if m = pressKey(m, "G"); !m.logPaused {
+	if m = pressKey(m, "G"); !m.logVP.off {
 		t.Fatal("old key G still follows")
 	}
-	if m = pressKey(m, "F"); m.logPaused {
+	if m = pressKey(m, "F"); m.logVP.off {
 		t.Fatal("remapped F does not follow")
 	}
-	if got, _ := m.handleKey(keyMsg("pgdown")); got.logTop != m.logTop {
+	lw, lrows := m.logWidthRows()
+	topOf := func(m Model) int { _, s := m.logAllLines(lw); return m.logVP.top(s, lrows) }
+	if got, _ := m.handleKey(keyMsg("pgdown")); topOf(got) != topOf(m) {
 		t.Fatal("old pgdown still scrolls")
 	}
-	top := m.logTop
-	if m = pressKey(m, "N"); m.logTop <= top {
+	m = pressKey(m, "P")
+	top := topOf(m)
+	if m = pressKey(m, "N"); topOf(m) <= top {
 		t.Fatal("remapped page_down does not scroll")
 	}
 	m = pressKey(m, "F")
 	m = pressKey(m, "P")
 	// Arrows scroll the log; j/k keep moving the list.
-	if m, _ = send(m, "up"); !m.logPaused {
+	if m, _ = send(m, "up"); !m.logVP.off {
 		t.Fatal("up does not scroll the log")
 	}
 	m = pressKey(m, "F")
-	if m, _ = send(m, "k"); m.logPaused {
+	if m, _ = send(m, "k"); m.logVP.off {
 		t.Fatal("k scrolled the log")
 	}
 }

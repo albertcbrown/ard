@@ -77,8 +77,8 @@ func TestMergeOrder(t *testing.T) {
 		{Time: t0, Msg: "other", Attrs: "issue=8"},
 	}
 	entries := []logEntry{
-		{ent(AgentLine{Kind: "thinking", Text: "a"}, AgentLine{Kind: "tool", Tool: "Read", Arg: "x"}), t0},
-		{ent(AgentLine{Kind: "result", Text: "ok"}), t0.Add(5 * time.Second)},
+		{ent(AgentLine{Kind: "thinking", Text: "a"}, AgentLine{Kind: "tool", Tool: "Read", Arg: "x"}), t0, 1},
+		{ent(AgentLine{Kind: "result", Text: "ok"}), t0.Add(5 * time.Second), 2},
 	}
 	items := mergeLog(events, 7, entries, false, false)
 	var got []string
@@ -103,33 +103,45 @@ func TestFollowPauseResume(t *testing.T) {
 	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
 	m := load(t, logModel(160, 45, "running", src))
 	out := ansi.Strip(Render(m))
-	if !strings.Contains(out, "following") || !strings.Contains(out, "file099") || strings.Contains(out, "file000") {
+	if !strings.Contains(out, "Autoscroll:On") || !strings.Contains(out, "file099") || strings.Contains(out, "file000") {
 		t.Fatalf("not following the end:\n%s", out)
 	}
 	m, _ = send(m, "up")
 	out = ansi.Strip(Render(m))
-	if !m.logPaused || !strings.Contains(out, "paused") {
+	if !m.logVP.off || !strings.Contains(out, "Autoscroll:Off") {
 		t.Fatalf("up did not pause:\n%s", out)
 	}
 	m, _ = send(m, "pgup")
-	top := m.logTop
+	w, rows := m.logWidthRows()
+	_, seqs := m.logAllLines(w)
+	top := m.logVP.top(seqs, rows)
 	// New output arrives while paused: the view stays put.
 	es = append(es, ent(AgentLine{Kind: "tool", Tool: "Read", Arg: "file100"}))
 	src.res.Entries = es
 	m = load(t, m)
-	if m.logTop != top || !m.logPaused {
-		t.Errorf("paused view moved: %d -> %d", top, m.logTop)
+	_, seqs = m.logAllLines(w)
+	if got := m.logVP.top(seqs, rows); got != top || !m.logVP.off {
+		t.Errorf("paused view moved: %d -> %d", top, got)
 	}
 	m, _ = send(m, "G")
 	out = ansi.Strip(Render(m))
-	if m.logPaused || !strings.Contains(out, "following") || !strings.Contains(out, "file100") {
+	if m.logVP.off || !strings.Contains(out, "Autoscroll:On") || !strings.Contains(out, "file100") {
 		t.Errorf("G did not resume:\n%s", out)
 	}
 	m, _ = send(m, "pgup", "pgdown", "pgdown", "pgdown", "pgdown", "pgdown", "pgdown")
-	if m.logPaused {
-		t.Error("scrolling back to the bottom should resume following")
+	if !m.logVP.off {
+		t.Error("scrolling back to the bottom must not resume autoscroll")
 	}
-	if m, _ = send(m, "j"); m.logPaused {
+	m, _ = send(m, "s")
+	if m.logVP.off {
+		t.Error("s must resume autoscroll")
+	}
+	m, _ = send(m, "s")
+	if !m.logVP.off {
+		t.Error("s must pause autoscroll")
+	}
+	m, _ = send(m, "G")
+	if m, _ = send(m, "j"); m.logVP.off {
 		t.Error("j must keep moving the issue list, not scroll")
 	}
 }
@@ -167,8 +179,8 @@ func TestTrim(t *testing.T) {
 	if len(m.logEntries) != 2 || !m.logTrimmed {
 		t.Errorf("byte cap: %d entries, trimmed %v", len(m.logEntries), m.logTrimmed)
 	}
-	m.logPaused, m.logTop = false, 0
-	m.logEntries = []logEntry{{AgentEntry{Raw: "a", Lines: []AgentLine{{Kind: "text", Text: "a"}}}, time.Time{}}}
+	m.logVP = logViewport{}
+	m.logEntries = []logEntry{{AgentEntry{Raw: "a", Lines: []AgentLine{{Kind: "text", Text: "a"}}}, time.Time{}, 1}}
 	if out := ansi.Strip(Render(m)); !strings.Contains(out, "earlier output trimmed") {
 		t.Errorf("no trimmed notice:\n%s", out)
 	}
@@ -225,7 +237,7 @@ func TestFinishedDropsRaw(t *testing.T) {
 	}
 	// The job finishes but the source still answers from the tail.
 	m = logModel(160, 45, "done", src)
-	m.logKey, m.logEntries, m.logState = logKeyOf(643, "J1"), []logEntry{{ent(AgentLine{Kind: "text", Text: "RAWSECRET"}), time.Time{}}}, LogRunning
+	m.logKey, m.logEntries, m.logState = logKeyOf(643, "J1"), []logEntry{{ent(AgentLine{Kind: "text", Text: "RAWSECRET"}), time.Time{}, 1}}, LogRunning
 	m = load(t, m)
 	out := ansi.Strip(Render(m))
 	if strings.Contains(out, "RAWSECRET") || len(m.logEntries) != 0 {

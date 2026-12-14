@@ -1,4 +1,4 @@
-ard › o/r › #7 › job worker:engineer                                                          esc back  pgup/pgdn scroll
+ard › o/r › #7 › job worker:engineer                                            esc back  pgup/pgdn scroll  s autoscroll
 file log (read-only)                                                                                                    
 ┌─ .ard/7/logs/worker-engineer-20261210T040000.000Z.log ───────────────────────────────────────────────────────────────┐
 │ ▸ prompt (12 lines)                                                                                                  │
@@ -25,6 +25,6 @@ file log (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│ live · following · parsed                                                                                            │
+│ live · parsed                                                                Autoscroll:On  FullScreen:Off  Wrap:Off │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  G follow  v raw  i prompt  ? all keys  q quit                                               
+esc back  pgup/pgdn scroll  s autoscroll  v raw  i prompt  ? all keys  q quit                                           

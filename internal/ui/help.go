@@ -23,7 +23,7 @@ var helpText = []string{
 	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  Log tab           view 3: v raw/parsed, up/down/pgup/pgdn scroll (pause), G/end follow",
+	"  Log tab           view 3: v raw/parsed, s autoscroll, up/down/pgup/pgdn scroll, g/G top/bottom; the job page and scanner log too",
 	"  esc               close help; back to the list; collapse the card (detail: up/down row, left/right panel, enter open, pgup/pgdn text)",
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
@@ -156,6 +156,9 @@ func (m Model) expandRow(s keymap.Screen, row string) string {
 	return helpTokenRe.ReplaceAllStringFunc(row, func(tok string) string {
 		g := helpTokenRe.FindStringSubmatch(tok)
 		ks := m.km().Keys(s, g[1])
+		if len(ks) == 0 { // the log scroll keys live in their own scope
+			ks = m.km().Keys(keymap.ScreenLog, g[1])
+		}
 		if len(ks) == 0 {
 			return tok
 		}
@@ -303,7 +306,7 @@ func masterDetailHelp() []helpSection {
 			"  {prev_tab} / {next_tab}          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 			"  {open_browser:15}open the issue in the browser (needs an issue)",
 			"  Log tab:  {raw_log}  raw / parsed     up/down  {paging}  scroll",
-			"            (scrolling stops following)     {follow+}  follow the log again",
+			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
@@ -405,7 +408,8 @@ func scannerHelp() []helpSection {
 		}},
 		{Title: "Move", Rows: []string{
 			"  {move_down}/{move_up}  down/up   previous / next run (run list only)",
-			"  {paging}   scroll the log (log only)",
+			"  up/down  {paging}   scroll the log (log only);  {scroll_top+}  top,  {scroll_bottom+}  bottom",
+			"  {autoscroll}   toggle autoscroll (log only); scrolling up turns it off",
 		}},
 		{Title: "Look", Rows: []string{
 			"  {open:15}read the selected run's log, read-only (needs a run)",
@@ -446,12 +450,13 @@ func jobPageHelp() []helpSection {
 		}},
 		{Title: "Move", Rows: []string{
 			"  up/down  j/k       select a file (here j/k pick a file, not a card)",
-			"  {paging}   scroll the file you are viewing",
+			"  up/down  {paging}   scroll the file you are viewing;  {scroll_top+}  top",
 		}},
 		{Title: "Look", Rows: []string{
 			"  {open:19}view the selected file, read-only (needs a file)",
 			"                     unlike view 2, it does not open the issue",
-			"  {follow:19}follow the end of a running job's live log",
+			"  {follow:19}bottom of the file; resume autoscroll on a running job's live log",
+			"  {autoscroll:19}toggle autoscroll (a running job's live log)",
 			"  {raw_log:19}toggle the raw log lines (live log)",
 			"  {toggle_prompt:19}collapse or expand the prompt at the top of the log",
 			"  esc                back: file to list, list to the issue detail",

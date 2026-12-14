@@ -56,7 +56,7 @@ func plain(m Model) string { return ansi.Strip(Render(m)) }
 
 func TestJobLogLiveTail(t *testing.T) {
 	m, _, al := liveJob(t, 120, 30)
-	if out := plain(m); !strings.Contains(out, "tail line 3") || !strings.Contains(out, "live · following") {
+	if out := plain(m); !strings.Contains(out, "tail line 3") || !strings.Contains(out, "Autoscroll:On") {
 		t.Fatalf("first window:\n%s", out)
 	}
 	for i := 1; i <= 3; i++ {
@@ -77,7 +77,7 @@ func TestJobLogPauseFollow(t *testing.T) {
 	al.res.Entries = window(1, 40)
 	m = tick(m)
 	m, _ = jpress(m, "pgup")
-	if out := plain(m); !strings.Contains(out, "live · paused") {
+	if out := plain(m); !strings.Contains(out, "Autoscroll:Off") {
 		t.Fatalf("want paused:\n%s", out)
 	}
 	al.res.Entries = window(1, 50)
@@ -86,7 +86,7 @@ func TestJobLogPauseFollow(t *testing.T) {
 		t.Errorf("a paused view must not follow:\n%s", out)
 	}
 	m, _ = jpress(m, "G")
-	if out := plain(m); !strings.Contains(out, "live · following") || !strings.Contains(out, "tail line 50") {
+	if out := plain(m); !strings.Contains(out, "Autoscroll:On") || !strings.Contains(out, "tail line 50") {
 		t.Fatalf("G must follow:\n%s", out)
 	}
 	m, _ = jpress(m, "v")

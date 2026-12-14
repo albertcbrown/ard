@@ -3,7 +3,8 @@
 ║                                                                       v0.1.2 ║
 ║ Move                                                                         ║
 ║   j/k  down/up   previous / next run (run list only)                         ║
-║   pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only)                       ║
+║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only);  g  home  … ║
+║   s   toggle autoscroll (log only); scrolling up turns it off                ║
 ║ Look                                                                         ║
 ║   enter          read the selected run's log, read-only (needs a run)        ║
 ║                  running: live tail; finished: redacted copy only            ║

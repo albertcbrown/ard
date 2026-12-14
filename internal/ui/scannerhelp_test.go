@@ -35,7 +35,7 @@ func TestScannerHelpGroups(t *testing.T) {
 }
 
 func scEffect(m Model) string {
-	return fmt.Sprint(m.scSel, m.scLog, m.scScroll, m.scPage, m.confirmQuit, m.help, m.view, m.cfgScreen, m.status, m.toast)
+	return fmt.Sprint(m.scSel, m.scLog, m.scVP, m.scPage, m.confirmQuit, m.help, m.view, m.cfgScreen, m.status, m.toast)
 }
 
 // scListModel is the page on its run list; scLogModel has a log longer than the screen open.
@@ -43,11 +43,11 @@ func scListModel(t *testing.T) Model { return openedScanner(t, baseScanners()) }
 
 func scLogModel(t *testing.T) Model {
 	m := scListModel(t)
-	m.scLog, m.scFollow = true, false
+	m.scLog = true
 	for i := 0; i < 200; i++ {
 		m.scLogText = append(m.scLogText, fmt.Sprint("log line ", i))
 	}
-	m.scScroll = 50
+	m.scVP = logViewport{off: true, set: true, seq: 51}
 	return m
 }
 

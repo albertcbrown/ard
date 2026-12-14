@@ -22,12 +22,15 @@ const (
 	ScreenJob          Screen = "job"           // the job page
 	ScreenScanner      Screen = "scanner"       // the scanner page
 	ScreenConfig       Screen = "config"        // the config screen
+	// ScreenLog is the log scroll sub-mode, used while a log has focus on view
+	// 3, the job page and the scanner page.
+	ScreenLog Screen = "log"
 )
 
 // allScreens lists every scope, global first, in a fixed order.
 var allScreens = []Screen{
 	ScreenGlobal, ScreenDashboard, ScreenAgents, ScreenMasterDetail, ScreenTimeline,
-	ScreenCalm, ScreenIssueList, ScreenIssueDetail, ScreenJob, ScreenScanner, ScreenConfig,
+	ScreenCalm, ScreenIssueList, ScreenIssueDetail, ScreenJob, ScreenScanner, ScreenConfig, ScreenLog,
 }
 
 // Action is one remappable command: a stable snake_case name, its scope, its
@@ -107,6 +110,14 @@ func buildActionTable() []Action {
 		sc(ScreenJob, "raw_log", "toggle the raw log", "v"),
 		sc(ScreenJob, "follow", "follow the end of a live log", "G", "end"),
 		sc(ScreenJob, "toggle_prompt", "collapse or expand the prompt header of the log", "i"),
+
+		sc(ScreenLog, "autoscroll", "toggle autoscroll (follow the end of the log)", "s"),
+		sc(ScreenLog, "scroll_top", "scroll to the top of the log", "g", "home"),
+		sc(ScreenLog, "scroll_bottom", "scroll to the end of the log and resume autoscroll", "G", "end"),
+		sc(ScreenLog, "scroll_up", "scroll the log up a line", "up"),
+		sc(ScreenLog, "scroll_down", "scroll the log down a line", "down"),
+		sc(ScreenLog, "scroll_page_up", "scroll the log up a page", "pgup", "ctrl+u"),
+		sc(ScreenLog, "scroll_page_down", "scroll the log down a page", "pgdown", "ctrl+d"),
 
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),

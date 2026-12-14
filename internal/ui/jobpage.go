@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/albertcbrown/ard/internal/keymap"
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 // NoRedactedCopy is shown for a job log that has no committed, redacted copy.
@@ -131,9 +132,10 @@ func (m *Model) openJob() tea.Cmd {
 	}
 	id := jl[m.jobSel()].JobID
 	m.jobPage, m.jobView, m.jobID = true, false, id
-	m.jobFile, m.jobScroll = 0, 0
+	m.jobFile = 0
+	m.jobVP = logViewport{off: true}
 	m.jobFacts, m.jobFiles, m.jobErr, m.jobLoaded = nil, nil, "", false
-	m.jobLive, m.jobLog, m.jobLogPaused, m.jobLogRaw = false, logHolder{}, false, false
+	m.jobLive, m.jobLog, m.jobLogRaw = false, logHolder{}, false
 	m.jobPrompt, m.jobPromptErr, m.jobPromptFor, m.jobPromptFolded = nil, "", "", false
 	src := m.jobs
 	return func() tea.Msg {
@@ -173,6 +175,13 @@ func (m *Model) onFileLoaded(msg fileLoadedMsg) {
 
 // jobKey handles a key on the job page.
 func (m Model) jobKey(key string) (Model, tea.Cmd) {
+	if m.jobView {
+		if a := m.logAct(key); a != "" {
+			seqs := m.jobSeqs()
+			m.jobVP.handle(a, seqs, fileRows(m.height), m.jobGrows())
+			return m, nil
+		}
+	}
 	switch m.act(keymap.ScreenJob, key) {
 	case "back":
 		if m.jobView {
@@ -188,13 +197,13 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 	case "move_down":
 		if !m.jobView {
 			m.jobFile = min(m.jobFile+1, max(len(m.jobFiles)-1, 0))
-		} else if m.jobIsLog() {
+		} else {
 			m.jobScrollBy(1)
 		}
 	case "move_up":
 		if !m.jobView {
 			m.jobFile = max(m.jobFile-1, 0)
-		} else if m.jobIsLog() {
+		} else {
 			m.jobScrollBy(-1)
 		}
 	case "raw_log":
@@ -203,8 +212,7 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 		}
 	case "follow":
 		if m.jobView && m.jobIsLog() {
-			m.jobLogPaused = false
-			m.jobScrollBy(1 << 20)
+			m.jobVP.handle("scroll_bottom", m.jobSeqs(), fileRows(m.height), m.jobGrows())
 		}
 	case "toggle_prompt":
 		if m.jobView && m.jobIsLog() {
@@ -234,11 +242,15 @@ func (m Model) pageHint(s keymap.Screen, def, noun, openWord string, log bool) s
 			same = false
 		}
 	}
+	if log {
+		a, b := m.km().Keys(keymap.ScreenLog, "autoscroll"), defaultKeyMap().Keys(keymap.ScreenLog, "autoscroll")
+		same = same && strings.Join(a, " ") == strings.Join(b, " ")
+	}
 	if same {
 		return def
 	}
 	if log {
-		return fmt.Sprintf("%s back  %s/%s scroll", m.keyLabel(s, "back"), m.keyLabel(s, "page_up"), m.keyLabel(s, "page_down"))
+		return fmt.Sprintf("%s back  %s/%s scroll  %s autoscroll", m.keyLabel(s, "back"), m.keyLabel(s, "page_up"), m.keyLabel(s, "page_down"), m.keyLabel(keymap.ScreenLog, "autoscroll"))
 	}
 	return fmt.Sprintf("%s back  %s/%s %s  %s %s", m.keyLabel(s, "back"), m.keyLabel(s, "move_down"), m.keyLabel(s, "move_up"), noun, m.keyLabel(s, "open"), openWord)
 }
@@ -252,16 +264,16 @@ func (m *Model) jobScrollBy(d int) {
 	if !m.jobView {
 		return
 	}
-	bottom := max(len(m.jobLines(m.width-4))-fileRows(m.height), 0)
-	top := min(max(m.jobScroll, 0), bottom)
-	if m.jobLive && !m.jobLogPaused {
-		top = bottom
-	}
-	top = min(max(top+d, 0), bottom)
-	m.jobScroll = top
-	if m.jobLive {
-		m.jobLogPaused = top < bottom
-	}
+	m.jobVP.scrollBy(m.jobSeqs(), fileRows(m.height), d)
+}
+
+// jobGrows says the open file can still grow: the live log of a running job.
+func (m Model) jobGrows() bool { return m.jobLive && m.jobIsLog() }
+
+// jobSeqs is the sequence number of each line of the open file.
+func (m Model) jobSeqs() []uint64 {
+	_, seqs := m.jobLines(m.width - 4)
+	return seqs
 }
 
 func fileDisplayName(f JobFile) string { return Trunc(f.Label, 40) }
@@ -277,7 +289,7 @@ func renderJobPage(m Model, bodyH int) []string {
 	}
 	hint := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false)
 	if m.jobView {
-		hint = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true)
+		hint = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"
@@ -377,12 +389,8 @@ func jobFileLines(m Model, g glyphs, w int) []string {
 func fileView(m Model, g glyphs, bodyH int) []string {
 	w := m.width
 	rows := fileRows(m.height)
-	lines := m.jobLines(w - 4)
-	bottom := max(len(lines)-rows, 0)
-	scroll := min(max(m.jobScroll, 0), bottom)
-	if m.jobLive && !m.jobLogPaused {
-		scroll = bottom
-	}
+	lines, seqs := m.jobLines(w - 4)
+	scroll := m.jobVP.top(seqs, rows)
 	end := min(scroll+rows, len(lines))
 	var in []string
 	for _, l := range lines[scroll:end] {
@@ -398,8 +406,7 @@ func fileView(m Model, g glyphs, bodyH int) []string {
 	if lm := jobLogMarker(m); lm != "" {
 		marker = lm + "  " + marker
 	}
-	marker = dimStyle.Render(Trunc(marker, w-4))
-	in = append(in, marker)
+	in = append(in, markerRow(marker, m.jobVP.indicator(m.jobGrows(), w-4), w-4))
 	title := ""
 	if m.jobFile < len(m.jobFiles) {
 		f := m.jobFiles[m.jobFile]
@@ -540,11 +547,31 @@ func promptHeader(m Model) []string {
 }
 
 // jobLines is every line of the open file view, wrapped to width w.
-func (m Model) jobLines(w int) []string {
-	if m.jobIsLog() {
-		return append(promptHeader(m), m.jobLogBody(w)...)
+func (m Model) jobLines(w int) ([]string, []uint64) {
+	if m.jobIsLog() && m.jobLive {
+		return m.jobCache.get(m.jobLinesKey(w), func() ([]string, []uint64) {
+			hdr := promptHeader(m)
+			body, seqs := m.jobLogBody(w)
+			return append(hdr, body...), append(make([]uint64, len(hdr)), seqs...)
+		})
 	}
-	return m.jobBody()
+	var lines []string
+	if m.jobIsLog() {
+		lines = append(promptHeader(m), m.jobBody()...)
+	} else {
+		lines = m.jobBody()
+	}
+	return lines, seqRange(len(lines))
+}
+
+// jobLinesKey is what the live log's rendered lines depend on.
+func (m Model) jobLinesKey(w int) string {
+	var first, last uint64
+	if k := len(m.jobLog.entries); k > 0 {
+		first, last = m.jobLog.entries[0].Seq, m.jobLog.entries[k-1].Seq
+	}
+	return fmt.Sprint("job|", m.jobID, "|", w, "|", m.jobLogRaw, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
+		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 }
 
 func (m Model) jobBody() []string {
@@ -559,17 +586,18 @@ func (m Model) jobBody() []string {
 	return m.jobText
 }
 
-func (m Model) jobLogBody(w int) []string {
-	if !m.jobLive {
-		return m.jobBody()
-	}
+func (m Model) jobLogBody(w int) ([]string, []uint64) {
+	var one []string
 	switch {
 	case m.jobLogErr != "":
-		return []string{"agent log: " + m.jobLogErr}
+		one = []string{"agent log: " + m.jobLogErr}
 	case !m.jobLogLoaded:
-		return []string{"loading agent log..."}
+		one = []string{"loading agent log..."}
 	case len(m.jobLog.entries) == 0:
-		return []string{"waiting for output"}
+		one = []string{"waiting for output"}
+	}
+	if one != nil {
+		return one, seqRange(1)
 	}
 	return renderLogItems(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii), m.jobLog.trimmed, w)
 }
@@ -584,10 +612,8 @@ func jobLogMarker(m Model) string {
 		mode = "raw"
 	}
 	switch {
-	case m.jobLive && m.jobLogPaused:
-		return "live · paused · " + mode
 	case m.jobLive:
-		return "live · following · " + mode
+		return "live · " + mode
 	case m.jobTextOK:
 		return "finished · filtered log"
 	}
@@ -598,9 +624,10 @@ func jobLogMarker(m Model) string {
 // prompt comes from JobSource.Prompt and anything else from File.
 func (m Model) openFile() (Model, tea.Cmd) {
 	f := m.jobFiles[m.jobFile]
-	m.jobView, m.jobScroll = true, 0
+	m.jobView = true
 	m.jobText, m.jobTextErr, m.jobTextOK, m.jobTextLoaded = nil, "", false, false
-	m.jobLive, m.jobLog, m.jobLogPaused, m.jobLogErr, m.jobLogLoaded = false, logHolder{}, false, "", false
+	m.jobLive, m.jobLog, m.jobLogErr, m.jobLogLoaded = false, logHolder{}, "", false
+	m.jobVP = logViewport{off: true}
 	switch f.Label {
 	case "prompt":
 		m.jobTextLoaded = m.jobs == nil
@@ -617,6 +644,7 @@ func (m Model) openFile() (Model, tea.Cmd) {
 		cmds := []tea.Cmd{m.loadPrompt()}
 		if m.agentLog != nil && m.jobFacts != nil && m.jobFacts.Status == "running" {
 			m.jobLive = true
+			m.jobVP = logViewport{}
 			cmds = append(cmds, m.jobAgentLogCmd())
 		} else {
 			cmds = append(cmds, m.jobFileCmd(f))
@@ -667,7 +695,8 @@ func (m *Model) jobLogSwitch(was bool) tea.Cmd {
 	if !was || !m.jobLive || m.jobFacts == nil || m.jobFacts.Status == "running" || !m.jobIsLog() {
 		return nil
 	}
-	m.jobLive, m.jobLog, m.jobLogPaused = false, logHolder{}, false
+	m.jobLive, m.jobLog = false, logHolder{}
+	m.jobVP = logViewport{off: true}
 	m.jobLogState, m.jobLogNote, m.jobLogErr = "", "", ""
 	m.jobText, m.jobTextErr, m.jobTextOK, m.jobTextLoaded = nil, "", false, false
 	return m.jobFileCmd(m.jobFiles[m.jobFile])
@@ -692,8 +721,8 @@ func (m *Model) onJobAgentLog(msg jobAgentLogMsg) {
 	m.jobLogState, m.jobLogNote = msg.res.State, msg.res.Note
 	if msg.res.State != LogRunning {
 		m.jobLog = logHolder{}
-		for _, e := range msg.res.Entries {
-			m.jobLog.entries = append(m.jobLog.entries, logEntry{e, m.clock()})
+		for i, e := range msg.res.Entries {
+			m.jobLog.entries = append(m.jobLog.entries, logEntry{e, m.clock(), uint64(i + 1)})
 		}
 		m.jobLog.trim()
 		return

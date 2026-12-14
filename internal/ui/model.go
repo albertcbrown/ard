@@ -76,7 +76,6 @@ type Model struct {
 	jobView       bool      // a file of the job is open
 	jobID         string
 	jobFile       int // selected output file
-	jobScroll     int // first visible line of the file view
 	jobFacts      *JobFacts
 	jobFiles      []JobFile
 	jobErr        string
@@ -92,7 +91,8 @@ type Model struct {
 	jobLogNote      string
 	jobLogErr       string
 	jobLogLoaded    bool
-	jobLogPaused    bool // the live view stopped following the end
+	jobVP           logViewport // scroll state of the file view
+	jobCache        *linesCache
 	jobLogRaw       bool
 	jobPromptFolded bool // the prompt header of the log view is collapsed
 	jobPrompt       *JobPrompt
@@ -108,10 +108,10 @@ type Model struct {
 	scIssues    []ScannerIssueRow
 	scErr       string
 	scLoaded    bool
-	scSel       int    // selected run, newest first
-	scSelKey    string // key of the selected run; the selection follows it
-	scScroll    int
-	scFollow    bool // the log view sticks to the end of a running log
+	scSel       int         // selected run, newest first
+	scSelKey    string      // key of the selected run; the selection follows it
+	scVP        logViewport // scroll state of the run log
+	scSeqs      []uint64    // entry sequence number of each scLogText line
 	scLogText   []string
 	scLogErr    string
 	scLogState  string
@@ -125,10 +125,10 @@ type Model struct {
 	logNote    string
 	logErr     string
 	logLoaded  bool
-	logTrimmed bool // older output was dropped or scrolled out of the tail
-	logRaw     bool // show raw stream-json lines
-	logPaused  bool // not following the end
-	logTop     int  // first visible line while paused
+	logTrimmed bool        // older output was dropped or scrolled out of the tail
+	logRaw     bool        // show raw stream-json lines
+	logVP      logViewport // scroll state of the Log tab
+	logCache   *linesCache // rendered Log tab lines, shared by Model copies
 
 	ctl            Controls
 	now            func() time.Time
@@ -256,7 +256,7 @@ var viewNames = [6]string{"Dashboard", "Agents", "Master-detail", "Timeline", "C
 
 // New returns a Model. take must make no GitHub call; open may be nil.
 func New(repo, logPath, version string, take func(context.Context) snapshot.Snapshot, open func(string) error) Model {
-	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: asciiFromEnv()}
+	return Model{Repo: repo, LogPath: logPath, take: take, open: open, version: version, view: 3, ascii: asciiFromEnv(), logCache: &linesCache{}, jobCache: &linesCache{}}
 }
 
 func (m Model) tick() tea.Cmd {
