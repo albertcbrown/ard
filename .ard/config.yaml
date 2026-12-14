@@ -25,15 +25,10 @@ merge:
   # is a directory prefix; anything else is a glob (quote globs starting with *).
   protected_paths:
     - .github/
-    - .ard/config.yaml
-    - .ard/scanners/
-    - .ard/triage/
-    - .ard/workers/
-    - .ard/reviewers/
-    # Repo context docs every agent reads; a PR could plant instructions in them.
-    - .ard/PRODUCT.md
-    - .ard/VISION.md
-    - .ard/TECH_STACK.md
+    # .ard/ is temporarily unprotected while ard is being built (owner,
+    # 2026-12-13): .ard/config.yaml, .ard/{scanners,triage,workers,reviewers}/
+    # and .ard/{PRODUCT,VISION,TECH_STACK}.md. Restore them before
+    # distribution: #895.
     - "**/CODEOWNERS"
     # Agent instructions a PR could plant to steer later agents.
     - CLAUDE.md
