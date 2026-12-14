@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -447,5 +448,60 @@ func TestJobFileArrowsTopBottomAndIndicator(t *testing.T) {
 	m, _ = press(m, "s")
 	if !m.jobVP.off || !strings.Contains(ansi.Strip(Render(m)), "Autoscroll:Off") {
 		t.Error("s must do nothing on a static file")
+	}
+}
+
+func TestJobScrollByRemappedKeys(t *testing.T) {
+	src := baseJobs()
+	var b strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&b, "row %d\n", i)
+	}
+	src.text[".ard/7/worker-engineer.md"] = b.String()
+	m := openedJob(t, 120, 24, src)
+	m, cmd := press(m, "enter")
+	m = jrun(m, cmd)
+	// Move the log scroll actions off the arrow and page keys so the job
+	// page's own actions handle them through jobScrollBy.
+	m = remapped(t, m, map[keymap.Screen]map[string][]string{keymap.ScreenLog: {
+		"scroll_down": {"ctrl+j"}, "scroll_up": {"ctrl+k"},
+		"scroll_page_down": {"ctrl+n"}, "scroll_page_up": {"ctrl+p"},
+	}})
+	top := func(m Model) int { return m.jobVP.top(m.jobSeqs(), fileRows(m.height)) }
+	page := fileRows(24) - 1
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	if top(m) != 2 {
+		t.Fatalf("down x2: %d", top(m))
+	}
+	m, _ = press(m, "up")
+	if top(m) != 1 {
+		t.Fatalf("up: %d", top(m))
+	}
+	m, _ = press(m, "pgdown")
+	if top(m) != 1+page {
+		t.Fatalf("pgdown: %d", top(m))
+	}
+	m, _ = press(m, "pgup")
+	if top(m) != 1 {
+		t.Fatalf("pgup: %d", top(m))
+	}
+	for i := 0; i < 3; i++ {
+		m, _ = press(m, "up")
+	}
+	if top(m) != 0 {
+		t.Errorf("clamp at top: %d", top(m))
+	}
+	for i := 0; i < 50; i++ {
+		m, _ = press(m, "pgdown")
+	}
+	if want := len(m.jobText) - fileRows(24); top(m) != want {
+		t.Errorf("clamp at bottom: %d want %d", top(m), want)
+	}
+	m.jobView = false
+	before := m.jobVP
+	m.jobScrollBy(5)
+	if m.jobVP != before {
+		t.Error("jobScrollBy scrolled outside the file view")
 	}
 }
