@@ -202,15 +202,31 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.nextBlocked(1)
 		case "prev_blocked":
 			m.nextBlocked(-1)
+		case "panel_left":
+			m.detailFocus = focusJobs
+		case "panel_right":
+			m.detailFocus = focusRelated
 		case "move_down":
-			m.detailJobMove(1)
+			if m.detailFocus == focusRelated {
+				m.relatedMove(1)
+			} else {
+				m.detailJobMove(1)
+			}
 		case "move_up":
-			m.detailJobMove(-1)
+			if m.detailFocus == focusRelated {
+				m.relatedMove(-1)
+			} else {
+				m.detailJobMove(-1)
+			}
 		case "page_down":
 			m.detailScrollBy(5)
 		case "page_up":
 			m.detailScrollBy(-5)
 		case "open":
+			if m.detailFocus == focusRelated {
+				m.openSelectedRelated()
+				return m, nil
+			}
 			return m, m.openJob()
 		case "help":
 			m.help = true

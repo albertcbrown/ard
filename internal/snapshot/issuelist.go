@@ -47,6 +47,7 @@ type ClosedIssue struct {
 	StateReason string
 	ClosedAt    time.Time
 	PR          int
+	Blockers    []Blocker
 }
 
 // ClosedIssue returns the cached closed issue n.
@@ -160,7 +161,7 @@ func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time
 			pr = c.PR
 		}
 		closedIssues = append(closedIssues, ClosedIssue{Number: c.Number, Title: c.Title, Body: c.Body, Labels: c.AllLabels,
-			Author: c.Author, StateReason: c.StateReason, ClosedAt: c.ClosedAt, PR: pr})
+			Author: c.Author, StateReason: c.StateReason, ClosedAt: c.ClosedAt, PR: pr, Blockers: c.Blockers})
 		up := c.UpdatedAt
 		if up.IsZero() {
 			up = c.ClosedAt

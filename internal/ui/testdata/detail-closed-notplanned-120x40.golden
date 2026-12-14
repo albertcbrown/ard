@@ -1,4 +1,4 @@
-ard › o/r › #7  Detail layout                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+ard › o/r › #7  Detail layout                          esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked
 closed as not planned · closed 21m 30s ago                                                                              
 ┌─ Jobs & cost ────────────────────────────────────────────────────────┐┌─ Facts ──────────────────────────────────────┐
 │   #   start stage:role      try status  took   cost                  ││ issue  https://github.com/o/r/issues/7       │
@@ -37,4 +37,4 @@ closed as not planned · closed 21m 30s ago
                                                                                                                         
                                                                                                                         
                                                                                                                         
-esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                   
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                

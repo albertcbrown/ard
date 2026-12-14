@@ -1,4 +1,4 @@
-ard › o/r › #2  diff guard hold                                                                      esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (2 of 5)
+ard › o/r › #2  diff guard hold                                                      esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked  (2 of 5)
 ! BLOCKED  diff-guard · 18:28 PST                                                                                                                               
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────────────────────┐
 ┃ Rule      diff-guard: the diff guard held the change                                         ┃│ issue  https://github.com/o/r/issues/2                       │
@@ -42,4 +42,4 @@ ard › o/r › #2  diff guard hold                                             
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                                                           
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                                                        

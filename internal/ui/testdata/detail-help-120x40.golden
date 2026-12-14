@@ -2,15 +2,16 @@
 ║ Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.                           Ard ║
 ║                                                                                                               v0.1.2 ║
 ║ Move                                                                                                                 ║
-║   up/down            select a job                                                                                    ║
+║   left/right            focus Jobs / Related                                                                         ║
+║   up/down            select a row in the focused panel                                                               ║
 ║   pgup/pgdn  ctrl+u/ctrl+d   scroll the text                                                                         ║
-║   j/k                next / previous blocked issue (not the next card, as in view 2)                                 ║
+║   j/k                next / previous blocked issue: replaces the page, no back entry                                 ║
 ║                      does nothing when no issue is blocked                                                           ║
 ║ Look                                                                                                                 ║
-║   enter              open the selected job's page (needs a job)                                                      ║
+║   enter              open the selected job's page, or the selected related issue (a PR or other repo opens the brow… ║
 ║   o                  open the issue in the browser                                                                   ║
 ║   O                  open the pull request in the browser (needs a PR)                                               ║
-║   esc                back to the list                                                                                ║
+║   esc                back one page: the issue you came from, then the list                                           ║
 ║ Change the issue (asks y/N)                                                                                          ║
 ║   h                  needs a person: toggle ard:needs-human                                                          ║
 ║   H                  hold: toggle ard:hold                                                                           ║
@@ -36,5 +37,4 @@
 ║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ║ not-approved: not approved yet -> add ard:approved                                                                   ║
-║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

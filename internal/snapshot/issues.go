@@ -140,7 +140,7 @@ func (c *IssueCache) ReplaceClosed(issues []CachedIssue) {
 	c.closed = map[int]CachedIssue{}
 	for _, is := range issues {
 		if is.Number > 0 {
-			c.closed[is.Number] = prepare(is)
+			c.closed[is.Number] = c.withBlockers(prepare(is))
 		}
 	}
 	if len(c.closed) <= IssueCacheCap {
@@ -207,13 +207,20 @@ func (c *IssueCache) SetBlockers(n int, bs []Blocker) {
 		}
 		c.m[n] = e
 	}
+	if e, ok := c.closed[n]; ok {
+		e.Blockers = bs
+		if len(bs) == 0 {
+			e.Blockers = nil
+		}
+		c.closed[n] = e
+	}
 }
 
-// Remove drops issue n (it was seen closed).
+// Remove drops issue n from the open set (it was seen closed). Its blockers
+// stay known so the closed entry can show them.
 func (c *IssueCache) Remove(n int) {
 	c.mu.Lock()
 	delete(c.m, n)
-	delete(c.deps, n)
 	c.mu.Unlock()
 }
 
