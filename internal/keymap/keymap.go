@@ -1,3 +1,5 @@
+// Package keymap defines the remappable actions of the command center, their
+// default keys and the screen scopes they belong to (Screen, Action).
 package keymap
 
 import (
@@ -10,6 +12,8 @@ import (
 // center. The values are the config vocabulary, so they must stay stable.
 type Screen string
 
+// The Screen constants below name every scope an Action can belong to:
+// ScreenGlobal, then one per screen or sub-mode of the command center.
 const (
 	ScreenGlobal       Screen = "global"
 	ScreenDashboard    Screen = "dashboard"     // view 1
