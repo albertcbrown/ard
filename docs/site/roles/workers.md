@@ -57,7 +57,7 @@ The controller checks the `sha256` against the landed file and holds the change 
 - `ard:worker:<role>` requests the worker once the plan is complete and approved.
 - `ard:review:<role>` is set on the pull request at close-out to request each review.
 - `ard:tests:failed` means the worker could not get the tests green.
-- `ard:needs-human` stops automation when the worker is blocked or the change is held.
+- `ard:needs-human` (see [Labels and issue states](../labels.md)) stops automation when the worker is blocked or the change is held.
 
 ## Starter roles
 

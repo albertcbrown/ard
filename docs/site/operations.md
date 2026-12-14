@@ -62,7 +62,7 @@ The Reaper runs every minute. It marks a job that died or ran over time `ard:exe
 | `clone_failed` | Preparing the worktree failed at git or clone |
 | `usage_limit` | The agent's usage limit is exhausted |
 
-To retry a failed job, remove `ard:executor:failed` from the issue.
+To retry a failed job, remove `ard:executor:failed` from the issue (see [Labels and issue states](labels.md)).
 
 ## Usage limits
 
