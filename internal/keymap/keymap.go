@@ -116,6 +116,7 @@ func buildActionTable() []Action {
 		sc(ScreenIssueList, "sort", "change the sort column", "s"),
 		sc(ScreenIssueList, "sort_reverse", "reverse the sort order", "S"),
 
+		sc(ScreenIssueDetail, "open_pr", "open the pull request in the browser", "O"),
 		sc(ScreenIssueDetail, "next_blocked", "go to the next blocked issue", "j"),
 		sc(ScreenIssueDetail, "prev_blocked", "go to the previous blocked issue", "k"),
 	}

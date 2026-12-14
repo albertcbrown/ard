@@ -343,23 +343,7 @@ func renderDetail(m Model, bodyH int) []string {
 	case hasClosed:
 		lab, author, descBody = cl.Labels, cl.Author, cl.Body
 	}
-	pr := 0
-	switch {
-	case oi != nil:
-		pr = oi.PR
-	case hasClosed:
-		pr = cl.PR
-	}
-	if pr == 0 {
-		for _, j := range jl {
-			if j.PR > 0 {
-				pr = j.PR
-			}
-		}
-	}
-	if pr == 0 && fin != nil {
-		pr = fin.MergedPR
-	}
+	pr := m.detailPR(n)
 	var facts []string
 	facts = append(facts, Trunc("issue  "+IssueURL(m.Repo, n), inner(cw)))
 	if queued != nil && queued.PlanURL != "" {
@@ -740,4 +724,30 @@ func detailBody(s snapshot.Snapshot, n int) string {
 		return c.Body
 	}
 	return ""
+}
+
+// detailPR is the pull request number of issue n: the open issue's PR, the
+// closed cache's, the newest job's, then the merged PR of the finish record.
+func (m Model) detailPR(n int) int {
+	if oi := findOpen(m.snap, n); oi != nil && oi.PR > 0 {
+		return oi.PR
+	}
+	cl, hasClosed := m.snap.ClosedIssue(n)
+	if hasClosed && cl.PR > 0 {
+		return cl.PR
+	}
+	pr := 0
+	for _, j := range detailJobList(m) {
+		if j.PR > 0 {
+			pr = j.PR
+		}
+	}
+	if pr == 0 {
+		for i := range m.snap.Finished {
+			if m.snap.Finished[i].Issue == n {
+				pr = m.snap.Finished[i].MergedPR
+			}
+		}
+	}
+	return pr
 }
