@@ -90,7 +90,3 @@ ard rebuild-state cve
 ```
 
 To rebuild a damaged clone, stop `ard serve`, delete the damaged clone under `~/.ard/`, and start `ard serve` again. Nothing in the clone is the only copy of anything.
-
-## Runbooks
-
-The [Gate 2 runbook](operations/gate-2-runbook.md) is the checklist used to prove the first loop on real issues.

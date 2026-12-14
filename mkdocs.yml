@@ -30,7 +30,6 @@ nav:
       - Reviewers: roles/reviewers.md
   - Operations:
       - operations.md
-      - Gate 2 runbook: operations/gate-2-runbook.md
   - Running on Kubernetes: kubernetes.md
   - The command center:
       - command-center.md

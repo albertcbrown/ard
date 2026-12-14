@@ -1,5 +1,10 @@
 # Gate 2 runbook: first loop proven (#39)
 
+> **Historical.** This is the record of the first Gate 2 run. It is specific to the
+> owner's machine and accounts, and it is not part of the published docs. Its
+> `--loops` example predates later loops (reviewfix, prwatch, janitor, budget,
+> notify, digest, approvals and mirror); run `ard serve --help` for the current list.
+
 Gate 2 proves triage, worker and review on real issues before the merger takes
 over. ard runs live with the local executor on the owner's Mac, and a human
 merges every PR. See [docs/proposal.md: Rollout](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md#rollout).
