@@ -109,7 +109,7 @@ func TestStaleScannerJobsAreFailedNotHeld(t *testing.T) {
 	}}, cleanErr: errors.New("already gone")}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reg := scannerdb.NewRegistry(t.TempDir(), scannerdb.Options{})
-	defer reg.Close()
+	defer func() { _ = reg.Close() }()
 	stores := func(ctx context.Context, name string) (scanner.Store, error) {
 		if name == "lint" {
 			return nil, errors.New("disk gone") // logged; startup goes on

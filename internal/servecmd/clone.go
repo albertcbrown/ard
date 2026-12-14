@@ -77,7 +77,7 @@ func openClone(ctx context.Context, g cloneGit, home string, r github.Repo, remo
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		if err := createClone(ctx, g, p, tmp); err != nil {
-			os.RemoveAll(tmp)
+			_ = os.RemoveAll(tmp)
 			return "", fmt.Errorf("create controller clone %s: %w", p, err)
 		}
 		log.Info("serve.clone_created", "path", p)
