@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
 )
@@ -86,5 +87,38 @@ func TestDisplayTranscriptFixture(t *testing.T) {
 	}
 	if all[10].Text != "Done in 4m 12s · 38 turns · $1.23" {
 		t.Fatalf("footer = %q", all[10].Text)
+	}
+}
+
+func TestDisplayTime(t *testing.T) {
+	a := New(Options{})
+	want := time.Date(2026, 1, 1, 23, 30, 0, 0, time.UTC)
+	for name, line := range map[string]string{
+		"timestamp":  `{"type":"assistant","timestamp":"2026-01-01T23:30:00Z","message":{"content":"hi"}}`,
+		"written_at": `{"type":"assistant","written_at":"2026-01-01T23:30:00Z","message":{"content":"hi"}}`,
+	} {
+		got := a.Display([]byte(line))
+		if len(got) != 1 || !got[0].Time.Equal(want) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	for _, line := range []string{
+		`{"type":"assistant","message":{"content":"hi"}}`,
+		`{"type":"assistant","timestamp":"nonsense","message":{"content":"hi"}}`,
+	} {
+		if got := a.Display([]byte(line)); len(got) != 1 || !got[0].Time.IsZero() {
+			t.Errorf("%s: %+v", line, got)
+		}
+	}
+}
+
+func TestDisplayDoneFields(t *testing.T) {
+	got := New(Options{}).Display([]byte(`{"type":"result","subtype":"success","duration_ms":61000,"num_turns":4,"total_cost_usd":0.42,"result":"ok","usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":30,"cache_creation_input_tokens":5}}`))
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	d := got[0]
+	if d.Status != "success" || d.Turns != 4 || d.DurationMS != 61000 || d.InputTokens != 10 || d.OutputTokens != 20 || d.CacheTokens != 35 || d.CostUSD != 0.42 || d.Result != "ok" {
+		t.Errorf("%+v", d)
 	}
 }

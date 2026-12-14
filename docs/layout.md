@@ -22,6 +22,7 @@ internal/executor/kube/api/       minimal k8s REST types, Client, in-cluster tra
 internal/agent/             Adapter interface, Spec/Result types, Registry (pure: builds argv, parses output)
 internal/agent/claude/      Claude Code adapter (`claude -p`, stream-json parser)
 internal/agent/kimi/        Kimi Code adapter (`kimi -p`, stream-json parser; Docker-only)
+internal/agent/transcript/  pure transcript renderer: groups agent.DisplayLine values into blocks and renders plain text with timestamps (no UI dependencies; the UI styles its blocks)
 internal/modelauth/         picks one model credential per adapter (OAuth token or API key) from the controller env and carries its value to the executor; never logged
 internal/timefmt/           display time zone: resolution (ARD_TIMEZONE, config, system, UTC), formatters, day boundaries
 internal/state/             SQLite controller and scanner state (sqlitex, scannerdb)

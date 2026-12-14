@@ -26,7 +26,9 @@ const (
 )
 
 // DisplayLine is one human-readable line of agent output. Text is the full
-// text; the UI wraps it. Stream-json carries no time, so Time is usually zero.
+// text; the UI wraps it. Claude events carry timestamp or written_at, which
+// become Time. Kimi events carry none, so Time is zero there and the transcript
+// renderer lets the line inherit the last known time.
 type DisplayLine struct {
 	Kind LineKind
 	Time time.Time
@@ -38,6 +40,17 @@ type DisplayLine struct {
 	Detail string // KindTool: for Edit/Write, such as "Wrote 42 lines" or "+12 −3"
 	Body   string // KindResult, KindError: the full result text
 	Tokens int    // KindThinking: output tokens, 0 when unknown
+
+	// KindDone footer details; all optional, zero when unknown. Text stays
+	// the one-line footer the UI shows.
+	Status       string
+	Turns        int
+	DurationMS   int64
+	InputTokens  int
+	OutputTokens int
+	CacheTokens  int
+	CostUSD      float64
+	Result       string
 }
 
 // Displayer turns one raw stream-json line into display lines. It is pure.
