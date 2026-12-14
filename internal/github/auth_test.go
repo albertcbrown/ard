@@ -124,7 +124,7 @@ func TestTokenAuthTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got != "Bearer tok" {
 		t.Errorf("Authorization = %q", got)
 	}
@@ -145,7 +145,7 @@ func newAppStub(t *testing.T, installID int64) *appStub {
 		s.mints.Add(1)
 		s.jwtSeen.Store(strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && strings.Count(r.Header.Get("Authorization"), ".") == 2)
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprintf(w, `{"token":"inst-token","expires_at":%q}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+		_, _ = fmt.Fprintf(w, `{"token":"inst-token","expires_at":%q}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
 	})
 	mux.HandleFunc("/repos/o/r/installation", func(w http.ResponseWriter, r *http.Request) {
 		s.discovers.Add(1)
@@ -153,7 +153,7 @@ func newAppStub(t *testing.T, installID int64) *appStub {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		fmt.Fprintf(w, `{"id":%d}`, installID)
+		_, _ = fmt.Fprintf(w, `{"id":%d}`, installID)
 	})
 	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) { s.apiAuth.Store(r.Header.Get("Authorization")) })
 	s.Server = httptest.NewServer(mux)
@@ -178,7 +178,7 @@ func TestAppAuthMintsAndCachesToken(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	if got := stub.apiAuth.Load(); got != "token inst-token" {
 		t.Errorf("api Authorization = %v", got)
@@ -243,7 +243,7 @@ func TestAppAuthDiscoveryRedirectIsRepoMoved(t *testing.T) {
 	})
 	mux.HandleFunc("/repositories/7/installation", func(w http.ResponseWriter, r *http.Request) {
 		targetHits.Add(1)
-		fmt.Fprint(w, `{"id":1}`)
+		_, _ = fmt.Fprint(w, `{"id":1}`)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

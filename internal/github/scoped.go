@@ -103,7 +103,7 @@ func (a *AppAuth) MintReadToken(ctx context.Context, repos []Repo) (ScopedToken,
 	if err != nil {
 		return ScopedToken{}, fmt.Errorf("github: mint scoped token: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	switch resp.StatusCode {
 	case http.StatusCreated:
@@ -136,7 +136,7 @@ func (a *AppAuth) RevokeToken(ctx context.Context, tok string) error {
 	if err != nil {
 		return fmt.Errorf("github: revoke token: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	switch resp.StatusCode {
 	case http.StatusNoContent, http.StatusUnauthorized:
