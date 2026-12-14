@@ -18,6 +18,98 @@ type logViewport struct {
 	set bool   // the anchor was taken; off without it means the top
 	seq uint64 // entry sequence number of the top line
 	sub int    // line offset inside that entry
+	// hoff is the horizontal offset in cells; it applies only while lines are cut.
+	hoff int
+}
+
+// wrapMode is the session-wide line wrap preference of the log views.
+type wrapMode uint8
+
+const (
+	wrapMixed wrapMode = iota // thinking and text wrap, every other line is cut
+	wrapOn                    // every line wraps
+	wrapOff                   // every line is cut; left and right scroll sideways
+)
+
+// defaultWrap is the mode a session starts in.
+const defaultWrap = wrapMixed
+
+// logPrefs holds the preferences the three log views share for the session.
+type logPrefs struct{ wrap wrapMode }
+
+// wraps reports whether a line wraps; mixedWrap is the line's own default.
+func (p logPrefs) wraps(mixedWrap bool) bool {
+	switch p.wrap {
+	case wrapOn:
+		return true
+	case wrapOff:
+		return false
+	}
+	return mixedWrap
+}
+
+// toggleWrap is the w key: the mix goes to on, then on and off alternate.
+func (p *logPrefs) toggleWrap() {
+	if p.wrap == wrapOn {
+		p.wrap = wrapOff
+	} else {
+		p.wrap = wrapOn
+	}
+}
+
+// hStep is the sideways scroll step in cells.
+const hStep = 8
+
+// scrollX moves the horizontal offset by d cells within 0..maxW.
+func (v *logViewport) scrollX(d, maxW int) {
+	v.hoff = min(max(v.hoff+d, 0), max(maxW, 0))
+}
+
+func (v *logViewport) resetX() { v.hoff = 0 }
+
+// cutPad returns the cells off..off+w of the cleaned text s. A wide rune cut
+// in half at either edge becomes a space so columns stay aligned.
+func cutPad(s string, off, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	off = max(off, 0)
+	end := off + w
+	var b strings.Builder
+	pos := 0
+	for _, r := range s {
+		rw := ansi.StringWidth(string(r))
+		if rw == 0 { // a combining mark follows its base
+			if pos > off && pos <= end {
+				b.WriteRune(r)
+			}
+			continue
+		}
+		start := pos
+		pos += rw
+		switch {
+		case pos <= off:
+		case start >= end:
+			return b.String()
+		case start < off:
+			b.WriteString(strings.Repeat(" ", pos-off))
+		case pos > end:
+			b.WriteString(strings.Repeat(" ", end-start))
+			return b.String()
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// maxTextW is the width of the widest line of ss.
+func maxTextW(ss []string) int {
+	n := 0
+	for _, s := range ss {
+		n = max(n, ansi.StringWidth(Clean(s)))
+	}
+	return n
 }
 
 // anchorIndex resolves the anchor to a line index in seqs.
@@ -120,8 +212,8 @@ func (v *logViewport) handle(act string, seqs []uint64, rows int, grows bool) bo
 }
 
 // indicator is the k9s-style state line. Items that are off are dim.
-// FullScreen and Wrap are always off until their parts land.
-func (v logViewport) indicator(grows bool, w int) string {
+// FullScreen is always off until its part lands.
+func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 	item := func(name string, on bool) string {
 		s, state := name+":", "Off"
 		if on {
@@ -129,7 +221,11 @@ func (v logViewport) indicator(grows bool, w int) string {
 		}
 		return dimStyle.Render(s + state)
 	}
-	out := strings.Join([]string{item("Autoscroll", grows && !v.off), item("FullScreen", false), item("Wrap", false)}, "  ")
+	wrap := item("Wrap", p.wrap == wrapOn)
+	if p.wrap == wrapMixed {
+		wrap = dimStyle.Render("Wrap:Mixed")
+	}
+	out := strings.Join([]string{item("Autoscroll", grows && !v.off), item("FullScreen", false), wrap}, "  ")
 	return ansi.Truncate(out, max(w, 0), "")
 }
 
@@ -137,7 +233,7 @@ func (v logViewport) indicator(grows bool, w int) string {
 func (m Model) logAct(key string) string {
 	a := m.act(keymap.ScreenLog, key)
 	switch a {
-	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down":
+	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "scroll_left", "scroll_right":
 		return a
 	}
 	return ""
@@ -188,4 +284,54 @@ func seqRange(n int) []uint64 {
 		out[i] = uint64(i + 1)
 	}
 	return out
+}
+
+// hoffFor is the horizontal offset in effect: none while every line wraps.
+func (m Model) hoffFor(v logViewport) int {
+	if m.logPrefs.wrap == wrapOn {
+		return 0
+	}
+	return v.hoff
+}
+
+// wrapAct applies the wrap and sideways actions to the view's viewport; maxW
+// is the width of its widest line. It reports whether act was one of them.
+func (m *Model) wrapAct(act string, v *logViewport, maxW func() int) bool {
+	switch act {
+	case "wrap":
+		m.logPrefs.toggleWrap()
+	case "scroll_left":
+		if m.logPrefs.wrap != wrapOn {
+			v.scrollX(-hStep, 0+maxW())
+		}
+	case "scroll_right":
+		if m.logPrefs.wrap != wrapOn {
+			v.scrollX(hStep, maxW()-1)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// wrapPlain wraps each plain line to w cells, repeating its seq on the
+// continuation lines. Text is cleaned first.
+func wrapPlain(lines []string, seqs []uint64, w int) ([]string, []uint64) {
+	var out []string
+	var oseq []uint64
+	for i, l := range lines {
+		for _, p := range strings.Split(ansi.Wrap(Clean(l), max(w, 1), ""), "\n") {
+			out, oseq = append(out, p), append(oseq, seqs[i])
+		}
+	}
+	return out, oseq
+}
+
+// sideLine cuts a plain line to w cells at the viewport offset; at offset 0
+// it is Trunc, as before.
+func sideLine(l string, hoff, w int) string {
+	if hoff <= 0 {
+		return Trunc(l, w)
+	}
+	return cutPad(Clean(l), hoff, w)
 }

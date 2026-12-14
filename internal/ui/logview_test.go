@@ -61,7 +61,7 @@ func TestViewportFollowAndScroll(t *testing.T) {
 	if f.top(seqs, rows) != 40 || !f.off {
 		t.Fatal("G on a static file goes to the bottom")
 	}
-	if strings.Contains(ansi.Strip(f.indicator(false, 80)), "Autoscroll:On") {
+	if strings.Contains(ansi.Strip(f.indicator(false, logPrefs{}, 80)), "Autoscroll:On") {
 		t.Fatal("a static file shows autoscroll off")
 	}
 }
@@ -192,14 +192,14 @@ func TestLogTabAnchoredAcrossTrimAndMerge(t *testing.T) {
 
 func TestIndicatorDimWhenOff(t *testing.T) {
 	var v logViewport
-	if got := ansi.Strip(v.indicator(true, 80)); got != "Autoscroll:On  FullScreen:Off  Wrap:Off" {
+	if got := ansi.Strip(v.indicator(true, logPrefs{}, 80)); got != "Autoscroll:On  FullScreen:Off  Wrap:Mixed" {
 		t.Errorf("indicator = %q", got)
 	}
 	v.off = true
-	if got := ansi.Strip(v.indicator(true, 80)); got != "Autoscroll:Off  FullScreen:Off  Wrap:Off" {
+	if got := ansi.Strip(v.indicator(true, logPrefs{}, 80)); got != "Autoscroll:Off  FullScreen:Off  Wrap:Mixed" {
 		t.Errorf("indicator = %q", got)
 	}
-	if got := ansi.StringWidth(v.indicator(true, 12)); got > 12 {
+	if got := ansi.StringWidth(v.indicator(true, logPrefs{}, 12)); got > 12 {
 		t.Errorf("indicator not truncated: %d", got)
 	}
 }

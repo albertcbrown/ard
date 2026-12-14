@@ -17,7 +17,7 @@ ok  18:28 PST  today $0.00
 ╔═ #643  lint: errcheck in internal/limits ════════════════════════════════════════════════════════════════════════════╗
 ║  Why   Plan   Jobs  [ Log ]  Labels                                                                                  ║
 ║ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ║
-║ live · parsed                                                                Autoscroll:On  FullScreen:Off  Wrap:Off ║
+║ live · parsed                                                              Autoscroll:On  FullScreen:Off  Wrap:Mixed ║
 ║ 18:27:04  ● claim     issue=643 role=engineer                                                                        ║
 ║ 18:28:04  ▸ thinking  The test failure is in fit(); the golden was recorded before the layout change, so the         ║
 ║                       expected widths no longer match what the renderer produces.                                    ║

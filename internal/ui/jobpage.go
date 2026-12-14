@@ -177,6 +177,9 @@ func (m *Model) onFileLoaded(msg fileLoadedMsg) {
 func (m Model) jobKey(key string) (Model, tea.Cmd) {
 	if m.jobView {
 		if a := m.logAct(key); a != "" {
+			if m.wrapAct(a, &m.jobVP, m.jobMaxW) {
+				return m, nil
+			}
 			seqs := m.jobSeqs()
 			m.jobVP.handle(a, seqs, fileRows(m.height), m.jobGrows())
 			return m, nil
@@ -393,8 +396,13 @@ func fileView(m Model, g glyphs, bodyH int) []string {
 	scroll := m.jobVP.top(seqs, rows)
 	end := min(scroll+rows, len(lines))
 	var in []string
+	live := m.jobIsLog() && m.jobLive // live lines were cut when rendered
 	for _, l := range lines[scroll:end] {
-		in = append(in, Trunc(l, w-4))
+		if live {
+			in = append(in, Trunc(l, w-4))
+		} else {
+			in = append(in, sideLine(l, m.hoffFor(m.jobVP), w-4))
+		}
 	}
 	for len(in) < rows {
 		in = append(in, "")
@@ -406,7 +414,7 @@ func fileView(m Model, g glyphs, bodyH int) []string {
 	if lm := jobLogMarker(m); lm != "" {
 		marker = lm + "  " + marker
 	}
-	in = append(in, markerRow(marker, m.jobVP.indicator(m.jobGrows(), w-4), w-4))
+	in = append(in, markerRow(marker, m.jobVP.indicator(m.jobGrows(), m.logPrefs, w-4), w-4))
 	title := ""
 	if m.jobFile < len(m.jobFiles) {
 		f := m.jobFiles[m.jobFile]
@@ -561,7 +569,21 @@ func (m Model) jobLines(w int) ([]string, []uint64) {
 	} else {
 		lines = m.jobBody()
 	}
+	if m.logPrefs.wrap == wrapOn {
+		return wrapPlain(lines, seqRange(len(lines)), w)
+	}
 	return lines, seqRange(len(lines))
+}
+
+// jobMaxW is the width of the widest line of the open file.
+func (m Model) jobMaxW() int {
+	if m.jobIsLog() && m.jobLive {
+		return maxItemsW(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii))
+	}
+	if m.jobIsLog() {
+		return max(maxTextW(promptHeader(m)), maxTextW(m.jobBody()))
+	}
+	return maxTextW(m.jobBody())
 }
 
 // jobLinesKey is what the live log's rendered lines depend on.
@@ -570,7 +592,7 @@ func (m Model) jobLinesKey(w int) string {
 	if k := len(m.jobLog.entries); k > 0 {
 		first, last = m.jobLog.entries[0].Seq, m.jobLog.entries[k-1].Seq
 	}
-	return fmt.Sprint("job|", m.jobID, "|", w, "|", m.jobLogRaw, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
+	return fmt.Sprint("job|", "|", m.jobID, "|", w, "|", m.logPrefs.wrap, "|", m.hoffFor(m.jobVP), "|", m.jobLogRaw, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
 		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 }
 
@@ -599,7 +621,7 @@ func (m Model) jobLogBody(w int) ([]string, []uint64) {
 	if one != nil {
 		return one, seqRange(1)
 	}
-	return renderLogItems(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii), m.jobLog.trimmed, w)
+	return renderLogItems(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii), m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP))
 }
 
 // jobLogMarker is the state line of the log view.

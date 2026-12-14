@@ -121,6 +121,9 @@ func buildActionTable() []Action {
 		sc(ScreenLog, "scroll_down", "scroll the log down a line", "down"),
 		sc(ScreenLog, "scroll_page_up", "scroll the log up a page", "pgup", "ctrl+u"),
 		sc(ScreenLog, "scroll_page_down", "scroll the log down a page", "pgdown", "ctrl+d"),
+		sc(ScreenLog, "wrap", "toggle line wrap", "w"),
+		sc(ScreenLog, "scroll_left", "scroll the log left (wrap off)", "left"),
+		sc(ScreenLog, "scroll_right", "scroll the log right (wrap off)", "right"),
 
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),

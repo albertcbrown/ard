@@ -869,7 +869,7 @@ func TestJobPageHelpGroups(t *testing.T) {
 		t.Errorf("groups = %s", got)
 	}
 	lines := helpLines(viewJobPage)
-	for _, k := range []string{"a", "h", "H", "t", "n", "o", "w", "R", "c", "p", "[", "]", "1-6", "tab", "+/-"} {
+	for _, k := range []string{"a", "h", "H", "t", "n", "o", "R", "c", "p", "[", "]", "1-6", "tab", "+/-"} {
 		if helpListsKey(lines, k) {
 			t.Errorf("job help lists %q, which does nothing here", k)
 		}

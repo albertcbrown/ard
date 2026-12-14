@@ -23,7 +23,7 @@ var helpText = []string{
 	"  j/k  down/up      move selection (1: box; 5: Do next)",
 	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
 	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
-	"  Log tab           view 3: v raw/parsed, s autoscroll, up/down/pgup/pgdn scroll, g/G top/bottom; the job page and scanner log too",
+	"  Log tab           view 3: v raw/parsed, s autoscroll, up/down/pgup/pgdn scroll, g/G top/bottom, w wrap, left/right scroll sideways (wrap off); the job page and scanner log too",
 	"  esc               close help; back to the list; collapse the card (detail: up/down row, left/right panel, enter open, pgup/pgdn text)",
 	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
 	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
@@ -308,6 +308,7 @@ func masterDetailHelp() []helpSection {
 			"  {open_browser:15}open the issue in the browser (needs an issue)",
 			"  Log tab:  {raw_log}  raw / parsed     up/down  {paging}  scroll",
 			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
+			"            {wrap}  line wrap on/off      left/right  scroll sideways (wrap off)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
@@ -319,7 +320,7 @@ func masterDetailHelp() []helpSection {
 		{Title: "Other", Rows: []string{
 			"  {config:3}config      {pause}  pause / unpause      {slot_up} / {slot_down}  job slots",
 			"  {redraw+:11}redraw     {quit}  quit (asks)     ctrl+c  stop now     ?  close",
-			"  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);",
+			"  Unlike view 2: esc does nothing here, and left/right only scroll the Log tab sideways (tabs are [ and ]);",
 			"  n, R and w work in other views only.",
 		}},
 	}
@@ -411,6 +412,7 @@ func scannerHelp() []helpSection {
 			"  {move_down}/{move_up}  down/up   previous / next run (run list only)",
 			"  up/down  {paging}   scroll the log (log only);  {scroll_top+}  top,  {scroll_bottom+}  bottom",
 			"  {autoscroll}   toggle autoscroll (log only); scrolling up turns it off",
+			"  {wrap}   toggle line wrap (log only);  left/right  scroll sideways (wrap off)",
 		}},
 		{Title: "Look", Rows: []string{
 			"  {open:15}read the selected run's log, read-only (needs a run)",
@@ -466,6 +468,7 @@ func jobPageHelp() []helpSection {
 			"                     unlike view 2, it does not open the issue",
 			"  {follow:19}bottom of the file; resume autoscroll on a running job's live log",
 			"  {autoscroll:19}toggle autoscroll (a running job's live log)",
+			"  {wrap:19}toggle line wrap;  left/right  scroll sideways (wrap off)",
 			"  {raw_log:19}toggle the raw log lines (live log)",
 			"  {toggle_prompt:19}collapse or expand the prompt at the top of the log",
 			"  esc                back: file to list, list to the issue detail",

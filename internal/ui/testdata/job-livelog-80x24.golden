@@ -19,6 +19,6 @@ file log (read-only)
 │  00:00:00  ▸ text      tail line 2                                           │
 │  00:00:00  ▸ text      tail line 3                                           │
 │                                                                              │
-│ live · parsed                        Autoscroll:On  FullScreen:Off  Wrap:Off │
+│ live · parsed                      Autoscroll:On  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  pgup/pgdn scroll  s autoscroll  v raw  i prompt  ? all keys  q quit   

@@ -11,6 +11,7 @@
 ║   o              open the issue in the browser (needs an issue)                                                      ║
 ║   Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll                                            ║
 ║             s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top           ║
+║             w  line wrap on/off      left/right  scroll sideways (wrap off)                                          ║
 ║ Change the issue (asks y/N)                                                                                          ║
 ║   h              needs a person: toggle ard:needs-human (needs an issue)                                             ║
 ║   H              hold: toggle ard:hold (needs an issue)                                                              ║
@@ -19,7 +20,7 @@
 ║ Other                                                                                                                ║
 ║   c  config      p  pause / unpause      + / -  job slots                                                            ║
 ║   r  ctrl+l  redraw     q  quit (asks)     ctrl+c  stop now     ?  close                                             ║
-║   Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);                                              ║
+║   Unlike view 2: esc does nothing here, and left/right only scroll the Log tab sideways (tabs are [ and ]);          ║
 ║   n, R and w work in other views only.                                                                               ║
 ║                                                                                                                      ║
 ║ Blocking reasons                                                                                                     ║
