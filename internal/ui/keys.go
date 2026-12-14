@@ -11,6 +11,7 @@ import (
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
 // IssueURL is the browser URL of issue n; it is built from the integer only.
@@ -40,7 +41,7 @@ func PRURL(repo string, n int) string {
 // openURL opens url in the browser and tells the user how it went.
 func (m *Model) openURL(n int, url string) {
 	if err := m.open(url); err != nil {
-		m.setToast("could not open the browser: " + Clean(err.Error()))
+		m.setToast("could not open the browser: " + Clean(url))
 		return
 	}
 	m.setToast(fmt.Sprintf("opened #%d in the browser", n))
@@ -183,9 +184,19 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.retryKey(m.detailIssue)
 		case "back":
 			m.closeDetail()
+		case "approve":
+			m.approveKey(m.detailIssue)
 		case "open_browser":
 			if m.open != nil {
-				_ = m.open(IssueURL(m.Repo, m.detailIssue))
+				m.openURL(m.detailIssue, IssueURL(m.Repo, m.detailIssue))
+			}
+		case "open_pr":
+			if m.open != nil {
+				if pr := m.detailPR(m.detailIssue); pr > 0 {
+					m.openURL(pr, PRURL(m.Repo, pr))
+				} else {
+					m.setToast(fmt.Sprintf("#%d has no pull request", m.detailIssue))
+				}
 			}
 		case "next_blocked":
 			m.nextBlocked(1)
@@ -284,16 +295,7 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "retry":
 		m.retryKey(m.selectedIssue())
 	case "approve":
-		if n := m.selectedIssue(); m.approve != nil && n > 0 {
-			for _, q := range m.snap.Queue {
-				if q.Issue == n && n > 0 {
-					q := q
-					m.confirmApprove = &q
-					m.status = ""
-					break
-				}
-			}
-		}
+		m.approveKey(m.selectedIssue())
 	case "help":
 		m.help = !m.help
 	case "config":
@@ -329,10 +331,67 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// issueClosed reports whether the snapshot knows issue n only as closed: it is
+// not open and not in the approval queue (the rule the detail page uses),
+// and known as closed from the closed cache, the issue list or a finish record.
+func issueClosed(s snapshot.Snapshot, n int) bool {
+	if findOpen(s, n) != nil {
+		return false
+	}
+	known := false
+	if _, ok := s.ClosedIssue(n); ok {
+		known = true
+	}
+	for _, l := range s.IssueList {
+		if l.Number == n && l.Closed {
+			known = true
+		}
+	}
+	for _, f := range s.Finished {
+		if f.Issue == n {
+			known = true
+		}
+	}
+	if !known {
+		return false // no data at all: keep today's behaviour
+	}
+	for _, q := range s.Queue {
+		if q.Issue == n {
+			return false
+		}
+	}
+	return true
+}
+
+// refuseClosed toasts and returns true when issue n is closed.
+func (m *Model) refuseClosed(n int) bool {
+	if !issueClosed(m.snap, n) {
+		return false
+	}
+	m.setToast(fmt.Sprintf("#%d is closed", n))
+	return true
+}
+
+// approveKey opens the approve prompt for issue n when a plan waits for it.
+func (m *Model) approveKey(n int) {
+	if m.approve == nil || n <= 0 || m.refuseClosed(n) {
+		return
+	}
+	for _, q := range m.snap.Queue {
+		if q.Issue == n {
+			q := q
+			m.confirmApprove = &q
+			m.status = ""
+			return
+		}
+	}
+	m.setToast(fmt.Sprintf("#%d has no plan waiting for approval", n))
+}
+
 // holdKey opens the hold or release prompt for issue n and label: release
 // when the issue carries the label, hold when it does not.
 func (m *Model) holdKey(n int, label string) {
-	if m.hold == nil || n <= 0 {
+	if m.hold == nil || n <= 0 || m.refuseClosed(n) {
 		return
 	}
 	release := false
@@ -350,7 +409,7 @@ func (m *Model) holdKey(n int, label string) {
 // retryKey opens the retry prompt for a failed issue n. On an issue that has
 // not failed it only toasts.
 func (m *Model) retryKey(n int) {
-	if m.hold == nil || n <= 0 {
+	if m.hold == nil || n <= 0 || m.refuseClosed(n) {
 		return
 	}
 	failed := false

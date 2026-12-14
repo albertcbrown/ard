@@ -182,7 +182,7 @@ func TestStagesOpenPR(t *testing.T) {
 	}
 	err = fmt.Errorf("no opener")
 	m, _ = press(m, "o")
-	if m.toast != "could not open the browser: no opener" {
+	if m.toast != "could not open the browser: https://github.com/o/r/issues/659" {
 		t.Fatalf("toast %q", m.toast)
 	}
 }
@@ -1207,7 +1207,7 @@ func TestDetailHelpGroups(t *testing.T) {
 		t.Errorf("groups = %s", got)
 	}
 	lines := helpLines(viewDetail)
-	for _, k := range []string{"a", "n", "R", "w", "p", "1-6", "tab", "+/-", "[", "]"} {
+	for _, k := range []string{"n", "R", "w", "p", "1-6", "tab", "+/-", "[", "]"} {
 		if helpListsKey(lines, k) {
 			t.Errorf("detail help lists %q, which does nothing here", k)
 		}
@@ -1223,6 +1223,7 @@ func detailKeyModel(opened *int) Model {
 	oi.Body = strings.Repeat("a long line of the description\n", 200)
 	oi.Timeline = append(oi.Timeline, oi.Timeline[0], oi.Timeline[0])
 	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
+	m = m.WithApprove(func(int) (string, error) { return "ok", nil })
 	m.jobs = baseJobs()
 	m.open = func(string) error { *opened++; return nil }
 	return m
