@@ -74,7 +74,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close state: %v", err)
+		}
+	})
 	e.st = st
 	return e
 }
@@ -265,7 +269,11 @@ func TestDryRunWritesLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dr.Close()
+	defer func() {
+		if err := dr.Close(); err != nil {
+			t.Errorf("close dry run: %v", err)
+		}
+	}()
 	e.issue = -1
 	e.g.denied, e.g.sum = true, sum(80, "r1")
 	l := e.loopWith(dr)
