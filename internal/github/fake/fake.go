@@ -847,7 +847,8 @@ func (f *Fake) ListPRsETag(ctx context.Context, etag string) (github.PRList, err
 		}
 		pr := it.copyPR()
 		pr.MergedBy = ""
-		fmt.Fprintf(h, "%d|%s|%d|%t|%v|%s\n", pr.Number, pr.HeadSHA, it.issue.UpdatedAt.UnixNano(), pr.Draft, pr.Labels, pr.Title)
+		// Hash writes never fail.
+		_, _ = fmt.Fprintf(h, "%d|%s|%d|%t|%v|%s\n", pr.Number, pr.HeadSHA, it.issue.UpdatedAt.UnixNano(), pr.Draft, pr.Labels, pr.Title)
 		out.PRs = append(out.PRs, pr)
 	}
 	out.ETag = fmt.Sprintf("\"%x\"", h.Sum(nil)[:8])
@@ -882,7 +883,7 @@ func (f *Fake) ListIssuesDelta(ctx context.Context, since time.Time, etag string
 	})
 	h := sha256.New()
 	for _, is := range out.Issues {
-		fmt.Fprintf(h, "%d|%s|%d|%v|%s\n", is.Number, is.State, is.UpdatedAt.UnixNano(), is.Labels, is.Title)
+		_, _ = fmt.Fprintf(h, "%d|%s|%d|%v|%s\n", is.Number, is.State, is.UpdatedAt.UnixNano(), is.Labels, is.Title)
 	}
 	out.ETag = fmt.Sprintf("\"%x\"", h.Sum(nil)[:8])
 	if etag == out.ETag {
