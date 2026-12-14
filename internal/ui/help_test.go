@@ -1231,7 +1231,7 @@ func detailKeyModel(opened *int) Model {
 
 func detailEffect(m Model, opened int) string {
 	return fmt.Sprint(m.detail, m.detailIssue, m.detailJob, m.detailScroll, m.jobPage, m.confirmHold != nil,
-		m.confirmQuit, m.help, m.cfgScreen, m.toast, m.status, m.view, m.confirmApprove != nil, m.confirmRunNow != nil, opened)
+		m.confirmQuit, m.help, m.cfgScreen, m.toast, m.status, m.view, m.confirmApprove != nil, m.confirmRunNow != nil, opened, m.detailFocus)
 }
 
 func TestDetailKeyConsistency(t *testing.T) {
@@ -1252,6 +1252,9 @@ func TestDetailKeyConsistency(t *testing.T) {
 		var opened int
 		m := detailKeyModel(&opened)
 		m.detailJob, m.detailScroll = 1, 10 // so every direction can move
+		if k == "left" {
+			m.detailFocus = focusRelated // so the focus can move
+		}
 		before := detailEffect(m, opened)
 		next, cmd := m.handleKey(jkeyMsg(k))
 		effect := detailEffect(next, opened) != before || cmd != nil

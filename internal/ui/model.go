@@ -62,7 +62,14 @@ type Model struct {
 	detailJobs     []IssueJob          // every job of detailIssue, oldest first; nil until loaded
 	detailJobsFor  int                 // issue detailJobs was requested for; 0 when none
 	detailJobsErr  string
-	back           struct{ view, selected int }
+	backStack      []backEntry // pages esc returns to, newest last
+
+	related          RelatedSource // Related panel data; nil keeps the snapshot's blockers and PR
+	detailRelated    *Related      // nil until loaded
+	detailRelatedFor int           // issue the related rows were requested for; 0 when none
+	detailRelatedErr string
+	relatedSel       int // selected Related row
+	detailFocus      int // focusJobs or focusRelated
 
 	jobs          JobSource // job page data; nil keeps enter inert
 	jobPage       bool      // the job page is open
@@ -362,13 +369,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case issueJobsLoadedMsg:
 		m.onIssueJobsLoaded(msg)
+	case relatedLoadedMsg:
+		m.onRelatedLoaded(msg)
 	case tea.KeyPressMsg:
 		nm, cmd := m.handleKey(msg)
 		nm, load := nm.loadDetailJobs()
-		if load == nil {
-			return nm, cmd
-		}
-		return nm, tea.Batch(cmd, load)
+		nm, loadRel := nm.loadDetailRelated()
+		return nm, tea.Batch(cmd, load, loadRel)
 	}
 	return m, nil
 }

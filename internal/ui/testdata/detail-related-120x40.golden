@@ -1,0 +1,40 @@
+ard › o/r › #1  needs human                  esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked  (1 of 5)
+! BLOCKED  needs-human · 18:28 PST                                                                                      
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────┐
+┃ Rule      needs-human: ard gave up and needs a person                ┃│ issue  https://github.com/o/r/issues/1       │
+┃ Held      close-out done failed gave up: the tests need a database   ┃│ by - · no PR                                 │
+┃ Needs     The worker asked for a human.                              ┃│ labels ard:needs-human  ard:approved         │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ totals $1.23 · 1 jobs: 1 worker              │
+╔═ What you should do ═════════════════════════════════════════════════╗└──────────────────────────────────────────────┘
+║ 1  answer on the issue, then remove ard:needs-human                  ║┌─ Description ────────────────────────────────┐
+║ 2  ard picks it up at its next tick.                                 ║│ no description                               │
+║                                                                      ║└──────────────────────────────────────────────┘
+║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:4… ║                                                
+╚══════════════════════════════════════════════════════════════════════╝                                                
+┌─ Jobs & cost ─────────────────────────────── lifetime $1.23 (total) ─┐                                                
+│   #   start stage:role      try status  took   cost                  │                                                
+│   1   -     worker:engineer 1   failed  -      $1.23                 │                                                
+│ lifetime $1.23 (total) · this session (all issues) $2.50             │                                                
+└──────────────────────────────────────────────────────────────────────┘                                                
+┌─ Related ────────────────────────────────────────────────────────────┐                                                
+│   blocked by #12         open  open blocker                          │                                                
+│ ▸ blocked by #9          closed (completed)  closed blocker          │                                                
+│   blocked by acme/lib#4  open  cross-repo blocker                    │                                                
+│   blocking   #20         open  blocked by this                       │                                                
+│   parent     #3          open  the parent                            │                                                
+│   sub-issue  #31         open  a sub-issue                           │                                                
+│   PR         PR#31                                                   │                                                
+└──────────────────────────────────────────────────────────────────────┘                                                
+┌─ What ard said ──────────────────────────────────────────────────────┐                                                
+│ ┊ close-out done: failed                                             │                                                
+│ ┊ gave up: the tests need a database                                 │                                                
+│ ┊ ard gave up and needs a person                                     │                                                
+│                                                                      │                                                
+│ Written by ard.                                                      │                                                
+└──────────────────────────────────────────────────────────────────────┘                                                
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                

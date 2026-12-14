@@ -1,4 +1,4 @@
-ard › o/r › #3  review failed                                                                        esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (3 of 5)
+ard › o/r › #3  review failed                                                        esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked  (3 of 5)
 ! BLOCKED  review failed · 18:28 PST                                                                                                                            
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────────────────────┐
 ┃ Rule      review failed: The eng-review job failed before a verdict.                         ┃│ issue  https://github.com/o/r/issues/3                       │
@@ -42,4 +42,4 @@ ard › o/r › #3  review failed                                               
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                                                           
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                                                        

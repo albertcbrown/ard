@@ -74,6 +74,8 @@ type state struct {
 	vars         map[string]string
 	blocked      map[int][]github.IssueRef
 	blockedCalls map[int]int
+	deps         map[string]map[int][]github.IssueRef // kind (blocking, parent, sub) -> n -> refs
+	depCalls     map[string]map[int]int
 }
 
 // Fake implements github.Client. Methods on the value returned by As attribute
@@ -107,6 +109,8 @@ func New(opts ...Option) *Fake {
 		vars:         map[string]string{},
 		blocked:      map[int][]github.IssueRef{},
 		blockedCalls: map[int]int{},
+		deps:         map[string]map[int][]github.IssueRef{},
+		depCalls:     map[string]map[int]int{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -660,9 +664,98 @@ func (f *Fake) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) 
 	for i, r := range out {
 		if it, ok := f.s.items[r.Number]; ok && r.Repo == "" {
 			out[i].State, out[i].StateReason = it.issue.State, it.issue.StateReason
+			out[i].Title = it.issue.Title
 		}
 	}
 	return out, nil
+}
+
+// SetBlocking sets the issues that n blocks.
+func (f *Fake) SetBlocking(n int, refs ...github.IssueRef) { f.setDeps("blocking", n, refs) }
+
+// SetParent sets the parent of n; no argument clears it.
+func (f *Fake) SetParent(n int, parent ...github.IssueRef) { f.setDeps("parent", n, parent) }
+
+// SetSubIssues sets the sub-issues of n.
+func (f *Fake) SetSubIssues(n int, refs ...github.IssueRef) { f.setDeps("sub", n, refs) }
+
+// BlockingCalls reports how many times Blocking was called for n.
+func (f *Fake) BlockingCalls(n int) int { return f.depCallCount("blocking", n) }
+
+// ParentCalls reports how many times ParentIssue was called for n.
+func (f *Fake) ParentCalls(n int) int { return f.depCallCount("parent", n) }
+
+// SubIssuesCalls reports how many times SubIssues was called for n.
+func (f *Fake) SubIssuesCalls(n int) int { return f.depCallCount("sub", n) }
+
+func (f *Fake) setDeps(kind string, n int, refs []github.IssueRef) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	if f.s.deps[kind] == nil {
+		f.s.deps[kind] = map[int][]github.IssueRef{}
+	}
+	f.s.deps[kind][n] = append([]github.IssueRef(nil), refs...)
+}
+
+func (f *Fake) depCallCount(kind string, n int) int {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	return f.s.depCalls[kind][n]
+}
+
+// readDeps returns the refs set for kind and n with live state and title for
+// same-repository issues that exist in the fake. The caller holds the lock
+// from beginRead.
+func (f *Fake) readDeps(kind, op string, n int) ([]github.IssueRef, error) {
+	if _, err := f.s.get(n); err != nil {
+		return nil, fmt.Errorf("github: %s %d: %w", op, n, err)
+	}
+	if f.s.depCalls[kind] == nil {
+		f.s.depCalls[kind] = map[int]int{}
+	}
+	f.s.depCalls[kind][n]++
+	out := append([]github.IssueRef(nil), f.s.deps[kind][n]...)
+	for i, r := range out {
+		if it, ok := f.s.items[r.Number]; ok && r.Repo == "" {
+			out[i].State, out[i].StateReason = it.issue.State, it.issue.StateReason
+			out[i].Title = it.issue.Title
+		}
+	}
+	return out, nil
+}
+
+// Blocking returns the issues set with SetBlocking.
+func (f *Fake) Blocking(ctx context.Context, n int) ([]github.IssueRef, error) {
+	unlock, err := f.beginRead("Blocking")
+	defer unlock()
+	if err != nil {
+		return nil, err
+	}
+	return f.readDeps("blocking", "blocking", n)
+}
+
+// SubIssues returns the issues set with SetSubIssues.
+func (f *Fake) SubIssues(ctx context.Context, n int) ([]github.IssueRef, error) {
+	unlock, err := f.beginRead("SubIssues")
+	defer unlock()
+	if err != nil {
+		return nil, err
+	}
+	return f.readDeps("sub", "sub-issues", n)
+}
+
+// ParentIssue returns the parent set with SetParent, or nil.
+func (f *Fake) ParentIssue(ctx context.Context, n int) (*github.IssueRef, error) {
+	unlock, err := f.beginRead("ParentIssue")
+	defer unlock()
+	if err != nil {
+		return nil, err
+	}
+	refs, err := f.readDeps("parent", "parent", n)
+	if err != nil || len(refs) == 0 {
+		return nil, err
+	}
+	return &refs[0], nil
 }
 
 // ListLabels returns every seeded label, sorted by name.

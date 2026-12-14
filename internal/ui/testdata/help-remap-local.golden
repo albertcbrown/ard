@@ -94,15 +94,16 @@ Everywhere
 Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.
 
 Move
-  up/down            select a job
+  left/right            focus Jobs / Related
+  up/down            select a row in the focused panel
   pgup/pgdn  ctrl+u/ctrl+d   scroll the text
-  j/k                next / previous blocked issue (not the next card, as in view 2)
+  j/k                next / previous blocked issue: replaces the page, no back entry
                      does nothing when no issue is blocked
 Look
-  ctrl+e             open the selected job's page (needs a job)
+  ctrl+e             open the selected job's page, or the selected related issue (a PR or other repo opens the browser)
   o                  open the issue in the browser
   O                  open the pull request in the browser (needs a PR)
-  esc                back to the list
+  esc                back one page: the issue you came from, then the list
 Change the issue (asks y/N)
   h                  needs a person: toggle ard:needs-human
   H                  hold: toggle ard:hold

@@ -304,3 +304,15 @@ func TestIssueCacheKeepsAuthorAndPR(t *testing.T) {
 		t.Errorf("Add lost fields: %+v", open)
 	}
 }
+
+func TestReplaceClosedKeepsBlockers(t *testing.T) {
+	c := NewIssueCache()
+	c.Add(now, CachedIssue{Number: 5, Title: "t"})
+	c.SetBlockers(5, []Blocker{{Name: "#2"}})
+	c.Remove(5)
+	c.ReplaceClosed([]CachedIssue{{Number: 5, Title: "t"}})
+	got := c.Closed()
+	if len(got) != 1 || len(got[0].Blockers) != 1 || got[0].Blockers[0].Name != "#2" {
+		t.Fatalf("closed = %+v", got)
+	}
+}

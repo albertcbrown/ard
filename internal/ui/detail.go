@@ -21,16 +21,28 @@ func (m *Model) openDetail(n int) {
 	if n <= 0 {
 		return
 	}
-	m.back.view, m.back.selected = m.view, m.selected
+	m.backStack = []backEntry{{view: m.view, selected: m.selected}}
 	m.detail, m.detailIssue = true, n
-	m.detailScroll, m.detailJob = 0, -1
+	m.resetDetailPage()
 }
 
-// closeDetail leaves the detail and restores the view and the selection.
+// closeDetail goes back one page: to the issue page it was opened from, or
+// else leaves the detail and restores the view and the selection.
 func (m *Model) closeDetail() {
-	m.detail = false
+	var e backEntry
+	if n := len(m.backStack); n > 0 {
+		e = m.backStack[n-1]
+		m.backStack = m.backStack[:n-1]
+	}
 	m.detailJobs, m.detailJobsFor, m.detailJobsErr = nil, 0, ""
-	m.view, m.selected = m.back.view, m.back.selected
+	m.detailRelated, m.detailRelatedFor, m.detailRelatedErr = nil, 0, ""
+	if e.detail {
+		m.detailIssue, m.detailScroll, m.detailJob = e.issue, e.scroll, e.job
+		m.detailFocus, m.relatedSel = e.focus, e.relatedSel
+		return
+	}
+	m.detail = false
+	m.view, m.selected = e.view, e.selected
 	if m.view == 1 {
 		m.popDash()
 	}
@@ -63,7 +75,7 @@ func (m *Model) nextBlocked(d int) {
 	for i, n := range ns {
 		if n == m.detailIssue {
 			m.detailIssue = ns[(i+d+len(ns))%len(ns)]
-			m.detailScroll, m.detailJob = 0, -1
+			m.resetDetailPage()
 			return
 		}
 	}
@@ -72,7 +84,7 @@ func (m *Model) nextBlocked(d int) {
 	} else {
 		m.detailIssue = ns[len(ns)-1]
 	}
-	m.detailScroll, m.detailJob = 0, -1
+	m.resetDetailPage()
 }
 
 // wrapText cleans text and wraps it to w cells, each line starting with prefix.
@@ -227,7 +239,7 @@ func renderDetail(m Model, bodyH int) []string {
 			pos = fmt.Sprintf("  (%d of %d)", i+1, len(blocked))
 		}
 	}
-	hint := m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {page_up}/dn text  {next_blocked}/{prev_blocked} next blocked") + pos
+	hint := m.expandRow(keymap.ScreenIssueDetail, "esc back  {panel_left}/{panel_right} panel  ↑/↓ row  enter open  {next_blocked}/{prev_blocked} next blocked") + pos
 	if w < 100 {
 		hint = "esc back" + pos
 	}
@@ -390,7 +402,11 @@ func renderDetail(m Model, bodyH int) []string {
 	case m.detailJobsErr != "":
 		jobs = []string{dimStyle.Render("jobs not loaded: " + Trunc(m.detailJobsErr, inner(cw)-18))}
 	case len(jl) > 0:
-		jobs = jobRows(jl, m.jobSel(), inner(cw), descH, g.ptr, m.clock())
+		jmark := g.ptr
+		if m.detailFocus == focusRelated {
+			jmark = " "
+		}
+		jobs = jobRows(jl, m.jobSel(), inner(cw), descH, jmark, m.clock())
 	default:
 		jobs = []string{dimStyle.Render("no jobs recorded")}
 	}
@@ -422,17 +438,22 @@ func renderDetail(m Model, bodyH int) []string {
 	pFacts := panel{"Facts", "", g.light, facts}
 	pDesc := panel{"Description", "", g.light, desc}
 	pJobs := panel{"Jobs & cost", right, g.light, jobs}
+	relRows := m.relatedRows()
+	pRel := panel{"Related", "", g.light, relatedLines(m, relRows, inner(cw), descH, m.detailFocus == focusRelated, g.ptr)}
+	if m.related == nil && !hasLinked(relRows) {
+		pRel.lines = nil // nothing known and no source: keep the page as it was
+	}
 
 	var body []string
 	switch {
 	case closed && wide:
-		body = joinCols(pack([]panel{pJobs}, cw, bodyH), pack(descPanels(outside, pFacts, pDesc), rw, bodyH))
+		body = joinCols(pack(withRelated([]panel{pJobs}, pRel), cw, bodyH), pack(descPanels(outside, pFacts, pDesc), rw, bodyH))
 	case closed:
-		body = pack(append([]panel{pFacts, pJobs}, descPanels(outside, pDesc)...), w, bodyH)
+		body = pack(append(withRelated([]panel{pFacts, pJobs}, pRel), descPanels(outside, pDesc)...), w, bodyH)
 	case wide:
-		body = joinCols(pack([]panel{pWhy, pDo, pJobs, pSaid}, cw, bodyH), pack([]panel{pFacts, pDesc}, rw, bodyH))
+		body = joinCols(pack(withRelated([]panel{pWhy, pDo, pJobs}, pRel, pSaid), cw, bodyH), pack([]panel{pFacts, pDesc}, rw, bodyH))
 	default:
-		body = pack([]panel{pWhy, pDo, pJobs, pFacts, pDesc, pSaid}, w, bodyH)
+		body = pack(withRelated([]panel{pWhy, pDo, pJobs}, pRel, pFacts, pDesc, pSaid), w, bodyH)
 	}
 	return append(head, body...)
 }
@@ -750,4 +771,23 @@ func (m Model) detailPR(n int) int {
 		}
 	}
 	return pr
+}
+
+// withRelated appends the Related panel, when it has lines, and the rest.
+func withRelated(ps []panel, rel panel, rest ...panel) []panel {
+	if len(rel.lines) > 0 {
+		ps = append(ps, rel)
+	}
+	return append(ps, rest...)
+}
+
+// hasLinked reports whether rows holds anything but the PR, which the Facts
+// panel already shows.
+func hasLinked(rows []RelatedRow) bool {
+	for _, r := range rows {
+		if !r.PR {
+			return true
+		}
+	}
+	return false
 }

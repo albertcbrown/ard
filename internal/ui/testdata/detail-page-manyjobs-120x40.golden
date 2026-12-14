@@ -1,4 +1,4 @@
-ard › o/r › #7  page                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
+ard › o/r › #7  page                                   esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked
 open · not blocked · 00:00 PST                                                                                          
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────┐
 ┃ Nothing is stopping ard on this issue.                               ┃│ issue  https://github.com/o/r/issues/7       │
@@ -37,4 +37,4 @@ open · not blocked · 00:00 PST
                                                                                                                         
                                                                                                                         
                                                                                                                         
-esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                   
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                

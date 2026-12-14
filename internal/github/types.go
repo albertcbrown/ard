@@ -125,9 +125,10 @@ type Review struct {
 // IssueRef points at another issue or PR.
 type IssueRef struct {
 	Number      int
+	Title       string // set by BlockedBy, Blocking, ParentIssue and SubIssues; "" elsewhere
 	IsPR        bool
 	State       State
-	StateReason StateReason // BlockedBy only; "" while open
+	StateReason StateReason // dependency reads only; "" while open
 	Repo        string      // owner/name; "" means this repository
 }
 

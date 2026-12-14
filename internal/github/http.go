@@ -532,40 +532,81 @@ func (h *HTTP) ListTimeline(ctx context.Context, n int) ([]TimelineEvent, error)
 	return items, h.fail(ctx, fmt.Sprintf("list timeline %d", n), n, err)
 }
 
-// BlockedBy returns the issues that block n, following all pages. GitHub's
-// issue dependency endpoint has no typed go-github call, so it is a raw
-// request through the same client (rate limiting and error mapping apply).
-func (h *HTTP) BlockedBy(ctx context.Context, n int) ([]IssueRef, error) {
-	type wire struct {
-		Number      int       `json:"number"`
-		State       string    `json:"state"`
-		StateReason string    `json:"state_reason"`
-		PullRequest *struct{} `json:"pull_request"`
-		Repository  *struct {
-			FullName string `json:"full_name"`
-		} `json:"repository"`
+// depWire is the shape of an issue in the dependency and sub-issue endpoints.
+type depWire struct {
+	Number      int       `json:"number"`
+	Title       string    `json:"title"`
+	State       string    `json:"state"`
+	StateReason string    `json:"state_reason"`
+	PullRequest *struct{} `json:"pull_request"`
+	Repository  *struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+}
+
+func (h *HTTP) ref(w depWire) IssueRef {
+	r := IssueRef{Number: w.Number, Title: w.Title, IsPR: w.PullRequest != nil, State: State(w.State), StateReason: StateReason(w.StateReason)}
+	if w.Repository != nil && !strings.EqualFold(w.Repository.FullName, h.repo.String()) {
+		r.Repo = w.Repository.FullName
 	}
+	return r
+}
+
+// listRefs follows every page of a raw issue-list endpoint under issue n.
+// GitHub's dependency endpoints have no typed go-github call, so these are raw
+// requests through the same client (rate limiting and error mapping apply).
+func (h *HTTP) listRefs(ctx context.Context, n int, suffix, what string) ([]IssueRef, error) {
 	items, err := paginate(0, func(page int) ([]IssueRef, int, error) {
-		path := fmt.Sprintf("repos/%s/%s/issues/%d/dependencies/blocked_by?per_page=100&page=%d", h.o(), h.r(), n, page)
+		path := fmt.Sprintf("repos/%s/%s/issues/%d/%s?per_page=100&page=%d", h.o(), h.r(), n, suffix, page)
 		req, err := h.gh.NewRequest(ctx, http.MethodGet, path, nil)
 		if err != nil {
 			return nil, 0, err
 		}
-		var ws []wire
+		var ws []depWire
 		resp, err := h.gh.Do(req, &ws)
 		if err != nil {
 			return nil, 0, err
 		}
 		out := make([]IssueRef, len(ws))
 		for i, w := range ws {
-			out[i] = IssueRef{Number: w.Number, IsPR: w.PullRequest != nil, State: State(w.State), StateReason: StateReason(w.StateReason)}
-			if w.Repository != nil && !strings.EqualFold(w.Repository.FullName, h.repo.String()) {
-				out[i].Repo = w.Repository.FullName
-			}
+			out[i] = h.ref(w)
 		}
 		return out, nextPage(resp), nil
 	})
-	return items, h.fail(ctx, fmt.Sprintf("list blocked by %d", n), n, err)
+	return items, h.fail(ctx, fmt.Sprintf("%s %d", what, n), n, err)
+}
+
+// BlockedBy returns the issues that block n, following all pages.
+func (h *HTTP) BlockedBy(ctx context.Context, n int) ([]IssueRef, error) {
+	return h.listRefs(ctx, n, "dependencies/blocked_by", "list blocked by")
+}
+
+// Blocking returns the issues that n blocks, following all pages.
+func (h *HTTP) Blocking(ctx context.Context, n int) ([]IssueRef, error) {
+	return h.listRefs(ctx, n, "dependencies/blocking", "list blocking")
+}
+
+// SubIssues returns the sub-issues of n, following all pages.
+func (h *HTTP) SubIssues(ctx context.Context, n int) ([]IssueRef, error) {
+	return h.listRefs(ctx, n, "sub_issues", "list sub-issues")
+}
+
+// ParentIssue returns the parent of n, or nil when it has none (a 404).
+func (h *HTTP) ParentIssue(ctx context.Context, n int) (*IssueRef, error) {
+	path := fmt.Sprintf("repos/%s/%s/issues/%d/parent", h.o(), h.r(), n)
+	req, err := h.gh.NewRequest(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	var w depWire
+	if _, err := h.gh.Do(req, &w); err != nil {
+		if is404(err) {
+			return nil, nil
+		}
+		return nil, h.fail(ctx, fmt.Sprintf("get parent %d", n), n, err)
+	}
+	r := h.ref(w)
+	return &r, nil
 }
 
 // AddBlockedBy marks issue n as blocked by the issue blocker of this

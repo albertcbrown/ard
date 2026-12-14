@@ -18,6 +18,11 @@ type Reader interface {
 	// BlockedBy lists the issues that block n (GitHub's native "Blocked by"
 	// dependency), all pages, with number, state and state_reason.
 	BlockedBy(ctx context.Context, n int) ([]IssueRef, error)
+	// Blocking lists the issues n blocks, SubIssues its sub-issues and
+	// ParentIssue its parent (nil when none), with state and title.
+	Blocking(ctx context.Context, n int) ([]IssueRef, error)
+	SubIssues(ctx context.Context, n int) ([]IssueRef, error)
+	ParentIssue(ctx context.Context, n int) (*IssueRef, error)
 	GetPermission(ctx context.Context, login string) (Permission, error)
 	GetPR(ctx context.Context, n int) (PullRequest, error)
 	ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error)

@@ -1,4 +1,4 @@
-ard › o/r › #1  needs human                                                                          esc back  ↑/↓ job  pgup/dn text  j/k next blocked  (1 of 5)
+ard › o/r › #1  needs human                                                          esc back  left/right panel  ↑/↓ row  enter open  j/k next blocked  (1 of 5)
 ! BLOCKED  needs-human · 18:28 PST                                                                                                                              
 ┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────────────────────┐
 ┃ Rule      needs-human: ard gave up and needs a person                                        ┃│ issue  https://github.com/o/r/issues/1                       │
@@ -42,4 +42,4 @@ ard › o/r › #1  needs human                                                 
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
-esc back  ↑/↓ job  enter job  o/O browser  ? all keys                                                                                                           
+esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys                                                                                        

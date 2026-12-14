@@ -460,3 +460,30 @@ func TestSetPRFilesPanicsOnUnknown(t *testing.T) {
 	}()
 	fake.New().SetPRFiles(999, nil)
 }
+
+func TestFakeRelatedReads(t *testing.T) {
+	f := fake.New()
+	a := f.SeedIssue(github.Issue{Title: "a", State: github.StateOpen})
+	b := f.SeedIssue(github.Issue{Title: "b", State: github.StateClosed, StateReason: github.ReasonCompleted})
+	f.SetBlocking(a, github.IssueRef{Number: b})
+	f.SetSubIssues(a, github.IssueRef{Number: b})
+	f.SetParent(b, github.IssueRef{Number: a})
+	ctx := context.Background()
+	bl, err := f.Blocking(ctx, a)
+	if err != nil || len(bl) != 1 || bl[0].State != github.StateClosed || bl[0].Title != "b" {
+		t.Fatalf("blocking = %+v, %v", bl, err)
+	}
+	if _, err := f.SubIssues(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.ParentIssue(ctx, b)
+	if err != nil || p == nil || p.Number != a || p.Title != "a" {
+		t.Fatalf("parent = %+v, %v", p, err)
+	}
+	if p, _ := f.ParentIssue(ctx, a); p != nil {
+		t.Errorf("parent of a = %+v", p)
+	}
+	if f.BlockingCalls(a) != 1 || f.SubIssuesCalls(a) != 1 || f.ParentCalls(b) != 1 {
+		t.Errorf("counters = %d %d %d", f.BlockingCalls(a), f.SubIssuesCalls(a), f.ParentCalls(b))
+	}
+}

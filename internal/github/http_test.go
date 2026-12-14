@@ -1086,3 +1086,36 @@ func TestBlockedByMapping(t *testing.T) {
 		t.Errorf("403 err = %v", err)
 	}
 }
+
+func TestBlockingSubIssuesParent(t *testing.T) {
+	body := `[{"number":4,"title":"t4","state":"open"},
+	 {"number":9,"title":"other","state":"closed","state_reason":"completed","repository":{"full_name":"o/other"}}]`
+	s := newStubAPI(t, map[string]http.HandlerFunc{
+		"GET /repos/o/r/issues/7/dependencies/blocking": respond(200, body),
+		"GET /repos/o/r/issues/7/sub_issues":            respond(200, body),
+		"GET /repos/o/r/issues/7/parent":                respond(200, `{"number":2,"title":"p","state":"open"}`),
+		"GET /repos/o/r/issues/8/parent":                respond(404, `{"message":"Not Found"}`),
+		"GET /repos/o/r/issues/3/parent":                respond(403, `{"message":"Forbidden"}`),
+	})
+	h := newTestHTTP(t, s, nil)
+	want := []IssueRef{
+		{Number: 4, Title: "t4", State: StateOpen},
+		{Number: 9, Title: "other", State: StateClosed, StateReason: ReasonCompleted, Repo: "o/other"},
+	}
+	for name, read := range map[string]func(context.Context, int) ([]IssueRef, error){"blocking": h.Blocking, "sub": h.SubIssues} {
+		got, err := read(context.Background(), 7)
+		if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("%s = %+v, %v", name, got, err)
+		}
+	}
+	p, err := h.ParentIssue(context.Background(), 7)
+	if err != nil || p == nil || *p != (IssueRef{Number: 2, Title: "p", State: StateOpen}) {
+		t.Errorf("parent = %+v, %v", p, err)
+	}
+	if p, err := h.ParentIssue(context.Background(), 8); p != nil || err != nil {
+		t.Errorf("404 parent = %+v, %v", p, err)
+	}
+	if _, err := h.ParentIssue(context.Background(), 3); !errors.Is(err, ErrForbidden) {
+		t.Errorf("403 err = %v", err)
+	}
+}
