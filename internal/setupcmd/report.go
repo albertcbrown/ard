@@ -51,17 +51,17 @@ func (r Report) HasDrift() bool {
 // Print writes one line per row. A manual row reads "manual: <fix>".
 func Print(w io.Writer, r Report, dryRun bool) {
 	if dryRun {
-		fmt.Fprintln(w, "dry-run: nothing is written")
+		_, _ = fmt.Fprintln(w, "dry-run: nothing is written")
 	}
 	for _, x := range r.Rows {
 		if x.Status == StatusManual {
-			fmt.Fprintf(w, "manual: %s: %s\n", x.Name, x.Detail)
+			_, _ = fmt.Fprintf(w, "manual: %s: %s\n", x.Name, x.Detail)
 			continue
 		}
 		if x.Detail == "" {
-			fmt.Fprintf(w, "%-8s%s\n", x.Status, x.Name)
+			_, _ = fmt.Fprintf(w, "%-8s%s\n", x.Status, x.Name)
 			continue
 		}
-		fmt.Fprintf(w, "%-8s%s: %s\n", x.Status, x.Name, x.Detail)
+		_, _ = fmt.Fprintf(w, "%-8s%s: %s\n", x.Status, x.Name, x.Detail)
 	}
 }
