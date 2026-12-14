@@ -6,7 +6,7 @@ How to run ard on a second repository, by hand and in order. The model is one
 [Configuration](../proposal.md#configuration).
 
 Each `ard serve` has its own GitHub credentials (a GitHub App installation, or a
-fine-grained PAT after #302), its own state directory and its own limits. ard
+fine-grained PAT), its own state directory and its own limits. ard
 does not coordinate across processes. Roles live in the repository's own
 `.ard/`.
 
@@ -55,7 +55,7 @@ Each `manual: <name>: <fix>` row carries the exact fix. Typical ones:
 Rerun `ard setup` until it is green.
 
 ## 5. Set this serve's limits
-`max_pods`, `budget_usd_per_day` and `max_budget_usd` in `.ard/config.yaml` apply
+`max_pods`, `budget_usd_per_day`, `tokens_per_day` and `max_budget_usd` in `.ard/config.yaml` apply
 to this `ard serve` alone. When a host or cluster runs more than one, set each
 serve's limits so the **total** fits the host, the cluster and the model
 subscription.
@@ -72,10 +72,25 @@ The host runs 4 jobs at once and the budget for the subscription is 60 USD a day
 If A is the busier repository, give it more of both, but keep each column's sum
 within the total.
 
-**Token caps.** ard has no token-cap setting today, and this runbook does not
-invent one. Divide the subscription's token allowance through `max_pods` and the
-dollar caps above. Each serve records a usage limit on its own, so one serve
-hitting the subscription limit does not stop the other until it hits it too.
+**Token caps.** `tokens_per_day` in `.ard/config.yaml` is an optional daily
+token cap per role (`40M`, `1.5M`, `500k` or a plain integer, greater than 0).
+A role can set its own under `overrides:`. Left unset, there is no token cap.
+Like the dollar caps, it is enforced when a job is claimed and applies to this
+`ard serve` alone: a role is refused once its tokens used today reach the cap,
+or when the room left is less than its largest recorded job. Running jobs
+reserve nothing, the count clears at local midnight, and a job that reports no
+tokens is not counted. Divide the subscription's token allowance across the
+serves' roles:
+
+```yaml
+tokens_per_day: 40M
+overrides:
+  workers/engineer:
+    tokens_per_day: 100M
+```
+
+Each serve records a usage limit on its own, so one serve hitting the
+subscription limit does not stop the other until it hits it too.
 
 ## 6. Dry run, soak, go live
 
@@ -97,14 +112,14 @@ approval from a different write-access user, and the bot-commit audit cannot
 tell ard's main-lane commits from yours.
 
 In the cluster, add an entry for the repository to the instances list in the
-deployment repository (check the key name in that repository's docs). Live agent
-jobs in the cluster need #54; until it lands, run the cluster instance in
-dry-run only.
+deployment repository (check the key name in that repository's docs). Soak the
+new instance in dry-run first, as above, before going live.
 
 ## 7. Optional: a shared roles repository
 
 `roles_repo: {repo: <owner>/<name>, ref: <ref>}` in `.ard/config.yaml` loads
 roles from a shared repository, and the repository's own role of the same name
-wins. Pin a full commit SHA. The shared roles repository is tracked in #59; use
-this only where it is available. See
+wins. `ref` may be a branch, a tag or a commit; with no `ref` ard follows the shared
+repository's default branch. Pin a commit if you want changes there to reach
+this repository only when you choose. See
 [Configuration](../proposal.md#configuration).
