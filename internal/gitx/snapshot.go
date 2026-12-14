@@ -85,21 +85,21 @@ func (g *Git) Snapshot(ctx context.Context, repoDir, wt, base string, opts ...Sn
 	s := &Snapshot{g: g, gitDir: gitDirOf(repoDir), wt: wt, base: base, tmp: tmp,
 		idx: filepath.Join(tmp, "index"), objs: filepath.Join(tmp, "objects")}
 	if err := os.Mkdir(s.objs, 0o700); err != nil {
-		s.Close()
+		_ = s.Close()
 		return nil, fmt.Errorf("gitx: snapshot: %w", err)
 	}
 	if _, err := s.git(ctx, "read-tree", base); err != nil {
-		s.Close()
+		_ = s.Close()
 		return nil, fmt.Errorf("gitx: snapshot read-tree %.12s: %w", base, err)
 	}
 	if len(opts) > 0 && (opts[0].MaxFileBytes > 0 || opts[0].MaxCandidates > 0) {
 		if err := s.checkLimits(ctx, opts[0]); err != nil {
-			s.Close()
+			_ = s.Close()
 			return nil, err
 		}
 	}
 	if _, err := s.git(ctx, "add", "-A", "--", "."); err != nil {
-		s.Close()
+		_ = s.Close()
 		return nil, fmt.Errorf("gitx: snapshot add: %w", err)
 	}
 	return s, nil
@@ -296,7 +296,7 @@ func (s *Snapshot) checkLimits(ctx context.Context, o SnapshotOptions) error {
 	if err != nil {
 		return fmt.Errorf("gitx: snapshot: %w", err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	count := 0
 	check := func(p string) error {
 		count++

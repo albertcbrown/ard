@@ -34,8 +34,12 @@ func TestCheckoutTree(t *testing.T) {
 	}
 	// A post-checkout hook must not run.
 	hd := filepath.Join(gitDir, "hooks")
-	os.MkdirAll(hd, 0o755)
-	os.WriteFile(filepath.Join(hd, "post-checkout"), []byte("#!/bin/sh\ntouch "+hook+"\n"), 0o755)
+	if err := os.MkdirAll(hd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hd, "post-checkout"), []byte("#!/bin/sh\ntouch "+hook+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	wt := filepath.Join(t.TempDir(), "wt")
 	if err := g.CheckoutTree(ctx, gitDir, wt, sha); err != nil {

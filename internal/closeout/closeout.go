@@ -101,12 +101,13 @@ type CauseKind string
 
 // Cause kinds. The reason in the comment is "<kind>: <detail>".
 const (
-	CauseQuiet     CauseKind = "heartbeat_quiet"    // no log output for 10 minutes
-	CauseDeadline  CauseKind = "deadline"           // ran past its timeout
-	CauseRestart   CauseKind = "controller_restart" // orphaned, gone or never started across a restart
-	CauseNoProcess CauseKind = "no_process"         // never started, or its process vanished in this run
-	CauseRateLimit CauseKind = "rate_limit"         // the agent reported a transient API error
-	CauseCloneFail CauseKind = "clone_failed"       // a loop's Prepare failed at git or clone
+	CauseQuiet        CauseKind = "heartbeat_quiet"    // no log output for 10 minutes
+	CauseDeadline     CauseKind = "deadline"           // ran past its timeout
+	CauseRestart      CauseKind = "controller_restart" // orphaned, gone or never started across a restart
+	CauseNoProcess    CauseKind = "no_process"         // never started, or its process vanished in this run
+	CauseRateLimit    CauseKind = "rate_limit"         // the agent reported a transient API error
+	CauseOutsideWrite CauseKind = "outside_write"      // a host job wrote outside its worktree
+	CauseCloneFail    CauseKind = "clone_failed"       // a loop's Prepare failed at git or clone
 	// CausePushTransient: a push or fetch hit a GitHub 5xx or a network error
 	// that outlasted the committer's retries.
 	CausePushTransient CauseKind = "push_transient"

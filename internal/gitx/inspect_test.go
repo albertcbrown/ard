@@ -77,7 +77,7 @@ func TestSnapshotNumstatAndAddedLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	ns, err := s.Numstat(ctx, "")
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestAddedLinesIgnoresHeaderLookalikes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	al, err := s.AddedLines(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestSnapshotDoesNotTrustTheWorktree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer s.Close()
+		defer func() { _ = s.Close() }()
 		al, _ := s.AddedLines(ctx)
 		if !reflect.DeepEqual(al["keep.txt"], []LineRange{{2, 2}}) {
 			t.Errorf("added = %v", al)
@@ -212,7 +212,9 @@ func TestSnapshotDoesNotTrustTheWorktree(t *testing.T) {
 		if _, err := f.WriteString(cfg); err != nil {
 			t.Fatal(err)
 		}
-		f.Close()
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+evil+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +236,7 @@ func TestSnapshotDoesNotTrustTheWorktree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer s.Close()
+		defer func() { _ = s.Close() }()
 		if _, err := s.Numstat(ctx, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -354,7 +356,9 @@ func TestSnapshotWritesNoObjectsToTheClone(t *testing.T) {
 		t.Fatalf("changes = %v, %v", ch, err)
 	}
 	tmp := s.tmp
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if after := countFiles(t, filepath.Join(clone, ".git", "objects")); after != before {
 		t.Errorf("clone objects %d -> %d", before, after)
 	}
@@ -382,7 +386,7 @@ func TestSnapshotLimits(t *testing.T) {
 	snap := func(wt string) error {
 		s, err := g.Snapshot(ctx, clone, wt, base, opts)
 		if err == nil {
-			s.Close()
+			_ = s.Close()
 		}
 		return err
 	}
