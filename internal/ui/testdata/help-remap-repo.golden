@@ -124,6 +124,9 @@ Move
 Look
   E                  view the selected file, read-only (needs a file)
                      unlike view 2, it does not open the issue
+  G                  follow the end of a running job's live log
+  v                  toggle the raw log lines (live log)
+  i                  collapse or expand the prompt at the top of the log
   esc                back: file to list, list to the issue detail
 Other
   ctrl+l             redraw the screen

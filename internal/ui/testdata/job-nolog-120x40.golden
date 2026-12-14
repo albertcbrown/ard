@@ -1,6 +1,20 @@
 ard › o/r › #7 › job worker:engineer                                                          esc back  pgup/pgdn scroll
 file log (read-only)                                                                                                    
 ┌─ log ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▾ prompt                                                                                                             │
+│ Role prompt                                                                                                          │
+│ You are the engineer.                                                                                                │
+│ Be brief.                                                                                                            │
+│                                                                                                                      │
+│ User message (partly rebuilt)                                                                                        │
+│ You are the ard worker role "engineer" for issue #7.                                                                 │
+│                                                                                                                      │
+│ Input files (untrusted, names only)                                                                                  │
+│   - .ard-input/7/issue.md                                                                                            │
+│   - .ard-input/7/comments.md                                                                                         │
+│                                                                                                                      │
+│ Note: user message partly rebuilt                                                                                    │
+│                                                                                                                      │
 │ no redacted copy yet                                                                                                 │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -22,19 +36,5 @@ file log (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  ? all keys  q quit                                                                          
+esc back  pgup/pgdn scroll  G follow  v raw  i prompt  ? all keys  q quit                                               

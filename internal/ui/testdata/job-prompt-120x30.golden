@@ -1,0 +1,30 @@
+ard › o/r › #7 › job worker:engineer                                                          esc back  pgup/pgdn scroll
+file prompt (read-only)                                                                                                 
+┌─ prompt ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Role prompt                                                                                                          │
+│ You are the engineer.                                                                                                │
+│ Be brief.                                                                                                            │
+│                                                                                                                      │
+│ User message (partly rebuilt)                                                                                        │
+│ You are the ard worker role "engineer" for issue #7.                                                                 │
+│                                                                                                                      │
+│ Input files (untrusted, names only)                                                                                  │
+│   - .ard-input/7/issue.md                                                                                            │
+│   - .ard-input/7/comments.md                                                                                         │
+│                                                                                                                      │
+│ Note: user message partly rebuilt                                                                                    │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+esc back  pgup/pgdn scroll  ? all keys  q quit                                                                          

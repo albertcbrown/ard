@@ -451,6 +451,9 @@ func jobPageHelp() []helpSection {
 		{Title: "Look", Rows: []string{
 			"  {open:19}view the selected file, read-only (needs a file)",
 			"                     unlike view 2, it does not open the issue",
+			"  {follow:19}follow the end of a running job's live log",
+			"  {raw_log:19}toggle the raw log lines (live log)",
+			"  {toggle_prompt:19}collapse or expand the prompt at the top of the log",
 			"  esc                back: file to list, list to the issue detail",
 		}},
 		{Title: "Other", Rows: []string{

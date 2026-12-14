@@ -1,0 +1,30 @@
+ard › o/r › #7 › job worker:engineer                                                          esc back  pgup/pgdn scroll
+file log (read-only)                                                                                                    
+┌─ .ard/7/logs/worker-engineer-20261210T040000.000Z.log ───────────────────────────────────────────────────────────────┐
+│ ▾ prompt                                                                                                             │
+│ Role prompt                                                                                                          │
+│ You are the engineer.                                                                                                │
+│ Be brief.                                                                                                            │
+│                                                                                                                      │
+│ User message (partly rebuilt)                                                                                        │
+│ You are the ard worker role "engineer" for issue #7.                                                                 │
+│                                                                                                                      │
+│ Input files (untrusted, names only)                                                                                  │
+│   - .ard-input/7/issue.md                                                                                            │
+│   - .ard-input/7/comments.md                                                                                         │
+│                                                                                                                      │
+│ Note: user message partly rebuilt                                                                                    │
+│                                                                                                                      │
+│ redacted log line                                                                                                    │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ finished · filtered log                                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+esc back  pgup/pgdn scroll  G follow  v raw  i prompt  ? all keys  q quit                                               

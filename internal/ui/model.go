@@ -79,6 +79,19 @@ type Model struct {
 	jobTextOK     bool
 	jobTextLoaded bool
 
+	jobLive         bool      // the open log view tails a running job
+	jobLog          logHolder // tail entries held for the live log view
+	jobLogState     string
+	jobLogNote      string
+	jobLogErr       string
+	jobLogLoaded    bool
+	jobLogPaused    bool // the live view stopped following the end
+	jobLogRaw       bool
+	jobPromptFolded bool // the prompt header of the log view is collapsed
+	jobPrompt       *JobPrompt
+	jobPromptErr    string
+	jobPromptFor    string // job the prompt was requested for
+
 	scanners    ScannerSource // scanner page data; nil keeps enter inert on scanner rows
 	scPage      bool          // the scanner page is open
 	scLog       bool          // a run's log is open
@@ -268,6 +281,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c := m.logRefresh(); c != nil {
 			cmds = append(cmds, c)
 		}
+		if c := m.jobLogRefresh(); c != nil {
+			cmds = append(cmds, c)
+		}
 		return m, tea.Batch(cmds...)
 	case snapMsg:
 		m.snap = snapshot.Snapshot(msg)
@@ -285,7 +301,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case runLogLoadedMsg:
 		m.onRunLogLoaded(msg)
 	case jobLoadedMsg:
+		was := m.jobFacts != nil && m.jobFacts.Status == "running"
 		m.onJobLoaded(msg)
+		if c := m.jobLogSwitch(was); c != nil {
+			return m, c
+		}
+	case jobAgentLogMsg:
+		m.onJobAgentLog(msg)
+	case promptLoadedMsg:
+		m.onPromptLoaded(msg)
 	case fileLoadedMsg:
 		m.onFileLoaded(msg)
 	case runNowDoneMsg:

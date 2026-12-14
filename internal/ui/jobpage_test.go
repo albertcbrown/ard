@@ -25,6 +25,12 @@ type fakeJobs struct {
 	issueJobs  []IssueJob
 	issueErr   error
 	issueCalls []int
+	prompt     JobPrompt
+	perr       error
+}
+
+func (f *fakeJobs) Prompt(_ context.Context, id string) (JobPrompt, error) {
+	return f.prompt, f.perr
 }
 
 func (f *fakeJobs) IssueJobs(_ context.Context, n int) ([]IssueJob, error) {
@@ -55,8 +61,12 @@ func baseJobs() *fakeJobs {
 		files: []JobFile{
 			{Label: "close-out", Path: ".ard/7/worker-engineer.md", Present: true},
 			{Label: "log", Path: ".ard/7/logs/worker-engineer-20261210T040000.000Z.log", Present: true},
+			{Label: "prompt", Present: true},
 			{Label: "costs", Path: ".ard/7/costs/01JOBID.json", Present: true},
 		},
+		prompt: JobPrompt{RolePrompt: "You are the engineer.\nBe brief.", RolePromptOK: true,
+			UserMessage: "You are the ard worker role \"engineer\" for issue #7.", Inputs: []string{".ard-input/7/issue.md", ".ard-input/7/comments.md"},
+			Note: "user message partly rebuilt"},
 		text: map[string]string{
 			".ard/7/worker-engineer.md":                            "# done\nline two",
 			".ard/7/logs/worker-engineer-20261210T040000.000Z.log": "redacted log line",
@@ -65,18 +75,29 @@ func baseJobs() *fakeJobs {
 	}
 }
 
-// run feeds msgs produced by cmd back into the model, to a fixpoint.
+// jrun feeds msgs produced by cmd back into the model, to a fixpoint. Batches
+// are run in order; messages other than job page loads are dropped.
 func jrun(m Model, cmd tea.Cmd) Model {
-	for cmd != nil {
-		msg := cmd()
-		var next tea.Model
-		next, cmd = m.Update(msg)
-		m = next.(Model)
-		if _, ok := msg.(jobLoadedMsg); !ok {
-			if _, ok := msg.(fileLoadedMsg); !ok {
-				break
-			}
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
 		}
+		msg := c()
+		if b, ok := msg.(tea.BatchMsg); ok {
+			queue = append(queue, b...)
+			continue
+		}
+		switch msg.(type) {
+		case jobLoadedMsg, fileLoadedMsg, promptLoadedMsg, jobAgentLogMsg:
+		default:
+			continue
+		}
+		next, c2 := m.Update(msg)
+		m = next.(Model)
+		queue = append(queue, c2)
 	}
 	return m
 }
@@ -181,9 +202,7 @@ func TestJobLogNoRedactedCopy(t *testing.T) {
 	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if cmd != nil {
-		t.Error("a missing log must not call the source")
-	}
+	m = jrun(m, cmd)
 	if out := ansi.Strip(Render(m)); !strings.Contains(out, NoRedactedCopy) {
 		t.Errorf("view:\n%s", out)
 	}

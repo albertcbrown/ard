@@ -64,3 +64,7 @@ func writeNetwork(b *strings.Builder, on bool) {
 		b.WriteString("Network: unavailable.\n")
 	}
 }
+
+// UserMessage is the user message the adapter sends for s. The job page uses
+// it to show what a past job was told; it is the same text userMessage builds.
+func UserMessage(s agent.Spec) string { return userMessage(s) }

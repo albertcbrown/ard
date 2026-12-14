@@ -148,6 +148,10 @@ func (m Model) footer() string {
 		footer := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false) + m.gk("  ? all keys  {quit} quit")
 		if m.jobView {
 			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
+			if m.jobIsLog() {
+				footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll", "", "", true) +
+					m.expandRow(keymap.ScreenJob, "  {follow} follow  {raw_log} raw  {toggle_prompt} prompt") + m.gk("  ? all keys  {quit} quit")
+			}
 		}
 		if m.confirmQuit {
 			footer = m.gk("quit? {confirm}/n")

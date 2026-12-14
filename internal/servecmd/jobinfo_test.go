@@ -2,6 +2,7 @@ package servecmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
 	"github.com/albertcbrown/ard/internal/state"
@@ -97,11 +100,11 @@ func TestJobInfoFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 {
+	if len(got) != 4 || got[2].Label != "prompt" || got[2].Present {
 		t.Fatalf("files = %+v", got)
 	}
 	for _, f := range got {
-		if !f.Present {
+		if f.Label != "prompt" && !f.Present {
 			t.Errorf("%s not present: %+v", f.Label, f)
 		}
 	}
@@ -119,7 +122,7 @@ func TestJobInfoFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[1].Present || got[1].Note != ui.NoRedactedCopy || got[2].Present {
+	if got[1].Present || got[1].Note != ui.NoRedactedCopy || got[3].Present {
 		t.Fatalf("files = %+v", got)
 	}
 	if _, ok, err := src.File(context.Background(), j.ID, got[1].Path); ok || err == nil {
@@ -256,5 +259,65 @@ func TestIssueJobsMapping(t *testing.T) {
 	}
 	if r.JobID != run.ID || r.Status != "running" || r.Duration != 0 || !r.End.IsZero() || r.CostUSD != nil || r.Stage != "worker" || r.Role != "engineer" {
 		t.Errorf("running job = %+v", r)
+	}
+}
+
+func TestJobInfoPrompt(t *testing.T) {
+	s := openStore(t)
+	j := newJob(t, s, 5)
+	const rp = ".ard/workers/engineer/prompt.txt"
+	bare := commitFiles(t, map[string]string{rp: "old prompt\nrules"})
+	base := strings.TrimSpace(gittest.Run(t, bare, "rev-parse", "main"))
+	src := newJobInfoSource(s, gitx.New(""), bare)
+	ctx := context.Background()
+
+	// No handle: the current committed copy, with a note.
+	_, files, err := src.Job(ctx, j.ID)
+	if err != nil || len(files) != 4 || files[2].Label != "prompt" || !files[2].Present {
+		t.Fatalf("files = %+v %v", files, err)
+	}
+	p, err := src.Prompt(ctx, j.ID)
+	if err != nil || !p.RolePromptOK || p.RolePrompt != "old prompt\nrules" || !strings.Contains(p.Note, "config snapshot not found") {
+		t.Fatalf("fallback = %+v %v", p, err)
+	}
+	want := claude.UserMessage(agent.Spec{Stage: "worker", Role: "engineer", Issue: 5, PromptFile: "engineer/prompt.txt", Untrusted: p.Inputs})
+	if p.UserMessage != want || p.UserMessageOK || len(p.Inputs) != 2 || p.Inputs[0] != ".ard-input/5/issue.md" {
+		t.Errorf("message/inputs = %+v", p)
+	}
+
+	// A handle with a base SHA the clone has: that snapshot is read.
+	if err := s.SetHandle(ctx, j.ID, json.RawMessage(`{"BaseSHA":"`+base+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	p, err = src.Prompt(ctx, j.ID)
+	if err != nil || !p.RolePromptOK || strings.Contains(p.Note, "config snapshot not found") {
+		t.Fatalf("snapshot = %+v %v", p, err)
+	}
+	// An unknown base SHA falls back.
+	if err := s.SetHandle(ctx, j.ID, json.RawMessage(`{"BaseSHA":"`+strings.Repeat("0", 40)+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = src.Prompt(ctx, j.ID); !p.RolePromptOK || !strings.Contains(p.Note, "config snapshot not found") {
+		t.Errorf("unknown sha = %+v", p)
+	}
+
+	// No blob: a note, not an error; no prompt file present.
+	src = newJobInfoSource(s, gitx.New(""), commitFiles(t, map[string]string{"x": "y"}))
+	p, err = src.Prompt(ctx, j.ID)
+	if err != nil || p.RolePromptOK || !strings.Contains(p.Note, "role prompt not found") {
+		t.Fatalf("missing = %+v %v", p, err)
+	}
+	if _, files, _ = src.Job(ctx, j.ID); files[2].Present {
+		t.Error("prompt must not be present without a blob")
+	}
+
+	// Stage paths.
+	for stage, dir := range map[string]string{"triage": "triage", "worker": "workers", "review": "reviewers"} {
+		if got := promptPath(state.Job{Stage: stage, Role: "r1", Issue: 1}); got != ".ard/"+dir+"/r1/prompt.txt" {
+			t.Errorf("%s: %q", stage, got)
+		}
+	}
+	if promptPath(state.Job{Stage: "scanner", Role: "x"}) != "" || promptPath(state.Job{Stage: "worker", Role: "../x", Issue: 1}) != "" {
+		t.Error("scanner and bad roles have no prompt")
 	}
 }

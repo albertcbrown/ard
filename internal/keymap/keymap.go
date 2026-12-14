@@ -104,6 +104,10 @@ func buildActionTable() []Action {
 		sc(ScreenMasterDetail, "raw_log", "toggle the raw log", "v"),
 		sc(ScreenMasterDetail, "follow", "follow the end of the log", "G", "end"),
 
+		sc(ScreenJob, "raw_log", "toggle the raw log", "v"),
+		sc(ScreenJob, "follow", "follow the end of a live log", "G", "end"),
+		sc(ScreenJob, "toggle_prompt", "collapse or expand the prompt header of the log", "i"),
+
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),
 		sc(ScreenIssueList, "state_next", "next state filter", "f"),
