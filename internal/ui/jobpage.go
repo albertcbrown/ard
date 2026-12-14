@@ -181,13 +181,15 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 				return m, nil
 			}
 			seqs := m.jobSeqs()
-			m.jobVP.handle(a, seqs, fileRows(m.height), m.jobGrows())
+			m.jobVP.handle(a, seqs, m.fileRows(), m.jobGrows())
 			return m, nil
 		}
 	}
 	switch m.act(keymap.ScreenJob, key) {
 	case "back":
-		if m.jobView {
+		if m.jobView && m.logPrefs.full { // the filter goes before this
+			m.logPrefs.full = false
+		} else if m.jobView {
 			m.jobView = false
 		} else {
 			m.jobPage = false // detailJob stays: the same job is selected
@@ -215,16 +217,16 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 		}
 	case "follow":
 		if m.jobView && m.jobIsLog() {
-			m.jobVP.handle("scroll_bottom", m.jobSeqs(), fileRows(m.height), m.jobGrows())
+			m.jobVP.handle("scroll_bottom", m.jobSeqs(), m.fileRows(), m.jobGrows())
 		}
 	case "toggle_prompt":
 		if m.jobView && m.jobIsLog() {
 			m.jobPromptFolded = !m.jobPromptFolded
 		}
 	case "page_down":
-		m.jobScrollBy(fileRows(m.height) - 1)
+		m.jobScrollBy(m.fileRows() - 1)
 	case "page_up":
-		m.jobScrollBy(-(fileRows(m.height) - 1))
+		m.jobScrollBy(-(m.fileRows() - 1))
 	case "help":
 		m.help = true
 	case "quit":
@@ -253,7 +255,7 @@ func (m Model) pageHint(s keymap.Screen, def, noun, openWord string, log bool) s
 		return def
 	}
 	if log {
-		return fmt.Sprintf("%s back  %s/%s scroll  %s autoscroll", m.keyLabel(s, "back"), m.keyLabel(s, "page_up"), m.keyLabel(s, "page_down"), m.keyLabel(keymap.ScreenLog, "autoscroll"))
+		return fmt.Sprintf("%s back  %s/%s scroll  %s autoscroll  f full", m.keyLabel(s, "back"), m.keyLabel(s, "page_up"), m.keyLabel(s, "page_down"), m.keyLabel(keymap.ScreenLog, "autoscroll"))
 	}
 	return fmt.Sprintf("%s back  %s/%s %s  %s %s", m.keyLabel(s, "back"), m.keyLabel(s, "move_down"), m.keyLabel(s, "move_up"), noun, m.keyLabel(s, "open"), openWord)
 }
@@ -263,11 +265,25 @@ func defaultKeyMap() *keymap.KeyMap { return Model{}.km() }
 // fileRows is how many content rows the file view shows at height h.
 func fileRows(h int) int { return max(h-3-2-1, 1) }
 
+// pageFull says the job page's file view or the scanner's run log is full
+// screen: it drops the two header rows and takes the whole body.
+func (m Model) pageFull() bool {
+	return m.logPrefs.full && (m.jobPage && m.jobView || m.scPage && m.scLog)
+}
+
+// fileRows is how many content rows the open file or run log shows.
+func (m Model) fileRows() int {
+	if m.pageFull() {
+		return fileRows(m.height) + 2
+	}
+	return fileRows(m.height)
+}
+
 func (m *Model) jobScrollBy(d int) {
 	if !m.jobView {
 		return
 	}
-	m.jobVP.scrollBy(m.jobSeqs(), fileRows(m.height), d)
+	m.jobVP.scrollBy(m.jobSeqs(), m.fileRows(), d)
 }
 
 // jobGrows says the open file can still grow: the live log of a running job.
@@ -292,7 +308,7 @@ func renderJobPage(m Model, bodyH int) []string {
 	}
 	hint := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false)
 	if m.jobView {
-		hint = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true)
+		hint = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"
@@ -305,6 +321,9 @@ func renderJobPage(m Model, bodyH int) []string {
 		l2 := ""
 		if m.jobFile < len(m.jobFiles) {
 			l2 = "file " + fileDisplayName(m.jobFiles[m.jobFile]) + " (read-only)"
+		}
+		if m.pageFull() {
+			return fileView(m, g, bodyH+2)
 		}
 		return append([]string{l1, l2}, fileView(m, g, bodyH)...)
 	case m.jobs == nil:
@@ -391,7 +410,7 @@ func jobFileLines(m Model, g glyphs, w int) []string {
 // cleaned line by line, only for the lines on screen.
 func fileView(m Model, g glyphs, bodyH int) []string {
 	w := m.width
-	rows := fileRows(m.height)
+	rows := m.fileRows()
 	lines, seqs := m.jobLines(w - 4)
 	scroll := m.jobVP.top(seqs, rows)
 	end := min(scroll+rows, len(lines))

@@ -35,7 +35,10 @@ const (
 const defaultWrap = wrapMixed
 
 // logPrefs holds the preferences the three log views share for the session.
-type logPrefs struct{ wrap wrapMode }
+type logPrefs struct {
+	wrap wrapMode
+	full bool // full screen: the log takes the whole body
+}
 
 // wraps reports whether a line wraps; mixedWrap is the line's own default.
 func (p logPrefs) wraps(mixedWrap bool) bool {
@@ -47,6 +50,9 @@ func (p logPrefs) wraps(mixedWrap bool) bool {
 	}
 	return mixedWrap
 }
+
+// toggleFull is the f key.
+func (p *logPrefs) toggleFull() { p.full = !p.full }
 
 // toggleWrap is the w key: the mix goes to on, then on and off alternate.
 func (p *logPrefs) toggleWrap() {
@@ -212,7 +218,6 @@ func (v *logViewport) handle(act string, seqs []uint64, rows int, grows bool) bo
 }
 
 // indicator is the k9s-style state line. Items that are off are dim.
-// FullScreen is always off until its part lands.
 func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 	item := func(name string, on bool) string {
 		s, state := name+":", "Off"
@@ -225,7 +230,7 @@ func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 	if p.wrap == wrapMixed {
 		wrap = dimStyle.Render("Wrap:Mixed")
 	}
-	out := strings.Join([]string{item("Autoscroll", grows && !v.off), item("FullScreen", false), wrap}, "  ")
+	out := strings.Join([]string{item("Autoscroll", grows && !v.off), item("FullScreen", p.full), wrap}, "  ")
 	return ansi.Truncate(out, max(w, 0), "")
 }
 
@@ -233,7 +238,7 @@ func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 func (m Model) logAct(key string) string {
 	a := m.act(keymap.ScreenLog, key)
 	switch a {
-	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "scroll_left", "scroll_right":
+	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "full_screen", "scroll_left", "scroll_right":
 		return a
 	}
 	return ""
@@ -300,6 +305,8 @@ func (m *Model) wrapAct(act string, v *logViewport, maxW func() int) bool {
 	switch act {
 	case "wrap":
 		m.logPrefs.toggleWrap()
+	case "full_screen":
+		m.logPrefs.toggleFull()
 	case "scroll_left":
 		if m.logPrefs.wrap != wrapOn {
 			v.scrollX(-hStep, 0+maxW())

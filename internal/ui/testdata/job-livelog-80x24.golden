@@ -21,4 +21,4 @@ file log (read-only)
 │                                                                              │
 │ live · parsed                      Autoscroll:On  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  s autoscroll  v view  i prompt  ? all keys  q quit  
+esc back  pgup/pgdn scroll  s autoscroll  f full  v view  i prompt  ? all keys …

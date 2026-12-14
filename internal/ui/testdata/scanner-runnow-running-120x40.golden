@@ -1,4 +1,4 @@
-ard › scanner cve                                                               esc back  pgup/pgdn scroll  s autoscroll
+ard › scanner cve                                                       esc back  pgup/pgdn scroll  s autoscroll  f full
 run never  (read-only)                                                                                                  
 ┌─ log ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ loading...                                                                                                           │

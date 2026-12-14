@@ -157,6 +157,7 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | log | `autoscroll` | `s` | toggle autoscroll (follow the end of the log) |
 | log | `scroll_top` | `g`, `home` | scroll to the top of the log |
 | log | `scroll_bottom` | `G`, `end` | scroll to the end of the log and resume autoscroll |
+| log | `full_screen` | `f` | toggle full screen of the log |
 | log | `wrap` | `w` | toggle line wrap |
 | log | `scroll_left` | `left` | scroll the log left (wrap off) |
 | log | `scroll_right` | `right` | scroll the log right (wrap off) |

@@ -532,7 +532,7 @@ func jobIDOf(m Model, n int) string {
 func hints(m Model, r mdRow, ok bool) string {
 	h := m.expandRow(keymap.ScreenMasterDetail, "{move_down}/{move_up} move  {open} detail  {prev_tab}/{next_tab} tab")
 	if m.agentLog != nil && detailTabs[m.tab] == "Log" {
-		h += m.expandRow(keymap.ScreenMasterDetail, "  {raw_log} view  ↑/↓ {page_up}/{page_down} scroll  {autoscroll} autoscroll")
+		h += m.expandRow(keymap.ScreenMasterDetail, "  {raw_log} view  ↑/↓ {page_up}/{page_down} scroll  {autoscroll} autoscroll  {full_screen} full")
 	}
 	if ok && r.Group == grpApprove && m.approve != nil {
 		h += m.expandRow(keymap.ScreenMasterDetail, "  {approve} approve")
@@ -541,6 +541,27 @@ func hints(m Model, r mdRow, ok bool) string {
 		h += m.expandRow(keymap.ScreenMasterDetail, "  {open_browser} open")
 	}
 	return h
+}
+
+// mdLayout is the one source of truth for view 3's geometry; renderMasterDetail
+// draws it and logWidthRows sizes the Log tab from it.
+type mdLayout struct {
+	full, wide, stack bool
+	listW, topH       int
+	detailW, detailH  int // detailH is 0 when the narrow layout has no detail box
+}
+
+func mdLayoutFor(w, bodyH int, full bool) mdLayout {
+	switch {
+	case full:
+		return mdLayout{full: true, detailW: w, detailH: bodyH}
+	case w >= wideFrom:
+		return mdLayout{wide: true, listW: 62, detailW: w - 62, detailH: bodyH}
+	case w >= stackFrom:
+		topH := max(bodyH*2/5, 6)
+		return mdLayout{stack: true, listW: w / 2, topH: topH, detailW: w, detailH: bodyH - topH}
+	}
+	return mdLayout{}
 }
 
 // renderMasterDetail draws view 3 into bodyH rows of width w.
@@ -573,20 +594,23 @@ func renderMasterDetail(m Model, w, bodyH int) []string {
 		return box(g.light, runningTitle(m, g), "Next tick", runningLines(m, g, rw), rw, rh)
 	}
 	n := len(m.rows())
+	lay := mdLayoutFor(w, bodyH, m.fullLog())
 	switch {
-	case w >= wideFrom:
-		lw := 62
+	case lay.full:
+		return detail(lay.detailW, lay.detailH)
+	case lay.wide:
+		lw := lay.listW
 		runH := min(len(m.snap.Ticks)+len(m.snap.Running)+5, bodyH/2)
 		runH = max(runH, 4)
 		list := box(g.heavy, fmt.Sprintf("Issues %s %d open", g.dot, len(m.snap.Open)), "", listLines(m, rows, g, true, bodyH-runH-2), lw, bodyH-runH)
 		left := append(list, runBox(lw, runH)...)
-		return joinCols(left, detail(w-lw, bodyH))
-	case w >= stackFrom:
-		topH := max(bodyH*2/5, 6)
-		lw := w / 2
+		return joinCols(left, detail(lay.detailW, lay.detailH))
+	case lay.stack:
+		topH := lay.topH
+		lw := lay.listW
 		list := box(g.heavy, fmt.Sprintf("Issues %s %d", g.dot, n), "", listLines(m, rows, g, true, topH-2), lw, topH)
 		top := joinCols(list, runBox(w-lw, topH))
-		return append(top, detail(w, bodyH-topH)...)
+		return append(top, detail(lay.detailW, lay.detailH)...)
 	}
 	tickH := 6
 	if bodyH < 16 {

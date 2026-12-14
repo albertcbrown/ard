@@ -63,11 +63,11 @@ func TestIndicatorWrap(t *testing.T) {
 	for p, want := range map[wrapMode]string{
 		wrapMixed: "Wrap:Mixed", wrapOn: "Wrap:On", wrapOff: "Wrap:Off",
 	} {
-		if got := ansi.Strip(v.indicator(true, logPrefs{p}, 80)); !strings.HasSuffix(got, want) {
+		if got := ansi.Strip(v.indicator(true, logPrefs{wrap: p}, 80)); !strings.HasSuffix(got, want) {
 			t.Errorf("%v: %q", p, got)
 		}
 	}
-	if on := v.indicator(true, logPrefs{wrapOn}, 80); on == ansi.Strip(on) && false {
+	if on := v.indicator(true, logPrefs{wrap: wrapOn}, 80); on == ansi.Strip(on) && false {
 		t.Error("unreachable")
 	}
 }
