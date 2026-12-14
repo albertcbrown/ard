@@ -87,14 +87,22 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	h.store = st
 	if h.ledger != "" {
 		d, err := effects.NewDryRun(effects.DryRunOptions{Log: quiet, LedgerPath: h.ledger})
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { d.Close() })
+		t.Cleanup(func() {
+			if err := d.Close(); err != nil {
+				t.Errorf("close dry-run: %v", err)
+			}
+		})
 		h.fx = d
 	} else {
 		h.fx = effects.NewLive(h.gh, gitx.New(""), quiet)
@@ -223,7 +231,9 @@ func (h *harness) tick() (string, error) {
 	log := slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop})
 	out := buf.String()
-	h.logs.Write([]byte(out))
+	if _, werr := h.logs.Write([]byte(out)); werr != nil {
+		h.t.Fatalf("write logs: %v", werr)
+	}
 	return out, err
 }
 
