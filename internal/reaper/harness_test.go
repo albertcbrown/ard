@@ -79,7 +79,9 @@ func (f *fakeExec) Cleanup(_ context.Context, h executor.Handle, o executor.Clea
 		f.st[h.JobID] = s
 	}
 	if !o.KeepWorktree && h.Worktree != "" {
-		os.RemoveAll(h.Worktree)
+		if err := os.RemoveAll(h.Worktree); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -150,7 +152,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	h.store = st
 	h.fx = effects.NewLive(h.gh, gitx.New(""), quiet)
 	sec := redact.NewSecrets()

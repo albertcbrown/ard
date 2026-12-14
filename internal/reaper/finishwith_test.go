@@ -28,7 +28,7 @@ func TestFinishWithPassesWorkerResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	sj, err := st.CreateJob(ctx, state.NewJob{Stage: "worker", Role: "engineer", Issue: 4})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestFinishWithPassesReviewContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	sj, _ := st.CreateJob(ctx, state.NewJob{Stage: "review", Role: "eng-review", Issue: 4, PR: 12, Branch: "worker/engineer-4-x"})
 	cc := &captureCloser{}
 	f := &Finisher{Closer: cc, Store: st, Log: quiet}
@@ -81,7 +81,7 @@ func TestFinishLeavesWorkerFieldsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	sj, _ := st.CreateJob(ctx, state.NewJob{Stage: "triage", Role: "lead", Issue: 4})
 	cc := &captureCloser{}
 	f := &Finisher{Closer: cc, Store: st, Log: quiet}

@@ -26,7 +26,7 @@ func fixtureResult(t *testing.T, name string, exit int) agent.Result {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	res, err := claude.New(claude.Options{}).Parse(f, exit)
 	if err != nil && !errors.Is(err, agent.ErrNoResult) {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ func newUsageStore(t *testing.T) (*state.Store, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	return st, ctx
 }
 
