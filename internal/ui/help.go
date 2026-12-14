@@ -205,6 +205,7 @@ func dashHelp() []helpSection {
 		// #744 and #780 add the Filter group here; no filter key works on view 1 yet.
 		{Title: "Run", Rows: []string{
 			"  {run_now:15}Next tick box only: wake the loop; scanner row: run it",
+			"  {budget_down}/{budget_up}  Budget & limits box only: lower / raise today's spend cap by $10",
 		}},
 		{Title: "Other", Rows: []string{
 			"  1-6 {next_view}/{prev_view}   switch view     {config}  config     {pause}  pause / unpause",

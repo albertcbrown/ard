@@ -101,6 +101,8 @@ Every action, as the built-in registry defines it. A screen entry overrides a gl
 | dashboard | `move_left` | `left` | move focus to the box on the left |
 | dashboard | `move_right` | `right` | move focus to the box on the right |
 | dashboard | `run_now` | `n` | run the scanner of the selected loop row now |
+| dashboard | `budget_up` | `]` | raise today's spend cap by $10 |
+| dashboard | `budget_down` | `[` | lower today's spend cap by $10 |
 | dashboard | `move_down` | `j`, `down` | move the selection down |
 | dashboard | `move_up` | `k`, `up` | move the selection up |
 | agents | `move_left` | `left` | go to the previous stage |

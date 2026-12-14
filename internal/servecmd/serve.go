@@ -538,6 +538,8 @@ type wiring struct {
 	disk *hoststat.DiskGate
 	// slots is the runtime max_pods override (#415).
 	slots slotOverride
+	// budgetOvr is the runtime repo daily-cap override (#963).
+	budgetOvr budget.Override
 	// budgetNow is the budget gate's clock; nil means time.Now (tests set it).
 	budgetNow func() time.Time
 

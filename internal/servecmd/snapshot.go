@@ -54,6 +54,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return w.slots.Active(c.MaxPods)
 		},
+		BudgetCap: func() (float64, float64, bool) { return w.budgetGate().EffectiveRepoCap() },
 		Ring:      events,
 		Approvals: queueSource{&w.approvals},
 		Issues:    w.issues,

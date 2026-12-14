@@ -47,6 +47,11 @@ type Config struct {
 	MaxPods, MaxPodsConfig int
 	MaxPodsOverride        bool
 
+	// BudgetCap is the effective repo daily cap in USD, BudgetCapConfig the
+	// configured one; BudgetOverride marks a runtime override.
+	BudgetCap, BudgetCapConfig float64
+	BudgetOverride             bool
+
 	Intervals []NamedDuration
 	Scanners  []ScannerConfig
 	Limits    []LimitThreshold
@@ -138,6 +143,7 @@ func (t *Taker) configView(snap *Snapshot, cfg *config.Resolved, hostSeen bool) 
 		}
 	}
 	c.MaxPods, c.MaxPodsOverride = snap.Pool.Max, snap.Pool.Override
+	c.BudgetCap, c.BudgetCapConfig, c.BudgetOverride = snap.Spend.RepoCap, snap.Spend.RepoCapConfig, snap.Spend.RepoCapOverride
 	if c.MaxPodsConfig == 0 {
 		c.MaxPodsConfig = snap.Pool.ConfigMax
 	}

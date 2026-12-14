@@ -107,6 +107,13 @@ func configRows(m Model, inner int) []string {
 	} else if c.MaxPods > 0 && c.MaxPods != c.MaxPodsConfig {
 		pods += fmt.Sprintf("   effective %d", c.MaxPods)
 	}
+	if c.BudgetCapConfig > 0 {
+		bud := fmt.Sprintf("  budget_usd_per_day $%.0f", c.BudgetCapConfig)
+		if c.BudgetOverride {
+			bud += fmt.Sprintf("   override $%.0f (today only)", c.BudgetCap)
+		}
+		add(bud)
+	}
 	state := "absent"
 	if c.PauseFilePresent {
 		state = "present (paused)"

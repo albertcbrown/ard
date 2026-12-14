@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/albertcbrown/ard/internal/budget"
 
 	"github.com/albertcbrown/ard/internal/config"
 )
@@ -80,4 +83,30 @@ func (c *controls) step(d int) (string, error) {
 		}
 	}
 	return fmt.Sprintf("max_pods %d (config %d)", n, cfgMax), nil
+}
+
+func (c *controls) BudgetUp() (string, error)   { return c.budgetStep(budget.OverrideStep) }
+func (c *controls) BudgetDown() (string, error) { return c.budgetStep(-budget.OverrideStep) }
+
+// budgetStep moves today's repo spend cap by delta. A change takes effect at
+// once for the claim gate and wakes the loops; running jobs are untouched.
+func (c *controls) budgetStep(delta float64) (string, error) {
+	cfg := c.w.cfg.Load()
+	if cfg == nil || cfg.BudgetUSDPerDay <= 0 {
+		return "no daily spend cap configured", nil
+	}
+	c.w.budgetGate() // wires the override's logger
+	cfgCap := cfg.BudgetUSDPerDay
+	now := time.Now
+	if c.w.budgetNow != nil {
+		now = c.w.budgetNow
+	}
+	n, changed := c.w.budgetOvr.Step(delta, cfgCap, now())
+	if !changed {
+		return fmt.Sprintf("daily cap $%.0f: at limit ($%.0f..$%.0f)", n, budget.Floor(cfgCap), budget.Ceiling(cfgCap)), nil
+	}
+	if len(c.loops) > 0 {
+		c.w.wakeLoops("budget", c.loops...)
+	}
+	return fmt.Sprintf("daily cap $%.0f (config $%.0f)", n, cfgCap), nil
 }

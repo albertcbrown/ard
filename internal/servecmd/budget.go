@@ -18,8 +18,10 @@ func (w *wiring) budgetGate() *budget.Gate {
 		if now == nil {
 			now = time.Now
 		}
+		w.budgetOvr.SetLog(w.Log)
 		w.bgt = budget.New(w.Store, func() *config.Resolved { return w.cfg.Load() }, now, w.Log)
 		w.bgt.SetTokenReader(w.Store)
+		w.bgt.SetOverride(&w.budgetOvr)
 	}
 	return w.bgt
 }

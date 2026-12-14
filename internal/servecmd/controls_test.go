@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/pool"
@@ -109,5 +110,28 @@ func TestSlotUpDown(t *testing.T) {
 	}
 	if msg, err := c.SlotUp(); err != nil || msg != "max_pods 6: at limit (1..6)" {
 		t.Errorf("up at limit: %q %v", msg, err)
+	}
+}
+
+func TestBudgetKeys(t *testing.T) {
+	clk := &budgetClock{t: time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)}
+	w, st := budgetWiring(t, t.TempDir(), clk)
+	c := &controls{w: w}
+	spend(t, st, "worker", "eng", 1, "s", 3)
+	if msg, err := c.BudgetUp(); err != nil || msg != "daily cap $30 (config $20)" {
+		t.Fatalf("up: %q %v", msg, err)
+	}
+	if eff, cfg, ov := w.budgetGate().EffectiveRepoCap(); eff != 30 || cfg != 20 || !ov {
+		t.Errorf("gate cap: %v %v %v", eff, cfg, ov)
+	}
+	if msg, _ := c.BudgetUp(); msg != "daily cap $40 (config $20)" {
+		t.Errorf("up 2: %q", msg)
+	}
+	if msg, _ := c.BudgetUp(); msg != "daily cap $40: at limit ($10..$40)" {
+		t.Errorf("ceiling: %q", msg)
+	}
+	w.cfg.Store(nil)
+	if msg, _ := c.BudgetDown(); msg != "no daily spend cap configured" {
+		t.Errorf("no config: %q", msg)
 	}
 }

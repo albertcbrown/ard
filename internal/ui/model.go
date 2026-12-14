@@ -148,6 +148,9 @@ type Controls interface {
 	Unpause() error
 	SlotUp() (string, error)
 	SlotDown() (string, error)
+	// BudgetUp and BudgetDown move today's repo spend cap by $10.
+	BudgetUp() (string, error)
+	BudgetDown() (string, error)
 }
 
 // ToastFor is how long a toast stays on screen.

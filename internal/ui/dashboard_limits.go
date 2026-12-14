@@ -317,6 +317,13 @@ func limBuild(m Model, g dashGlyphs, w int, o limOpts) []string {
 		}
 		fig += fmt.Sprintf("%s$%.0f", sep, sp.RepoCap)
 		frac = sp.Today.USD / sp.RepoCap
+		if sp.RepoCapOverride {
+			if narrow {
+				fig += " (ovr)"
+			} else {
+				fig += fmt.Sprintf(" (override, config $%.0f)", sp.RepoCapConfig)
+			}
+		}
 	}
 	capLab := "today"
 	if sp.RepoCap > 0 && narrow {
