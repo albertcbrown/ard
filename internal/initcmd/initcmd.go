@@ -88,7 +88,7 @@ func localPermissions(e *cli.Env) permFunc {
 			return setupcmd.Row{}, err
 		}
 		if c, ok := fx.(interface{ Close() error }); ok {
-			defer c.Close()
+			defer func() { _ = c.Close() }() // read-only; close error is not actionable
 		}
 		return setupcmd.CheckPermissions(ctx, rd, repo), nil
 	}
@@ -157,7 +157,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		return err
 	}
 	if d.Close != nil {
-		defer d.Close()
+		defer func() { _ = d.Close() }() // read-only; close error is not actionable
 	}
 	// 3b. The shared permission check: in --pr mode a failure stops the run.
 	if row := setupcmd.CheckPermissions(ctx, d.Reader, d.Repo); row.Status != setupcmd.StatusOK {
@@ -173,7 +173,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	if err != nil {
 		return fmt.Errorf("ard init: %w", err)
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 
 	// 5. Fetch main; refuse while ard-init exists.
 	in, err := committer.NewInit(ctx, committer.Config{
@@ -208,7 +208,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		var warns []string
 		lock, warns = ParseLock(data)
 		for _, w := range warns {
-			fmt.Fprintln(e.Stderr, "warning: "+w)
+			_, _ = fmt.Fprintln(e.Stderr, "warning: "+w)
 		}
 	}
 	pl, err := plan(existing, files, lock)
@@ -219,7 +219,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	toWrite := changed(ops)
 	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !nl.sameFiles(lock) {
 		if len(toWrite) == 0 {
-			fmt.Fprintf(e.Stdout, "recording %d unchanged starter files in %s\n", len(nl.Files)-len(lock.Files), LockPath)
+			_, _ = fmt.Fprintf(e.Stdout, "recording %d unchanged starter files in %s\n", len(nl.Files)-len(lock.Files), LockPath)
 		}
 		data, err := nl.Marshal()
 		if err != nil {
@@ -257,7 +257,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		if len(toWrite) == 0 {
 			printLeftAlone(e, pl)
 		}
-		fmt.Fprintln(e.Stdout, "nothing to propose: main already has the starter files, or only edited ones differ")
+		_, _ = fmt.Fprintln(e.Stdout, "nothing to propose: main already has the starter files, or only edited ones differ")
 		e.Log.InfoContext(ctx, "init.done", "repo", d.Repo.String(), "base", base, "files", 0, "pr", 0, "dry_run", e.DryRun)
 		return nil
 	}
@@ -274,11 +274,11 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 
 	// 9. Report.
 	if e.DryRun {
-		fmt.Fprintf(e.Stdout, "dry-run: would open a PR from %s\n", committer.InitBranch)
+		_, _ = fmt.Fprintf(e.Stdout, "dry-run: would open a PR from %s\n", committer.InitBranch)
 	} else {
-		fmt.Fprintf(e.Stdout, "opened PR #%d: %s\n", pr.Number, pr.URL)
+		_, _ = fmt.Fprintf(e.Stdout, "opened PR #%d: %s\n", pr.Number, pr.URL)
 	}
-	fmt.Fprintln(e.Stdout, "next: merge the PR, then run `ard setup`")
+	_, _ = fmt.Fprintln(e.Stdout, "next: merge the PR, then run `ard setup`")
 	e.Log.InfoContext(ctx, "init.done", "repo", d.Repo.String(), "base", base, "files", len(toWrite), "pr", pr.Number, "dry_run", e.DryRun)
 	return nil
 }
@@ -288,11 +288,11 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 func printLeftAlone(e *cli.Env, pl Result) {
 	for _, o := range pl.Ops {
 		if o.Act == actEdited {
-			fmt.Fprintf(e.Stdout, "edited %s: left alone; the starter differs:\n%s", o.File.Path, o.Diff)
+			_, _ = fmt.Fprintf(e.Stdout, "edited %s: left alone; the starter differs:\n%s", o.File.Path, o.Diff)
 		}
 	}
 	for _, p := range pl.Dropped {
-		fmt.Fprintf(e.Stdout, "%s: no longer in the starter, left in place\n", p)
+		_, _ = fmt.Fprintf(e.Stdout, "%s: no longer in the starter, left in place\n", p)
 	}
 }
 
@@ -312,7 +312,7 @@ func printOps(e *cli.Env, ops []op) {
 		if o.File.Exec {
 			mode = " (0755)"
 		}
-		fmt.Fprintf(e.Stdout, "%s %s%s\n", verb, o.File.Path, mode)
+		_, _ = fmt.Fprintf(e.Stdout, "%s %s%s\n", verb, o.File.Path, mode)
 	}
 }
 
