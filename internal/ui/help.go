@@ -48,7 +48,7 @@ var helpText = []string{
 	"  c                 config screen: how this serve is set up (j/k scroll; esc/c close)",
 	"  p                 pause / unpause (pause file, asks before unpausing)",
 	"  + / -             raise / lower max_pods (1..min(2x config,16)); lowering drains, never kills",
-	"  R / r  ctrl+l     R (views 2 and 6): reload issues from GitHub (wakes the issues loop); r, ctrl+l: wipe and redraw only",
+	"  R / r  ctrl+l     R (views 2 and 6): reload issues from GitHub (wakes the mirror poller); r, ctrl+l: wipe and redraw only",
 	"  q                 quit (asks)",
 	"  ctrl+c            stop now",
 	"",

@@ -280,7 +280,7 @@ func limitText(s snapshot.Snapshot, ascii, h5, d7 bool) string {
 // header2 is row 2: health word, clock, spend, limits, then right (the
 // meters on drill-in pages) at the right edge. Segments drop in this order:
 // the "today" label, 7d, 5h, the clock's zone. The health word stays.
-func header2(m Model, w int, rights []string, warn bool) string {
+func header2(m Model, w int, rights []string, level int) string {
 	s := m.snap
 	hw := healthWord(s)
 	switch hw {
@@ -321,9 +321,12 @@ func header2(m Model, w int, rights []string, warn bool) string {
 		if right != "" || ansi.StringWidth(l)+2 <= w || !v.zone {
 			if right != "" {
 				pad := strings.Repeat(" ", w-ansi.StringWidth(l)-ansi.StringWidth(right))
-				if warn {
-					right = warnStyle.Render(right)
-				} else {
+				switch level {
+				case asOfRed:
+					right = redStyle.Render(right)
+				case asOfYellow:
+					right = yellowStyle.Render(right)
+				default:
 					right = dimStyle.Render(right)
 				}
 				l += pad + right

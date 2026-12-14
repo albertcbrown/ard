@@ -4,7 +4,7 @@ closed
 │   #   start stage:role      try status  took   cost                  ││ issue  https://github.com/o/r/issues/7       │
 │   1   18:00 triage:lead     1   done    3m00s  $0.25                 ││ PR #31  https://github.com/o/r/pull/31       │
 │   2   19:00 worker:engineer 1   failed  12m00s $0.25                 ││ note   older than the closed-issue cache (7 …│
-│ ▸ 3   20:00 worker:engineer 2   done    20m00s $0.25                 ││ description, labels and reporter are not kept│
+│ ▸ 3   20:00 worker:engineer 2   done    20m00s $0.25                 ││ labels and reporter are not kept             │
 └──────────────────────────────────────────────────────────────────────┘│ totals $0.75 · 3 jobs: 1 triage, 2 worker    │
                                                                         └──────────────────────────────────────────────┘
                                                                                                                         

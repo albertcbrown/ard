@@ -730,6 +730,9 @@ func (m Model) box(title string, lines []string, w, h int, heavy bool) []string 
 // card (-1 for none); empty is the text of an empty section.
 func (m Model) sectionLines(cards []stageCard, countdown string, sel, w, h int, empty string) []string {
 	lines := []string{dimStyle.Render(Trunc(countdown, w))}
+	if len(cards) == 0 && !m.snap.IssuesLoaded {
+		empty = "loading" + glyph(m.ascii, "…", "...")
+	}
 	if len(cards) == 0 {
 		if h-2 < 3 {
 			return []string{dimStyle.Render(empty)}

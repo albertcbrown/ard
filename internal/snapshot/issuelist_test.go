@@ -64,7 +64,7 @@ func TestIssueList(t *testing.T) {
 		stats: map[int]state.IssueJobStats{1: {Total: 2, FirstAt: at}, 3: {Total: 1, FirstAt: at}},
 		issue: map[int]map[string]state.JobUsage{1: {"a": {CostUSD: f64(1.25)}, "b": {CostUSD: f64(0.25)}}, 4: {"x": {}}},
 	}
-	snap := New(Sources{State: fs, Issues: ic, Now: func() time.Time { return at }}).Take(context.Background())
+	snap := New(Sources{State: fs, Mirror: ic, Now: func() time.Time { return at }}).Take(context.Background())
 	if len(snap.IssueList) != 4 {
 		t.Fatalf("list = %+v", snap.IssueList)
 	}

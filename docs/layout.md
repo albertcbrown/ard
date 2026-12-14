@@ -54,6 +54,7 @@ internal/budget/            the daily dollar-cap gate the pool consults (budget.
 internal/intake/            intake admission: Admit decides whether a human-filed issue may enter triage (pure; the triage loop calls it)
 internal/prgate/            decisions shared by the reviewer, the merger and prwatch: reviews-passed-at-head (label rule, head Covers, reviewed heads), ParseWorkerBranch, and the check rule (EvalChecks, ResolveApps)
 internal/hoststat/          host CPU, memory and disk-free sampler (gopsutil behind a Probe interface) with threshold classification for the command center header; probe.go is the only file importing gopsutil
+internal/mirror/            the in-memory issue and PR mirror and its poller (delta polls, 30 min resync); the command center reads it, never GitHub
 internal/snapshot/          the in-process Snapshot for the `ard serve` command center: pool, running jobs, kill switches, limits, today's issues and spend, recent log events (Ring + slog Tee); reads memory and state only, never GitHub (no internal/github import)
 internal/janitor/           the janitor loop: prunes .ard/<issue#>/ of issues closed over 90 days ago through the main committer; no slot
 internal/merger/            the merger loop: gates (reviews, checks from check runs and the rules API, protected-path approval), one update and one squash merge per tick; no slot

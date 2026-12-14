@@ -2,7 +2,6 @@ package snapshot
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,51 +10,6 @@ import (
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/state"
 )
-
-func TestIssueCacheBounded(t *testing.T) {
-	c := NewIssueCache()
-	var in []CachedIssue
-	for i := 1; i <= IssueCacheCap+50; i++ {
-		in = append(in, CachedIssue{Number: i, Title: "t"})
-	}
-	c.Add(now, in...)
-	got, asOf := c.View(now)
-	if len(got) != IssueCacheCap {
-		t.Fatalf("len = %d, want %d", len(got), IssueCacheCap)
-	}
-	if got[0].Number != 51 {
-		t.Fatalf("lowest kept = %d, want 51", got[0].Number)
-	}
-	if !asOf.Equal(now) {
-		t.Fatalf("asOf = %v", asOf)
-	}
-}
-
-func TestIssueCacheTitleBoundedAndExpiry(t *testing.T) {
-	c := NewIssueCache()
-	c.Add(now, CachedIssue{Number: 1, Title: strings.Repeat("x", 5000)}, CachedIssue{Number: 0})
-	got, _ := c.View(now)
-	if len(got) != 1 || len([]rune(got[0].Title)) != maxTitleRunes {
-		t.Fatalf("got %+v", got)
-	}
-	if got, _ := c.View(now.Add(2 * time.Hour)); len(got) != 0 {
-		t.Fatalf("stale entry kept: %+v", got)
-	}
-	c.Add(now, CachedIssue{Number: 2})
-	c.Remove(2)
-	if got, _ := c.View(now); len(got) != 0 {
-		t.Fatalf("removed entry kept: %+v", got)
-	}
-}
-
-func TestIssueCacheKeepsAndBoundsBody(t *testing.T) {
-	c := NewIssueCache()
-	c.Add(now, CachedIssue{Number: 1, Body: "hello"}, CachedIssue{Number: 2, Body: strings.Repeat("y", 40000)})
-	got, _ := c.View(now)
-	if got[0].Body != "hello" || len([]rune(got[1].Body)) != maxBodyRunes {
-		t.Fatalf("bodies: %d %d", len(got[0].Body), len(got[1].Body))
-	}
-}
 
 type outControl struct {
 	fakeControl
@@ -78,7 +32,7 @@ func TestTakeOpenIssuesBlockingAndNeedsYou(t *testing.T) {
 	oc := outControl{o: map[string]controller.TickOutcome{
 		"merger": {At: now, Items: []controller.SkipItem{{Number: 9, Reason: "needs_approval"}, {Number: 10, Reason: "reviews_stale"}}},
 	}}
-	snap := taker(Sources{Issues: cache, State: st, Control: oc, Ring: ring, Approvals: fakeQueue{{Issue: 5, Title: "plan", Role: "engineer"}}}).Take(context.Background())
+	snap := taker(Sources{Mirror: cache, State: st, Control: oc, Ring: ring, Approvals: fakeQueue{{Issue: 5, Title: "plan", Role: "engineer"}}}).Take(context.Background())
 
 	if len(snap.Open) != 3 || snap.Open[0].Block == nil || snap.Open[0].Block.Code != BlockHeld || snap.Open[2].Block != nil {
 		t.Fatalf("Open = %+v", snap.Open)
@@ -153,8 +107,8 @@ func TestConfigViewFromResolved(t *testing.T) {
 		t.Fatalf("worker roles = %+v", cv.Stages[1].Roles)
 	}
 	last := cv.Intervals[len(cv.Intervals)-1]
-	if last.Name != "issues" {
-		t.Fatalf("last interval = %+v, want issues", last)
+	if last.Name != "mirror" {
+		t.Fatalf("last interval = %+v, want mirror", last)
 	}
 	if cv.Intervals[2].D != 5*time.Minute || cv.Limits[0].Pct != "75%" {
 		t.Fatalf("intervals/limits = %+v %+v", cv.Intervals, cv.Limits)
@@ -188,7 +142,7 @@ func TestTakeTimelineAndFailedNeedsYou(t *testing.T) {
 	cache.Add(now, CachedIssue{Number: 7, Title: "x", Labels: []string{"ard:tests:failed"}})
 	st := &recentState{jobs: []state.Job{{ID: "j1", Issue: 7, Stage: "worker", Role: "engineer", Status: state.StatusFailed,
 		FailReason: "tests failed", CreatedAt: now.Add(-time.Hour), EndedAt: now.Add(-time.Minute)}}}
-	snap := taker(Sources{Issues: cache, State: st}).Take(context.Background())
+	snap := taker(Sources{Mirror: cache, State: st}).Take(context.Background())
 	if len(snap.Open) != 1 || len(snap.Open[0].Timeline) != 1 || snap.Open[0].Closeout.Reason != "tests failed" {
 		t.Fatalf("Open = %+v", snap.Open)
 	}
@@ -211,52 +165,6 @@ func TestTakeIdleFromOutcomes(t *testing.T) {
 	}
 }
 
-func TestReplaceDropsMissingAndBounds(t *testing.T) {
-	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
-	c := NewIssueCache()
-	c.Add(now, CachedIssue{Number: 1}, CachedIssue{Number: 2})
-	var in []CachedIssue
-	for i := 2; i < 2+IssueCacheCap+5; i++ {
-		in = append(in, CachedIssue{Number: i, Title: "t"})
-	}
-	later := now.Add(time.Minute)
-	c.Replace(later, in)
-	got, asOf := c.View(later)
-	if len(got) != IssueCacheCap || got[0].Number != 7 || !asOf.Equal(later) {
-		t.Fatalf("got %d issues from #%d as of %v", len(got), got[0].Number, asOf)
-	}
-}
-
-// The issues loop's listing carries no blockers: Replace keeps the ones the
-// triage gate recorded, as Add does.
-func TestReplaceKeepsRecordedBlockers(t *testing.T) {
-	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
-	c := NewIssueCache()
-	c.SetBlockers(5, []Blocker{{Name: "#4", State: "open"}})
-	c.Replace(now, []CachedIssue{{Number: 5}, {Number: 6}})
-	got, _ := c.View(now)
-	if len(got) != 2 || len(got[0].Blockers) != 1 || got[0].Blockers[0].Name != "#4" || got[1].Blockers != nil {
-		t.Fatalf("got %+v, want #5 blocked by #4 and #6 with none", got)
-	}
-}
-
-func TestReplaceClosedBounded(t *testing.T) {
-	c := NewIssueCache()
-	var in []CachedIssue
-	for i := 1; i <= IssueCacheCap+3; i++ {
-		in = append(in, CachedIssue{Number: i})
-	}
-	c.ReplaceClosed(in)
-	got := c.Closed()
-	if len(got) != IssueCacheCap || got[0].Number != 4 {
-		t.Fatalf("closed = %d from #%d", len(got), got[0].Number)
-	}
-	c.ReplaceClosed(nil)
-	if len(c.Closed()) != 0 {
-		t.Error("closed not replaced")
-	}
-}
-
 func TestPRHoldsLinkIssue(t *testing.T) {
 	cache := NewIssueCache()
 	cache.Add(now, CachedIssue{Number: 742, Title: "T"})
@@ -264,7 +172,7 @@ func TestPRHoldsLinkIssue(t *testing.T) {
 	oc := outControl{o: map[string]controller.TickOutcome{
 		"merger": {At: now, Items: []controller.SkipItem{{Number: 761, Reason: "checks_pending"}, {Number: 800, Reason: "checks_pending"}}},
 	}}
-	snap := taker(Sources{Issues: cache, State: st, Control: oc, Ring: NewRing(10)}).Take(context.Background())
+	snap := taker(Sources{Mirror: cache, State: st, Control: oc, Ring: NewRing(10)}).Take(context.Background())
 	if len(snap.PRHolds) != 2 {
 		t.Fatalf("PRHolds = %+v", snap.PRHolds)
 	}
@@ -273,46 +181,5 @@ func TestPRHoldsLinkIssue(t *testing.T) {
 	}
 	if h := snap.PRHolds[1]; h.Issue != 0 || h.Title != "" {
 		t.Errorf("unlinked hold = %+v", h)
-	}
-}
-
-func TestReplaceClosedKeepsCloseFields(t *testing.T) {
-	c := NewIssueCache()
-	at := time.Date(2026, 3, 10, 1, 2, 3, 0, time.UTC)
-	c.ReplaceClosed([]CachedIssue{{Number: 5, ClosedAt: at, StateReason: "completed"}})
-	got := c.Closed()
-	if len(got) != 1 || !got[0].ClosedAt.Equal(at) || got[0].StateReason != "completed" {
-		t.Fatalf("closed = %+v", got)
-	}
-}
-
-func TestIssueCacheKeepsAuthorAndPR(t *testing.T) {
-	long := strings.Repeat("a", 300)
-	c := NewIssueCache()
-	c.Add(now, CachedIssue{Number: 1, Author: "al", PR: 4})
-	c.Replace(now, []CachedIssue{{Number: 2, Author: long, PR: 5}})
-	c.ReplaceClosed([]CachedIssue{{Number: 3, Author: "zed", PR: 6}})
-	open, _ := c.View(now)
-	if len(open) != 1 || open[0].PR != 5 || len([]rune(open[0].Author)) != maxAuthorRunes {
-		t.Errorf("open = %+v", open)
-	}
-	if cl := c.Closed(); len(cl) != 1 || cl[0].Author != "zed" || cl[0].PR != 6 {
-		t.Errorf("closed = %+v", cl)
-	}
-	c.Add(now, CachedIssue{Number: 7, Author: "al", PR: 4})
-	if open, _ = c.View(now); open[len(open)-1].Author != "al" || open[len(open)-1].PR != 4 {
-		t.Errorf("Add lost fields: %+v", open)
-	}
-}
-
-func TestReplaceClosedKeepsBlockers(t *testing.T) {
-	c := NewIssueCache()
-	c.Add(now, CachedIssue{Number: 5, Title: "t"})
-	c.SetBlockers(5, []Blocker{{Name: "#2"}})
-	c.Remove(5)
-	c.ReplaceClosed([]CachedIssue{{Number: 5, Title: "t"}})
-	got := c.Closed()
-	if len(got) != 1 || len(got[0].Blockers) != 1 || got[0].Blockers[0].Name != "#2" {
-		t.Fatalf("closed = %+v", got)
 	}
 }

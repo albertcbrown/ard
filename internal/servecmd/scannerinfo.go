@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/scanner"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/state"
@@ -266,14 +267,13 @@ func readLogFile(p string) (string, bool, error) {
 }
 
 // issueTitles returns a func that maps open issue numbers to their cached titles.
-func issueTitles(c *snapshot.IssueCache) func() map[int]string {
+func issueTitles(c *mirror.Mirror) func() map[int]string {
 	return func() map[int]string {
 		out := map[int]string{}
 		if c == nil {
 			return out
 		}
-		list, _ := c.View(time.Now())
-		for _, is := range list {
+		for _, is := range snapshot.IssuesFromMirror(c.Open()) {
 			out[is.Number] = is.Title
 		}
 		return out

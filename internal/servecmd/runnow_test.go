@@ -32,7 +32,7 @@ func TestRunNow(t *testing.T) {
 	}
 	woke = nil
 	run2 := runNowFn(force, wake, knownLoops)
-	if _, err := run2("loop", "issues"); err != nil || !reflect.DeepEqual(woke, []string{"issues"}) || reason != "manual" {
+	if _, err := run2("loop", "mirror"); err != nil || !reflect.DeepEqual(woke, []string{"mirror"}) || reason != "manual" {
 		t.Errorf("issues: %v %v %q", err, woke, reason)
 	}
 	woke = nil

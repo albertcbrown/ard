@@ -40,6 +40,13 @@ type TickTimeouter interface {
 	TickTimeout(cfg *config.Resolved) time.Duration
 }
 
+// IntervalFloorer is optionally implemented by a Loop that may poll faster
+// than MinInterval (the issue mirror, 5s). Its result replaces MinInterval as
+// the loop's floor.
+type IntervalFloorer interface {
+	MinInterval() time.Duration
+}
+
 // Env is what the controller passes to one Tick.
 type Env struct {
 	Log      *slog.Logger     // tagged loop=<name> tick=<n>

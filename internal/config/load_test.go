@@ -87,7 +87,7 @@ func TestLoadDefaults(t *testing.T) {
 		Merger:    Duration(5 * time.Minute),
 		PRWatch:   Duration(5 * time.Minute),
 		Approvals: Duration(time.Minute),
-		Issues:    Duration(5 * time.Minute),
+		Mirror:    Duration(30 * time.Second),
 	}
 	if res.Intervals != wantIntervals {
 		t.Errorf("Intervals = %+v, want %+v", res.Intervals, wantIntervals)
@@ -759,9 +759,9 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", "intervals.approvals", "must be at least 1m"}},
 		},
 		{
-			name: "issues interval below minimum",
-			yaml: "intervals: {issues: 59s}\n",
-			want: []wantErr{{".ard/config.yaml", "intervals.issues", "must be at least 1m"}},
+			name: "mirror interval below minimum",
+			yaml: "intervals: {mirror: 4s}\n",
+			want: []wantErr{{".ard/config.yaml", "intervals.mirror", "must be at least 5s"}},
 		},
 		{
 			name: "prwatch interval below minimum",
@@ -1232,5 +1232,19 @@ func TestLoadDisplayTimezone(t *testing.T) {
 	}
 	if d := r.render().Display; d.Timezone != "Europe/Berlin" {
 		t.Fatalf("render display = %+v", d)
+	}
+}
+
+func TestMirrorIntervalAndDeprecatedIssues(t *testing.T) {
+	res := mustLoad(t, withConfig(t, "intervals: {mirror: 5s}\n"))
+	if res.Intervals.Mirror != Duration(5*time.Second) {
+		t.Errorf("mirror = %s, want 5s", res.Intervals.Mirror)
+	}
+	if res.IssuesIntervalDeprecated {
+		t.Error("deprecated flag set without intervals.issues")
+	}
+	res = mustLoad(t, withConfig(t, "intervals: {issues: 10m}\n"))
+	if !res.IssuesIntervalDeprecated || res.Intervals.Mirror != Duration(30*time.Second) {
+		t.Errorf("deprecated=%v mirror=%s", res.IssuesIntervalDeprecated, res.Intervals.Mirror)
 	}
 }

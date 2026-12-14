@@ -374,7 +374,7 @@ func renderDetail(m Model, bodyH int) []string {
 	}
 	facts = append(facts, Trunc(byPR, inner(cw)))
 	if outside {
-		facts = append(facts, wrapText("note   older than the closed-issue cache (7 days / 200 issues): description, labels and reporter are not kept", inner(cw), "")...)
+		facts = append(facts, wrapText("note   older than the closed-issue cache (7 days): description, labels and reporter are not kept", inner(cw), "")...)
 	} else {
 		var cls []string
 		for _, l := range sortLabels(lab) {

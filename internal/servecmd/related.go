@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/ui"
 )
@@ -16,11 +17,11 @@ import (
 type relatedSource struct {
 	reader github.Reader // blocked-by goes through the caching reader so the cache stays warm
 	cache  *snapshot.RelatedCache
-	issues *snapshot.IssueCache
+	issues *mirror.Mirror
 	now    func() time.Time
 }
 
-func newRelatedSource(r github.Reader, issues *snapshot.IssueCache) *relatedSource {
+func newRelatedSource(r github.Reader, issues *mirror.Mirror) *relatedSource {
 	return &relatedSource{reader: r, cache: snapshot.NewRelatedCache(), issues: issues, now: time.Now}
 }
 
@@ -111,8 +112,7 @@ func (s *relatedSource) knownIssues() []snapshot.CachedIssue {
 	if s.issues == nil {
 		return nil
 	}
-	open, _ := s.issues.View(s.now())
-	return append(open, s.issues.Closed()...)
+	return snapshot.IssuesFromMirror(append(s.issues.Open(), s.issues.Closed()...))
 }
 
 // derivedBlocking lists the known issues whose recorded blockers include n.

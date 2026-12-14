@@ -46,6 +46,7 @@ import (
 	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/limits/notify"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/modelauth"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/prwatch"
@@ -112,7 +113,7 @@ func loopNames(loops []controller.Loop) []string {
 // knownLoops are the names registerLoops' loops report (Loop.Name), in the
 // order they register. "budget" selects the status-issue notice loop; the
 // claim gate itself is built into the pool whatever --loops says.
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName, issuesName}
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName, mirrorName}
 
 // selectLoops keeps the loops named in want, in registration order; an empty
 // want keeps every loop. A name that is not a known loop is a usage error
@@ -309,10 +310,10 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		log.Info("serve.agent_image", "image", agentImage)
 	}
 
-	issues := snapshot.NewIssueCache()
+	mir := mirror.New(time.Now)
 	w := &wiring{
-		issues:     issues,
-		AgentImage: agentImage, Log: log, Reader: &cachingReader{Reader: d.Reader, cache: issues, now: time.Now}, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
+		mirror:     mir,
+		AgentImage: agentImage, Log: log, Reader: d.Reader, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
 		Repo: repo, Root: clone, Home: home, RemoteURL: d.RemoteURL, Token: d.Token, Scanners: scanners, Model: d.Model,
 		StateDir: stateDir, Started: time.Now(), K8s: k8s, Auth: d.Auth,
 		Version: version, ConfigPath: e.ConfigPath, PausePath: pausePath, DryRun: e.DryRun,
@@ -453,8 +454,8 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		if cfg != nil {
 			keys = cfg.Keyboard
 		}
-		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(issues)))
-		src.relatedSource = newRelatedSource(w.Reader, w.issues)
+		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(mir)))
+		src.relatedSource = newRelatedSource(w.Reader, w.mirror)
 		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), src, keys, repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
@@ -469,8 +470,8 @@ type wiring struct {
 	approvals triage.ApprovalQueue
 	// scanLoop is the scanners loop once built; the UI's run-now key forces scanners on it.
 	scanLoop atomic.Pointer[scanner.Loop]
-	// issues is the open-issues cache the loops' searches fill; the UI reads it.
-	issues *snapshot.IssueCache
+	// mirror is the in-memory issue mirror the mirror loop fills; the UI reads it.
+	mirror *mirror.Mirror
 	// AgentImage is the default agent image (ARD_AGENT_IMAGE); "" = host mode for roles without a Dockerfile.
 	AgentImage string
 	// Version, ConfigPath, DryRun and PausePath are shown on the command center's config screen.
@@ -853,7 +854,7 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
 		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
 		Wake:    w.wakeLoops, Paused: w.Paused})
-	loops = append(loops, issuesLoop(w))
+	loops = append(loops, mirrorLoop(w))
 	return loops
 }
 

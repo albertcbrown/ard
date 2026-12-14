@@ -81,7 +81,8 @@ Keys that cannot be remapped, the key-name syntax, the error formats and every a
 | `intervals.merger` | `5m` | Merger loop poll |
 | `intervals.prwatch` | `5m` | PR watch loop poll (minimum `1m`): checks ard's open pull requests for human merges, closes without merge, long-pending checks and red drafts |
 | `intervals.approvals` | `1m` | Approval watch poll (minimum `1m`): one cheap search for a human adding `ard:approved` or removing `ard:needs-human` or `ard:executor:failed`; a hit wakes the loop that owns the item, so the triage interval can stay long |
-| `intervals.issues` | `5m` | Issues loop poll (minimum `1m`): lists open issues from GitHub and replaces the command center cache; read-only, so it runs while paused and under `--dry-run`. `R` in the command center wakes it |
+| `intervals.mirror` | `30s` | Issue mirror poll (minimum `5s`): a delta poll of issues and pull requests into the in-memory mirror the command center reads, with a full resync at start and every 30 minutes; read-only, so it runs while paused and under `--dry-run`. `R` in the command center wakes it. |
+| `intervals.issues` | | Deprecated and ignored (the mirror replaced the issues loop); still accepted, and logged once as `config.deprecated_key`. Use `intervals.mirror` |
 | `limits.stop_workers_pct` | `75` | 5-hour usage at which no new worker, triage or agent scanner starts and at most one `agent: claude` job runs |
 | `limits.stop_all_pct` | `90` | 5-hour usage at which no new agent job starts (reviewers included) |
 | `limits.weekly_stop_workers_pct_by_day` | `[20, 35, 50, 60, 70, 80, 85]` | Seven percents, one per day of the weekly window (counted from its reset time minus 7 days): on day N new workers, triage and agent scanners stop at the N-th value. Non-decreasing, each at most `limits.weekly_stop_all_pct` |
