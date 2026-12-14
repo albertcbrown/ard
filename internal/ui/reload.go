@@ -8,8 +8,8 @@ import (
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
-// issuesLoopName is the controller loop that lists issues from GitHub.
-const issuesLoopName = "issues"
+// issuesLoopName is the controller loop that polls issues into the mirror.
+const issuesLoopName = "mirror"
 
 // reloadTimeout frees the R key when a refresh never reports back.
 const reloadTimeout = 2 * time.Minute

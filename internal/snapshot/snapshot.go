@@ -65,14 +65,18 @@ type Snapshot struct {
 	// blocking reason; OpenAsOf stamps the cache. Titles are raw.
 	Open     []OpenIssue
 	OpenAsOf time.Time
+	// IssuesLoaded is false until the mirror's first full listing completes;
+	// issue views show "loading" until then. MirrorInterval is the poll
+	// interval the "as of" stamp is judged against.
+	IssuesLoaded   bool
+	MirrorInterval time.Duration
 	// IssueList is the open and recently closed issues for view 6, by number.
 	IssueList []ListedIssue
 	// ClosedIssues are the closed-cache issues with their facts; ClosedWindow
-	// and ClosedCap are the cache's age and size limits, so an issue beyond
+	// is the mirror's age limit, so an issue beyond
 	// them can be told from one that is simply unknown.
 	ClosedIssues []ClosedIssue
 	ClosedWindow time.Duration
-	ClosedCap    int
 	// PRHolds are the PRs the merger and reviewer last skipped, with the reason.
 	PRHolds []PRHold
 	// Idle is why ard is not starting work; meaningful when Running is empty.
@@ -378,8 +382,8 @@ type Sources struct {
 	BudgetCap func() (eff, cfgCap float64, override bool)
 	Ring      *Ring
 	Approvals QueueSource // may be nil
-	// Issues is the open-issues cache the loops' searches fill (optional).
-	Issues *IssueCache
+	// Mirror is the issue mirror the poller fills (optional).
+	Mirror MirrorSource
 	// SessionStart is when this serve session started (the session spend
 	// baseline); zero means unknown.
 	SessionStart time.Time
@@ -757,11 +761,11 @@ func (t *Taker) issueCost(ctx context.Context, n int, key string, cacheable bool
 // now, newest closed first. An issue counts when it carries an ard: label or
 // has job records. Cost is the issue's total over all jobs and stages.
 func (t *Taker) finishedViews(ctx context.Context, now time.Time, fail func(string, error)) []FinishedView {
-	if t.s.Issues == nil {
+	if t.s.Mirror == nil {
 		return nil
 	}
 	var out []FinishedView
-	for _, c := range t.s.Issues.Closed() {
+	for _, c := range t.closedIssues() {
 		if c.StateReason != "completed" || c.ClosedAt.IsZero() ||
 			!c.ClosedAt.After(now.Add(-DoneWindow)) || c.ClosedAt.After(now) {
 			continue

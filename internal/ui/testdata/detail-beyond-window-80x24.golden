@@ -3,8 +3,8 @@ closed
 ┌─ Facts ──────────────────────────────────────────────────────────────────────┐
 │ issue  https://github.com/o/r/issues/7                                       │
 │ PR #31  https://github.com/o/r/pull/31                                       │
-│ note   older than the closed-issue cache (7 days / 200 issues): description, │
-│ labels and reporter are not kept                                             │
+│ note   older than the closed-issue cache (7 days): description, labels and   │
+│ reporter are not kept                                                        │
 │ totals $0.75 · 3 jobs: 1 triage, 2 worker                                    │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐

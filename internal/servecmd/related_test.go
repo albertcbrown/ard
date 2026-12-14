@@ -9,7 +9,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/fake"
-	"github.com/albertcbrown/ard/internal/snapshot"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/ui"
 )
 
@@ -21,8 +21,8 @@ func relatedFixture(t *testing.T) (*relatedSource, *fake.Fake, *time.Time, int, 
 	f.SetBlockedBy(a, github.IssueRef{Number: b}, github.IssueRef{Number: 77, Repo: "acme/lib", State: github.StateClosed, StateReason: github.ReasonCompleted})
 	f.SetSubIssues(a, github.IssueRef{Number: b})
 	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	issues := snapshot.NewIssueCache()
-	issues.Add(now, snapshot.CachedIssue{Number: a, PR: 31})
+	issues := mirror.New(func() time.Time { return now })
+	issues.Apply([]github.Issue{{Number: a, State: github.StateOpen, UpdatedAt: now}}, now)
 	s := newRelatedSource(f, issues)
 	s.now = func() time.Time { return now }
 	return s, f, &now, a, b
@@ -39,7 +39,7 @@ func TestRelatedSourceCachesWithinTTL(t *testing.T) {
 	for _, r := range got.Rows {
 		kinds[r.Kind]++
 	}
-	if kinds[ui.RelBlockedBy] != 2 || kinds[ui.RelSub] != 1 || kinds[ui.RelPR] != 1 {
+	if kinds[ui.RelBlockedBy] != 2 || kinds[ui.RelSub] != 1 {
 		t.Errorf("rows = %+v", got.Rows)
 	}
 	if got.Rows[0].Number != b || got.Rows[0].Title != "blocker" || got.Rows[1].Repo != "acme/lib" {
@@ -64,8 +64,8 @@ func TestRelatedSourceCachesWithinTTL(t *testing.T) {
 func TestRelatedSourceFailedBlockingKeepsDerivedEdges(t *testing.T) {
 	s, f, now, a, b := relatedFixture(t)
 	// b is blocked by a, as the triage gate recorded it.
-	s.issues.Add(*now, snapshot.CachedIssue{Number: b, Title: "blocker"})
-	s.issues.SetBlockers(b, []snapshot.Blocker{{Name: "#" + itoa(a), State: "open"}})
+	s.issues.Apply([]github.Issue{{Number: b, Title: "blocker", State: github.StateOpen, UpdatedAt: *now}}, *now)
+	s.issues.SetBlockers(b, []mirror.Edge{{Number: a, State: "open"}})
 	f.FailNext("Blocking", errors.New("boom"))
 	got, err := s.Related(context.Background(), a)
 	if err != nil {

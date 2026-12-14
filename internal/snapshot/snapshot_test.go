@@ -581,7 +581,7 @@ func TestFinishedViews(t *testing.T) {
 			1: {"T": {CostUSD: f64(0.5)}, "W": {CostUSD: f64(1)}, "R": {CostUSD: f64(0.25)}, "F": {CostUSD: f64(0.25)}},
 		},
 	}
-	tk := New(Sources{State: fs, Issues: ic, Now: func() time.Time { return at }})
+	tk := New(Sources{State: fs, Mirror: ic, Now: func() time.Time { return at }})
 	snap := tk.Take(context.Background())
 	var got []int
 	for _, v := range snap.Finished {

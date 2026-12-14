@@ -16,6 +16,7 @@ func openSnap() snapshot.Snapshot {
 	s.Open = []snapshot.OpenIssue{{Number: 12, Title: "\x1b[31mred\x1b[0m title",
 		Block: &snapshot.BlockReason{Code: snapshot.BlockHeld, Clear: "remove ard:hold"}}}
 	s.OpenAsOf = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	s.IssuesLoaded = true
 	return s
 }
 
@@ -26,7 +27,7 @@ func TestOpenIssuesTitlesCleaned(t *testing.T) {
 		t.Fatal("raw escape in output")
 	}
 	plain := ansi.Strip(out)
-	for _, want := range []string{"#12", "held: red title -> remove ard:hold", "as of 04:00:00"} {
+	for _, want := range []string{"#12", "held: red title -> remove ard:hold"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}

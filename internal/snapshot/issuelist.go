@@ -116,10 +116,10 @@ func closedStatus(c CachedIssue, jobs int) string {
 // deriveOpen, whose NeedsYou list and Open blocks it reads. Cost comes from
 // the job records; without a state source it stays nil.
 func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time, fail func(string, error)) {
-	if t.s.Issues == nil {
+	if t.s.Mirror == nil {
 		return
 	}
-	open, _ := t.s.Issues.View(now)
+	open := t.openIssues()
 	running := map[int]bool{}
 	for _, r := range snap.Running {
 		if r.Issue > 0 {
@@ -155,7 +155,7 @@ func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time
 			CostUSD: cu, UpdatedAt: c.UpdatedAt})
 	}
 	var closedIssues []ClosedIssue
-	for _, c := range t.s.Issues.Closed() {
+	for _, c := range t.closedIssues() {
 		cu, jobs, pr := cost(c.Number, false)
 		if pr == 0 {
 			pr = c.PR
@@ -171,5 +171,5 @@ func (t *Taker) fillIssueList(ctx context.Context, snap *Snapshot, now time.Time
 	}
 	snap.IssueList = list
 	snap.ClosedIssues = closedIssues
-	snap.ClosedWindow, snap.ClosedCap = ClosedWindow, IssueCacheCap
+	snap.ClosedWindow = ClosedWindow
 }

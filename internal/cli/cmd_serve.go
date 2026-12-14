@@ -13,7 +13,7 @@ import (
 
 // ServeLoopNames lists the controller loops `ard serve --loops` accepts, in
 // registration order. internal/servecmd tests that it equals its knownLoops.
-var ServeLoopNames = []string{"scanners", "stale", "triage", "workers", "reviewers", "reviewfix", "merger", "prwatch", "janitor", "reaper", "budget", "limits", "digest", "approvals", "issues"}
+var ServeLoopNames = []string{"scanners", "stale", "triage", "workers", "reviewers", "reviewfix", "merger", "prwatch", "janitor", "reaper", "budget", "limits", "digest", "approvals", "mirror"}
 
 func newServe(app *App) *cobra.Command {
 	var opts ServeOpts

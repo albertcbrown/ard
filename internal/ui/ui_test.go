@@ -66,6 +66,14 @@ func fixed() snapshot.Snapshot {
 }
 
 func model(w, h int, s snapshot.Snapshot) Model {
+	// Fixtures describe a loaded mirror polled just now, unless a test says otherwise.
+	s.IssuesLoaded = true
+	if s.MirrorInterval == 0 {
+		s.MirrorInterval = 30 * time.Second
+	}
+	if s.OpenAsOf.IsZero() {
+		s.OpenAsOf = s.TakenAt
+	}
 	m := New("o/r", "/home/u/.ard/logs/o/r/serve.log", "v0.1.2", nil, nil)
 	m.width, m.height, m.snap, m.sized, m.ascii = w, h, s, true, false
 	taken := s.TakenAt

@@ -18,7 +18,7 @@ func fp(v float64) *float64 { return &v }
 
 func listFixture() snapshot.Snapshot {
 	t0 := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	return snapshot.Snapshot{TakenAt: t0, OpenAsOf: t0, IssueList: []snapshot.ListedIssue{
+	return snapshot.Snapshot{TakenAt: t0, OpenAsOf: t0, IssuesLoaded: true, MirrorInterval: 30 * time.Second, IssueList: []snapshot.ListedIssue{
 		{Number: 10, Title: "Add the Widget", Body: "uses a.*b and (parens)", Labels: []string{"bug", "ard:pending"}, Assignees: []string{"alice"}, Status: "pending", UpdatedAt: t0.Add(-1 * time.Hour)},
 		{Number: 20, Title: "Fix crash", Body: "stack trace in the WIDGET code", Labels: []string{"ard:needs-human", "bug"}, Status: "needs-you", CostUSD: fp(1.5), UpdatedAt: t0.Add(-3 * time.Hour)},
 		{Number: 30, Title: "Docs", Labels: []string{"docs"}, Assignees: []string{"bob", "carol"}, Status: "running", CostUSD: fp(12.25), UpdatedAt: t0.Add(-2 * time.Hour)},
@@ -272,7 +272,7 @@ func TestIssueListReload(t *testing.T) {
 		if cmd != nil {
 			cmd()
 		}
-		if got := len(calls) == 1 && calls[0] == "loop:issues"; got != want {
+		if got := len(calls) == 1 && calls[0] == "loop:mirror"; got != want {
 			t.Errorf("view %d: calls %v, want reload %v", view, calls, want)
 		}
 	}

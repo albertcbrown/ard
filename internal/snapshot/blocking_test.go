@@ -96,19 +96,3 @@ func TestBlockingWaiting(t *testing.T) {
 		t.Fatalf("text: %q", got)
 	}
 }
-
-func TestIssueCacheBlockers(t *testing.T) {
-	c := NewIssueCache()
-	now := time.Now()
-	c.SetBlockers(7, []Blocker{{Name: "#1", State: "open"}})
-	c.Add(now, CachedIssue{Number: 7, Labels: []string{"ard:waiting"}})
-	v, _ := c.View(now)
-	if len(v) != 1 || len(v[0].Blockers) != 1 {
-		t.Fatalf("blockers after add: %+v", v)
-	}
-	c.SetBlockers(7, nil)
-	v, _ = c.View(now)
-	if len(v[0].Blockers) != 0 {
-		t.Fatalf("not cleared: %+v", v)
-	}
-}

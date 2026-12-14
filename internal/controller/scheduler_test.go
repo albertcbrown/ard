@@ -187,6 +187,33 @@ func TestIntervalClamped(t *testing.T) {
 	})
 }
 
+// floorLoop is a testLoop with its own, lower interval floor.
+type floorLoop struct {
+	*testLoop
+	floor time.Duration
+}
+
+func (f floorLoop) MinInterval() time.Duration { return f.floor }
+
+func TestIntervalFloorer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, _ := newLog()
+		l := floorLoop{&testLoop{name: "f", interval: func(*config.Resolved) time.Duration { return 5 * time.Second }}, 5 * time.Second}
+		stop := start(t, mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l))
+		time.Sleep(time.Minute)
+		_ = stop()
+		gaps := l.gaps()
+		if len(gaps) < 5 {
+			t.Fatalf("only %d ticks in a minute at a 5s floor", len(gaps))
+		}
+		for _, g := range gaps {
+			if g != 5*time.Second {
+				t.Fatalf("gap %v, want 5s", g)
+			}
+		}
+	})
+}
+
 func TestConfigReloadFailureFailsClosed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log, buf := newLog()

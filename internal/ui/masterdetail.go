@@ -261,7 +261,11 @@ func listLines(m Model, rows []mdRow, g glyphs, headings bool, h int) []string {
 		lines = append(lines, l)
 	}
 	if len(rows) == 0 {
-		lines = append(lines, " "+dimStyle.Render("no issues"))
+		if !m.snap.IssuesLoaded {
+			lines = append(lines, " "+loadingRow(m))
+		} else {
+			lines = append(lines, " "+dimStyle.Render("no issues"))
+		}
 	}
 	if headings {
 		lines = append(lines, "", " "+legend(g))

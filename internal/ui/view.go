@@ -117,8 +117,8 @@ func brandRows(m Model, w int) (string, string) {
 
 // frameTop is the two header rows shared by every view (see header.go).
 func frameTop(m Model, w int) []string {
-	rights, warn := refreshRights(m, w)
-	return []string{header1(m, w), header2(m, w, rights, warn)}
+	rights, level := asOfRights(m, w)
+	return []string{header1(m, w), header2(m, w, rights, level)}
 }
 
 func (m Model) defaultFooter() string {
@@ -494,9 +494,6 @@ func renderBody(m Model, bodyH int) []string {
 			}
 		}
 		head := fmt.Sprintf("Open issues (%d, %d blocked", len(s.Open), blocked)
-		if !s.OpenAsOf.IsZero() {
-			head += ", as of " + tz().ShortSec(s.OpenAsOf)
-		}
 		tail = append(tail, headStyle.Render(head+")"))
 		shown := 0
 		for _, o := range s.Open {

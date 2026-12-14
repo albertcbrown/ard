@@ -21,7 +21,7 @@ Remove the source to resume. The `p` key in [the command center](command-center.
 
 The switch fails closed: a status issue that cannot be read, a failed fetch of `origin/main` or a config that fails to load all count as paused. If the config cannot load when `ard serve` starts, it starts paused, says so on the status issue and retries every tick.
 
-The costs, Reaper, budget, limits and issues loops keep running while paused.
+The costs, Reaper, budget, limits and mirror loops keep running while paused.
 
 ## One controller per repository
 

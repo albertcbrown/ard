@@ -53,9 +53,8 @@ type Intervals struct {
 	// Approvals is the approval watch poll: one cheap search that wakes the
 	// loop owning an approved or unblocked item (#406); default 1m.
 	Approvals Duration
-	// Issues is the issues loop poll: it lists open issues from GitHub and
-	// replaces the command center cache (#745); default 5m.
-	Issues Duration
+	// Mirror is the issue mirror's delta poll; default 30s, at least 5s.
+	Mirror Duration
 }
 
 // Merge configures the merger loop beyond merge.protected_paths.
@@ -224,7 +223,10 @@ func (r Role) LLMScanner() bool { return r.Kind == KindScanner && r.ScanPath == 
 // Resolved is the fully merged configuration: built-in defaults, then the
 // global config, then per-role overrides.
 type Resolved struct {
-	Repo string // repo root: a working tree, or the snapshot directory of SHA
+	// IssuesIntervalDeprecated is set when the config still carries the
+	// deprecated intervals.issues key; it is accepted and ignored.
+	IssuesIntervalDeprecated bool
+	Repo                     string // repo root: a working tree, or the snapshot directory of SHA
 	// SHA is the commit the config and role directories were read from; empty
 	// when loaded from a working tree. Job builders (#29, #33, #35, #37) use
 	// Ref = SHA and resolve Role.Dir, Role.Dockerfile and Role.PromptPath

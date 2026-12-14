@@ -39,18 +39,23 @@ type runner struct {
 // jitter maps r in [0,1) to a factor in [0.9, 1.1).
 func jitter(r float64) float64 { return 0.9 + 0.2*r }
 
-// interval returns the loop's interval clamped to MinInterval.
+// interval returns the loop's interval clamped to MinInterval, or to the
+// loop's own floor when it implements IntervalFloorer.
 func (r *runner) interval() time.Duration {
 	if r.cfg == nil { // no config yet: retry at the floor
 		return MinInterval
 	}
+	floor := MinInterval
+	if f, ok := r.loop.(IntervalFloorer); ok {
+		floor = f.MinInterval()
+	}
 	d := r.loop.Interval(r.cfg)
-	if d < MinInterval {
+	if d < floor {
 		if !r.clamped {
 			r.clamped = true
-			r.log.Warn("loop.interval_clamped", "requested", d.String(), "using", MinInterval.String())
+			r.log.Warn("loop.interval_clamped", "requested", d.String(), "using", floor.String())
 		}
-		return MinInterval
+		return floor
 	}
 	return d
 }

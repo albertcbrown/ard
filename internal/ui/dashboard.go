@@ -322,6 +322,9 @@ func issuesRows(m Model, g dashGlyphs, rows []dashRow, w, h int) []string {
 	var out []string
 	sel := m.clampSel(len(rows))
 	if len(rows) == 0 {
+		if !m.snap.IssuesLoaded {
+			return []string{loadingRow(m)}
+		}
 		return []string{dimStyle.Render("no open issues")}
 	}
 	start := 0

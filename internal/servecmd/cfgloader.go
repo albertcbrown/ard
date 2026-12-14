@@ -51,6 +51,8 @@ type cfgLoader struct {
 	warned map[string]bool
 	// badIntake holds the invalid intake labels already logged.
 	badIntake map[string]bool
+	// warnedIssues: intervals.issues deprecation already logged.
+	warnedIssues bool
 }
 
 func (c *cfgLoader) Load(ctx context.Context) (*config.Resolved, error) {
@@ -68,6 +70,7 @@ func (c *cfgLoader) Load(ctx context.Context) (*config.Resolved, error) {
 	c.mu.Unlock()
 	c.warnHost(res)
 	c.warnIntake(res)
+	c.warnDeprecated(res)
 	return res, nil
 }
 
@@ -148,4 +151,19 @@ func (c *cfgLoader) report(ctx context.Context, err error) {
 		return
 	}
 	c.last = raw
+}
+
+// warnDeprecated logs config.deprecated_key once per process for
+// intervals.issues, which the issue mirror replaced (use intervals.mirror).
+func (c *cfgLoader) warnDeprecated(res *config.Resolved) {
+	if !res.IssuesIntervalDeprecated {
+		return
+	}
+	c.mu.Lock()
+	done := c.warnedIssues
+	c.warnedIssues = true
+	c.mu.Unlock()
+	if !done && c.log != nil {
+		c.log.Warn("config.deprecated_key", "key", "intervals.issues", "use", "intervals.mirror")
+	}
 }

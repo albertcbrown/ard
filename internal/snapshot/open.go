@@ -71,8 +71,13 @@ const HostUntrustedMsg = "executor.host_untrusted"
 // deriveOpen fills Open, PRHolds, Idle and NeedsYou. It reads no GitHub.
 func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[string]controller.TickOutcome, recent []state.Job, cfg *config.Resolved, now time.Time) {
 	var cached []CachedIssue
-	if t.s.Issues != nil {
-		cached, snap.OpenAsOf = t.s.Issues.View(now)
+	if t.s.Mirror != nil {
+		cached = t.openIssues()
+		snap.OpenAsOf = t.s.Mirror.LastPoll()
+		snap.IssuesLoaded = t.s.Mirror.Loaded()
+	}
+	if cfg != nil {
+		snap.MirrorInterval = time.Duration(cfg.Intervals.Mirror)
 	}
 	byIssue := map[int][]state.Job{}
 	for _, j := range recent {

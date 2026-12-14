@@ -481,9 +481,6 @@ func (m Model) ilTitleLine(shown, total int) string {
 	for _, c := range chips {
 		line += " [" + c + "]"
 	}
-	if !m.snap.OpenAsOf.IsZero() {
-		line += " · as of " + tz().ShortSec(m.snap.OpenAsOf)
-	}
 	return line
 }
 
@@ -514,6 +511,9 @@ func renderIssueList(m Model, w, h int) []string {
 		msg := "no issues match"
 		if len(m.snap.IssueList) == 0 {
 			msg = "no issues yet"
+		}
+		if !m.snap.IssuesLoaded {
+			return append(out, " "+loadingRow(m))
 		}
 		return append(out, dimStyle.Render(" "+msg))
 	}

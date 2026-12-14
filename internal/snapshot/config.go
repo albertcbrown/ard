@@ -109,7 +109,7 @@ func (t *Taker) configView(snap *Snapshot, cfg *config.Resolved, hostSeen bool) 
 			{"scanners", time.Duration(iv.Scanners)}, {"triage", time.Duration(iv.Triage)},
 			{"workers", time.Duration(iv.Workers)}, {"reviewers", time.Duration(iv.Reviewers)},
 			{"merger", time.Duration(iv.Merger)}, {"prwatch", time.Duration(iv.PRWatch)},
-			{"approvals", time.Duration(iv.Approvals)}, {"issues", time.Duration(iv.Issues)},
+			{"approvals", time.Duration(iv.Approvals)}, {"mirror", time.Duration(iv.Mirror)},
 		}
 		l := cfg.Limits
 		c.Limits = []LimitThreshold{

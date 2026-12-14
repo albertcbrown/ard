@@ -5,16 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/local"
-	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/hoststat"
-	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/triage"
 )
@@ -57,7 +54,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		BudgetCap: func() (float64, float64, bool) { return w.budgetGate().EffectiveRepoCap() },
 		Ring:      events,
 		Approvals: queueSource{&w.approvals},
-		Issues:    w.issues,
+		Mirror:    w.mirror,
 		ScannerLast: func(ctx context.Context, name string) (time.Time, bool) {
 			if w.Scanners == nil {
 				return time.Time{}, false
@@ -88,76 +85,6 @@ func (s queueSource) Queue() []snapshot.QueueItem {
 		out = append(out, snapshot.QueueItem{Issue: it.Issue, Title: it.Title, Role: it.Role, PlanURL: it.PlanURL})
 	}
 	return out
-}
-
-// cachingReader fills the command center's open-issues cache from the
-// searches the loops already make, so the UI needs no GitHub call of its own.
-type cachingReader struct {
-	github.Reader
-	cache *snapshot.IssueCache
-	now   func() time.Time
-}
-
-func (r *cachingReader) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
-	hits, err := r.Reader.SearchIssues(ctx, q, o)
-	if err == nil {
-		r.cacheIssues(hits)
-	}
-	return hits, err
-}
-
-// GetIssue passes through and keeps the cache current: a closed issue leaves
-// it, an open one has its labels refreshed.
-func (r *cachingReader) GetIssue(ctx context.Context, n int) (github.Issue, error) {
-	is, err := r.Reader.GetIssue(ctx, n)
-	if err == nil {
-		r.cacheIssues([]github.Issue{is})
-	}
-	return is, err
-}
-
-// ListIssues passes through and keeps the cache current like GetIssue.
-func (r *cachingReader) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]github.Issue, error) {
-	hits, err := r.Reader.ListIssues(ctx, o)
-	if err == nil {
-		r.cacheIssues(hits)
-	}
-	return hits, err
-}
-
-// cacheIssues removes closed issues from the cache and adds the open ones
-// with only their ard: labels.
-func (r *cachingReader) cacheIssues(hits []github.Issue) {
-	if r.cache == nil {
-		return
-	}
-	var open []snapshot.CachedIssue
-	for _, h := range hits {
-		if h.IsPR {
-			continue
-		}
-		if h.State == github.StateClosed {
-			r.cache.Remove(h.Number)
-			continue
-		}
-		open = append(open, cachedIssue(h))
-	}
-	r.cache.Add(r.now(), open...)
-}
-
-// cachedIssue converts a listed issue for the cache, keeping the ard: labels only.
-func cachedIssue(h github.Issue) snapshot.CachedIssue {
-	var ard []string
-	for _, l := range h.Labels {
-		if strings.HasPrefix(strings.ToLower(l), labels.Prefix) {
-			ard = append(ard, l)
-		}
-	}
-	c := snapshot.CachedIssue{Number: h.Number, Title: h.Title, Body: h.Body, Author: h.Author, Labels: ard, AllLabels: append([]string(nil), h.Labels...), Assignees: h.Assignees, UpdatedAt: h.UpdatedAt, StateReason: string(h.StateReason)}
-	if h.ClosedAt != nil {
-		c.ClosedAt = *h.ClosedAt
-	}
-	return c
 }
 
 // startHostSampler starts the host CPU, memory and disk sampler for ~/.ard
@@ -229,22 +156,4 @@ func hostSource(s *hoststat.Sampler) snapshot.HostSource {
 		return nil
 	}
 	return hostSrc{s}
-}
-
-// BlockedBy passes through and records the blockers for the command center,
-// so the UI shows them without a GitHub call of its own.
-func (r *cachingReader) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) {
-	refs, err := r.Reader.BlockedBy(ctx, n)
-	if err == nil && r.cache != nil {
-		bs := make([]snapshot.Blocker, 0, len(refs))
-		for _, ref := range refs {
-			name := fmt.Sprintf("#%d", ref.Number)
-			if ref.Repo != "" {
-				name = fmt.Sprintf("%s#%d", ref.Repo, ref.Number)
-			}
-			bs = append(bs, snapshot.Blocker{Name: name, State: string(ref.State), Reason: string(ref.StateReason)})
-		}
-		r.cache.SetBlockers(n, bs)
-	}
-	return refs, err
 }
