@@ -216,3 +216,26 @@ func TestWaitWritesAndRemovesTail(t *testing.T) {
 		t.Errorf("job log changed: %q", b)
 	}
 }
+
+func TestInputDir(t *testing.T) {
+	tests := []struct {
+		name string
+		n    int
+		want string
+	}{
+		{"single digit", 7, ".ard-input/7"},
+		{"issue 987", 987, ".ard-input/987"},
+		{"zero", 0, ".ard-input/0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := InputDir(tc.n)
+			if got != tc.want {
+				t.Fatalf("InputDir(%d) = %q, want %q", tc.n, got, tc.want)
+			}
+			if filepath.IsAbs(got) || filepath.Clean(got) != got || strings.HasPrefix(got, ".ard/") {
+				t.Errorf("InputDir(%d) = %q is not a safe relative path outside .ard/", tc.n, got)
+			}
+		})
+	}
+}
