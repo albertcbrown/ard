@@ -251,9 +251,9 @@ func TestLogFailsClosed(t *testing.T) {
 		if err := os.Mkdir(ro, 0o500); err != nil {
 			t.Fatal(err)
 		}
-		defer os.Chmod(ro, 0o700)
+		defer func() { _ = os.Chmod(ro, 0o700) }()
 		if f, err := os.Create(filepath.Join(ro, "probe")); err == nil {
-			f.Close()
+			_ = f.Close()
 			t.Skip("directory permissions not enforced")
 		}
 		res, err := newR(t, nil, Options{}).Log(context.Background(), src, filepath.Join(ro, "o.log"))
@@ -315,7 +315,9 @@ func TestLogStreamsInBoundedMemory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s := NewSecrets()
 	_ = s.Add("S", randStr(90, 24))
 	r := newR(t, s, Options{})

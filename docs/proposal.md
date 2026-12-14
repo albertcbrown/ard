@@ -513,7 +513,7 @@ overrides:                   # only what differs from convention
   scanners/lts:             { every: 7d, max_open: 5, group_size: 1, autoclose: true }
   scanners/docs:            { every: 3d, max_open: 3, group_size: 10, autoclose: true }
   scanners/error-codes:     { every: 24h, group_size: 20, autoclose: true }
-  scanners/missing-tests:   { every: 24h, max_open: 5, group_size: 10, autoclose: true }
+  scanners/missing-tests:   { every: 24h, max_open: 20, group_size: 10, autoclose: true }
   scanners/trufflehog:      { every: 24h, max_open: 5, group_size: 1, autoclose: true, route: needs-human, timeout: 30m }
   scanners/trufflehog-history: { every: 7d, max_open: 5, group_size: 1, autoclose: false, route: needs-human, timeout: 60m }
   scanners/architecture:    { model: claude-sonnet-5-5, every: 3d, max_open: 3, group_size: 1, timeout: 20m, max_budget_usd: 2 }

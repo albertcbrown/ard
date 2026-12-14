@@ -98,7 +98,11 @@ func newHarnessAt(t *testing.T, max int, dry bool, now func() time.Time) *harnes
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	h.store = st
 	var fx effects.Effects = effects.NewLive(h.gh, gitx.New(""), quiet)
 	if dry {
@@ -106,7 +110,11 @@ func newHarnessAt(t *testing.T, max int, dry bool, now func() time.Time) *harnes
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { d.Close() })
+		t.Cleanup(func() {
+			if err := d.Close(); err != nil {
+				t.Errorf("close dry-run effects: %v", err)
+			}
+		})
 		fx = d
 	}
 	h.loop = New(Deps{Mirror: mirrortest.Live{L: h.gh}, Reader: h.gh, Effects: fx, Store: st, Git: h.git, RepoDir: t.TempDir(), RemoteURL: "x", Log: quiet})

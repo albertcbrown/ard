@@ -138,7 +138,8 @@ func (l *Loop) runAid(ctx context.Context, cfg *config.Resolved, c candidate, p 
 	if err != nil {
 		return fail("could not read the aid output")
 	}
-	defer rc.Close()
+	// The aid output is a read-only log stream; a close error carries no information.
+	defer func() { _ = rc.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(rc, maxAidOutput+1))
 	if err != nil {
 		return fail("could not read the aid output")
