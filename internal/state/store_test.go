@@ -32,7 +32,7 @@ func newStoreClock(t *testing.T, dir string) (*Store, *clock) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s, c
 }
 
@@ -77,7 +77,7 @@ func TestOpenSchemaTooNew(t *testing.T) {
 	if _, err := s.db.ExecContext(tctx(t), `INSERT INTO schema_version VALUES(99,'0099_future',1)`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	if _, err := Open(tctx(t), dir, Options{}); !errors.Is(err, sqlitex.ErrSchemaTooNew) {
 		t.Fatalf("err = %v", err)
 	}
@@ -293,7 +293,7 @@ func TestRestartKeepsRows(t *testing.T) {
 	j, _ := s.CreateJob(ctx, NewJob{Stage: "review", Role: "r", Issue: 4})
 	_, _ = s.StartAttempt(ctx, j.ID)
 	_ = s.SetMeta(ctx, "k", "v")
-	s.Close()
+	_ = s.Close()
 	s2, _ := newStoreClock(t, dir)
 	if got, err := s2.Job(ctx, j.ID); err != nil || got.Attempt != 1 {
 		t.Errorf("job = %+v err=%v", got, err)
