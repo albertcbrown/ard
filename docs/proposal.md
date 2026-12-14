@@ -484,7 +484,7 @@ agent: claude                # default CLI for agent roles
 require_approval: true       # human adds ard:approved before a worker starts
 #display:
 #  timezone: Europe/Berlin    # unset by default. IANA name; display only. Order: ARD_TIMEZONE env, this key, the system zone, UTC. Validated at load. Set by the first config ard serve loads (a serve that starts paused on an unloadable config takes it at the first good reload), then fixed for the run: a change warns display.timezone.changed and needs a restart.
-#keyboard:                   # optional key map: <global|screen>: {action: key or [keys]}; conflicts and unknown names are config errors. Personal keys go in .ard/config.local.yaml (only keyboard:; local, then this file, then defaults per action). That file is untracked and agent-unreachable: gitignored, rejected by the worker diff guard and the committer, never copied into a worktree or agent input. `ard config keys` prints the effective map in this syntax with each entry's source (default, repo, local); the action names are listed in docs/site/configuration.md.
+#keyboard:                   # optional key map: <global|screen>: {action: key or [keys]}; conflicts and unknown names are config errors. Personal keys go in .ard/config.local.yaml (only keyboard:; local, then this file, then defaults per action). That file is untracked and agent-unreachable: gitignored, rejected by the worker diff guard and the committer, never copied into a worktree or agent input. `ard config keys` prints the effective map in this syntax with each entry's source (default, repo, local); the action names are listed in docs/site/keys.md.
 budget_usd_per_day: 50       # whole repo (the command center can override it for today, in memory only), local day in the display time zone, blocks at spent >= cap; a role may set its own; provisional, recalibrated between Gate 1 and Gate 2
 #tokens_per_day: 40M        # optional per-role daily token default (40M, 1.5M, 500k or a plain integer); a role may set its own; unset = no token cap; enforced at the claim gate with the dollar caps
 max_budget_usd: 5            # per job; provisional, same recalibration
@@ -525,7 +525,7 @@ overrides:                   # only what differs from convention
   reviewers/web-review: { when: { paths: [web/] } }
 ```
 
-**Key map actions.** Names by scope (defaults and descriptions: docs/site/configuration.md). A screen entry overrides a global action of the same name for that screen only.
+**Key map actions.** Names by scope (defaults and descriptions: docs/site/keys.md). A screen entry overrides a global action of the same name for that screen only.
 
 - `global`: `quit`, `force_quit`, `help`, `back`, `redraw`, `confirm`, `open`, `next_view`, `prev_view`, `view_dashboard`, `view_agents`, `view_master_detail`, `view_timeline`, `view_calm`, `view_issue_list`, `pause`, `slot_up`, `slot_down`, `needs_human`, `hold`, `retry`, `approve`, `open_browser`, `config`
 - `dashboard`: `move_left`, `move_right`, `run_now`, `move_down`, `move_up`
