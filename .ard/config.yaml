@@ -62,7 +62,9 @@ overrides:
   # group_size 40 (owner, 2026-12-02): the docs group is up to 3 files of one
   # package, so an issue holds up to 40 findings from up to 3 files.
   scanners/docs: { every: 1d, max_open: 70, group_size: 40, autoclose: true }
-  scanners/lint: { every: 4h, max_open: 3, group_size: 20, autoclose: true }
+  # lint max_open 20 so one run files its backlog (208 findings on 2026-12-14)
+  # instead of 3 issues per run (owner, 2026-12-14).
+  scanners/lint: { every: 4h, max_open: 20, group_size: 20, autoclose: true }
   scanners/lts: { every: 1d, max_open: 5, group_size: 1, autoclose: true }
   # LLM scanner (#52): checks code against docs/proposal.md and the other design
   # docs CLAUDE.md names. Spend per run is capped by max_budget_usd; its issues
