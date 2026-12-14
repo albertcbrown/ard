@@ -60,7 +60,7 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		var warns []string
 		lock, warns = ParseLock(data)
 		for _, w := range warns {
-			fmt.Fprintln(e.Stderr, "warning: "+w)
+			_, _ = fmt.Fprintln(e.Stderr, "warning: "+w)
 		}
 	}
 	pl, err := plan(existing, files, lock)
@@ -100,23 +100,23 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		row, err := perm(ctx, root)
 		switch {
 		case err != nil:
-			fmt.Fprintf(e.Stdout, "warning: permissions not checked: %v\n", err)
+			_, _ = fmt.Fprintf(e.Stdout, "warning: permissions not checked: %v\n", err)
 		case row.Status != setupcmd.StatusOK:
-			fmt.Fprintf(e.Stdout, "warning: permissions: %s\n", row.Detail)
+			_, _ = fmt.Fprintf(e.Stdout, "warning: permissions: %s\n", row.Detail)
 		default:
-			fmt.Fprintf(e.Stdout, "permissions: %s\n", row.Detail)
+			_, _ = fmt.Fprintf(e.Stdout, "permissions: %s\n", row.Detail)
 		}
 	}
 
 	switch {
 	case e.DryRun:
-		fmt.Fprintln(e.Stdout, "dry-run: nothing was written")
+		_, _ = fmt.Fprintln(e.Stdout, "dry-run: nothing was written")
 	case len(toWrite) == 0:
-		fmt.Fprintln(e.Stdout, "nothing to change")
-		fmt.Fprintln(e.Stdout, "next: run `ard setup`")
+		_, _ = fmt.Fprintln(e.Stdout, "nothing to change")
+		_, _ = fmt.Fprintln(e.Stdout, "next: run `ard setup`")
 	default:
-		fmt.Fprintf(e.Stdout, "wrote %d files under .ard/\n", len(toWrite))
-		fmt.Fprintln(e.Stdout, "next: commit .ard/, merge it to main, then run `ard setup`")
+		_, _ = fmt.Fprintf(e.Stdout, "wrote %d files under .ard/\n", len(toWrite))
+		_, _ = fmt.Fprintln(e.Stdout, "next: commit .ard/, merge it to main, then run `ard setup`")
 	}
 	e.Log.InfoContext(ctx, "init.done", "mode", "local", "files", len(toWrite), "dry_run", e.DryRun)
 	return nil
@@ -189,17 +189,17 @@ func writeLocal(root string, f committer.InitFile) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	mode := os.FileMode(0o644)
 	if f.Exec {
 		mode = 0o755
 	}
 	if _, err := tmp.Write(f.Data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Chmod(mode); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
