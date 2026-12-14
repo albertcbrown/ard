@@ -28,6 +28,15 @@ type displayEvent struct {
 	IsError bool   `json:"is_error"`
 	Error   string `json:"error"`
 
+	Timestamp string `json:"timestamp"`
+	WrittenAt string `json:"written_at"`
+	Usage     struct {
+		InputTokens   int `json:"input_tokens"`
+		OutputTokens  int `json:"output_tokens"`
+		CacheRead     int `json:"cache_read_input_tokens"`
+		CacheCreation int `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+
 	DurationMS int64   `json:"duration_ms"`
 	NumTurns   int     `json:"num_turns"`
 	CostUSD    float64 `json:"total_cost_usd"`
@@ -48,6 +57,30 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 	if err := json.Unmarshal(line, &ev); err != nil || ev.Type == "" {
 		return agent.PlainOrMalformed(line)
 	}
+	out := display(ev)
+	if t := eventTime(ev); !t.IsZero() {
+		for i := range out {
+			out[i].Time = t
+		}
+	}
+	return out
+}
+
+// eventTime is the event's timestamp, else written_at; zero when absent or
+// malformed.
+func eventTime(ev displayEvent) time.Time {
+	for _, s := range []string{ev.Timestamp, ev.WrittenAt} {
+		if s == "" {
+			continue
+		}
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func display(ev displayEvent) []agent.DisplayLine {
 	switch ev.Type {
 	case "system":
 		if ev.Subtype == "api_retry" {
@@ -66,7 +99,10 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 			}
 			return []agent.DisplayLine{{Kind: agent.KindError, Text: t, Body: t}}
 		}
-		return []agent.DisplayLine{{Kind: agent.KindDone, Text: doneText(ev.DurationMS, ev.NumTurns, ev.CostUSD)}}
+		return []agent.DisplayLine{{Kind: agent.KindDone, Text: doneText(ev.DurationMS, ev.NumTurns, ev.CostUSD),
+			Status: ev.Subtype, Turns: ev.NumTurns, DurationMS: ev.DurationMS, CostUSD: ev.CostUSD, Result: ev.Result,
+			InputTokens: ev.Usage.InputTokens, OutputTokens: ev.Usage.OutputTokens,
+			CacheTokens: ev.Usage.CacheRead + ev.Usage.CacheCreation}}
 	case "assistant", "user":
 	default:
 		return nil

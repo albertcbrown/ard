@@ -37,6 +37,18 @@ type AgentLine struct {
 	Input  string // tool: the full command, pattern or path
 	Detail string // tool: Edit/Write outcome
 	Tokens int    // thinking: output tokens, 0 when unknown
+
+	Time time.Time // the event's own time, zero when the log has none
+
+	// done: the footer details
+	Status       string
+	Turns        int
+	DurationMS   int64
+	InputTokens  int
+	OutputTokens int
+	CacheTokens  int
+	CostUSD      float64
+	Result       string
 }
 
 // AgentEntry is one raw stream-json line and the display lines parsed from it.
