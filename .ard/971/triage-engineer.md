@@ -3,11 +3,10 @@ role: engineer
 status: done
 attempt: 1
 ---
-Plans a new in-memory mirror package with a leader-only poller (delta polls, fixed window with 60 s overlap, 30-minute resync with delete and transfer detection), moves the command center onto it, and adds the loading state and coloured "as of" stamps. The plan has ten steps with tests against the fake and goldens. Size L, risk medium.
+Refreshed the plan against main: the new mirror package, leader-only poller with delta polls and 30-minute resync, the command center moved onto it, the loading state and coloured "as of" stamps. All symbols the plan names still exist, and the delete/transfer error handling is now pinned to the client's real errors. Size L, risk medium.
 
 ## Open issues
-- The scheduler clamps every loop to a 1-minute floor, but the mirror needs a 5 s floor, so the plan adds a small optional per-loop floor interface in the controller.
-- The config package has no deprecation-warning pattern yet; the worker must pick how `intervals.issues` warns without failing the load.
-- The existing config check requires every interval to be at least 1 minute, so `intervals.mirror` needs its own 5 s check.
-- How the client reports a deleted (410) or transferred (301) issue must be confirmed in code; a sentinel error may need adding.
-- Many open issues edit `docs/proposal.md`, `internal/ui` and `internal/servecmd/snapshot.go`; expect rebase conflicts. The change may approach the large-change warning threshold because of goldens.
+- The scheduler clamps every loop to 1 minute, so the plan adds an optional per-loop floor interface for the 5 s mirror floor.
+- The config package has no deprecation-warning pattern; the worker must choose how `intervals.issues` warns without failing the load.
+- The client maps both 404 and 410 to the not-found error, so a deleted issue is detected through that error and a transfer through a 301 HTTP error.
+- Other open issues edit `docs/proposal.md`, `internal/ui` and `internal/servecmd/snapshot.go`; expect rebase conflicts, and goldens may approach the large-change warning.
