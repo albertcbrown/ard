@@ -1,0 +1,109 @@
+# The command center
+
+The command center is the terminal screen `ard serve` draws. It shows what every loop and agent is doing, and it is where you approve a plan, hold an issue, retry a failure, pause the loop and run a loop or scanner now. Anything that changes GitHub asks `y/N` first.
+
+This page is an overview. For rebinding keys and the full key table, see [Keyboard](configuration.md#keyboard). Press `?` in the command center for the keys of the screen you are on.
+
+## Starting it
+
+| Command | Result |
+| --- | --- |
+| `ard serve` | Draws the command center only when stdin and stdout are both a terminal and `TERM` is set and is not `dumb`. Otherwise it prints plain log lines as before. |
+| `ard serve --ui` | Always draws it. It exits with an error if there is no terminal, or `TERM` is empty or `dumb`. |
+| `ard serve --no-ui` | Never draws it; keeps the plain log output. |
+
+`--ui` and `--no-ui` cannot be used together.
+
+While the screen is up, the controller's log lines would garble it, so they go to `~/.ard/logs/<owner>/<repo>/serve.log` instead. The Recent events box on the dashboard shows that path, and ard prints `logs: <path>` when you quit.
+
+## The header
+
+Every view starts with two rows.
+
+- **Row 1:** `Ard`, the version, the repository, the current view as `[3 Master-detail]`, `host` when agent jobs run on this machine without a container, and, at the right, three host meters: `cpu`, `mem` and `disk` (free space on the most constrained volume).
+- **Row 2:** ard's health word, the time in your [display time zone](configuration.md#display-time-zone), `today $spent/$cap`, and the latest usage-limit readings (`5h 92% · 7d 11%`). The health word is `ok`, `paused` (the loop is paused) or `limited` (a usage limit blocks work).
+
+The meters turn yellow (marked `?`) and red (marked `!`) so a problem shows even without colour:
+
+| Meter | Yellow | Red |
+| --- | --- | --- |
+| `cpu` | 70% or more | 90% or more |
+| `mem` | 80% or more | 90% or more |
+| `disk` | under 20 GiB free, or under 15% on a volume smaller than 1 TiB | under 5 GiB free, or under 10% on a volume smaller than 1 TiB |
+
+A level falls back only after the reading recovers a little (for example CPU below 65%), so the meters do not flicker. A reading ard cannot take shows `-`.
+
+Separately from these colours, the pool stops starting new jobs when free disk drops below 2 GiB, and starts again above 3 GiB. Running jobs are not stopped.
+
+On wide terminals (160 columns and up) each meter also shows a short history sparkline and, for CPU, ard's own share as `(ard 18%)`. Narrower terminals show shorter forms: below 120 columns memory is a percentage and disk drops "free", and below 60 columns healthy meters are hidden so only yellow and red ones remain. Under the Kubernetes executor jobs run in pods, not on this machine, so the meters are not shown.
+
+## The views
+
+Press `1` to `6`, or `tab` and `shift+tab`, to switch views. The wide layouts need 140 columns; 100 to 139 columns stack the boxes in two columns, and below 100 columns a narrow layout drops the less important boxes.
+
+### 1 Dashboard
+
+Everything at once, in boxes: open issues that carry an `ard:` label, a summary of the selected issue, the running job slots, a per-role Jobs table with spend, Budget & limits, Next tick and Recent events.
+
+- **Focus.** `left` and `right` move focus between boxes; the focused box has the heavy border. `j`/`k` move the selection inside it, `enter` opens what is selected (an issue, a running job's issue, or the issue a recent event names) and `esc` returns with focus and selection restored.
+- **Next tick.** One line per loop with a live countdown to its next tick (or `due`, `running`, `paused`) and how often it runs. The `scanners` row expands into one row per scanner with its last run and next due time. `enter` on a scanner row opens its page, with the run log.
+- **Run now.** Select a row in Next tick and press `n`. On a loop row it wakes that loop at once, with no prompt, because a wake costs nothing; on the `scanners` row it runs only the scanners that are due. On a single scanner it asks `Run scanner <name> now? [y/N]`, because a scanner can cost money, and on `y` forces that scanner on the next tick.
+- **Pool size.** `+` and `-` raise and lower the number of job slots until the next restart. `.ard/config.yaml` is never written, and running jobs are never killed.
+
+### 2 Agents
+
+What each agent is doing, by stage, as six columns: **Waiting on you**, **Intake** (scanners above triage), **Work**, **Review**, **Merge · CI** and **Done · 24h**. Each card is an issue (or a pull request, shown as `PR#n`) with its role, status, cost and title. Work that is ready but waiting shows its place in line, such as `pending 1st`, or `pending · limit` / `pending · budget` when a usage limit or the budget holds it.
+
+`left` and `right` move between stages, `j`/`k` between cards, `w` shows why a card sits where it does, and `n` wakes the selected column's loop (or runs the selected scanner after a prompt). `enter` opens the issue. Below 100 columns the columns collapse to a one-line stage strip.
+
+Done · 24h lists only issues closed as completed in the last 24 hours that ard worked on.
+
+### 3 Master-detail
+
+The issue list on the left and details of the selected issue on the right, with tabs **Why**, **Plan**, **Jobs**, **Log** and **Labels** (`[` and `]` switch tab). **Why** says in plain words what, if anything, you need to do.
+
+The **Log** tab is a live timeline of the controller's events for the issue interleaved with the agent's own output (thinking, text, tool calls and results). `v` switches to the raw stream, and `s` toggles autoscroll. While a job runs you see its output as it arrives; once it finishes you see only the committed, redacted log, or a note that it is not committed yet. The command center never shows an unredacted log of a finished job.
+
+`enter` opens the issue's own page: facts, description, jobs table (oldest first) and related issues. From the jobs table `enter` opens a job page with its details and its files (close-out, log, prompt and costs).
+
+### 4 Timeline
+
+Time-based. It shows when each loop ticks next, on a scale from now to ten minutes ahead, the running jobs and queued ones along a time axis, a horizon of the next eight hours for the usage-limit windows, the budget reset and any pause, the Jobs list, and **Not workable**: the issues that are blocked, need approval or are waiting, each with its reason. `j`/`k` select an item and `enter` says why.
+
+### 5 Calm
+
+A quiet view for leaving on a second screen. It says in one sentence whether ard is working or something needs you, then shows a **Do next** card for the most important item, the other items waiting on you and on others, what is running, the next ticks and the session cost. `j`/`k` choose an item, `enter` expands it, and `a`, `h`, `H`, `t` and `o` act on it as elsewhere.
+
+### 6 Issue list
+
+A table of the open issues and those closed in the last 7 days (at most 200). Columns are `#`, Title, Labels, Assignee, Status and Total cost; Assignee and Labels drop on narrow terminals. Status is ard's word for the issue: `running`, `pending`, `waiting`, `needs-you`, `failed`, `held`, `done`, `closed` or `-`.
+
+- `/` searches titles and bodies as you type (plain text, any case). `enter` keeps the query, `esc` clears it.
+- `f` and `F` cycle open (the default), closed and all.
+- `l` opens a filter bar to pick statuses and one label.
+- `s` cycles the sort column (number, title, status, cost, updated) and `S` reverses it.
+- `R` reloads from GitHub.
+
+Search and filters live only in this view; in view 2, `/` jumps here.
+
+## Acting on an issue
+
+On a selected open issue, in the lists and on the issue page:
+
+| Key | Does |
+| --- | --- |
+| `a` | approve a plan that waits for approval (adds `ard:approved`) |
+| `t` | retry a failed issue |
+| `h` | hold the issue for a human (`ard:needs-human`), or release it |
+| `H` | put the issue on hold (`ard:hold`), or release it |
+| `o` | open the issue in the browser (`O` the pull request, on the issue page) |
+
+Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is closed`.
+
+`p` pauses all new claims by writing the local pause file (`~/.ard/pause/<owner>/<repo>`), and `p` again, with a prompt, removes it. If something else holds the loop paused, such as `ard:pause` on the status issue or `paused: true` in the configuration, a toast says what to lift; see [Kill switch](operations.md#kill-switch).
+
+## The config screen and help
+
+`c` opens the config screen, a read-only summary of this `ard serve`: the repository, ard's version, dry-run, the executor (with a warning, and what a host job can reach, when jobs run on the host without a container), which model credential is in use (names only, never values), the pool size and pause file state, loop intervals and scanners, usage-limit thresholds and latest readings, the roles with their agent and model, and the host volumes and thresholds behind the header meters. `j`/`k` scroll, `esc` or `c` closes it.
+
+`?` opens help for the current screen, and `?` or `esc` closes it. `q` asks before quitting and `ctrl+c` quits at once; stopping the command center stops `ard serve`.
