@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
 )
@@ -92,6 +93,12 @@ func (l *Local) snapshotWorkDir(h executor.Handle) map[string]struct{} {
 // directory during the job and are not job directories. A stray left by a
 // concurrent job may be attributed to this one; it is a real stray either
 // way. Nothing is followed: symlinks are removed as links.
+// mtimeSlack allows for file systems that stamp times from a coarse clock:
+// on Linux an entry made just after Start can carry an mtime a few
+// milliseconds before h.StartedAt. The before snapshot is the real guard; the
+// mtime check only skips entries that are clearly older than the job.
+const mtimeSlack = 2 * time.Second
+
 func (l *Local) outsideWrites(h executor.Handle, before map[string]struct{}) []string {
 	if h.Kind != "host" || before == nil {
 		return nil
@@ -107,7 +114,7 @@ func (l *Local) outsideWrites(h executor.Handle, before map[string]struct{}) []s
 			continue
 		}
 		fi, err := os.Lstat(p)
-		if err != nil || (!h.StartedAt.IsZero() && fi.ModTime().Before(h.StartedAt)) {
+		if err != nil || (!h.StartedAt.IsZero() && fi.ModTime().Before(h.StartedAt.Add(-mtimeSlack))) {
 			continue
 		}
 		found = append(found, p)
