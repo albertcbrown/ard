@@ -76,7 +76,7 @@ A quiet view for leaving on a second screen. It says in one sentence whether ard
 
 ### 6 Issue list
 
-A table of the open issues and those closed in the last 7 days (at most 200). Columns are `#`, Title, Labels, Assignee, Status and Total cost; Assignee and Labels drop on narrow terminals. Status is ard's word for the issue: `running`, `pending`, `waiting`, `needs-you`, `failed`, `held`, `done`, `closed` or `-`.
+A table of the open issues and those closed in the last 7 days (at most 200). Columns are `#`, Title, Labels, Assignee, Status and Total cost; Assignee and Labels drop on narrow terminals. Status is ard's word for the issue: `running`, `pending`, `waiting`, `needs-you`, `failed`, `held`, `done`, `closed` or `-`. [Labels and issue states](labels.md) maps each word to labels.
 
 - `/` searches titles and bodies as you type (plain text, any case). `enter` keeps the query, `esc` clears it.
 - `f` and `F` cycle open (the default), closed and all.

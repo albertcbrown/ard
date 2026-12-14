@@ -1,6 +1,6 @@
 # Keys reference and remapping
 
-Every key in the [command center](command-center.md) is an action with a name, and you can rebind any action except three. Press `?` in the command center for the keys of the screen you are on. This page lists every action with its default keys and explains how to change them.
+Every key in the [command center](command-center.md) is an action with a name, and you can rebind any action except three. Press `?` in the command center for the keys of the screen you are on. The [labels page](labels.md) explains what approve, retry, hold and needs-human do to an issue. This page lists every action with its default keys and explains how to change them.
 
 ## Where remaps live
 

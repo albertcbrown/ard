@@ -14,7 +14,7 @@ A job died or ran over time. Check the cause in the issue comment and the log un
 
 ## An issue has `ard:needs-human`
 
-An agent or a gate stopped. Read the last comment. Common reasons: no plan on `main`, a change over `diff_max_lines`, or a write outside the allowlist. Fix it, then remove the label.
+An agent or a gate stopped (all labels are in [Labels and issue states](labels.md)). Read the last comment. Common reasons: no plan on `main`, a change over `diff_max_lines`, or a write outside the allowlist. Fix it, then remove the label.
 
 ## An issue has `ard:tests:failed`
 
