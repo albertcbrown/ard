@@ -165,3 +165,14 @@ func TestCloseoutJobScrubbedSurvivesHandleJSON(t *testing.T) {
 		t.Errorf("Scrubbed = %v", j.Scrubbed)
 	}
 }
+
+func TestCauseOfOutsideWrite(t *testing.T) {
+	st := executor.Status{State: executor.Exited, OutsideWrites: []string{"/a", "/b", "/c", "/d", "/e", "/f", "/g"}}
+	c := CauseOf(state.Job{}, st, agent.Result{}, time.Time{})
+	if c.Kind != closeout.CauseOutsideWrite || c.Retry || c.Transient {
+		t.Fatalf("cause %+v", c)
+	}
+	if c.Detail != "wrote outside its worktree: /a, /b, /c, /d, /e (+2 more)" {
+		t.Errorf("detail %q", c.Detail)
+	}
+}
