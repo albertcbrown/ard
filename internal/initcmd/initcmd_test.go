@@ -200,7 +200,7 @@ func TestInitOpensPR(t *testing.T) {
 		t.Errorf("docs = %+v", docs)
 	}
 	lint, ok := cres.Role(config.KindScanner, "lint")
-	if !ok || lint.Every != 24*time.Hour || lint.MaxOpen != 3 || lint.GroupSize != 20 || !lint.Autoclose {
+	if !ok || lint.Every != 24*time.Hour || lint.MaxOpen != 20 || lint.GroupSize != 20 || !lint.Autoclose {
 		t.Errorf("lint = %+v", lint)
 	}
 

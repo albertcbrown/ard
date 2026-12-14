@@ -130,7 +130,7 @@ func TestEmbeddedLintRoleLoadsAsScanner(t *testing.T) {
 	if !ok {
 		t.Fatalf("no scanner role lint in %+v", res.Roles)
 	}
-	if r.ScanPath != ".ard/scanners/lint/scan" || !r.Autoclose || r.Every != 24*time.Hour || r.MaxOpen != 3 || r.GroupSize != 20 {
+	if r.ScanPath != ".ard/scanners/lint/scan" || !r.Autoclose || r.Every != 24*time.Hour || r.MaxOpen != 20 || r.GroupSize != 20 {
 		t.Errorf("unexpected role: %+v", r)
 	}
 	if r.Dockerfile != ".ard/scanners/lint/Dockerfile" {
