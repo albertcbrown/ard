@@ -9,13 +9,16 @@ findings:
     severity: low
     blocking: false
     message: |
-      Staleness.LastPoll is never called outside tests and has no test (0% coverage).
-      Remove it, or use it where the snapshot computes MirrorStale so both share the start-up grace.
+      Staleness.LastPoll is still never called outside tests and still has no test.
+      Remove it, or use it where the snapshot computes the stamp so both share the start-up grace.
 ---
-The change matches plan.md: mirror change events, the stale-claim gate, the mirror dispatcher, the in-memory approvals watch, and the UI and docs updates. Tests pass and the new logic is well covered, so this is approved with one low finding.
+This round only merges main into the branch and resolves the docs/proposal.md conflict; the code is unchanged and still matches plan.md. Approved with the one low finding from the previous round still open.
 
 ## Checks
-- Lint: `make lint` runs `go vet ./...`. Its only output is a parse error in `internal/roles/testdata/docs/skips/src/_x.go`, a fixture the change did not touch.
-- Tests with coverage: `go test -cover` on mirror, controller, servecmd, ui, snapshot and docscheck all pass. Coverage on the changed code is high: `tick` and `nextWait` 100%, `staleTransition` 100%, `Staleness.Check` 100%, `note` and `flush` 100%, the dispatcher 87-100%. The uncovered added code is `LastPoll` (see finding), part of `sameEdges` and the nil case in `Subscribe`.
-- The tests the plan lists exist, including `TestStalePausesClaims` and `TestApprovalsReleaseFromMirror`. I did not check each plan test name against the code.
+- Lint: not re-run; the previous round's `make lint` (`go vet ./...`) showed only a parse error in an untouched fixture. The worker did not run it this round.
+- Tests: `go test` on docscheck, mirror, controller, servecmd, ui and snapshot all pass at the Head commit, and `go build ./...` succeeds.
+- Diff coverage: not re-run; the code is unchanged since the last round, where the added code was well covered apart from `LastPoll`.
 - The diff changes no `.ard/*.md` file.
+
+## Previous findings
+- internal/mirror/stale.go (`Staleness.LastPoll` unused): still present.
