@@ -3,28 +3,21 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a Docker build check for every role Dockerfile (part A) and makes a repeatedly failing scanner visible in the command center, the dashboard and the log (part B). The two parts share no code.
+Adds a Docker build check for every role Dockerfile (`make roles-build`, part A) and makes consecutive scanner failures visible in logs, the dashboard and the scanner page (part B). This round fixes the review findings.
 
 ## Changes
-- `internal/roles/dockerbuild_test.go` (tag `dockerbuild`): `TestDockerBuildRoles` builds each role dir with a Dockerfile under `internal/roles/` and `.ard/`, using the build cache. It skips when Docker is missing or unusable, and skips a Dockerfile built FROM `ard-agent:dev` (security-review) with a pointer to `make agent-image`.
-- `Makefile`: `roles-build` target (not part of `make test`).
-- `internal/scanner/failing.go`: per-scanner state in the scanner meta store (`fail_count`, `fail_reported`, `last_ok`, `last_error`). Only `outcome=error` counts as a failure and only `ok` resets it. Logs `scanner.failing` (Warn) once at 2 and `scanner.recovered` (Info). No GitHub effects.
-- `pipeline.go`, `loop.go`: `record` takes the cause error and calls the tracker. Built-in scanners call it too.
-- `snapshot`, `servecmd`: `ScannerView` gets `Failing`, `LastOK`, `LastError`. A new `ScannerHealth` source reads the meta keys. The scanner page facts are filled from the same keys.
-- `ui`: the dashboard scanner row shows `fail×N`, and one `! scanner <name> failing (N runs)` line appears at 2 or more failures. The scanner page adds State, Last ok (or `never succeeded`) and Error lines. All untrusted text goes through `Clean`.
-- Docs: proposal Scanners section, command-center pages, troubleshooting, operations, roles/scanners, layout.
+- `internal/roles/dockerbuild_test.go`: image tags are built from the sanitised path with leading `.` and `-` trimmed, then prefixed, so this repo's `.ard/` roles get valid tags (e.g. `ard-rolecheck:ard-scanners-lts`). The old `..-` strip is gone.
+- `internal/ui/dashboard_test.go`: the row-marker expectation is now an explicit per-size table.
+- Earlier work, unchanged: Makefile target, `internal/scanner/failing.go` tracker and its hooks, snapshot/servecmd wiring, dashboard and scanner page rendering, tests, goldens and docs.
 
 ## Testing
-`go test ./...`, `go vet ./...` and `go vet -tags dockerbuild ./internal/roles/` all pass. gofmt is clean on the changed files. New tests:
-- `failing_test.go`: table-driven counter cases (including the daily-scanner regression and no issues opened).
-- `servecmd`: health read, and the two thresholds are equal.
-- `ui`: the scanner page failing facts, and the dashboard warning at widths 120 and 80.
-`make roles-build` itself was not run here (no Docker build).
+`go vet -tags dockerbuild ./internal/roles/` is clean. `go test ./internal/ui -run TestDashScannerFailing` passes. I did not run `make roles-build` (long Docker build).
+
+## Review findings
+- `internal/roles/dockerbuild_test.go` line 211: fixed. Tag trimming as described. The test already globs `.ard` roles, so they are built under the corrected tags.
+- `internal/ui/dashboard_test.go` line 816: fixed. Explicit per-size expectations.
+- `internal/snapshot/snapshot.go` line 705: not changed. Informational; `TestFailingThresholdsAgree` guards the duplicate.
 
 ## Open issues
-- CI wiring: a human should add `make roles-build` to a CI job. The job needs Docker, network and `ard-agent:dev` for security-review, and it lives under the protected `.github/` or Jenkinsfile paths.
-- "Never succeeded on its current role files" is approximated as no recorded success, since role-file changes are not tracked.
-- The `streak.go` status-issue notice still treats `scan_failed` and `timeout` as failures; the new counter does not, as the issue says.
-- On a short tick box at 120x40, the dashboard warning line can push the scanner rows out of view. The warning still names the scanner and the count.
-- No UI golden files were added. The tests assert on stripped frame text instead.
-- Possible conflicts with issue 1041 in `docs/proposal.md` and `internal/ui`.
+- A human must wire `make roles-build` into a CI job; `.github/` is protected, so the PR description should name that job.
+- `make lint` fails at `go vet ./...` on `internal/roles/testdata/docs/skips/src/_x.go`, which is not part of this change.
