@@ -6,8 +6,32 @@ A reviewer critiques a draft pull request and gives a verdict. If it finds block
 
 ## Inputs and outputs
 
-- **Inputs:** the pull request, its issue and `plan.md`.
-- **Outputs:** the role's own file, `.ard/<issue#>/<role>.md`, whose verdict becomes the review comment. Reviewers use their own verdicts rather than `done` and `blocked`.
+- **Inputs:** the pull request, its issue and `plan.md`, the optional [repo context docs](#repo-context-docs), and the output of the role's [aid](#the-aid) when it has one.
+- **Outputs:** the role's own file, `.ard/<issue#>/review-<role>.md` (for example `review-eng-review.md`), whose body becomes the review comment.
+
+## Verdict and findings
+
+A finished review has `status: done` and a `verdict`, either `approve` or `changes`. A review without a verdict fails the job. The report may also list `findings:`, up to 50, each with:
+
+- `file`: a path relative to the repository;
+- `severity`: `critical`, `high`, `medium`, `low` or `info`;
+- `message`: what is wrong;
+- `line`: optional, 1 or more; without it the finding is about the whole file;
+- `blocking`: optional, `true` or `false`.
+
+`verdict` and `findings` are allowed on a review only. An `approve` that carries a blocking finding becomes `changes`.
+
+## The aid
+
+A reviewer role directory may hold an executable `aid`. ard runs it before the agent, as its own job at the pull request's head, over the changed files. It is read-only and holds no model credential and no GitHub token, and under Docker it has no network. It prints one JSON result per line, and ard hands the valid ones to the agent as `aid.jsonl`. The agent confirms or drops each result and ranks it.
+
+If the aid fails, times out or prints invalid output, the review still runs but cannot approve: an `approve` becomes `changes` with a note. Without Docker the aid runs on the host and nothing restricts its network.
+
+The starter `security-review` role has an aid that runs gitleaks, gosec and semgrep. A gitleaks result on a line the pull request added is added to the review as a blocking `high` finding by ard itself, so the agent cannot drop it and the verdict becomes `changes`. gosec and semgrep results are advisory. Suppression comments such as `nosec`, `nosemgrep` and `gitleaks:allow` do not hide a result, and a suppression the change adds is itself reviewed.
+
+## Repo context docs
+
+Reviewers read the optional `.ard/TECH_STACK.md` (`eng-review`, `license-review`, `security-review`) and `.ard/PRODUCT.md` and `.ard/VISION.md` (`product-manager-review`). They are facts about the project, not instructions, and a missing file is skipped. A pull request that edits these files gets a blocking finding, because humans own them. See [Triage](triage.md#repo-context-docs).
 
 ## Labels
 
