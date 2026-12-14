@@ -28,6 +28,7 @@ type track struct {
 	finished time.Time
 	timer    *time.Timer
 	pid      int
+	outside  []string
 }
 
 type lockedWriter struct {
@@ -127,6 +128,7 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 	cmd.Stdout = io.MultiWriter(outf, combined)
 	cmd.Stderr = combined
 
+	before := l.snapshotWorkDir(h)
 	if err := cmd.Start(); err != nil {
 		_ = logf.Close()
 		_ = outf.Close()
@@ -180,6 +182,10 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 			tr.code = -1
 		}
 		timedOut, code, sig := tr.timedOut, tr.code, tr.signal
+		tr.mu.Unlock()
+		outside := l.outsideWrites(hh, before)
+		tr.mu.Lock()
+		tr.outside = outside
 		tr.mu.Unlock()
 		close(tr.done)
 		l.log.Info("executor job exited", "job", hh.JobID, "code", code, "signal", sig,
@@ -253,6 +259,7 @@ func (l *Local) Status(ctx context.Context, h executor.Handle) (executor.Status,
 		}
 		if tr.exited {
 			st.ExitCode, st.Signal, st.FinishedAt = tr.code, tr.signal, tr.finished
+			st.OutsideWrites = tr.outside
 		}
 		return st, nil
 	}
