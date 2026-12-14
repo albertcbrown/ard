@@ -121,7 +121,7 @@ func newHarness(t *testing.T, dry bool) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	h.store = st
 	if dry {
 		h.ledger = filepath.Join(t.TempDir(), "effects.jsonl")
@@ -129,7 +129,7 @@ func newHarness(t *testing.T, dry bool) *harness {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { d.Close() })
+		t.Cleanup(func() { _ = d.Close() })
 		h.fx = d
 	} else {
 		h.fx = effects.NewLive(gh, gitx.New(""), quiet)

@@ -134,7 +134,7 @@ func TestPendingTimeout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { fresh.Close() })
+		t.Cleanup(func() { _ = fresh.Close() })
 		if err := fresh.PutPRWatch(context.Background(), state.PRWatch{PR: pr, Issue: 2, Head: "h1", HeadSeenAt: t0}); err != nil {
 			t.Fatal(err)
 		}
