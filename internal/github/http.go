@@ -43,6 +43,7 @@ type HTTP struct {
 	cfg     Config
 	httpc   *http.Client
 	gh      *gogh.Client
+	retry   *retryTransport
 
 	idMu sync.Mutex
 	id   *Identity
@@ -101,6 +102,7 @@ func (h *HTTP) wrap(inner http.RoundTripper) http.RoundTripper {
 	if h.cfg.sleep != nil {
 		retry.sleep = h.cfg.sleep
 	}
+	h.retry = retry
 	rt = retry
 	if h.cfg.ReadOnly {
 		rt = readOnlyTransport{next: rt}
@@ -456,6 +458,74 @@ func (h *HTTP) ListIssues(ctx context.Context, o ListIssuesOpts) ([]Issue, error
 			}
 		}
 		page = nextPage(resp)
+	}
+	return out, nil
+}
+
+// RequestStats reports the requests this client has sent to GitHub, by type.
+func (h *HTTP) RequestStats() RequestStats { return h.retry.stats() }
+
+// conditionalPages GETs path with query q and follows Link headers, decoding
+// each page into a slice and passing it to add. etag is sent on page 1 only. A
+// 304 on page 1 reports notModified. The page 1 ETag is returned.
+func conditionalPages[T any](ctx context.Context, h *HTTP, path string, q url.Values, etag string, add func([]T)) (newETag string, notModified bool, err error) {
+	for page := 1; page != 0; {
+		q.Set("page", strconv.Itoa(page))
+		req, err := h.gh.NewRequest(ctx, http.MethodGet, path+"?"+q.Encode(), nil)
+		if err != nil {
+			return "", false, err
+		}
+		if page == 1 && etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		var items []T
+		resp, err := h.gh.Do(req, &items)
+		if resp != nil && resp.StatusCode == http.StatusNotModified && page == 1 {
+			return etag, true, nil
+		}
+		if err != nil {
+			return "", false, err
+		}
+		if page == 1 {
+			newETag = resp.Header.Get("ETag")
+		}
+		add(items)
+		page = nextPage(resp)
+	}
+	return newETag, false, nil
+}
+
+// ListIssuesDelta implements Reader.
+func (h *HTTP) ListIssuesDelta(ctx context.Context, since time.Time, etag string) (IssuesDelta, error) {
+	q := url.Values{"state": {"all"}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"}}
+	if !since.IsZero() {
+		q.Set("since", since.UTC().Format(time.RFC3339))
+	}
+	var out IssuesDelta
+	var err error
+	out.ETag, out.NotModified, err = conditionalPages(ctx, h, "repos/"+h.o()+"/"+h.r()+"/issues", q, etag, func(items []*gogh.Issue) {
+		for _, i := range items {
+			out.Issues = append(out.Issues, issueFrom(i))
+		}
+	})
+	if err != nil {
+		return IssuesDelta{}, h.fail(ctx, "list issues delta", 0, err)
+	}
+	return out, nil
+}
+
+// ListPRsETag implements Reader.
+func (h *HTTP) ListPRsETag(ctx context.Context, etag string) (PRList, error) {
+	q := url.Values{"state": {"open"}, "per_page": {"100"}}
+	var out PRList
+	var err error
+	out.ETag, out.NotModified, err = conditionalPages(ctx, h, "repos/"+h.o()+"/"+h.r()+"/pulls", q, etag, func(items []*gogh.PullRequest) {
+		for _, p := range items {
+			out.PRs = append(out.PRs, prFrom(p))
+		}
+	})
+	if err != nil {
+		return PRList{}, h.fail(ctx, "list PRs", 0, err)
 	}
 	return out, nil
 }
