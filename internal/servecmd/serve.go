@@ -311,6 +311,9 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	}
 
 	mir := mirror.New(time.Now)
+	// Every effect ard makes through d.Effects also updates the mirror once
+	// GitHub accepts it; dry-run effects are returned unchanged.
+	d.Effects = effects.WithMirror(d.Effects, mir, nil)
 	w := &wiring{
 		mirror:     mir,
 		AgentImage: agentImage, Log: log, Reader: d.Reader, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,

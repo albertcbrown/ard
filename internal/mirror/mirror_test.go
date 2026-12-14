@@ -96,3 +96,55 @@ func TestReadersConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestWriteThroughAPI(t *testing.T) {
+	m := New(func() time.Time { return t0 })
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0)}, t0)
+	m.AddLabels(1, "ard:waiting", "ard:p0")
+	m.AddLabels(99, "x") // absent: no-op
+	m.RemoveLabel(1, "ard:waiting")
+	m.RemoveLabel(1, "nope")
+	if it, _ := m.Get(1); len(it.Labels) != 1 || it.Labels[0] != "ard:p0" {
+		t.Fatalf("labels=%v", it.Labels)
+	}
+	m.SetState(1, "closed", "completed", time.Time{})
+	if it, _ := m.Get(1); it.State != "closed" || it.StateReason != "completed" || !it.ClosedAt.Equal(t0) {
+		t.Fatalf("closed=%+v", it)
+	}
+	m.SetState(1, "open", "", time.Time{})
+	if it, _ := m.Get(1); it.State != "open" || it.StateReason != "" || !it.ClosedAt.IsZero() {
+		t.Fatalf("reopened=%+v", it)
+	}
+	m.AddBlocker(1, Edge{Number: 5})
+	m.AddBlocker(1, Edge{Number: 5})
+	if it, _ := m.Get(1); len(it.BlockedBy) != 1 {
+		t.Fatalf("edges=%v", it.BlockedBy)
+	}
+	m.SetUpdatedAt(1, t0.Add(-time.Hour))
+	if it, _ := m.Get(1); !it.UpdatedAt.Equal(t0) {
+		t.Fatal("updated_at moved back")
+	}
+	m.SetUpdatedAt(1, t0.Add(time.Hour))
+	if it, _ := m.Get(1); !it.UpdatedAt.Equal(t0.Add(time.Hour)) {
+		t.Fatal("updated_at did not move forward")
+	}
+}
+
+func TestApplyIgnoresOlderOrEqual(t *testing.T) {
+	m := New(nil)
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0)}, t0)
+	m.AddLabels(1, "ard:approved")
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0)}, t0)
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0.Add(-time.Minute))}, t0)
+	if it, _ := m.Get(1); !hasString(it.Labels, "ard:approved") {
+		t.Fatalf("write reverted: %v", it.Labels)
+	}
+	m.Replace([]github.Issue{issue(1, github.StateOpen, t0)}, t0)
+	if it, ok := m.Get(1); !ok || !hasString(it.Labels, "ard:approved") {
+		t.Fatalf("replace dropped or reverted: %v %v", ok, it.Labels)
+	}
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0.Add(time.Minute))}, t0)
+	if it, _ := m.Get(1); hasString(it.Labels, "ard:approved") {
+		t.Fatalf("newer data did not win: %v", it.Labels)
+	}
+}
