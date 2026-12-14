@@ -528,7 +528,7 @@ func jobIDOf(m Model, n int) string {
 func hints(m Model, r mdRow, ok bool) string {
 	h := m.expandRow(keymap.ScreenMasterDetail, "{move_down}/{move_up} move  {open} detail  {prev_tab}/{next_tab} tab")
 	if m.agentLog != nil && detailTabs[m.tab] == "Log" {
-		h += m.expandRow(keymap.ScreenMasterDetail, "  {raw_log} raw/parsed  ↑/↓ {page_up}/{page_down} scroll  {follow} follow")
+		h += m.expandRow(keymap.ScreenMasterDetail, "  {raw_log} raw/parsed  ↑/↓ {page_up}/{page_down} scroll  {autoscroll} autoscroll")
 	}
 	if ok && r.Group == grpApprove && m.approve != nil {
 		h += m.expandRow(keymap.ScreenMasterDetail, "  {approve} approve")

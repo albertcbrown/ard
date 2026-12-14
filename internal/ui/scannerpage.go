@@ -148,7 +148,8 @@ func (m *Model) onRunLogLoaded(msg runLogLoadedMsg) {
 		return
 	}
 	m.scLogLoaded = true
-	m.scLogErr, m.scLogState, m.scLogNote, m.scLogText = "", "", "", nil
+	oldText, oldSeqs := m.scLogText, m.scSeqs
+	m.scLogErr, m.scLogState, m.scLogNote, m.scLogText, m.scSeqs = "", "", "", nil, nil
 	if msg.err != nil {
 		m.scLogErr = msg.err.Error()
 		return
@@ -166,9 +167,49 @@ func (m *Model) onRunLogLoaded(msg runLogLoadedMsg) {
 	if msg.res.Content != "" {
 		m.scLogText = strings.Split(strings.TrimSuffix(strings.ReplaceAll(msg.res.Content, "\r\n", "\n"), "\n"), "\n")
 	}
-	if m.scFollow {
-		m.scScroll = max(len(m.scLogText)-fileRows(m.height), 0)
+	m.scSeqs = replaceTail(oldText, oldSeqs, m.scLogText)
+}
+
+// replaceTail numbers the lines of a reloaded log. The log is a rolling
+// window, so the new text starts somewhere inside the old one: the longest
+// stretch of old lines that begins the new text keeps its numbers and the
+// rest continue after the last old number. A new text that overlaps nothing
+// is numbered after the old one, so an anchor into old lines clamps to the
+// start.
+func replaceTail(old []string, oldSeqs []uint64, text []string) []uint64 {
+	var next uint64 = 1
+	if k := len(oldSeqs); k > 0 {
+		next = oldSeqs[k-1] + 1
 	}
+	out := make([]uint64, len(text))
+	start, overlap := len(old), 0
+	if len(text) > 0 {
+		for j := range old {
+			if old[j] != text[0] || len(old)-j > len(text) {
+				continue
+			}
+			ok := true
+			for i := j; i < len(old); i++ {
+				if old[i] != text[i-j] {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				start, overlap = j, len(old)-j
+				break
+			}
+		}
+	}
+	for i := range out {
+		if i < overlap {
+			out[i] = oldSeqs[start+i]
+		} else {
+			out[i] = next
+			next++
+		}
+	}
+	return out
 }
 
 // scRunning reports whether the selected run is running.
@@ -196,6 +237,13 @@ func (m *Model) closeScanner() {
 
 // scannerKey handles a key on the scanner page.
 func (m Model) scannerKey(key string) (Model, tea.Cmd) {
+	if m.scLog {
+		if a := m.logAct(key); a != "" {
+			_, seqs := m.scLines()
+			m.scVP.handle(a, seqs, fileRows(m.height), true)
+			return m, nil
+		}
+	}
 	switch m.act(keymap.ScreenScanner, key) {
 	case "back":
 		if m.scLog {
@@ -215,7 +263,7 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 		if m.scLog || m.scSel >= len(m.scRuns) {
 			return m, nil
 		}
-		m.scLog, m.scScroll, m.scFollow = true, 0, true
+		m.scLog, m.scVP, m.scSeqs = true, logViewport{}, nil
 		m.scLogText, m.scLogErr, m.scLogState, m.scLogNote, m.scLogLoaded = nil, "", "", "", false
 		m.scSelKey = m.scRuns[m.scSel].Key
 		return m, m.loadRunLog()
@@ -242,9 +290,8 @@ func (m *Model) scScrollBy(d int) {
 	if !m.scLog {
 		return
 	}
-	top := max(len(m.scLogText)-fileRows(m.height), 0)
-	m.scScroll = min(max(m.scScroll+d, 0), top)
-	m.scFollow = m.scScroll >= top // scrolling up stops following
+	_, seqs := m.scLines()
+	m.scVP.scrollBy(seqs, fileRows(m.height), d)
 }
 
 func scDur(t time.Time) string {
@@ -268,7 +315,7 @@ func renderScannerPage(m Model, bodyH int) []string {
 	g := mdGlyphs(m.ascii)
 	hint := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false)
 	if m.scLog {
-		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll", "", "", true)
+		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"
@@ -377,6 +424,33 @@ func scannerIssueLines(m Model, w int) []string {
 func runLogView(m Model, g glyphs, bodyH int) []string {
 	w := m.width
 	rows := fileRows(m.height)
+	lines, seqs := m.scLines()
+	scroll := m.scVP.top(seqs, rows)
+	end := min(scroll+rows, len(lines))
+	var in []string
+	for _, l := range lines[scroll:end] {
+		in = append(in, Trunc(l, w-4))
+	}
+	for len(in) < rows {
+		in = append(in, "")
+	}
+	marker := ""
+	if scroll > 0 || end < len(lines) {
+		marker = fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(lines)-end)
+	}
+	in = append(in, markerRow(marker, m.scVP.indicator(true, w-4), w-4))
+	title := "log"
+	switch m.scLogState {
+	case LogRunning:
+		title = "log (running: live tail, unredacted, local only)"
+	case LogRedacted:
+		title = "log (redacted)"
+	}
+	return padTo(pack([]panel{{Trunc(title, w-8), "", g.light, in}}, w, bodyH), bodyH)
+}
+
+// scLines is the run log's lines with their sequence numbers.
+func (m Model) scLines() ([]string, []uint64) {
 	var lines []string
 	switch {
 	case !m.scLogLoaded:
@@ -393,28 +467,10 @@ func runLogView(m Model, g glyphs, bodyH int) []string {
 	case m.scLogState == LogNone:
 		lines = []string{"no log for this run"}
 	default:
+		if len(m.scSeqs) == len(m.scLogText) {
+			return m.scLogText, m.scSeqs
+		}
 		lines = m.scLogText
 	}
-	scroll := min(max(m.scScroll, 0), max(len(lines)-rows, 0))
-	end := min(scroll+rows, len(lines))
-	var in []string
-	for _, l := range lines[scroll:end] {
-		in = append(in, Trunc(l, w-4))
-	}
-	for len(in) < rows {
-		in = append(in, "")
-	}
-	marker := ""
-	if scroll > 0 || end < len(lines) {
-		marker = dimStyle.Render(fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(lines)-end))
-	}
-	in = append(in, marker)
-	title := "log"
-	switch m.scLogState {
-	case LogRunning:
-		title = "log (running: live tail, unredacted, local only)"
-	case LogRedacted:
-		title = "log (redacted)"
-	}
-	return padTo(pack([]panel{{Trunc(title, w-8), "", g.light, in}}, w, bodyH), bodyH)
+	return lines, seqRange(len(lines))
 }

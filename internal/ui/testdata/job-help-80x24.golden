@@ -3,11 +3,12 @@
 ║                                                                       v0.1.2 ║
 ║ Move                                                                         ║
 ║   up/down  j/k       select a file (here j/k pick a file, not a card)        ║
-║   pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing                 ║
+║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing;  g  … ║
 ║ Look                                                                         ║
 ║   enter              view the selected file, read-only (needs a file)        ║
 ║                      unlike view 2, it does not open the issue               ║
-║   G                  follow the end of a running job's live log              ║
+║   G                  bottom of the file; resume autoscroll on a running job… ║
+║   s                  toggle autoscroll (a running job's live log)            ║
 ║   v                  toggle the raw log lines (live log)                     ║
 ║   i                  collapse or expand the prompt at the top of the log     ║
 ║   esc                back: file to list, list to the issue detail            ║
@@ -18,7 +19,6 @@
 ║   ?  esc             close help                                              ║
 ║                                                                              ║
 ║ Every other key does nothing on this page.                                   ║
-║                                                                              ║
 ║                                                                              ║
 ║                                                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

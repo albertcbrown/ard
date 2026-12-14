@@ -510,14 +510,14 @@ func mdFullModel() Model {
 	m = m.WithHold(func(int, string, bool) (string, error) { return "ok", nil })
 	m.open = func(string) error { return nil }
 	for i := 0; i < 80; i++ {
-		m.logEntries = append(m.logEntries, logEntry{ent(AgentLine{Kind: "thinking", Text: fmt.Sprint("line ", i)}), m.snap.TakenAt})
+		m.logEntries = append(m.logEntries, logEntry{ent(AgentLine{Kind: "thinking", Text: fmt.Sprint("line ", i)}), m.snap.TakenAt, uint64(i + 1)})
 	}
-	m.logTop = 5
+	m.logVP = logViewport{off: true, set: true, seq: 6}
 	return m
 }
 
 func mdEffect(m Model) string {
-	return fmt.Sprint(effectKey(m), m.tab, m.selected, m.logRaw, m.logPaused, m.logTop, m.confirmUnpause)
+	return fmt.Sprint(effectKey(m), m.tab, m.selected, m.logRaw, m.logVP, m.confirmUnpause)
 }
 
 func TestMasterDetailKeyConsistency(t *testing.T) {
@@ -527,8 +527,8 @@ func TestMasterDetailKeyConsistency(t *testing.T) {
 		setup func(Model) Model // nil: the full model
 	}
 	logTab := func(m Model) Model { m.tab = 3; return m }
-	paused := func(m Model) Model { m.tab, m.logPaused = 3, true; return m }
-	scrolled := func(m Model) Model { m.tab, m.logPaused, m.logTop = 3, true, 10; return m }
+	paused := func(m Model) Model { m.tab, m.logVP.off = 3, true; return m }
+	scrolled := func(m Model) Model { m.tab, m.logVP = 3, logViewport{off: true, set: true, seq: 11}; return m }
 	tries := []try{
 		{"j", nil}, {"down", nil},
 		{"k", func(m Model) Model { m.selected = 1; return m }},
@@ -594,7 +594,7 @@ func TestMasterDetailKeyConsistency(t *testing.T) {
 			for _, logPaused := range []bool{false, true} {
 				for sel := range mdFullModel().rows() {
 					m := mdFullModel()
-					m.tab, m.selected, m.logPaused = tab, sel, logPaused
+					m.tab, m.selected, m.logVP.off = tab, sel, logPaused
 					before := mdEffect(m)
 					n, cmd := mdPress(m, k)
 					if (mdEffect(n) != before || cmd != nil) && !listed(k) {
@@ -1040,7 +1040,7 @@ func TestCalmHelpGolden(t *testing.T) {
 }
 
 func jobEffect(m Model) string {
-	return fmt.Sprint(m.jobPage, m.jobView, m.jobFile, m.jobScroll, m.confirmQuit, m.help, m.cfgScreen,
+	return fmt.Sprint(m.jobPage, m.jobView, m.jobFile, m.jobVP, m.confirmQuit, m.help, m.cfgScreen,
 		m.detail, m.view, m.confirmApprove != nil, m.confirmHold != nil, m.toast, m.status, m.stage, m.card)
 }
 
@@ -1053,7 +1053,7 @@ func TestJobPageKeyConsistency(t *testing.T) {
 		m, cmd := press(m, "enter")
 		m = jrun(m, cmd)
 		m.jobText = make([]string, 100)
-		m.jobScroll = 10
+		m.jobVP = logViewport{off: true, set: true, seq: 11}
 		return m
 	}
 	listM := func(t *testing.T) Model {
@@ -1068,7 +1068,7 @@ func TestJobPageKeyConsistency(t *testing.T) {
 	}{
 		{"down", false}, {"j", false}, {"up", false}, {"k", false}, {"enter", false},
 		{"esc", false}, {"esc", true}, {"pgup", true}, {"pgdown", true}, {"ctrl+u", true}, {"ctrl+d", true},
-		{"q", false}, {"?", false},
+		{"g", true}, {"G", true}, {"q", false}, {"?", false},
 	} {
 		m := listM(t)
 		if tc.file {
@@ -1097,7 +1097,7 @@ func TestJobPageKeyConsistency(t *testing.T) {
 	}
 	// Every other key has no effect on the page, in the list or the file view.
 	listed := map[string]bool{"down": true, "j": true, "up": true, "k": true, "enter": true, "esc": true,
-		"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "q": true, "?": true, "r": true, "ctrl+l": true, "ctrl+c": true}
+		"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "q": true, "?": true, "r": true, "ctrl+l": true, "ctrl+c": true, "g": true, "G": true, "s": true}
 	var keys []string
 	for _, r := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=_[]" {
 		keys = append(keys, string(r))

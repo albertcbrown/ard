@@ -61,7 +61,8 @@ func (m Model) WithAgentLog(src AgentLogSource) Model { m.agentLog = src; return
 
 type logEntry struct {
 	AgentEntry
-	At time.Time
+	At  time.Time
+	Seq uint64 // 1, 2, ... in arrival order; survives trimming the front
 }
 
 type logLoadedMsg struct {
@@ -111,7 +112,7 @@ func (m *Model) logRefresh() tea.Cmd {
 	if key != m.logKey {
 		m.logKey = key
 		m.logEntries, m.logState, m.logNote, m.logErr, m.logLoaded = nil, "", "", "", false
-		m.logTrimmed, m.logPaused, m.logTop = false, false, 0
+		m.logTrimmed, m.logVP = false, logViewport{}
 	}
 	if m.logLoaded && j.Status != "running" && m.logState != LogRunning {
 		return nil
@@ -143,8 +144,8 @@ func (m *Model) onLogLoaded(msg logLoadedMsg) {
 	m.logState, m.logNote = msg.res.State, msg.res.Note
 	if msg.res.State != LogRunning {
 		m.logEntries, m.logTrimmed = nil, false
-		for _, e := range msg.res.Entries {
-			m.logEntries = append(m.logEntries, logEntry{e, j.StartedAt})
+		for i, e := range msg.res.Entries {
+			m.logEntries = append(m.logEntries, logEntry{e, j.StartedAt, uint64(i + 1)})
 		}
 		m.trimLog()
 		return
@@ -204,8 +205,13 @@ func (h *logHolder) mergeTail(win []AgentEntry, now time.Time) {
 		// A window near the tail file's 64 KiB cap started mid-log.
 		h.trimmed = h.trimmed || size >= 60<<10
 	}
+	var seq uint64
+	if k := len(h.entries); k > 0 {
+		seq = h.entries[k-1].Seq
+	}
 	for _, e := range win[start:] {
-		h.entries = append(h.entries, logEntry{e, now})
+		seq++
+		h.entries = append(h.entries, logEntry{e, now, seq})
 	}
 	h.trim()
 }
@@ -233,6 +239,7 @@ type logItem struct {
 	label string
 	text  string
 	wrap  bool
+	seq   uint64 // entry sequence number; events take the one before them
 }
 
 // mergeLog interleaves controller events and agent lines by time. The sort
@@ -251,11 +258,11 @@ func mergeLog(events []snapshot.Event, n int, entries []logEntry, raw bool, asci
 	}
 	for _, e := range entries {
 		if raw {
-			items = append(items, logItem{t: e.At, glyph: ag, label: "raw", text: e.Raw})
+			items = append(items, logItem{t: e.At, glyph: ag, label: "raw", text: e.Raw, seq: e.Seq})
 			continue
 		}
 		for _, l := range e.Lines {
-			it := logItem{t: e.At, glyph: ag, label: l.Kind}
+			it := logItem{t: e.At, glyph: ag, label: l.Kind, seq: e.Seq}
 			switch l.Kind {
 			case "thinking", "text":
 				it.text, it.wrap = l.Text, true
@@ -270,6 +277,13 @@ func mergeLog(events []snapshot.Event, n int, entries []logEntry, raw bool, asci
 		}
 	}
 	sort.SliceStable(items, func(a, b int) bool { return items[a].t.Before(items[b].t) })
+	var last uint64
+	for i := range items {
+		if items[i].seq == 0 {
+			items[i].seq = last
+		}
+		last = items[i].seq
+	}
 	return items
 }
 
@@ -288,17 +302,34 @@ func (m Model) logWidthRows() (w, rows int) {
 	return w, max(rows-2-2-1, 1) // box border, tab bar and rule, marker line
 }
 
-// logAllLines renders the whole timeline wrapped to a pane of width w.
-func (m Model) logAllLines(w int) []string {
-	return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w)
+// logAllLines renders the whole timeline wrapped to a pane of width w, with
+// the entry sequence number of each line. The result is cached by what it
+// depends on, so scrolling and repeated frames do not rebuild it.
+func (m Model) logAllLines(w int) ([]string, []uint64) {
+	var first, last uint64
+	if k := len(m.logEntries); k > 0 {
+		first, last = m.logEntries[0].Seq, m.logEntries[k-1].Seq
+	}
+	var evTime time.Time
+	if k := len(m.snap.Events); k > 0 {
+		evTime = m.snap.Events[k-1].Time
+	}
+	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logRaw, "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
+		"|", len(m.snap.Events), "|", evTime.UnixNano(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
+	return m.logCache.get(key, func() ([]string, []uint64) {
+		return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w)
+	})
 }
 
-// renderLogItems wraps merged log items to width w.
-func renderLogItems(items []logItem, trimmed bool, w int) []string {
+// renderLogItems wraps merged log items to width w; seqs holds the entry
+// sequence number of each line.
+func renderLogItems(items []logItem, trimmed bool, w int) ([]string, []uint64) {
 	const lw = 10
 	var out []string
+	var seqs []uint64
+	add := func(seq uint64, l string) { out, seqs = append(out, l), append(seqs, seq) }
 	if trimmed {
-		out = append(out, " "+dimStyle.Render("earlier output trimmed"))
+		add(0, " "+dimStyle.Render("earlier output trimmed"))
 	}
 	tw := max(w-4-9-4-lw, 8)
 	for _, it := range items {
@@ -310,18 +341,18 @@ func renderLogItems(items []logItem, trimmed bool, w int) []string {
 		pad := strings.Repeat(" ", ansi.StringWidth(head))
 		text := Clean(it.text)
 		if !it.wrap {
-			out = append(out, head+" "+Trunc(text, tw))
+			add(it.seq, head+" "+Trunc(text, tw))
 			continue
 		}
 		for i, l := range strings.Split(ansi.Wrap(text, tw, ""), "\n") {
 			if i == 0 {
-				out = append(out, head+" "+l)
+				add(it.seq, head+" "+l)
 			} else {
-				out = append(out, pad+" "+l)
+				add(it.seq, pad+" "+l)
 			}
 		}
 	}
-	return out
+	return out, seqs
 }
 
 // logTabLines is the body of the Log tab, rows lines of width w.
@@ -335,10 +366,8 @@ func (m Model) logTabLines(w, rows int) []string {
 	switch {
 	case m.logErr != "":
 		marker = "agent log: " + m.logErr
-	case live && m.logPaused:
-		marker = "live · paused · " + mode
 	case live:
-		marker = "live · following · " + mode
+		marker = "live · " + mode
 	case m.logState == LogRedacted:
 		marker = "finished · filtered log · " + mode
 	case m.logState != "":
@@ -349,15 +378,12 @@ func (m Model) logTabLines(w, rows int) []string {
 	default:
 		marker = "loading agent log…"
 	}
-	lines := []string{" " + dimStyle.Render(Trunc(Clean(marker), w-4))}
-	all := m.logAllLines(w)
+	lines := []string{" " + markerRow(Clean(marker), m.logVP.indicator(true, w-4), w-4)}
+	all, seqs := m.logAllLines(w)
 	if len(all) == 0 {
 		return append(lines, " "+dimStyle.Render("no events or agent output for this issue"))
 	}
-	top := max(len(all)-rows, 0)
-	if m.logPaused {
-		top = min(m.logTop, top)
-	}
+	top := m.logVP.top(seqs, rows)
 	end := min(top+rows, len(all))
 	return append(lines, all[top:end]...)
 }
@@ -371,37 +397,10 @@ func (m *Model) logKeyPress(key string) bool {
 	if rows == 0 {
 		return false
 	}
-	scroll := func(d int) {
-		all := len(m.logAllLines(w))
-		bottom := max(all-rows, 0)
-		top := bottom
-		if m.logPaused {
-			top = min(m.logTop, bottom)
-		}
-		top = min(max(top+d, 0), bottom)
-		m.logTop, m.logPaused = top, top < bottom
-	}
-	switch a := m.act(keymap.ScreenMasterDetail, key); a {
-	case "raw_log":
+	_, seqs := m.logAllLines(w)
+	if m.act(keymap.ScreenMasterDetail, key) == "raw_log" {
 		m.logRaw = !m.logRaw
-	case "move_up", "move_down":
-		// j/k move the list; only named keys (the arrows, or a remapped ctrl+p) scroll the log.
-		if len(key) == 1 {
-			return false
-		}
-		if a == "move_up" {
-			scroll(-1)
-		} else {
-			scroll(1)
-		}
-	case "page_up":
-		scroll(-(rows - 1))
-	case "page_down":
-		scroll(rows - 1)
-	case "follow":
-		m.logPaused = false
-	default:
-		return false
+		return true
 	}
-	return true
+	return m.logVP.handle(m.logAct(key), seqs, rows, true)
 }

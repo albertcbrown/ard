@@ -1,4 +1,4 @@
-ard › o/r › #7 › job worker:engineer                                                          esc back  pgup/pgdn scroll
+ard › o/r › #7 › job worker:engineer                                            esc back  pgup/pgdn scroll  s autoscroll
 file log (read-only)                                                                                                    
 ┌─ log ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ▾ prompt                                                                                                             │
@@ -35,6 +35,6 @@ file log (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│                                                                             Autoscroll:Off  FullScreen:Off  Wrap:Off │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  G follow  v raw  i prompt  ? all keys  q quit                                               
+esc back  pgup/pgdn scroll  s autoscroll  v raw  i prompt  ? all keys  q quit                                           

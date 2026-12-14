@@ -277,14 +277,15 @@ func TestJobFileScroll(t *testing.T) {
 		t.Fatalf("top:\n%s", top)
 	}
 	m, _ = press(m, "pgup")
-	if m.jobScroll != 0 {
+	jobTop := func(m Model) int { return m.jobVP.top(m.jobSeqs(), fileRows(m.height)) }
+	if jobTop(m) != 0 {
 		t.Error("pgup must clamp at 0")
 	}
 	for i := 0; i < 50; i++ {
 		m, _ = press(m, "pgdown")
 	}
-	if m.jobScroll != len(m.jobText)-fileRows(24) {
-		t.Errorf("pgdn clamp: %d", m.jobScroll)
+	if jobTop(m) != len(m.jobText)-fileRows(24) {
+		t.Errorf("pgdn clamp: %d", jobTop(m))
 	}
 	if !strings.Contains(ansi.Strip(Render(m)), "row 100") {
 		t.Error("bottom not shown")
@@ -294,7 +295,7 @@ func TestJobFileScroll(t *testing.T) {
 	m, cmd = press(m, "enter")
 	m = jrun(m, cmd)
 	m, _ = press(m, "pgdown")
-	if m.jobScroll != 0 || strings.Contains(ansi.Strip(Render(m)), "more") {
+	if jobTop(m) != 0 || strings.Contains(ansi.Strip(Render(m)), "more") {
 		t.Error("short content must not scroll")
 	}
 }
@@ -405,4 +406,46 @@ func TestDetailIssueJobsErrorHeld(t *testing.T) {
 		t.Errorf("err %q jobs %v", m.detailJobsErr, m.detailJobs)
 	}
 	_ = m.View()
+}
+
+func TestJobFileArrowsTopBottomAndIndicator(t *testing.T) {
+	src := baseJobs()
+	var b strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&b, "row %d\n", i)
+	}
+	src.text[".ard/7/worker-engineer.md"] = b.String()
+	m := openedJob(t, 120, 24, src)
+	m, cmd := press(m, "enter")
+	m = jrun(m, cmd)
+	top := func(m Model) int { return m.jobVP.top(m.jobSeqs(), fileRows(m.height)) }
+	if !strings.Contains(ansi.Strip(Render(m)), "Autoscroll:Off") {
+		t.Error("a file that does not grow shows autoscroll off")
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	if top(m) != 2 {
+		t.Errorf("down x2: top %d", top(m))
+	}
+	m, _ = press(m, "up")
+	if top(m) != 1 {
+		t.Errorf("up: top %d", top(m))
+	}
+	m, _ = press(m, "G")
+	if top(m) != len(m.jobText)-fileRows(24) {
+		t.Errorf("G: top %d", top(m))
+	}
+	m, _ = press(m, "g")
+	if top(m) != 0 {
+		t.Errorf("g: top %d", top(m))
+	}
+	m, _ = press(m, "end")
+	m, _ = press(m, "home")
+	if top(m) != 0 {
+		t.Errorf("home: top %d", top(m))
+	}
+	m, _ = press(m, "s")
+	if !m.jobVP.off || !strings.Contains(ansi.Strip(Render(m)), "Autoscroll:Off") {
+		t.Error("s must do nothing on a static file")
+	}
 }

@@ -213,24 +213,25 @@ func TestScannerScrollClampAndFollow(t *testing.T) {
 	m, cmd := press(openedScanner(t, src), "enter")
 	m = scRun(m, cmd)
 	top := len(m.scLogText) - fileRows(m.height)
-	if !m.scFollow || m.scScroll != top {
-		t.Fatalf("follow=%v scroll=%d want %d", m.scFollow, m.scScroll, top)
+	scTop := func(m Model) int { _, s := m.scLines(); return m.scVP.top(s, fileRows(m.height)) }
+	if m.scVP.off || scTop(m) != top {
+		t.Fatalf("off=%v scroll=%d want %d", m.scVP.off, scTop(m), top)
 	}
 	m, _ = press(m, "pgup")
-	if m.scFollow || m.scScroll != top-(fileRows(m.height)-1) {
-		t.Errorf("after pgup follow=%v scroll=%d", m.scFollow, m.scScroll)
+	if !m.scVP.off || scTop(m) != top-(fileRows(m.height)-1) {
+		t.Errorf("after pgup off=%v scroll=%d", m.scVP.off, scTop(m))
 	}
 	for i := 0; i < 20; i++ {
 		m, _ = press(m, "pgdown")
 	}
-	if m.scScroll != top || !m.scFollow {
-		t.Errorf("pgdown clamp scroll=%d follow=%v", m.scScroll, m.scFollow)
+	if scTop(m) != top || !m.scVP.off {
+		t.Errorf("pgdown clamp scroll=%d off=%v", scTop(m), m.scVP.off)
 	}
 	for i := 0; i < 20; i++ {
 		m, _ = press(m, "pgup")
 	}
-	if m.scScroll != 0 {
-		t.Errorf("pgup clamp scroll=%d", m.scScroll)
+	if scTop(m) != 0 {
+		t.Errorf("pgup clamp scroll=%d", scTop(m))
 	}
 }
 
@@ -269,4 +270,61 @@ func TestScannerGoldens(t *testing.T) {
 	m, _ = press(openedScanner(t, src), "j")
 	m, cmd = press(m, "enter")
 	goldenFile(t, "scanner-log-withheld", Render(scRun(m, cmd)))
+}
+
+func TestScannerAutoscrollAnchoredAcrossTailReplacement(t *testing.T) {
+	src := baseScanners()
+	mk := func(from, to int) string {
+		var b strings.Builder
+		for i := from; i < to; i++ {
+			fmt.Fprintf(&b, "line %03d\n", i)
+		}
+		return b.String()
+	}
+	src.logs["J2"] = LogResult{State: LogRunning, Content: mk(0, 100)}
+	m, cmd := press(openedScanner(t, src), "enter")
+	m = scRun(m, cmd)
+	deliver := func(m Model, text string) Model {
+		m.onRunLogLoaded(runLogLoadedMsg{name: m.scName, key: m.scSelKey, res: LogResult{State: LogRunning, Content: text}})
+		return m
+	}
+	topLine := func(m Model) string {
+		lines, seqs := m.scLines()
+		return lines[m.scVP.top(seqs, fileRows(m.height))]
+	}
+	if !strings.Contains(ansi.Strip(Render(m)), "Autoscroll:On") {
+		t.Fatal("indicator missing")
+	}
+	m, _ = press(m, "g")
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	want := topLine(m)
+	if want != "line 003" {
+		t.Fatalf("top = %q", want)
+	}
+	// The tail window moves on by two lines and grows: the anchor line stays on top.
+	m = deliver(m, mk(1, 110))
+	if got := topLine(m); got != want || !m.scVP.off {
+		t.Errorf("top = %q, want %q", got, want)
+	}
+	// The anchored line leaves the window: the view clamps to the start.
+	m = deliver(m, mk(50, 160))
+	if got := topLine(m); got != "line 050" {
+		t.Errorf("clamped top = %q", got)
+	}
+	// s resumes and the view sticks to the end.
+	m, _ = press(m, "s")
+	m = deliver(m, mk(60, 200))
+	if got := topLine(m); got != fmt.Sprintf("line %03d", 200-fileRows(m.height)) {
+		t.Errorf("following top = %q", got)
+	}
+	m, _ = press(m, "g")
+	if topLine(m) != "line 060" {
+		t.Error("g must go to the top")
+	}
+	m, _ = press(m, "G")
+	if m.scVP.off {
+		t.Error("G must resume autoscroll")
+	}
 }

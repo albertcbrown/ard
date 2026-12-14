@@ -1,4 +1,4 @@
-ard › scanner cve                                                                             esc back  pgup/pgdn scroll
+ard › scanner cve                                                               esc back  pgup/pgdn scroll  s autoscroll
 run 2026-12-09 20:00:00 PST ok (read-only)                                                                              
 ┌─ log ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ withheld: not redacted                                                                                               │
@@ -35,6 +35,6 @@ run 2026-12-09 20:00:00 PST ok (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│                                                                              Autoscroll:On  FullScreen:Off  Wrap:Off │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
                                                                                                                         
