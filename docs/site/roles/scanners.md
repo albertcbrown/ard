@@ -17,7 +17,19 @@ A scanner finds problems (CVEs, lint, missing tests, docs gaps, secrets) and fil
 
 ## Starter roles
 
-`architecture` (an LLM scanner), `cve`, `docs`, `error-codes`, `lint`, `missing-tests`, `trufflehog`, `trufflehog-history`.
+`architecture` (an LLM scanner), `cve`, `docs`, `error-codes`, `lint`, `lts`, `missing-tests`, `trufflehog`, `trufflehog-history`.
+
+## The lts scanner
+
+`lts` flags components at or near end of life and outdated direct dependencies. It is a `sh` script with `jq` programs (and `yq` for some manifests); it needs no build step and never runs project code.
+
+- **End of life:** one request per referenced product to the endoflife.date v1 API. It reads the `toolchain` line (else the `go` directive) of `go.mod`, `engines.node` and a few npm packages in `package.json`, Dockerfile `FROM` lines (`Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `Containerfile`) and the image entries in the `values.yaml` beside each `Chart.yaml`. `products.json` in the role directory maps Docker image names and npm packages to endoflife.date products; names not in it are skipped with a log line.
+- **End-of-life findings:** one per product and release cycle, listing every file that references it. The fingerprint is `eol:<product>:<cycle>` (for example `eol:nodejs:18`) and the group is the product. Severity is `high` at or past end of life, `medium` within 90 days and `low` within 180 days; later than that there is no finding. A component referenced only by a minimum version (a `go` directive, `engines.node`, an npm range) is capped at `medium`.
+- **Outdated dependencies:** Go (`go.mod`), JavaScript/TypeScript/Node.js (`package.json`; npm, pnpm and yarn classic, yarn berry and bun are skipped), Python (`requirements*.txt`, `pyproject.toml`, `Pipfile`), Ruby (`Gemfile.lock`; a Gemfile without a lock file is skipped), Java/Kotlin (`pom.xml`, the Gradle version catalog, literal coordinates in `build.gradle` and `build.gradle.kts`), Rust (`Cargo.toml`), PHP (`composer.json`) and .NET (`*.csproj`, `*.fsproj`, `*.vbproj`, `Directory.Packages.props`). Only direct dependencies are checked. Python without a lock file or `==` pin, and PHP without a `composer.lock`, compare against the declared range's lower bound or the constraint rather than a locked version.
+- **Outdated findings:** one per outdated dependency per manifest directory, with a fingerprint like `outdated:<ecosystem>:<dir>:<name>`. Go findings are always `low`. For every other language the severity is `medium` when the latest release is a new major (for Rust 0.x, a new minor) and `low` otherwise. It is never `high`.
+- **Fails closed:** a registry or API failure (a 404 included), an unparsable manifest, a private registry or alternate package index fails the scan with no findings, so nothing is autoclosed on partial results. A required tool that is missing (`go`, `npm`, `pnpm` or `yarn`, `composer` with `php`, `yq`) also fails the scan, but only when a matching manifest exists.
+- **Network:** endoflife.date, `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org`, `rubygems.org`, `pypi.org`, `repo1.maven.org` (Maven Central only), `index.crates.io`, `repo.packagist.org` and `api.nuget.org`. No credentials are sent. The executor must be able to reach these hosts.
+- **No project code runs:** nothing is installed or built, and no lifecycle scripts or plugins run. Manifests are read as data; a Gemfile is never evaluated.
 
 ## Config overrides
 
