@@ -5,6 +5,7 @@ package fake
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"regexp"
@@ -825,6 +826,67 @@ func (f *Fake) ListPRs(ctx context.Context, o github.ListPRsOpts) ([]github.Pull
 		pr := it.copyPR()
 		pr.MergedBy = "" // GitHub omits merged_by from lists
 		out = append(out, pr)
+	}
+	return out, nil
+}
+
+// ListPRsETag returns the open pull requests (oldest first) with an ETag that
+// changes whenever a listed PR's state, labels, head or update time changes. A
+// call whose etag equals the current one reports NotModified with no PRs.
+func (f *Fake) ListPRsETag(ctx context.Context, etag string) (github.PRList, error) {
+	unlock, err := f.beginRead("ListPRsETag")
+	defer unlock()
+	if err != nil {
+		return github.PRList{}, err
+	}
+	h := sha256.New()
+	var out github.PRList
+	for _, it := range sortedItems(f.s.items) {
+		if !it.isPR || it.issue.State != github.StateOpen {
+			continue
+		}
+		pr := it.copyPR()
+		pr.MergedBy = ""
+		fmt.Fprintf(h, "%d|%s|%d|%t|%v|%s\n", pr.Number, pr.HeadSHA, it.issue.UpdatedAt.UnixNano(), pr.Draft, pr.Labels, pr.Title)
+		out.PRs = append(out.PRs, pr)
+	}
+	out.ETag = fmt.Sprintf("\"%x\"", h.Sum(nil)[:8])
+	if etag == out.ETag {
+		return github.PRList{ETag: etag, NotModified: true}, nil
+	}
+	return out, nil
+}
+
+// ListIssuesDelta returns issues and pull requests of every state updated at
+// or after since, newest update first (ties: highest number first), with an
+// ETag over the result set. A call whose etag equals it reports NotModified.
+func (f *Fake) ListIssuesDelta(ctx context.Context, since time.Time, etag string) (github.IssuesDelta, error) {
+	unlock, err := f.beginRead("ListIssuesDelta")
+	defer unlock()
+	if err != nil {
+		return github.IssuesDelta{}, err
+	}
+	var out github.IssuesDelta
+	for _, it := range sortedItems(f.s.items) {
+		if !since.IsZero() && it.issue.UpdatedAt.Before(since) {
+			continue
+		}
+		out.Issues = append(out.Issues, it.copyIssue())
+	}
+	sort.SliceStable(out.Issues, func(i, j int) bool {
+		a, b := out.Issues[i], out.Issues[j]
+		if !a.UpdatedAt.Equal(b.UpdatedAt) {
+			return a.UpdatedAt.After(b.UpdatedAt)
+		}
+		return a.Number > b.Number
+	})
+	h := sha256.New()
+	for _, is := range out.Issues {
+		fmt.Fprintf(h, "%d|%s|%d|%v|%s\n", is.Number, is.State, is.UpdatedAt.UnixNano(), is.Labels, is.Title)
+	}
+	out.ETag = fmt.Sprintf("\"%x\"", h.Sum(nil)[:8])
+	if etag == out.ETag {
+		return github.IssuesDelta{ETag: etag, NotModified: true}, nil
 	}
 	return out, nil
 }

@@ -256,6 +256,113 @@ func Run(t *testing.T, newClient func(t *testing.T) github.Client, opts ...Optio
 		}
 	})
 
+	t.Run("IssuesDelta", func(t *testing.T) {
+		c := newClient(t)
+		is := mustIssue(t, c, "delta")
+		since := time.Now().Add(-time.Hour)
+		var d github.IssuesDelta
+		cfg.listUntil(t, func() ([]github.Issue, error) {
+			var err error
+			d, err = c.ListIssuesDelta(ctx, since, "")
+			return d.Issues, err
+		}, func(g []github.Issue) bool {
+			for _, x := range g {
+				if x.Number == is.Number {
+					return true
+				}
+			}
+			return false
+		})
+		if d.NotModified || d.ETag == "" {
+			t.Fatalf("first call: NotModified=%v ETag=%q", d.NotModified, d.ETag)
+		}
+		for i := 1; i < len(d.Issues); i++ {
+			if d.Issues[i].UpdatedAt.After(d.Issues[i-1].UpdatedAt) {
+				t.Errorf("not newest-updated first at %d", i)
+			}
+		}
+		if cfg.settle == 0 { // real GitHub's etag and since filter are not exact enough
+			again, err := c.ListIssuesDelta(ctx, since, d.ETag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !again.NotModified || len(again.Issues) != 0 {
+				t.Errorf("repeat with etag: NotModified=%v issues=%d", again.NotModified, len(again.Issues))
+			}
+			far, err := c.ListIssuesDelta(ctx, time.Now().Add(time.Hour), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(far.Issues) != 0 {
+				t.Errorf("since in the future returned %d issues", len(far.Issues))
+			}
+			if err := c.AddLabels(ctx, is.Number, uniq+"-delta"); err != nil {
+				t.Fatal(err)
+			}
+			changed, err := c.ListIssuesDelta(ctx, since, d.ETag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changed.NotModified || changed.ETag == d.ETag {
+				t.Errorf("etag did not change after an update")
+			}
+		}
+	})
+
+	t.Run("IssuesDeltaIncludesPRs", func(t *testing.T) {
+		if cfg.newPR == nil {
+			t.Skip("no PR factory")
+		}
+		c := newClient(t)
+		pr, _ := cfg.newPR(t, c)
+		got := cfg.listUntil(t, func() ([]github.Issue, error) {
+			d, err := c.ListIssuesDelta(ctx, time.Now().Add(-time.Hour), "")
+			for _, x := range d.Issues {
+				if x.Number == pr && x.IsPR {
+					return []github.Issue{x}, err
+				}
+			}
+			return nil, err
+		}, func(g []github.Issue) bool { return len(g) > 0 })
+		if len(got) == 0 {
+			t.Errorf("PR #%d missing from ListIssuesDelta", pr)
+		}
+	})
+
+	t.Run("PRsETag", func(t *testing.T) {
+		if cfg.newPR == nil {
+			t.Skip("no PR factory")
+		}
+		c := newClient(t)
+		pr, _ := cfg.newPR(t, c)
+		var l github.PRList
+		found := cfg.listUntil(t, func() ([]github.Issue, error) {
+			var err error
+			l, err = c.ListPRsETag(ctx, "")
+			for _, p := range l.PRs {
+				if p.Number == pr {
+					return []github.Issue{{Number: pr}}, err
+				}
+			}
+			return nil, err
+		}, func(g []github.Issue) bool { return len(g) > 0 })
+		if len(found) == 0 {
+			t.Fatalf("PR #%d missing from ListPRsETag", pr)
+		}
+		if l.NotModified || l.ETag == "" {
+			t.Fatalf("first call: NotModified=%v ETag=%q", l.NotModified, l.ETag)
+		}
+		if cfg.settle == 0 {
+			again, err := c.ListPRsETag(ctx, l.ETag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !again.NotModified || len(again.PRs) != 0 {
+				t.Errorf("repeat with etag: NotModified=%v prs=%d", again.NotModified, len(again.PRs))
+			}
+		}
+	})
+
 	t.Run("PinIssue", func(t *testing.T) {
 		if !cfg.pin {
 			t.Skip("pin case not enabled (GitHub caps pinned issues at 3 and the client cannot unpin)")
