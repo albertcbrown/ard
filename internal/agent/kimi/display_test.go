@@ -78,3 +78,11 @@ func TestDisplayTranscriptFixture(t *testing.T) {
 		t.Fatalf("got %+v", all)
 	}
 }
+
+func TestDisplayTimeZero(t *testing.T) {
+	for _, l := range New(Options{}).Display([]byte(`{"role":"assistant","content":"hi"}`)) {
+		if !l.Time.IsZero() {
+			t.Errorf("time %v", l.Time)
+		}
+	}
+}

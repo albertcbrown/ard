@@ -28,7 +28,9 @@ func fixtureEntries(t *testing.T) []logEntry {
 		e := AgentEntry{Raw: sc.Text()}
 		for _, dl := range a.Display(sc.Bytes()) {
 			e.Lines = append(e.Lines, AgentLine{Kind: string(dl.Kind), Text: dl.Text, Tool: dl.Tool, Arg: dl.Arg,
-				Body: dl.Body, Input: dl.Input, Detail: dl.Detail, Tokens: dl.Tokens})
+				Body: dl.Body, Input: dl.Input, Detail: dl.Detail, Tokens: dl.Tokens, Time: dl.Time,
+				Status: dl.Status, Turns: dl.Turns, DurationMS: dl.DurationMS, InputTokens: dl.InputTokens,
+				OutputTokens: dl.OutputTokens, CacheTokens: dl.CacheTokens, CostUSD: dl.CostUSD, Result: dl.Result})
 		}
 		es = append(es, logEntry{e, time0, uint64(len(es) + 1)})
 	}
