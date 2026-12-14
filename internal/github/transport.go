@@ -28,7 +28,7 @@ func (t readOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		return t.next.RoundTrip(req)
 	}
 	if req.Body != nil {
-		req.Body.Close()
+		_ = req.Body.Close()
 	}
 	return nil, ErrReadOnly
 }
@@ -124,7 +124,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		switch {
 		case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
 			body, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if rerr != nil {
 				return nil, rerr
 			}
@@ -147,8 +147,8 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				return nil, err
 			}
 		case idempotent && !last && (resp.StatusCode == 500 || resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504):
-			io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-			resp.Body.Close()
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			_ = resp.Body.Close()
 			d := serverBackoff + t.jitter(serverBackoff)
 			serverBackoff *= 2
 			t.log.Warn("github server error; retrying", "path", req.URL.Path, "status", resp.StatusCode, "wait", d.String())
