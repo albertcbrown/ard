@@ -78,13 +78,57 @@ func TestMarkPrunedOnTrim(t *testing.T) {
 		src.res.Entries = append(src.res.Entries, ent(AgentLine{Kind: "tool", Tool: "Read", Arg: fmt.Sprintf("n%04d", i)}))
 	}
 	m = load(t, m)
-	m.logTrimmed = true
 	if len(m.logEntries) > logMaxEntries {
-		m.trimLog()
+		t.Fatalf("not trimmed: %d", len(m.logEntries))
 	}
-	m.logMarks.prune(m.logEntries[0].Seq)
 	if len(m.logMarks) != 0 {
 		t.Errorf("trimmed mark kept: %v", m.logMarks)
+	}
+}
+
+func TestMarkJobPagePrunedOnTrim(t *testing.T) {
+	m, _, al := liveJob(t, 120, 30)
+	m, _ = jpress(m, "m")
+	if len(m.jobMarks) != 1 {
+		t.Fatalf("no mark: %v", m.jobMarks)
+	}
+	al.res.Entries = window(1, 3)
+	for i := 0; i < logMaxEntries+10; i++ {
+		al.res.Entries = append(al.res.Entries, textEnt(fmt.Sprintf("more %d", i)))
+	}
+	m = tick(m)
+	if len(m.jobLog.entries) > logMaxEntries {
+		t.Fatalf("not trimmed: %d", len(m.jobLog.entries))
+	}
+	if len(m.jobMarks) != 0 {
+		t.Errorf("trimmed mark kept: %v", m.jobMarks)
+	}
+}
+
+func TestMarkWithFilter(t *testing.T) {
+	var es []AgentEntry
+	for _, s := range []string{"alpha one", "beta two", "alpha three"} {
+		es = append(es, ent(AgentLine{Kind: "text", Text: s}))
+	}
+	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
+	m := load(t, logModel(160, 45, "running", src))
+	m, _ = send(m, "m")
+	src.res.Entries = append(src.res.Entries, ent(AgentLine{Kind: "text", Text: "alpha four"}))
+	m = load(t, m)
+	// the mark is on the last entry; filtering it out must keep the mark
+	m.logFilter.re, m.logFilter.pat = compileFilter("beta")
+	m.logFilter.mode = filterHide
+	out := plain(m)
+	if strings.Contains(out, "alpha") || !strings.Contains(out, "beta two") || !strings.Contains(out, "mark") {
+		t.Errorf("filtered view lost the mark:\n%s", out)
+	}
+	if strings.Index(out, "beta two") > strings.Index(out, "mark") {
+		t.Errorf("mark not after the nearest earlier visible line:\n%s", out)
+	}
+	m.logFilter.clear()
+	m.logMode = modeRaw
+	if out := plain(m); !strings.Contains(out, "mark") {
+		t.Errorf("raw view lost the mark:\n%s", out)
 	}
 }
 

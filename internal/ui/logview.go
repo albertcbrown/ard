@@ -415,12 +415,28 @@ func insertMarks(lines []string, seqs []uint64, marks logMarks, w int, ascii boo
 	if len(marks) == 0 {
 		return lines, seqs
 	}
+	// A mark sits after the last line of its entry. When a filter hid that
+	// entry, it moves to the nearest earlier visible entry, or to the top.
 	at := map[uint64]bool{}
-	for _, s := range marks {
-		at[s] = true
+	top := false
+	for _, mk := range marks {
+		var best uint64
+		for _, s := range seqs {
+			if s != 0 && s <= mk && s > best {
+				best = s
+			}
+		}
+		if best == 0 {
+			top = true
+		} else {
+			at[best] = true
+		}
 	}
 	var out []string
 	var oseq []uint64
+	if top && len(lines) > 0 {
+		out, oseq = append(out, markLine(w, ascii)), append(oseq, seqs[0])
+	}
 	for i, l := range lines {
 		out, oseq = append(out, l), append(oseq, seqs[i])
 		if at[seqs[i]] && seqs[i] != 0 && (i+1 == len(lines) || seqs[i+1] != seqs[i]) {
