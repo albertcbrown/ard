@@ -3,8 +3,9 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds the lts scanner to the starter list and a new lts section in docs/site/roles/scanners.md, with the facts checked against the scanner's script, jq filters and the proposal paragraph. Size S to M, risk low since only docs change and no mkdocs.yml entry is needed.
+Re-checked the existing plan against current main: it adds lts to the starter list in docs/site/roles/scanners.md and a short lts section, with facts taken from the scanner's script and filters. The plan is unchanged. Size S to M, risk low because only docs change.
 
 ## Open issues
-- The issue gives no severity detail. In the code, Go outdated findings are always low, other languages are medium only on a new major, and end-of-life findings are high, medium or low by days left. The PR should say that the code was followed.
-- Issue #949 also edits pages under docs/site/roles/, so a rebase may be needed.
+- The issue gives no severity detail. In the code, Go outdated findings are always low, other languages are medium only on a new major, and end-of-life findings are high, medium or low by days left. The PR should say the code was followed.
+- PHP without a lock file is compared against Packagist directly, and Python without a lock or pin uses the range's lower bound; the page should say so.
+- The docs-overlap issues that blocked this one have closed, but other docs issues touching docs/site/roles/ or mkdocs.yml may still need a rebase.
