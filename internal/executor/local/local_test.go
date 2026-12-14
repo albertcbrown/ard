@@ -176,7 +176,7 @@ func TestTimeoutKillsGroup(t *testing.T) {
 				t.Error("agent still alive")
 			}
 			if mode == "hang" {
-				pid, _ := strconv.Atoi(strings.TrimSpace(readFile(t, filepath.Join(filepath.Dir(h.Worktree), "grandchild."+h.JobID))))
+				pid, _ := strconv.Atoi(strings.TrimSpace(readFile(t, filepath.Join(h.Worktree, "grandchild.pid"))))
 				time.Sleep(100 * time.Millisecond)
 				if pid == 0 || alive(pid) {
 					t.Errorf("grandchild %d alive", pid)
