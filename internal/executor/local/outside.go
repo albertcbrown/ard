@@ -3,6 +3,7 @@ package local
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/executor"
@@ -36,11 +37,15 @@ func isJobEntry(name string) bool {
 	if len(name) <= 26 || !isULID(name[:26]) {
 		return false
 	}
-	rest := name[26:]
+	return jobSuffix(name[26:])
+}
+
+// jobSuffix reports whether rest is ".home", or t<n> / f<n>.
+func jobSuffix(rest string) bool {
 	if rest == ".home" {
 		return true
 	}
-	if (rest[0] == 't' || rest[0] == 'f') && len(rest) > 1 {
+	if len(rest) > 1 && (rest[0] == 't' || rest[0] == 'f') {
 		for _, r := range rest[1:] {
 			if r < '0' || r > '9' {
 				return false
@@ -52,7 +57,12 @@ func isJobEntry(name string) bool {
 }
 
 // ownEntry reports whether name belongs to job id (covers non-ULID test IDs).
-func ownEntry(name, id string) bool { return id != "" && strings.HasPrefix(name, id) }
+func ownEntry(name, id string) bool {
+	if id == "" || !strings.HasPrefix(name, id) {
+		return false
+	}
+	return name == id || jobSuffix(name[len(id):])
+}
 
 // strayNames lists the entries of dir that no job owns.
 func strayNames(dir, jobID string) map[string]struct{} {
@@ -105,7 +115,7 @@ func (l *Local) outsideWrites(h executor.Handle, before map[string]struct{}) []s
 	if len(found) == 0 {
 		return nil
 	}
-	sortStrings(found)
+	sort.Strings(found)
 	removed := true
 	for _, p := range found {
 		if err := os.RemoveAll(p); err != nil {
@@ -114,12 +124,4 @@ func (l *Local) outsideWrites(h executor.Handle, before map[string]struct{}) []s
 	}
 	l.log.Warn("executor.outside_write", "job", h.JobID, "paths", found, "removed", removed)
 	return found
-}
-
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
 }

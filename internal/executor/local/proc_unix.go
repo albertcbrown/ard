@@ -169,8 +169,12 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 		_ = syscall.Kill(-hh.PID, syscall.SIGKILL)
 		_ = logf.Close()
 		_ = outf.Close()
+		// Record stray writes before publishing exit, so Status never
+		// reports Exited without them.
+		outside := l.outsideWrites(hh, before)
 		tr.mu.Lock()
 		tr.exited = true
+		tr.outside = outside
 		tr.finished = l.now().UTC()
 		tr.code = 0
 		if ps := cmd.ProcessState; ps != nil {
@@ -182,10 +186,6 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 			tr.code = -1
 		}
 		timedOut, code, sig := tr.timedOut, tr.code, tr.signal
-		tr.mu.Unlock()
-		outside := l.outsideWrites(hh, before)
-		tr.mu.Lock()
-		tr.outside = outside
 		tr.mu.Unlock()
 		close(tr.done)
 		l.log.Info("executor job exited", "job", hh.JobID, "code", code, "signal", sig,

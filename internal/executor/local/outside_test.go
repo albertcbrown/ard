@@ -103,3 +103,17 @@ func TestDockerJobNoSnapshot(t *testing.T) {
 		t.Error("docker handle must not be checked")
 	}
 }
+
+func TestOwnEntryExactForms(t *testing.T) {
+	id := "JOB1"
+	for _, n := range []string{id, id + ".home", id + "t2", id + "f3"} {
+		if !ownEntry(n, id) {
+			t.Errorf("%q should be own", n)
+		}
+	}
+	for _, n := range []string{id + "x", id + ".grandchild", "JOB2", ""} {
+		if ownEntry(n, id) {
+			t.Errorf("%q should not be own", n)
+		}
+	}
+}
