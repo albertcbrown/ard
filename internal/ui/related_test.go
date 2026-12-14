@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -271,6 +272,55 @@ func TestRelatedGolden(t *testing.T) {
 		}
 		if got != string(want) {
 			t.Errorf("frame differs from %s:\n%s", p, got)
+		}
+	}
+}
+
+func TestWithRelated(t *testing.T) {
+	f := &fakeRelated{rel: sampleRelated()}
+	m := detailModel(120, 40, 1).WithRelated(f)
+	if m.related != RelatedSource(f) {
+		t.Fatal("source not set")
+	}
+	m, cmd := m.loadDetailRelated()
+	if cmd == nil {
+		t.Fatal("no load")
+	}
+	n, _ := m.Update(cmd())
+	m = n.(Model)
+	if len(f.calls) != 1 || f.calls[0] != 1 {
+		t.Errorf("calls = %v", f.calls)
+	}
+	if out := plain(m); !strings.Contains(out, "open blocker") {
+		t.Errorf("panel:\n%s", out)
+	}
+	if m = m.WithRelated(nil); m.related != nil {
+		t.Error("nil did not clear the source")
+	}
+}
+
+func TestBlockerRow(t *testing.T) {
+	tests := []struct {
+		in   snapshot.Blocker
+		want RelatedRow
+	}{
+		{snapshot.Blocker{Name: "#741", State: "open"}, RelatedRow{Kind: RelBlockedBy, Name: "#741", Number: 741, State: "open"}},
+		{snapshot.Blocker{Name: "acme/lib#4", State: "closed", Reason: "completed"}, RelatedRow{Kind: RelBlockedBy, Name: "acme/lib#4", Repo: "acme/lib", Number: 4, State: "closed", Reason: "completed"}},
+		{snapshot.Blocker{Name: "nohash"}, RelatedRow{Kind: RelBlockedBy, Name: "nohash"}},
+	}
+	for _, tc := range tests {
+		if got := blockerRow(tc.in); got != tc.want {
+			t.Errorf("blockerRow(%+v) = %+v, want %+v", tc.in, got, tc.want)
+		}
+	}
+	m := detailModel(80, 30, 1)
+	bl := []snapshot.Blocker{{Name: "#5", State: "open"}, {Name: "o/r#6", State: "closed", Reason: "completed"}}
+	m.snap.Open[0].Blockers = bl
+	m.related = nil
+	rows := m.relatedRows()
+	for i, b := range bl {
+		if i >= len(rows) || rows[i] != blockerRow(b) {
+			t.Fatalf("rows = %+v", rows)
 		}
 	}
 }
