@@ -11,6 +11,11 @@ intake: { mode: label }
 # the other scanners' caps (26) during Gate 3 (#53).
 global_max_open: 100
 
+# Repo-wide spend cap per day, reset at local midnight in the display time
+# zone (default 50). Raised to 100 while ard is being built (owner,
+# 2026-12-13).
+budget_usd_per_day: 100
+
 # Loop poll intervals. Unset loops keep their defaults (scanners 4h, triage
 # 15m, workers 5m, reviewers 5m, prwatch 5m); 1m is the minimum. Hand-offs
 # no longer wait for a poll: a close-out wakes the next loop, a freed slot
