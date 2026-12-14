@@ -3,31 +3,35 @@
 ## Implementation
 
 ### Steps
-1. `internal/keymap/keymap.go` (`buildActionTable`): add `sc(ScreenIssueDetail, "open_pr", "open the pull request in the browser", "O")` (new action). `approve` (`a`), `retry`, `hold`, `needs_human` and `open_browser` are already global actions, so the detail screen resolves them through `m.act(keymap.ScreenIssueDetail, key)`. Check the keymap's own duplicate-key and config-override tests still pass with the new row.
-2. `internal/ui/keys.go`, new helper `func (m *Model) issueClosed(n int) bool`: true when `m.snap.ClosedIssue(n)` is found, or when `findOpen(m.snap, n) == nil` and the issue is not in the open set (use the snapshot's open lookup and `OutsideWindow`). New helper `func (m *Model) refuseClosed(n int) bool`: toasts `#N is closed` and returns true when closed.
-3. `internal/ui/keys.go`, detail arm of `handleKey` (~line 145): replace the direct `m.open(...)` call in `open_browser` with `if m.open != nil { m.openURL(n, IssueURL(m.Repo, n)) }`, so failures toast `could not open the browser: <url>` (extend `openURL`'s error toast so it includes the URL; keep `Clean`). Add `open_pr`: toast `#N has no pull request` when there is none, else `m.openURL(pr, PRURL(m.Repo, pr))`. PR number is `OpenIssue.PR`; for closed issues use the newest job PR in the snapshot's finished list or `ClosedIssue` if part A has added a PR field (do not wait on #901; toast "no pull request" otherwise).
-4. `internal/ui/keys.go`, detail arm: call `refuseClosed` first for `needs_human`, `hold`, `retry` and the new `approve` arm. `approve`: reuse the view-2 logic (search `m.snap.Queue` for the issue, set `m.confirmApprove`); when no plan waits toast `#N has no plan waiting for approval`; when `m.approve == nil` do nothing. `retry` on an issue without `ard:executor:failed` already toasts (`retryKey`); keep it. Also make `holdKey`/`retryKey` themselves refuse a closed issue so view 2/3/6 paths do not offer a hold either.
-5. `internal/ui/help.go` `detailHelp`: list `O` (PR), `a` (approve, needs a waiting plan), say closed issues refuse actions, and drop the "no a (approve) here" and "Every other key ... a" text. Update the detail footer in `internal/ui/detail.go` or the footer builder if it names the keys (`o/O browser`), staying within 80 columns. Expect rebase friction with #871, #901, #902.
-6. `docs/proposal.md`: in the issue-detail text of the command center bullet (the help/footer list: "`o`, `esc`, `h`, `H`, `t`") add `O`, `a`, the closed refusal and the openURL failure toast; remove "`a` ... do nothing" for the detail page.
+1. `internal/keymap/keymap.go` (`buildActionTable`, near the `ScreenIssueDetail` rows ~line 119): add `sc(ScreenIssueDetail, "open_pr", "open the pull request in the browser", "O")` (new action). `approve` (`a`), `retry`, `hold`, `needs_human` and `open_browser` are already global actions (lines 84-88), so the detail page resolves them via `m.act(keymap.ScreenIssueDetail, key)`; confirm `a` resolves there. Keep the keymap tests (duplicate keys, config overrides, `ard config keys` output and any golden of it) green; update goldens if the new row shows.
+2. `internal/ui/keys.go`, new helpers: `func issueClosed(s snapshot.Snapshot, n int) bool` = no `findOpen(s, n)` and no entry for `n` in `s.Queue` (the same rule as `closed := oi == nil && queued == nil` in `detail.go:281`); and `func (m *Model) refuseClosed(n int) bool` that toasts `#N is closed` (via `setToast`) and returns true when closed. Use it only where the issue is explicitly known to the snapshot as not open: for a number with no data at all, keep today's behaviour.
+3. `internal/ui/keys.go`, `holdKey` (~line 334) and `retryKey` (~352): call `refuseClosed` first (after the `m.hold == nil || n <= 0` guard), so every view and the detail page refuse instead of offering to hold. Do this before the `findOpen` label scan.
+4. `internal/ui/keys.go`, detail arm of `handleKey` (~line 168):
+   - `open_browser`: replace `_ = m.open(...)` (line 188) with `if m.open != nil { m.openURL(m.detailIssue, IssueURL(m.Repo, m.detailIssue)) }`.
+   - `open_pr` (new): PR number from the same logic as `detail.go:344-362` (open issue `PR`, closed cache `PR`, newest job PR in `detailJobList`, `fin.MergedPR`); factor that into a helper `func (m Model) detailPR(n int) int` and have `detail.go` use it. With none: toast `#N has no pull request`; else `m.openURL(pr, PRURL(m.Repo, pr))`. Do nothing when `m.open == nil`.
+   - `approve` (new): `if m.approve == nil { break }`; refuse closed; search `m.snap.Queue` for the issue and set `m.confirmApprove = &q` (same code as line 286-296, extract a shared `approveKey(n int)`); when no plan waits toast `#N has no plan waiting for approval`.
+   - `openURL` (keys.go:41): include the URL in the failure toast: `could not open the browser: <url>` (`Clean` the URL and the error is dropped from the text if long; truncate to the toast width as `setToast` does).
+5. `internal/ui/help.go` (`detailHelp`, ~line 480-500): list `O` (PR) and `a` (approve, needs a waiting plan), say closed issues refuse these actions, and remove the text "there is no a (approve) here". Footer: the issue-detail footer builder (search `esc back` in `internal/ui`) gets `o/O browser` while staying within 80 columns; check what #901/#902 already changed first and adapt.
+6. `docs/proposal.md` (command-center bullet, issue-detail help and footer text, and "`a`, `n`, `R`, `w`, `1`-`5` and `tab` do nothing"): add `O`, `a`, the closed-issue refusal (`#N is closed`) and the `could not open the browser: <url>` toast; `a` is no longer inert on the detail page.
 
 ### Network inputs
 None.
 
 ### Test plan
-Run `make lint test` (targeted: `go test ./internal/ui ./internal/keymap`). New table-driven tests in `internal/ui/detail_test.go` (or a new `detail_keys_test.go`), no network, fake `open`, `hold` and `approve` callbacks:
-- `o` open issue: opener gets the issue URL; toast `opened #N in the browser`.
-- `o` with failing opener: toast `could not open the browser: ...` containing the URL.
-- `O` with PR: opener gets the PR URL; `O` without PR: toast, opener not called.
-- `a` waiting (issue in `Queue`): prompt set; `y` runs callback; `n` cancels. `a` open but not waiting: toast, no prompt. `a` failed state: toast.
-- `t` failed: release prompt for `ard:executor:failed`; `t` on open non-failed: toast `has not failed`.
-- `h`, `H` on open issue: hold prompt, and release prompt when the label is set.
-- Each of `a`, `t`, `h`, `H`, in a closed issue (closed cache entry): toast `#N is closed`, no prompt, callback never called.
-- Controls off (`m.hold == nil`): keys do nothing, no panic.
-- Keymap: `O` resolves to `open_pr` on `ScreenIssueDetail` only; existing keymap tests green.
-- Help golden or text test: `detailHelp` lists `O` and `a`. Update any existing golden that shows the detail help or footer (`go test -update` if the repo has one; check `detail_test.go`).
+Command: `go test ./internal/ui ./internal/keymap`, then `make lint test`. New table-driven tests in `internal/ui/detail_keys_test.go` (new) using fake `open`, `hold` and `approve` callbacks, no network. States: open, waiting (in `Queue`), failed (`ard:executor:failed`), closed (closed cache entry), and outside the cache window.
+- `o` open: opener gets the issue URL; toast `opened #N in the browser`.
+- `o` with a failing opener: toast `could not open the browser: <url>`; no panic.
+- `O` with PR: opener gets the PR URL; `O` with no PR: toast `has no pull request`, opener not called; `O` on a closed issue with a PR opens it.
+- `a` waiting: `confirmApprove` set, `y` runs the callback, `n` cancels; `a` open and not waiting: toast, no prompt; `a` closed: `#N is closed`; `m.approve == nil`: inert.
+- `t` failed: release prompt on `ard:executor:failed`; `t` on open non-failed: `has not failed` toast; `t` closed: `#N is closed`.
+- `h`, `H` open: hold prompt; release prompt when the label is set; closed: `#N is closed`, no prompt, callback never called.
+- Controls off (`m.hold == nil`): keys do nothing.
+- View 2/3/6 `h`/`H`/`t` on a closed issue (via `holdKey`/`retryKey`) now refuse.
+- Keymap: `O` resolves to `open_pr` on `ScreenIssueDetail` only; a config override of `open_pr` works.
+- Help text test: `detailHelp` lists `O` and `a`; update affected goldens and footer width test (80 columns).
 
 ### Risk
-Low to medium. UI-only change, no migration, no protected paths expected (check `merge.protected_paths` in `.ard/config.yaml`; `docs/proposal.md` may be listed). Keymap is a public config surface (user overrides), so the new `open_pr` name must be stable. Likely merge conflicts with #901, #902 and #871 in `internal/ui`.
+Low to medium. UI and key map only; no migration or concurrency. The key map is a user-facing config surface, so the `open_pr` name must stay stable. Check `merge.protected_paths` in `.ard/config.yaml` for `docs/proposal.md`. Overlap with #904 (`internal/keymap/keymap.go`, `internal/ui/detail.go`) and #872 (`internal/keymap`, `internal/ui`) means rebase conflicts.
 
 ### Size
-M. Files: `internal/keymap/keymap.go`, `internal/ui/keys.go`, `internal/ui/help.go`, `internal/ui/detail.go` (footer only, if needed), `internal/ui/detail_test.go`, `internal/keymap/keymap_test.go`, `docs/proposal.md`, and goldens if help changes.
+M (about 200-300 changed lines with tests). Files: `internal/keymap/keymap.go`, `internal/keymap/keymap_test.go`, `internal/ui/keys.go`, `internal/ui/detail.go`, `internal/ui/help.go`, `internal/ui/detail_keys_test.go` (new), goldens if they change, `docs/proposal.md`.
