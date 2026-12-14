@@ -35,3 +35,41 @@ The worker could not get `tests` green within `max_test_fixes` rounds. Read the 
 ## Labels are missing or stale
 
 Run `ard setup`. It creates and updates labels and reports stale ones, but never deletes them.
+
+## An issue has `ard:waiting`
+
+The issue has an open blocker in GitHub's native Blocked by field. ard adds the label and posts one comment naming the blockers (see [Blocked by](labels.md#blocked-by)). Close or unlink the blocker. The approvals watch (`intervals.approvals`, every minute) removes the label and plans the issue again. The new plan needs a fresh `ard:approved`. A blocker closed as not planned or as a duplicate, or a blocking cycle, gives `ard:needs-human` instead.
+
+## A card says `pending · budget` or `pending · limit`
+
+The work is ready, but the daily budget or a usage limit is holding it. Wait for the window or the budget to reset. The Schedule view shows both, and the header shows `limited`. Or raise the cap in the config. A plain `pending 1st` is only a place in line. See [Command center](command-center.md).
+
+## ard serve started paused
+
+When the config on `origin/main` cannot load, `ard serve` starts paused and posts a comment on the status issue with the error in a code block. A failed fetch of `origin/main` pauses it too. Serve tries again every tick and resumes by itself once the config loads. Fix the config on `main` and run `ard config check`. See [Operations](operations.md).
+
+## another ard serve holds the leader lock
+
+The full message is `another ard serve holds the leader lock: pid=<n> host=<h> started=<time>`, or `holder unknown (<path>)`. Only one `ard serve` may run per repository on a host. The lock is a file lock at `~/.ard/locks/<owner>/<repo>.lock`. A `--dry-run` serve takes the same lock as a live one, so it blocks a live serve. The lock goes away with its process, so there is no stale lock to delete. Stop the process the message names. On Kubernetes, run a single pod.
+
+## could not open the browser: <url>
+
+The command center could not start a browser. Copy the URL from the message and open it yourself. See [Issue and job pages](command-center/issue-and-job-pages.md).
+
+## A log shows `no redacted copy yet` or `withheld: not redacted`
+
+Neither is a fault. `no redacted copy yet` appears on a job page: the log is shown only after close-out commits its redacted copy. `withheld: not redacted` appears on a scanner page: the log exists but is not marked redacted. A log that fails the secret scan stays withheld. See [Security](security.md) and [Issue and job pages](command-center/issue-and-job-pages.md).
+
+## A keyboard config error
+
+`ard serve` and `ard config check` fail on an invalid key map, and name the key:
+
+- `keyboard.<screen>.<action>: unknown action`: the action name is wrong. [Keys](keys.md) lists them.
+- `keyboard.<screen>: key "<key>" is bound to both <action> and <action>`: give one of the actions another key.
+- `.ard/config.local.yaml` may contain only `keyboard:`. Any other top-level key is an error naming the file.
+
+Edit the named key and run `ard config check` again.
+
+## A worker run failed on a malformed `fetched:` entry
+
+When a network item needs files, the worker lists them under `fetched:` in its report. Each entry needs an https URL, a valid date and status, an optional 64-hex `sha256`, a `verified_by` of `none` or an https URL, and a clean `path`. At most 50 are allowed. A malformed entry, or one whose `path` is not a landed file, gets one automatic retry in the same job. If it fails again, or the given `sha256` differs from the landed file, the job ends with the cause `no_process`. Read the cause in the issue comment and under `.ard/<issue#>/logs/`. You cannot fix the agent's file. Remove the failure label to retry, or correct the plan's network inputs first.
