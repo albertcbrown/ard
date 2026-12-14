@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01M9SHNZ1ZKGKY6XPASK3YQS77",
+  "issue": 985,
+  "pr": 991,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 10,
+    "output": 1274,
+    "cache_write": 8153,
+    "cache_read": 76617
+  },
+  "cost_usd": 0.053033699999999996,
+  "steps": 1,
+  "started_at": "2026-12-14T05:51:18Z",
+  "ended_at": "2026-12-14T05:58:48Z"
+}
