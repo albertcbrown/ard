@@ -398,12 +398,12 @@ func calmHelp() []helpSection {
 }
 
 // scannerHelp is the help of the scanner page: exactly the keys that work
-// there. No key changes an issue, filters or runs anything on this page, so
-// those groups are left out. n does nothing here.
+// there. No key changes an issue or filters on this page, so those groups
+// are left out. n runs the scanner (Run).
 func scannerHelp() []helpSection {
 	return []helpSection{
 		{Rows: []string{
-			"Scanner page: one scanner's runs and issues. Nothing here changes GitHub.",
+			"Scanner page: one scanner's runs and issues. Runs and issues of one scanner.",
 			"",
 		}},
 		{Title: "Move", Rows: []string{
@@ -416,12 +416,20 @@ func scannerHelp() []helpSection {
 			"                 running: live tail; finished: redacted copy only",
 			"  esc            close the log, or leave the page (back to Next tick)",
 		}},
+		{Title: "Run", Rows: []string{
+			"  {run_now:15}run this scanner on the next scanners tick (asks first)",
+			"                 while it runs, queues another run after it ends",
+			"                 built-in scanners can be forced too; not in the log",
+			"                 gates still apply: max_open and the global cap record",
+			"                 a dropped run; no free slot, the usage limit and skipped",
+			"                 do not, and the forced mark is used up",
+			"                 while paused, it runs on unpause",
+		}},
 		{Title: "Other", Rows: []string{
 			"  {redraw+:15}redraw the screen",
 			"  {quit:15}quit (asks)     ctrl+c  stop now",
 			"  ?  esc         close help",
 			"",
-			"Unlike the dashboard: n does not run the scanner here.",
 			"1-6, tab, c, p, +/-, o, a, h, H and t do nothing here.",
 		}},
 	}

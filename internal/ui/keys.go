@@ -154,6 +154,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if !confirmed || m.runNow == nil {
 			return m, nil // default No: every other key cancels
 		}
+		if m.scPage {
+			return m, m.runNowScannerCmd(p.Name, m.scannerBusy())
+		}
 		return m, m.runNowCmd("scanner", p.Name)
 	}
 	if it := m.confirmHold; it != nil {

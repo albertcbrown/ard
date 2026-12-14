@@ -328,3 +328,122 @@ func TestScannerAutoscrollAnchoredAcrossTailReplacement(t *testing.T) {
 		t.Error("G must resume autoscroll")
 	}
 }
+
+// scRunNowModel is the scanner page with a fake run-now function that records its calls.
+func scRunNowModel(t *testing.T, calls *[]string, err error) Model {
+	m := openedScanner(t, baseScanners())
+	m.runNow = func(kind, name string) (string, error) {
+		*calls = append(*calls, kind+":"+name)
+		if err != nil {
+			return "", err
+		}
+		return "scanner " + name + " queued; runs on the next scanners tick", nil
+	}
+	return m
+}
+
+func runCmdMsgs(m Model, cmd tea.Cmd) Model {
+	if cmd == nil {
+		return m
+	}
+	n, _ := m.Update(cmd())
+	return n.(Model)
+}
+
+func TestScannerRunNow(t *testing.T) {
+	var calls []string
+	m := scRunNowModel(t, &calls, nil)
+	m, _ = press(m, "n")
+	if m.confirmRunNow == nil || m.confirmRunNow.Name != m.scName {
+		t.Fatal("no prompt")
+	}
+	if !strings.Contains(ansi.Strip(Render(m)), "Run scanner "+m.scName+" now? [y/N]") {
+		t.Fatal("prompt not drawn")
+	}
+	m, cmd := press(m, "y")
+	if cmd == nil {
+		t.Fatal("no command")
+	}
+	m = runCmdMsgs(m, cmd)
+	if len(calls) != 1 || calls[0] != "scanner:"+m.scName {
+		t.Fatalf("calls %v", calls)
+	}
+	if !strings.Contains(m.toast, "queued; runs on the next scanners tick") && !strings.Contains(m.toast, "is running") {
+		t.Fatalf("toast %q", m.toast)
+	}
+	if !strings.Contains(ansi.Strip(Render(m)), m.toast) {
+		t.Fatal("toast not drawn")
+	}
+}
+
+func TestScannerRunNowCancelAndGuards(t *testing.T) {
+	for _, k := range []string{"N", "esc", "x"} {
+		var calls []string
+		m, _ := press(scRunNowModel(t, &calls, nil), "n")
+		m, cmd := press(m, k)
+		if cmd != nil || m.confirmRunNow != nil || len(calls) != 0 {
+			t.Errorf("key %q did not cancel", k)
+		}
+	}
+	var calls []string
+	m := scRunNowModel(t, &calls, nil)
+	m.scLog = true
+	if m, _ = press(m, "n"); m.confirmRunNow != nil {
+		t.Error("n in the log view asked")
+	}
+	m = scRunNowModel(t, &calls, nil)
+	m.runNow = nil
+	if m, _ = press(m, "n"); m.confirmRunNow != nil {
+		t.Error("n without runNow asked")
+	}
+}
+
+func TestScannerRunNowToasts(t *testing.T) {
+	var calls []string
+	m := scRunNowModel(t, &calls, fmt.Errorf("boom"))
+	m, _ = press(m, "n")
+	m, cmd := press(m, "y")
+	m = runCmdMsgs(m, cmd)
+	if want := "run scanner " + m.scName + " failed: boom"; m.toast != want {
+		t.Errorf("toast %q", m.toast)
+	}
+	m = scRunNowModel(t, &calls, nil)
+	m.scRuns = append([]ScannerRunRow{{Key: "run", Running: true}}, m.scRuns...)
+	m, _ = press(m, "n")
+	m, cmd = press(m, "y")
+	m = runCmdMsgs(m, cmd)
+	if want := m.scName + " is running; runs again when it ends"; m.toast != want {
+		t.Errorf("toast %q", m.toast)
+	}
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		for _, log := range []bool{false, true} {
+			m.width, m.height, m.scLog = sz[0], sz[1], log
+			rows := strings.Split(ansi.Strip(Render(m)), "\n")
+			if !strings.Contains(rows[len(rows)-1], "is running; runs again when it ends") {
+				t.Errorf("%dx%d log=%v: toast not on the last row", sz[0], sz[1], log)
+			}
+		}
+	}
+}
+
+func TestScannerRunNowGoldens(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		var calls []string
+		size := func(m Model, log bool) Model { m.width, m.height, m.scLog = sz[0], sz[1], log; return m }
+		name := func(s string) string { return fmt.Sprintf("scanner-runnow-%s-%dx%d", s, sz[0], sz[1]) }
+		m, _ := press(scRunNowModel(t, &calls, nil), "n")
+		goldenFile(t, name("prompt"), Render(size(m, false)))
+		m, cmd := press(m, "y")
+		ok := runCmdMsgs(m, cmd)
+		goldenFile(t, name("queued"), Render(size(ok, false)))
+		goldenFile(t, name("queued-log"), Render(size(ok, true)))
+		f, _ := press(scRunNowModel(t, &calls, errors.New("boom")), "n")
+		f, cmd = press(f, "y")
+		goldenFile(t, name("failed"), Render(size(runCmdMsgs(f, cmd), false)))
+		b := scRunNowModel(t, &calls, nil)
+		b.scRuns = append([]ScannerRunRow{{Key: "run", Running: true}}, b.scRuns...)
+		b, _ = press(b, "n")
+		b, cmd = press(b, "y")
+		goldenFile(t, name("running"), Render(size(runCmdMsgs(b, cmd), true)))
+	}
+}

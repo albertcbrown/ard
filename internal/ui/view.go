@@ -217,6 +217,22 @@ func (m Model) footer() string {
 	return Clean(footer)
 }
 
+// scannerBottomRow is the scanner page's last row: the run-now prompt, else
+// a toast or status, else blank.
+func scannerBottomRow(m Model, w int) string {
+	switch {
+	case m.confirmQuit:
+		return dimStyle.Render(Trunc(m.footer(), w))
+	case m.confirmRunNow != nil:
+		return runNowPromptLine(m, m.confirmRunNow, w)
+	case m.status != "":
+		return dimStyle.Render(Trunc(Clean(m.status), w))
+	case m.toast != "":
+		return dimStyle.Render(Trunc(Clean(m.toast), w))
+	}
+	return ""
+}
+
 // Render draws the model into exactly height rows, each exactly width cells
 // wide, joined by \n. It is pure: the clock comes from the snapshot. It
 // draws nothing before the first WindowSizeMsg. Every string that came from
@@ -243,6 +259,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
+		rows = append(rows, scannerBottomRow(m, w))
 	case m.jobPage:
 		bodyH := h - 3
 		rows = renderJobPage(m, bodyH)

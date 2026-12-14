@@ -186,6 +186,7 @@ type runNowPrompt struct{ Name string }
 type runNowDoneMsg struct {
 	kind, name, line string
 	err              error
+	running          bool // the scanner was running when the run was queued
 }
 
 // WithKeyMap sets the effective key map. Nil keeps the built-in defaults.
@@ -322,6 +323,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case runNowDoneMsg:
 		if msg.err != nil {
 			m.setToast(fmt.Sprintf("run %s %s failed: %s", msg.kind, Clean(msg.name), Clean(msg.err.Error())))
+		} else if msg.running {
+			m.setToast(fmt.Sprintf("%s is running; runs again when it ends", Clean(msg.name)))
 		} else {
 			m.setToast(Clean(msg.line))
 		}
