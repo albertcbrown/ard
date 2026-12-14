@@ -36,6 +36,10 @@ func asOfCandidates(m Model) []string {
 		return []string{"as of -", "-"}
 	}
 	t := tz().ShortSec(s.OpenAsOf)
+	if s.MirrorStale { // red already; say why claims stop
+		sep := glyph(m.ascii, " · ", " - ") + "claims paused"
+		return []string{"as of " + t + sep, t + sep, "as of " + t, t}
+	}
 	return []string{"as of " + t, t}
 }
 

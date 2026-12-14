@@ -70,6 +70,9 @@ type Snapshot struct {
 	// interval the "as of" stamp is judged against.
 	IssuesLoaded   bool
 	MirrorInterval time.Duration
+	// MirrorStale is true while claiming loops are paused because the last
+	// successful poll is older than three poll intervals.
+	MirrorStale bool
 	// IssueList is the open and recently closed issues for view 6, by number.
 	IssueList []ListedIssue
 	// ClosedIssues are the closed-cache issues with their facts; ClosedWindow

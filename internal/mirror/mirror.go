@@ -63,6 +63,8 @@ type Mirror struct {
 	lastPoll time.Time
 	loaded   bool
 	counts   Counts
+	subs     []func(Event)
+	pending  []Event
 }
 
 // New returns an empty mirror; now is the clock (time.Now when nil).
@@ -121,7 +123,8 @@ func (m *Mirror) upsert(is github.Issue) {
 		return
 	}
 	it := fromIssue(is)
-	if old, ok := m.items[is.Number]; ok {
+	old, had := m.items[is.Number]
+	if had {
 		// Same or older data never replaces the item: a write-through keeps
 		// the old updated_at, and a poll must not revert it. Newer wins.
 		if !is.UpdatedAt.After(old.UpdatedAt) {
@@ -131,6 +134,7 @@ func (m *Mirror) upsert(is github.Issue) {
 		it.HeadSHA, it.Draft = old.HeadSHA, old.Draft
 	}
 	m.items[is.Number] = it
+	m.note(old, had, it)
 }
 
 // prune drops closed items older than ClosedKeep. The caller holds m.mu.
@@ -144,6 +148,7 @@ func (m *Mirror) prune(now time.Time) {
 
 // Apply upserts items (a delta) and prunes expired closed items.
 func (m *Mirror) Apply(items []github.Issue, now time.Time) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, is := range items {
@@ -154,6 +159,7 @@ func (m *Mirror) Apply(items []github.Issue, now time.Time) {
 
 // Replace upserts a full listing and drops every item absent from it.
 func (m *Mirror) Replace(items []github.Issue, now time.Time) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	seen := make(map[int]bool, len(items))
@@ -205,14 +211,17 @@ func (m *Mirror) Closed() []Item { return m.list("closed") }
 
 // SetBlockers replaces the blocked-by edges of item n (none clears them).
 func (m *Mirror) SetBlockers(n int, edges []Edge) {
+	defer m.flush()
 	if len(edges) > maxEdges {
 		edges = edges[:maxEdges]
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if it, ok := m.items[n]; ok {
+		old := it.clone()
 		it.BlockedBy = append([]Edge(nil), edges...)
 		m.items[n] = it
+		m.note(old, true, it)
 	}
 }
 
@@ -264,28 +273,33 @@ func (m *Mirror) Counts() Counts {
 // The writer methods below are the write-through API: they never touch the
 // poll time or the counters.
 func (m *Mirror) AddLabels(n int, labels ...string) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	it, ok := m.items[n]
 	if !ok {
 		return
 	}
+	old := it.clone()
 	for _, l := range labels {
 		if !hasString(it.Labels, l) {
 			it.Labels = append(it.Labels, l)
 		}
 	}
 	m.items[n] = it
+	m.note(old, true, it)
 }
 
 // RemoveLabel removes label from item n.
 func (m *Mirror) RemoveLabel(n int, label string) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	it, ok := m.items[n]
 	if !ok {
 		return
 	}
+	old := it.clone()
 	out := make([]string, 0, len(it.Labels))
 	for _, l := range it.Labels {
 		if l != label {
@@ -294,17 +308,20 @@ func (m *Mirror) RemoveLabel(n int, label string) {
 	}
 	it.Labels = out
 	m.items[n] = it
+	m.note(old, true, it)
 }
 
 // SetState closes (state "closed", with reason) or reopens item n. ts is the
 // close time; the clock is used when it is zero.
 func (m *Mirror) SetState(n int, state, reason string, ts time.Time) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	it, ok := m.items[n]
 	if !ok {
 		return
 	}
+	old := it.clone()
 	if state == string(github.StateClosed) {
 		if ts.IsZero() {
 			ts = m.now()
@@ -314,10 +331,12 @@ func (m *Mirror) SetState(n int, state, reason string, ts time.Time) {
 		it.State, it.StateReason, it.ClosedAt = string(github.StateOpen), "", time.Time{}
 	}
 	m.items[n] = it
+	m.note(old, true, it)
 }
 
 // AddBlocker appends edge e to item n unless the same edge exists.
 func (m *Mirror) AddBlocker(n int, e Edge) {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	it, ok := m.items[n]
@@ -329,8 +348,10 @@ func (m *Mirror) AddBlocker(n int, e Edge) {
 			return
 		}
 	}
+	old := it.clone()
 	it.BlockedBy = append(it.BlockedBy, e)
 	m.items[n] = it
+	m.note(old, true, it)
 }
 
 // SetUpdatedAt moves item n's updated_at forward to t; it never moves back.

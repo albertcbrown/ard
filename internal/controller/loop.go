@@ -55,3 +55,8 @@ type Env struct {
 	// Stopping is closed when shutdown begins; long ticks may stop early.
 	Stopping <-chan struct{}
 }
+
+// NoBackoffer is implemented by a loop that must retry every interval even
+// after repeated errors, because other loops wait on it (the mirror poller:
+// claims stay paused until a poll succeeds).
+type NoBackoffer interface{ NoBackoff() bool }

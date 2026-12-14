@@ -3,6 +3,7 @@ package snapshot
 import (
 	"context"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"sort"
 	"strings"
 	"time"
@@ -78,6 +79,10 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	}
 	if cfg != nil {
 		snap.MirrorInterval = time.Duration(cfg.Intervals.Mirror)
+		// Loops that claim stop while the last poll is older than three
+		// intervals (the controller's stale pause).
+		snap.MirrorStale = snap.MirrorInterval > 0 && !snap.OpenAsOf.IsZero() &&
+			now.Sub(snap.OpenAsOf) > mirror.StaleAfter(snap.MirrorInterval)
 	}
 	byIssue := map[int][]state.Job{}
 	for _, j := range recent {

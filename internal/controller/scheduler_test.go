@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -512,5 +513,42 @@ func TestRateLimitNextAt(t *testing.T) {
 			t.Errorf("NextAt = %v, want >= %v", got, reset)
 		}
 		_ = stop()
+	})
+}
+
+func TestStalePausesClaims(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, buf := newLog()
+		var mu sync.Mutex
+		stale, last := true, false
+		claim := &testLoop{name: "claim", claims: true}
+		read := &testLoop{name: "read"}
+		d := Deps{Log: log, Rand: fixedRand(0.5), Stale: func(*config.Resolved) (bool, bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			ch := stale != last
+			last = stale
+			return stale, ch
+		}}
+		c := mustNew(t, d, claim, read)
+		stop := start(t, c)
+		time.Sleep(iv * 3)
+		if claim.ticks() != 0 || read.ticks() < 3 {
+			t.Errorf("stale: claim ticks %d (want 0), read ticks %d (want >= 3)", claim.ticks(), read.ticks())
+		}
+		if p := c.PauseStates()["claim"]; p.Paused {
+			t.Errorf("a stale mirror must not change the recorded pause: %+v", p)
+		}
+		mu.Lock()
+		stale = false
+		mu.Unlock()
+		time.Sleep(iv * 2)
+		_ = stop()
+		if claim.ticks() == 0 {
+			t.Error("claims did not resume after the mirror turned fresh")
+		}
+		if buf.count("mirror.stale") != 1 || buf.count("mirror.fresh") != 1 {
+			t.Errorf("want one mirror.stale and one mirror.fresh:\n%s", buf.String())
+		}
 	})
 }

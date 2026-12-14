@@ -76,3 +76,26 @@ func TestLoadingUntilFirstListing(t *testing.T) {
 		}
 	}
 }
+
+func TestAsOfClaimsPausedWhenStale(t *testing.T) {
+	for _, c := range []struct {
+		w     int
+		ascii bool
+		want  string
+	}{{120, false, "claims paused"}, {120, true, "- claims paused"}, {60, false, "claims paused"}} {
+		s := asOfSnap(100*time.Second, true)
+		s.MirrorStale = true
+		m := model(c.w, 30, s)
+		m.ascii = c.ascii
+		if row := strings.Split(ansi.Strip(Render(m)), "\n")[1]; !strings.Contains(row, c.want) {
+			t.Errorf("width %d ascii %v: row 2 %q lacks %q", c.w, c.ascii, row, c.want)
+		}
+	}
+	s := asOfSnap(100*time.Second, true)
+	if got := strings.Join(asOfCandidates(model(120, 30, s)), "|"); strings.Contains(got, "paused") {
+		t.Errorf("fresh snapshot mentions pause: %s", got)
+	}
+	if rights, _ := asOfRights(model(39, 30, s), 39); rights != nil {
+		t.Error("stamp shown below 40 columns")
+	}
+}

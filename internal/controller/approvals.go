@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
@@ -23,38 +22,45 @@ const (
 	WakeStart     = "start" // the triage gate started a worker
 
 	WakeUnblockedDeps = "unblocked-deps" // the last blocker of an ard:waiting issue closed
+	WakeReviewDone    = "review-done"    // a review finished: the merger may act
+	WakeMirrorFresh   = "mirror_fresh"   // the mirror recovered from a stale pause
 )
 
-// ApprovalWatch is the controller's cheap poll for human hand-offs (#406): a
-// person adding ard:approved, or removing ard:needs-human or
-// ard:executor:failed. It runs no agent, takes no slot and only reads from
-// GitHub; a hit wakes the loop that owns the item, and that loop's own gate
-// does the real check (who approved, and after triage finished).
+// BlockerState is what the mirror knows of one blocker of a waiting issue.
+type BlockerState struct {
+	Closed bool
+	Reason github.StateReason
+}
+
+// WaitingItem is an open ard:waiting issue and the state of its blockers.
+type WaitingItem struct {
+	Number   int
+	Blockers []BlockerState
+}
+
+// ApprovalWatch releases ard:waiting issues whose blockers have all closed.
+// It runs no agent, takes no slot and makes no GitHub call: it reads the
+// mirror. Human hand-offs (ard:approved added, ard:needs-human or
+// ard:executor:failed removed) wake loops from the mirror's change events,
+// so the tick is only an in-memory backstop for the release (#973).
 type ApprovalWatch struct {
-	// Search is github.Reader.SearchIssues.
-	Search func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error)
+	// Waiting lists the open ard:waiting issues from the mirror, nil until
+	// the mirror has loaded.
+	Waiting func() []WaitingItem
 	// Wake is Controller.WakeLoops. A nil Wake makes the watch do nothing.
 	Wake func(reason string, names ...string)
-	// Blockers is github.Reader.BlockedBy. With Release it enables the
-	// ard:waiting release search; nil disables it.
-	Blockers func(ctx context.Context, n int) ([]github.IssueRef, error)
 	// Release re-arms the engineer triage of an issue whose blockers all
 	// closed as completed, clears its approval and removes ard:waiting. It
 	// must be safe to call again after a partial failure.
 	Release func(ctx context.Context, n int) error
 	// Paused, when non-nil and true, skips the poll (the kill switch).
 	Paused func(ctx context.Context) bool
-
-	mu      sync.Mutex
-	started bool
-	woken   map[int]time.Time // approved items already woken for, by UpdatedAt
-	blocked map[int][]string  // items seen blocked -> loops that own them
 }
 
 // Name implements Loop.
 func (*ApprovalWatch) Name() string { return ApprovalsName }
 
-// Claims is false: the watch only reads, and checks the kill switch itself.
+// Claims is false: the watch checks the kill switch itself.
 func (*ApprovalWatch) Claims() bool { return false }
 
 // Interval implements Loop.
@@ -62,103 +68,25 @@ func (*ApprovalWatch) Interval(cfg *config.Resolved) time.Duration {
 	return time.Duration(cfg.Intervals.Approvals)
 }
 
-// Tick implements Loop.
+// Tick implements Loop. When all blockers of a waiting issue closed as
+// completed it releases the issue and wakes triage. A blocker closed as not
+// planned or a duplicate is left to the triage gate, which is woken to send
+// the issue to a human.
 func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
-	if w.Search == nil || w.Wake == nil {
+	if w.Waiting == nil || w.Release == nil || w.Wake == nil {
 		return nil
 	}
 	if w.Paused != nil && w.Paused(ctx) {
 		return nil
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.woken == nil {
-		w.woken, w.blocked = map[int]time.Time{}, map[int][]string{}
-	}
-	opts := github.SearchOpts{Sort: "updated", Order: "desc", Max: 100}
-
-	approved, err := w.Search(ctx, `is:open label:"`+labels.Approved+`"`, opts)
-	if err != nil {
-		return fmt.Errorf("approval watch: search approved: %w", err)
-	}
-	var hit bool
-	seen := map[int]bool{}
-	for _, it := range approved {
-		seen[it.Number] = true
-		if it.IsPR || hasStage(it.Labels, labels.StageWorker) {
-			continue // the worker label is already there
-		}
-		if t, ok := w.woken[it.Number]; ok && t.Equal(it.UpdatedAt) {
-			continue
-		}
-		w.woken[it.Number] = it.UpdatedAt
-		hit = true
-	}
-	for n := range w.woken {
-		if !seen[n] {
-			delete(w.woken, n)
-		}
-	}
-	if hit {
-		w.Wake(WakeApproval, "triage")
-	}
-
-	blocked := map[int][]string{}
-	for _, l := range []string{labels.NeedsHuman, labels.ExecutorFailed} {
-		hits, err := w.Search(ctx, `is:open label:"`+l+`"`, opts)
-		if err != nil {
-			return fmt.Errorf("approval watch: search %s: %w", l, err)
-		}
-		for _, it := range hits {
-			blocked[it.Number] = owners(it)
-		}
-	}
-	// A label removal cannot be searched for, so an item seen blocked that
-	// no longer is has been unblocked (or closed; a spare wake is harmless).
-	// After a restart the first poll has nothing to compare with; the loops'
-	// own ticks cover that gap.
-	var wake []string
-	if w.started {
-		for n, own := range w.blocked {
-			if _, still := blocked[n]; !still {
-				wake = append(wake, own...)
-			}
-		}
-	}
-	w.blocked, w.started = blocked, true
-	if len(wake) > 0 {
-		w.Wake(WakeUnblocked, wake...)
-	}
-	return w.releaseWaiting(ctx, opts)
-}
-
-// releaseWaiting re-reads the blockers of every open ard:waiting issue. When
-// all are closed as completed it releases the issue and wakes triage. A
-// blocker closed as not planned or a duplicate is left to the triage gate,
-// which is woken to send the issue to a human.
-func (w *ApprovalWatch) releaseWaiting(ctx context.Context, opts github.SearchOpts) error {
-	if w.Blockers == nil || w.Release == nil {
-		return nil
-	}
-	items, err := w.Search(ctx, `is:open label:"`+labels.Waiting+`"`, opts)
-	if err != nil {
-		return fmt.Errorf("approval watch: search %s: %w", labels.Waiting, err)
-	}
 	var wake bool
-	for _, it := range items {
-		if it.IsPR {
-			continue
-		}
-		refs, err := w.Blockers(ctx, it.Number)
-		if err != nil {
-			return fmt.Errorf("approval watch: blockers of %d: %w", it.Number, err)
-		}
+	for _, it := range w.Waiting() {
 		open, dropped := false, false
-		for _, r := range refs {
+		for _, b := range it.Blockers {
 			switch {
-			case r.State != github.StateClosed:
+			case !b.Closed:
 				open = true
-			case r.StateReason == github.ReasonNotPlanned || r.StateReason == github.ReasonDuplicate:
+			case b.Reason == github.ReasonNotPlanned || b.Reason == github.ReasonDuplicate:
 				dropped = true
 			}
 		}
@@ -188,8 +116,8 @@ func hasStage(ls []string, s labels.Stage) bool {
 	return false
 }
 
-// owners names the loops that act on an item, from its labels.
-func owners(it github.Issue) []string {
+// Owners names the loops that act on an item, from its labels.
+func Owners(it github.Issue) []string {
 	var out []string
 	add := func(n string) {
 		if !slices.Contains(out, n) {
