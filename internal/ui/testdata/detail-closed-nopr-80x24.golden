@@ -1,0 +1,24 @@
+ard › o/r › #7  Detail layout                                           esc back
+closed as completed · closed 21m 30s ago                                        
+┌─ Facts ──────────────────────────────────────────────────────────────────────┐
+│ issue  https://github.com/o/r/issues/7                                       │
+│ by dana · no PR                                                              │
+│ labels bug                                                                   │
+│ totals took 2h 40m · $0.50 · 2 jobs: 1 triage, 1 worker                      │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
+│   #   start stage:role      try status  took   cost                          │
+│   1   18:00 triage:lead     1   done    3m00s  $0.25                         │
+│ ▸ 2   19:00 worker:engineer 1   failed  12m00s $0.25                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Description ────────────────────────────────────────────────────────────────┐
+│ Intro line.                                                                  │
+│                                                                              │
+│ ## Steps                                                                     │
+│ - first item                                                                 │
+│ - second item that is long enough to wrap around the description panel at    │
+│   narrow widths                                                              │
+│ 1. numbered                                                                  │
+│ ↑ 0 more / ↓ 2 more                                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                           

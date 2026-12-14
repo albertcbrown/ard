@@ -9,16 +9,16 @@ ard › o/r › #3  review failed                                 esc back  (3 o
 ║                                                                              ║
 ║ Then      next worker tick in 2:30 · ETA after acting ~15m 0s (18:43)        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ Links ──────────────────────────────────────────────────────────────────────┐
-│ issue https://github.com/o/r/issues/3   (o opens it)                         │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│ ard:review:eng-review:failed                                                 │
-└──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
-│   stage:role      status  start took   cost                                  │
-│ ▸ review:eng-rev… failed  -     -      $1.23                                 │
-│   worker:engineer done    -     -      $1.23                                 │
+│   #   start stage:role      try status  took   cost                          │
+│ ▸ 1   -     worker:engineer 1   done    -      $1.23                         │
+│   2   -     review:eng-rev… 1   failed  -      $1.23                         │
 │ lifetime - · this session (all issues) $2.50                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Facts ──────────────────────────────────────────────────────────────────────┐
+│ issue  https://github.com/o/r/issues/3                                       │
+│ by - · no PR                                                                 │
+│ labels ard:review:eng-review:failed                                          │
+│ totals $2.46 · 2 jobs: 1 worker, 1 review                                    │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                           
