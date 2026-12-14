@@ -60,7 +60,7 @@ func readKey() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("result key: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, maxKeyBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("result key: %w", err)
@@ -93,7 +93,7 @@ func serve(ctx context.Context, ln net.Listener, key string) error {
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil {
-		srv.Close()
+		_ = srv.Close()
 	}
 	return nil
 }
