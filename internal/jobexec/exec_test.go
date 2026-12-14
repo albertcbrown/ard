@@ -29,12 +29,20 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// check aborts the fake agent when its own setup fails.
+func check(err error) {
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "fake agent:", err)
+		os.Exit(3)
+	}
+}
+
 func fakeAgent(mode string) {
 	switch {
 	case strings.HasPrefix(mode, "exit:"):
 		n, _ := strconv.Atoi(strings.TrimPrefix(mode, "exit:"))
-		fmt.Fprintln(os.Stdout, "to-stdout")
-		fmt.Fprintln(os.Stderr, "to-stderr")
+		_, _ = fmt.Fprintln(os.Stdout, "to-stdout")
+		_, _ = fmt.Fprintln(os.Stderr, "to-stderr")
 		os.Exit(n)
 	case mode == "sleep":
 		time.Sleep(time.Minute)
@@ -44,12 +52,12 @@ func fakeAgent(mode string) {
 		time.Sleep(time.Minute)
 	case mode == "grandchild":
 		c := exec.Command("sleep", "60")
-		c.Start()
-		os.WriteFile(os.Getenv("ARD_PIDFILE"), []byte(strconv.Itoa(c.Process.Pid)), 0o644)
+		check(c.Start())
+		check(os.WriteFile(os.Getenv("ARD_PIDFILE"), []byte(strconv.Itoa(c.Process.Pid)), 0o644))
 	case mode == "perm":
-		os.WriteFile(filepath.Join(os.Getenv("ARD_WORK"), "secret.txt"), []byte("x"), 0o600)
-		os.Mkdir(filepath.Join(os.Getenv("ARD_WORK"), "d"), 0o700)
-		os.WriteFile(filepath.Join(os.Getenv("ARD_WORK"), "d", "f"), []byte("x"), 0o600)
+		check(os.WriteFile(filepath.Join(os.Getenv("ARD_WORK"), "secret.txt"), []byte("x"), 0o600))
+		check(os.Mkdir(filepath.Join(os.Getenv("ARD_WORK"), "d"), 0o700))
+		check(os.WriteFile(filepath.Join(os.Getenv("ARD_WORK"), "d", "f"), []byte("x"), 0o600))
 	}
 	os.Exit(0)
 }
@@ -67,7 +75,9 @@ func setup(t *testing.T, mode string) *env {
 	e := &env{work: filepath.Join(root, "work"), out: filepath.Join(root, "out"), home: filepath.Join(root, "job", "home"),
 		stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}}
 	for _, d := range []string{e.work, e.out, filepath.Dir(e.home)} {
-		os.MkdirAll(d, 0o755)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	homeDir, workDir, outDir, stdout, stderr = e.home, e.work, e.out, e.stdout, e.stderr
 	t.Cleanup(func() {
@@ -196,14 +206,16 @@ func TestExecKillsGrandchild(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if alive {
-		syscall.Kill(pid, syscall.SIGKILL)
+		_ = syscall.Kill(pid, syscall.SIGKILL)
 		t.Error("grandchild survived")
 	}
 }
 
 func TestExecPlantedDoneAndPerms(t *testing.T) {
 	e := setup(t, "perm")
-	os.WriteFile(filepath.Join(e.out, jobpod.DoneName), []byte("planted-planted-planted"), 0o644)
+	if err := os.WriteFile(filepath.Join(e.out, jobpod.DoneName), []byte("planted-planted-planted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if got := e.run(context.Background(), time.Minute, time.Second); got != 0 {
 		t.Fatalf("exit = %d", got)
 	}

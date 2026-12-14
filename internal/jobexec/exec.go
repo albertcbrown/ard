@@ -58,12 +58,14 @@ func run(ctx context.Context, o cli.JobExecOpts) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer outFile.Close()
+	// Close errors are ignored: outFile is fsynced in finish before the done
+	// marker is written.
+	defer func() { _ = outFile.Close() }()
 	devNull, err := os.Open(os.DevNull)
 	if err != nil {
 		return 0, err
 	}
-	defer devNull.Close()
+	defer func() { _ = devNull.Close() }() // read-only
 
 	cmd := exec.Command(o.Argv[0], o.Argv[1:]...)
 	setGroup(cmd)
@@ -78,7 +80,7 @@ func run(ctx context.Context, o cli.JobExecOpts) (int, error) {
 
 	code := 0
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(stderr, "job-exec: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "job-exec: %v\n", err)
 		code = 127
 		if errors.Is(err, fs.ErrPermission) {
 			code = 126
@@ -160,11 +162,11 @@ func finish(outFile *os.File, code int) error {
 		return err
 	}
 	if _, err := f.WriteString(strconv.Itoa(code) + "\n"); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	if err := f.Sync(); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
@@ -172,9 +174,10 @@ func finish(outFile *os.File, code int) error {
 
 // groupReadable adds g+r to files and g+rx to directories under root, so the
 // post container, another user in the same group, can read what the agent
-// wrote. Symlinks are never followed.
+// wrote. Symlinks are never followed. Errors are ignored on purpose: this is
+// best effort and must not fail a job.
 func groupReadable(root string) {
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
@@ -184,9 +187,9 @@ func groupReadable(root string) {
 		}
 		switch {
 		case d.IsDir():
-			os.Chmod(p, st.Mode().Perm()|0o050)
+			_ = os.Chmod(p, st.Mode().Perm()|0o050)
 		case st.Mode().IsRegular():
-			os.Chmod(p, st.Mode().Perm()|0o040)
+			_ = os.Chmod(p, st.Mode().Perm()|0o040)
 		}
 		return nil
 	})
