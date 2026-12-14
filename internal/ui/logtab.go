@@ -118,6 +118,7 @@ func (m *Model) logRefresh() tea.Cmd {
 		m.logKey = key
 		m.logEntries, m.logState, m.logNote, m.logErr, m.logLoaded = nil, "", "", "", false
 		m.logTrimmed, m.logVP = false, logViewport{}
+		m.logFilter.clear()
 	}
 	if m.logLoaded && j.Status != "running" && m.logState != LogRunning {
 		return nil
@@ -323,21 +324,25 @@ func (m Model) logAllLines(w int) ([]string, []uint64) {
 	if k := len(m.snap.Events); k > 0 {
 		evTime = m.snap.Events[k-1].Time
 	}
-	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logMode, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
+	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logMode, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logFilter.cacheKey(), "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
 		"|", len(m.snap.Events), "|", evTime.UnixNano(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 	return m.logCache.get(key, func() ([]string, []uint64) {
-		return renderLogMode(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP), m.ascii)
+		return renderLogMode(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP), m.ascii, m.logFilter)
 	})
 }
 
 // renderLogMode renders a log in one of the modes. The transcript always
 // wraps, so wrap and sideways scrolling apply to the other two.
-func renderLogMode(events []snapshot.Event, n int, entries []logEntry, mode logMode, trimmed bool, w int, p logPrefs, hoff int, ascii bool) ([]string, []uint64) {
+func renderLogMode(events []snapshot.Event, n int, entries []logEntry, mode logMode, trimmed bool, w int, p logPrefs, hoff int, ascii bool, f logFilter) ([]string, []uint64) {
 	items := mergeLog(events, n, entries, mode, ascii)
 	if mode != modeTranscript {
-		return renderLogItems(items, trimmed, w, p, hoff)
+		return renderLogItems(items, trimmed, w, p, hoff, f)
 	}
-	return transcriptLines(eventItems(events, n), entries, trimmed, w, ascii)
+	lines, seqs := transcriptLinesF(eventItems(events, n), entries, trimmed, w, ascii, f.re)
+	if f.hides() {
+		lines, seqs = keepStyledMatching(lines, seqs, f.re)
+	}
+	return lines, seqs
 }
 
 // eventItems are the controller events of issue n as timeline items.
@@ -353,7 +358,7 @@ func eventItems(events []snapshot.Event, n int) []logItem {
 
 // renderLogItems wraps merged log items to width w; seqs holds the entry
 // sequence number of each line.
-func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int) ([]string, []uint64) {
+func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int, f logFilter) ([]string, []uint64) {
 	const lw = 10
 	var out []string
 	var seqs []uint64
@@ -363,6 +368,9 @@ func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int) 
 	}
 	tw := max(w-4-9-4-lw, 8)
 	for _, it := range items {
+		if f.hides() && !textMatches(f.re, it.label, it.text) {
+			continue
+		}
 		ts := "        "
 		if !it.t.IsZero() {
 			ts = timefmt.Current().ShortSec(it.t)
@@ -370,6 +378,17 @@ func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int) 
 		head := fmt.Sprintf(" %s  %s %-*s", ts, it.glyph, lw-1, Trunc(Clean(it.label), lw-1))
 		pad := strings.Repeat(" ", ansi.StringWidth(head))
 		text := Clean(it.text)
+		if f.re != nil { // Clean, then match and style, then wrap or cut
+			text = highlightLine(text, f.re)
+			if !p.wraps(it.wrap) {
+				if hoff > 0 {
+					add(it.seq, head+" "+ansi.Cut(text, hoff, hoff+tw))
+				} else {
+					add(it.seq, head+" "+ansi.Truncate(text, tw, "…"))
+				}
+				continue
+			}
+		}
 		if !p.wraps(it.wrap) {
 			if hoff > 0 {
 				add(it.seq, head+" "+cutPad(text, hoff, tw))
@@ -409,6 +428,9 @@ func (m Model) logTabLines(w, rows int) []string {
 	default:
 		marker = "loading agent log…"
 	}
+	if fl := m.footerFilterTab(); fl != "" {
+		marker += "  " + fl
+	}
 	lines := []string{" " + markerRow(Clean(marker), m.logVP.indicator(true, m.logPrefs, w-4), w-4)}
 	all, seqs := m.logAllLines(w)
 	if len(all) == 0 {
@@ -428,9 +450,14 @@ func (m *Model) logKeyPress(key string) bool {
 		m.logPrefs.toggleFull()
 		return true
 	}
-	if m.fullLog() && m.act(keymap.ScreenGlobal, key) == "back" { // typing and the filter go before this
-		m.logPrefs.full = false
-		return true
+	if m.act(keymap.ScreenGlobal, key) == "back" { // typing is handled before this
+		if m.filterBack() {
+			return true
+		}
+		if m.fullLog() {
+			m.logPrefs.full = false
+			return true
+		}
 	}
 	w, rows := m.logWidthRows()
 	if rows == 0 {
@@ -442,6 +469,9 @@ func (m *Model) logKeyPress(key string) bool {
 		return true
 	}
 	act := m.logAct(key)
+	if m.filterAct(act, &m.logVP, func() ([]string, []uint64) { return m.logAllLines(w) }, rows, true) {
+		return true
+	}
 	if m.logMode == modeTranscript && (act == "scroll_left" || act == "scroll_right") {
 		return true
 	}
@@ -461,3 +491,6 @@ func maxItemsW(items []logItem) int {
 	}
 	return n
 }
+
+// footerFilterTab is the filter text for the Log tab's marker row.
+func (m Model) footerFilterTab() string { return m.logFilter.label() }

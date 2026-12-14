@@ -56,6 +56,7 @@ Look
   Log tab:  v  view           up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
             s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top
             w  line wrap on/off      f  full screen (esc leaves it)   left/right  scroll sideways (wrap off)
+            / filter by regex (tab: search)   ctrl+f search (highlight only)   n/N  next / previous match
 Change the issue (asks y/N)
   h              needs a person: toggle ard:needs-human (needs an issue)
   H              hold: toggle ard:hold (needs an issue)

@@ -6,6 +6,7 @@
 ║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only);  g  home  top,  G  end  bottom                      ║
 ║   s   toggle autoscroll (log only); scrolling up turns it off                                                        ║
 ║   f   toggle full screen (log only; esc leaves it);  w   toggle line wrap (log only);  left/right  scroll sideways … ║
+║   /   filter the log by regex (tab: search);  ctrl+f   search (highlight only);  n/N   next / previous match         ║
 ║ Look                                                                                                                 ║
 ║   enter          read the selected run's log, read-only (needs a run)                                                ║
 ║                  running: live tail; finished: redacted copy only                                                    ║

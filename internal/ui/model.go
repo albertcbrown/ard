@@ -17,7 +17,8 @@ import (
 // Model is the Bubble Tea model. It is read-only: it takes snapshots and
 // draws them.
 type Model struct {
-	logPrefs logPrefs // line wrap, shared by the three log views for the session
+	logPrefs  logPrefs  // line wrap, shared by the three log views for the session
+	logFilter logFilter // filter and search, shared like logPrefs
 
 	Repo    string // owner/repo
 	LogPath string // shown in the header

@@ -88,6 +88,13 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.issueListKey(k) // search and the filter bar swallow every key: q and digits are text
 		return m, nil
 	}
+	if m.logFilter.typing {
+		if m.logShowing() {
+			m.logFilter.key(k) // the filter input takes every key: q and digits are text
+			return m, nil
+		}
+		m.logFilter.typing = false
+	}
 	if m.act(keymap.ScreenGlobal, key) == "redraw" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}

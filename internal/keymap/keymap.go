@@ -125,6 +125,10 @@ func buildActionTable() []Action {
 		sc(ScreenLog, "full_screen", "toggle full screen of the log", "f"),
 		sc(ScreenLog, "scroll_left", "scroll the log left (wrap off)", "left"),
 		sc(ScreenLog, "scroll_right", "scroll the log right (wrap off)", "right"),
+		sc(ScreenLog, "filter", "filter the log by a regular expression (tab switches to search)", "/"),
+		sc(ScreenLog, "search", "highlight matches of a regular expression without hiding lines", "ctrl+f"),
+		sc(ScreenLog, "match_next", "jump to the next match", "n"),
+		sc(ScreenLog, "match_prev", "jump to the previous match", "N"),
 
 		sc(ScreenIssueList, "search", "search issues", "/"),
 		sc(ScreenIssueList, "reload", "reload the snapshot", "R"),
