@@ -75,7 +75,8 @@ func redactRunLogs(ctx context.Context, log *slog.Logger, mk func(executor.Handl
 					reason = "error"
 				}
 			}
-			os.Remove(tmp)
+			// Already gone after a successful rename; otherwise best-effort cleanup.
+			_ = os.Remove(tmp)
 		}
 		if reason == "" {
 			if err := os.WriteFile(p+RedactedSuffix, []byte(redactedNote), 0o600); err != nil {
