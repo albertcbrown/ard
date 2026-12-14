@@ -243,13 +243,15 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 				return m, nil
 			}
 			_, seqs := m.scLines()
-			m.scVP.handle(a, seqs, fileRows(m.height), true)
+			m.scVP.handle(a, seqs, m.fileRows(), true)
 			return m, nil
 		}
 	}
 	switch m.act(keymap.ScreenScanner, key) {
 	case "back":
-		if m.scLog {
+		if m.scLog && m.logPrefs.full { // the filter goes before this
+			m.logPrefs.full = false
+		} else if m.scLog {
 			m.scLog = false
 		} else {
 			m.closeScanner()
@@ -271,9 +273,9 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 		m.scSelKey = m.scRuns[m.scSel].Key
 		return m, m.loadRunLog()
 	case "page_down":
-		m.scScrollBy(fileRows(m.height) - 1)
+		m.scScrollBy(m.fileRows() - 1)
 	case "page_up":
-		m.scScrollBy(-(fileRows(m.height) - 1))
+		m.scScrollBy(-(m.fileRows() - 1))
 	case "run_now":
 		if m.scLog || m.runNow == nil || m.scName == "" {
 			return m, nil
@@ -310,7 +312,7 @@ func (m *Model) scScrollBy(d int) {
 		return
 	}
 	_, seqs := m.scLines()
-	m.scVP.scrollBy(seqs, fileRows(m.height), d)
+	m.scVP.scrollBy(seqs, m.fileRows(), d)
 }
 
 func scDur(t time.Time) string {
@@ -337,7 +339,7 @@ func renderScannerPage(m Model, bodyH int) []string {
 		hint += "  " + m.keyLabel(keymap.ScreenScanner, "run_now") + " run now"
 	}
 	if m.scLog {
-		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true)
+		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true)
 	}
 	if w < 100 {
 		hint = "esc back"
@@ -348,6 +350,9 @@ func renderScannerPage(m Model, bodyH int) []string {
 		if m.scSel < len(m.scRuns) {
 			r := m.scRuns[m.scSel]
 			l2 = "run " + scDur(r.Start) + " " + r.Outcome + " (read-only)"
+		}
+		if m.pageFull() {
+			return runLogView(m, g, bodyH+2)
 		}
 		return append([]string{l1, Trunc(l2, w)}, runLogView(m, g, bodyH)...)
 	}
@@ -445,7 +450,7 @@ func scannerIssueLines(m Model, w int) []string {
 // cleaned line by line, only for the lines on screen.
 func runLogView(m Model, g glyphs, bodyH int) []string {
 	w := m.width
-	rows := fileRows(m.height)
+	rows := m.fileRows()
 	lines, seqs := m.scLines()
 	scroll := m.scVP.top(seqs, rows)
 	end := min(scroll+rows, len(lines))

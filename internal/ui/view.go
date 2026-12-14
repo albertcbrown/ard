@@ -137,7 +137,7 @@ func (m Model) footer() string {
 	if m.scPage {
 		footer := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false) + m.gk("  ? all keys  {quit} quit")
 		if m.scLog {
-			footer = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
+			footer = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true) + m.gk("  ? all keys  {quit} quit")
 		}
 		if m.confirmQuit {
 			footer = m.gk("quit? {confirm}/n")
@@ -147,9 +147,9 @@ func (m Model) footer() string {
 	if m.jobPage {
 		footer := m.pageHint(keymap.ScreenJob, "esc back  ↑/↓ file  enter view", "file", "view", false) + m.gk("  ? all keys  {quit} quit")
 		if m.jobView {
-			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
+			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true) + m.gk("  ? all keys  {quit} quit")
 			if m.jobIsLog() {
-				footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true) +
+				footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true) +
 					m.expandRow(keymap.ScreenJob, "  {raw_log} view  {toggle_prompt} prompt") + m.gk("  ? all keys  {quit} quit")
 			}
 		}

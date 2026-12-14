@@ -301,17 +301,15 @@ func mergeLog(events []snapshot.Event, n int, entries []logEntry, mode logMode, 
 // logWidthRows is the width and the number of body rows of the Log tab's
 // pane, as renderMasterDetail lays it out. rows is 0 when there is no pane.
 func (m Model) logWidthRows() (w, rows int) {
-	bodyH := m.height - 3
-	switch {
-	case m.width >= wideFrom:
-		w, rows = m.width-62, bodyH
-	case m.width >= stackFrom:
-		w, rows = m.width, bodyH-max(bodyH*2/5, 6)
-	default:
+	l := mdLayoutFor(m.width, m.height-3, m.fullLog())
+	if l.detailH == 0 {
 		return m.width, 0
 	}
-	return w, max(rows-2-2-1, 1) // box border, tab bar and rule, marker line
+	return l.detailW, max(l.detailH-2-2-1, 1) // box border, tab bar and rule, marker line
 }
+
+// fullLog says view 3 shows the Log tab full screen.
+func (m Model) fullLog() bool { return m.logPrefs.full && m.logActive() }
 
 // logAllLines renders the whole timeline wrapped to a pane of width w, with
 // the entry sequence number of each line. The result is cached by what it
@@ -425,6 +423,14 @@ func (m Model) logTabLines(w, rows int) []string {
 func (m *Model) logKeyPress(key string) bool {
 	if !m.logActive() {
 		return false
+	}
+	if m.logAct(key) == "full_screen" { // works below 100 columns too
+		m.logPrefs.toggleFull()
+		return true
+	}
+	if m.fullLog() && m.act(keymap.ScreenGlobal, key) == "back" { // typing and the filter go before this
+		m.logPrefs.full = false
+		return true
 	}
 	w, rows := m.logWidthRows()
 	if rows == 0 {

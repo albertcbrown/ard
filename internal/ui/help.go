@@ -308,7 +308,7 @@ func masterDetailHelp() []helpSection {
 			"  {open_browser:15}open the issue in the browser (needs an issue)",
 			"  Log tab:  {raw_log}  view           up/down  {paging}  scroll",
 			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
-			"            {wrap}  line wrap on/off      left/right  scroll sideways (wrap off)",
+			"            {wrap}  line wrap on/off      {full_screen}  full screen (esc leaves it)   left/right  scroll sideways (wrap off)",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
@@ -412,7 +412,7 @@ func scannerHelp() []helpSection {
 			"  {move_down}/{move_up}  down/up   previous / next run (run list only)",
 			"  up/down  {paging}   scroll the log (log only);  {scroll_top+}  top,  {scroll_bottom+}  bottom",
 			"  {autoscroll}   toggle autoscroll (log only); scrolling up turns it off",
-			"  {wrap}   toggle line wrap (log only);  left/right  scroll sideways (wrap off)",
+			"  {full_screen}   toggle full screen (log only; esc leaves it);  {wrap}   toggle line wrap (log only);  left/right  scroll sideways (wrap off)",
 		}},
 		{Title: "Look", Rows: []string{
 			"  {open:15}read the selected run's log, read-only (needs a run)",

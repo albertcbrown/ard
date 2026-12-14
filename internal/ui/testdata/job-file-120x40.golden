@@ -1,4 +1,4 @@
-ard › o/r › #7 › job worker:engineer                                            esc back  pgup/pgdn scroll  s autoscroll
+ard › o/r › #7 › job worker:engineer                                    esc back  pgup/pgdn scroll  s autoscroll  f full
 file close-out (read-only)                                                                                              
 ┌─ .ard/7/worker-engineer.md ──────────────────────────────────────────────────────────────────────────────────────────┐
 │ # done                                                                                                               │
@@ -37,4 +37,4 @@ file close-out (read-only)
 │                                                                                                                      │
 │                                                                           Autoscroll:Off  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-esc back  pgup/pgdn scroll  s autoscroll  ? all keys  q quit                                                            
+esc back  pgup/pgdn scroll  s autoscroll  f full  ? all keys  q quit                                                    
