@@ -33,7 +33,11 @@ func newDB(t *testing.T) *DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	})
 	return d
 }
 
@@ -48,7 +52,7 @@ func TestGoldenSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var b strings.Builder
 	for rows.Next() {
 		var s string
@@ -88,7 +92,7 @@ func TestName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if got := d.Name(); got != "stale-2" {
 		t.Errorf("Name() = %q, want %q", got, "stale-2")
 	}
@@ -224,12 +228,12 @@ func rawFindings(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	rows, err := db.QueryContext(tctx(t), `SELECT fingerprint || ':' || issue FROM findings ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var s string
@@ -272,7 +276,7 @@ func TestIsolation(t *testing.T) {
 		_ = os.Remove(filepath.Join(dir, "cve.db"+suf))
 	}
 	r2 := NewRegistry(dir, Options{})
-	defer r2.Close()
+	defer func() { _ = r2.Close() }()
 	cve2, err := r2.Get(ctx, "cve")
 	if err != nil {
 		t.Fatal(err)
@@ -290,14 +294,14 @@ func TestConcurrentWrites(t *testing.T) {
 	ctx := tctx(t)
 	dir := t.TempDir()
 	r := NewRegistry(dir, Options{})
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	cve, _ := r.Get(ctx, "cve")
 	lint, _ := r.Get(ctx, "lint")
 	other, err := Open(ctx, dir, "cve", Options{}) // second process stand-in (rebuild-state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer func() { _ = other.Close() }()
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
@@ -342,7 +346,7 @@ func TestConcurrentOpenNewFile(t *testing.T) {
 				errs <- err
 				return
 			}
-			d.Close()
+			_ = d.Close()
 		}()
 	}
 	wg.Wait()
@@ -401,13 +405,13 @@ func TestUpgradeFromV1KeepsData(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	raw.Close()
+	_ = raw.Close()
 
 	d, err := Open(ctx, dir, "cve", Options{})
 	if err != nil {
 		t.Fatalf("upgrade: %v", err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	fs, err := d.Findings(ctx)
 	if err != nil || len(fs) != 3 {
 		t.Fatalf("findings = %+v, %v", fs, err)
