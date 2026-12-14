@@ -56,7 +56,7 @@ Look
   Log tab:  v  view           up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
             s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top
             w  line wrap on/off      f  full screen (esc leaves it)   left/right  scroll sideways (wrap off)
-            / filter by regex (tab: search)   ctrl+f search (highlight only)   n/N  next / previous match
+            / filter by regex (tab: search)   ctrl+f search (highlight only)   n/N  next / previous match   m  mark the end of a live log
 Change the issue (asks y/N)
   h              needs a person: toggle ard:needs-human (needs an issue)
   H              hold: toggle ard:hold (needs an issue)
@@ -133,6 +133,7 @@ Look
   G                  bottom of the file; resume autoscroll on a running job's live log
   s                  toggle autoscroll (a running job's live log)
   w                  toggle line wrap;  left/right  scroll sideways (wrap off)
+  m                  mark the end of a running job's live log
   v                  cycle transcript / parsed / raw (live log)
   i                  collapse or expand the prompt at the top of the log
   esc                back: file to list, list to the issue detail

@@ -119,6 +119,7 @@ func (m *Model) logRefresh() tea.Cmd {
 		m.logEntries, m.logState, m.logNote, m.logErr, m.logLoaded = nil, "", "", "", false
 		m.logTrimmed, m.logVP = false, logViewport{}
 		m.logFilter.clear()
+		m.logMarks = nil
 	}
 	if m.logLoaded && j.Status != "running" && m.logState != LogRunning {
 		return nil
@@ -157,6 +158,9 @@ func (m *Model) onLogLoaded(msg logLoadedMsg) {
 		return
 	}
 	m.mergeTail(msg.res.Entries)
+	if len(m.logEntries) > 0 {
+		m.logMarks.prune(m.logEntries[0].Seq)
+	}
 }
 
 // logHolder is the agent output held for one log view: the Log tab and the
@@ -324,10 +328,11 @@ func (m Model) logAllLines(w int) ([]string, []uint64) {
 	if k := len(m.snap.Events); k > 0 {
 		evTime = m.snap.Events[k-1].Time
 	}
-	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logMode, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logFilter.cacheKey(), "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
+	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logMode, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logFilter.cacheKey(), "|", m.logMarks.key(), "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
 		"|", len(m.snap.Events), "|", evTime.UnixNano(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 	return m.logCache.get(key, func() ([]string, []uint64) {
-		return renderLogMode(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP), m.ascii, m.logFilter)
+		lines, seqs := renderLogMode(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP), m.ascii, m.logFilter)
+		return insertMarks(lines, seqs, m.logMarks, w, m.ascii)
 	})
 }
 
@@ -470,6 +475,14 @@ func (m *Model) logKeyPress(key string) bool {
 	}
 	act := m.logAct(key)
 	if m.filterAct(act, &m.logVP, func() ([]string, []uint64) { return m.logAllLines(w) }, rows, true) {
+		return true
+	}
+	if act == "mark" {
+		var last uint64
+		if k := len(m.logEntries); k > 0 {
+			last = m.logEntries[k-1].Seq
+		}
+		m.markKey(&m.logMarks, m.logState == LogRunning, last)
 		return true
 	}
 	if m.logMode == modeTranscript && (act == "scroll_left" || act == "scroll_right") {

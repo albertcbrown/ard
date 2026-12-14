@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -239,7 +240,7 @@ func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 func (m Model) logAct(key string) string {
 	a := m.act(keymap.ScreenLog, key)
 	switch a {
-	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "full_screen", "scroll_left", "scroll_right", "filter", "search", "match_next", "match_prev":
+	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "full_screen", "scroll_left", "scroll_right", "filter", "search", "match_next", "match_prev", "mark":
 		return a
 	}
 	return ""
@@ -359,4 +360,85 @@ func (m Model) viewLine(l string, hoff, w int) string {
 		return ansi.Truncate(l, max(w, 0), "")
 	}
 	return sideLine(l, hoff, w, m.logFilter.re)
+}
+
+// maxMarks is how many marks a log keeps; the oldest is dropped first.
+const maxMarks = 50
+
+// logMarks are the marks of one live log: entry sequence numbers, ascending.
+// They live outside the held entries (a fake entry would break mergeTail's
+// overlap match) and are dropped when the job changes.
+type logMarks []uint64
+
+// add records a mark after entry seq. A repeat of the last mark is ignored.
+// It reports whether a mark was added.
+func (ms *logMarks) add(seq uint64) bool {
+	if k := len(*ms); k > 0 && (*ms)[k-1] >= seq {
+		return false
+	}
+	*ms = append(*ms, seq)
+	if len(*ms) > maxMarks {
+		*ms = append(logMarks(nil), (*ms)[len(*ms)-maxMarks:]...)
+	}
+	return true
+}
+
+// prune drops the marks of entries older than firstSeq, which were trimmed.
+func (ms *logMarks) prune(firstSeq uint64) {
+	i := 0
+	for i < len(*ms) && (*ms)[i] < firstSeq {
+		i++
+	}
+	if i > 0 {
+		*ms = append(logMarks(nil), (*ms)[i:]...)
+	}
+}
+
+// key is the marks as part of a cache key.
+func (ms logMarks) key() string { return fmt.Sprint([]uint64(ms)) }
+
+// markLine is the visible marker line for width w.
+func markLine(w int, ascii bool) string {
+	r := "─"
+	if ascii {
+		r = "-"
+	}
+	n := max(w-4-len(" mark "), 4)
+	half := strings.Repeat(r, n/2)
+	return " " + dimStyle.Render(half+" mark "+half)
+}
+
+// insertMarks puts a marker line after the last line of each marked entry.
+// The marker carries the entry's seq, so seqs stays aligned with lines and
+// the anchored position keeps working.
+func insertMarks(lines []string, seqs []uint64, marks logMarks, w int, ascii bool) ([]string, []uint64) {
+	if len(marks) == 0 {
+		return lines, seqs
+	}
+	at := map[uint64]bool{}
+	for _, s := range marks {
+		at[s] = true
+	}
+	var out []string
+	var oseq []uint64
+	for i, l := range lines {
+		out, oseq = append(out, l), append(oseq, seqs[i])
+		if at[seqs[i]] && seqs[i] != 0 && (i+1 == len(lines) || seqs[i+1] != seqs[i]) {
+			out, oseq = append(out, markLine(w, ascii)), append(oseq, seqs[i])
+		}
+	}
+	return out, oseq
+}
+
+// markKey is the m key: it marks the end of a live log, last being the
+// sequence number of its newest entry.
+func (m *Model) markKey(ms *logMarks, live bool, last uint64) {
+	switch {
+	case !live:
+		m.setToast("marks are only for live logs")
+	case last == 0:
+		m.setToast("nothing to mark yet")
+	default:
+		ms.add(last)
+	}
 }

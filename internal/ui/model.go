@@ -19,6 +19,8 @@ import (
 type Model struct {
 	logPrefs  logPrefs  // line wrap, shared by the three log views for the session
 	logFilter logFilter // filter and search, shared like logPrefs
+	logMarks  logMarks  // marks of the Log tab's live log
+	jobMarks  logMarks  // marks of the job page's live log
 
 	Repo    string // owner/repo
 	LogPath string // shown in the header

@@ -239,6 +239,10 @@ func (m *Model) closeScanner() {
 func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 	if m.scLog {
 		if a := m.logAct(key); a != "" {
+			if a == "mark" {
+				m.setToast("marks are only for live job logs")
+				return m, nil
+			}
 			if m.wrapAct(a, &m.scVP, func() int { return maxTextW(m.scLogText) }) {
 				return m, nil
 			}
