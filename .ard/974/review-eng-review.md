@@ -8,12 +8,15 @@ findings:
     line: 7
     severity: low
     message: |
-      The new mirror import sits among the standard-library imports instead of the module group.
-      The same placement is in internal/reviewer/loop.go and internal/reviewfix/loop.go. gofmt accepts it, but goimports would move it. Move it into the github.com/albertcbrown/ard group.
+      The mirror import still sits among the standard-library imports instead of the module group.
+      The same placement is in internal/reviewer/loop.go:8, internal/reviewfix/loop.go:7 and several test files (the mirrortest import). gofmt accepts it. Move these into the github.com/albertcbrown/ard group.
 ---
-The change moves candidate selection for triage (including the gate and fan-in), workers, reviewers, reviewfix and the merger's priority sort to the mirror. Live re-reads before each claim are kept, and the new tests cover the ready path with no BlockedBy calls, a stale-mirror abort, and an unloaded mirror. Approved.
+The change moves candidate selection to the mirror in the loops the plan lists. Claims keep their live re-reads, and the new tests cover the mirror path. The only open item is the low import-placement finding from the previous round, which does not block. Approved.
 
 ## Checks
-- Lint: `make lint` runs `go vet ./...`. It reports only `internal/roles/testdata/docs/skips/src/_x.go: expected ')', found 'EOF'`. That fixture is not in the diff, so it predates this change.
-- Tests: `go test` on mirror, triage, worker, reviewer, reviewfix and merger passes.
-- Diff coverage: no coverage profile was run. I checked by reading that the new mirror tests exercise the Candidates filter and sort, the mirror blocker path with its live fallback, the stale-claim abort and the unloaded mirror.
+- Lint: not re-run. The previous round found only a pre-existing `go vet` error in a testdata fixture, which this change does not touch.
+- Tests: `go build ./...` succeeds. `go test` passes for mirror, triage, worker, reviewer, reviewfix and merger.
+- Diff coverage: no profile was run. I judged coverage by reading the tests. They exercise the Candidates filter and sort, the unloaded mirror, a search-free loop with no SearchIssues call, and the stale-claim abort.
+
+## Previous findings
+- internal/merger/loop.go (mirror import in the std group): still present. It is low and non-blocking.
