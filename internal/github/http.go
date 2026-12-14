@@ -516,7 +516,9 @@ func (h *HTTP) ListIssuesDelta(ctx context.Context, since time.Time, etag string
 
 // ListPRsETag implements Reader.
 func (h *HTTP) ListPRsETag(ctx context.Context, etag string) (PRList, error) {
-	q := url.Values{"state": {"open"}, "per_page": {"100"}}
+	// Sorted by update time, newest first, so any change to an open PR alters
+	// page 1 and therefore page 1's ETag.
+	q := url.Values{"state": {"open"}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"}}
 	var out PRList
 	var err error
 	out.ETag, out.NotModified, err = conditionalPages(ctx, h, "repos/"+h.o()+"/"+h.r()+"/pulls", q, etag, func(items []*gogh.PullRequest) {

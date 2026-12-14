@@ -256,12 +256,32 @@ func TestListPRsETag(t *testing.T) {
 	if err != nil || len(l.PRs) != 1 || l.PRs[0].Number != 7 || l.ETag != `"p1"` {
 		t.Fatalf("list = %+v, %v", l, err)
 	}
-	if s.reqs[0].Query.Get("state") != "open" {
-		t.Errorf("query = %v", s.reqs[0].Query)
+	if q := s.reqs[0].Query; q.Get("state") != "open" || q.Get("sort") != "updated" || q.Get("direction") != "desc" {
+		t.Errorf("query = %v", q)
 	}
 	l, err = h.ListPRsETag(ctx, `"p1"`)
 	if err != nil || !l.NotModified || len(l.PRs) != 0 {
 		t.Fatalf("304 list = %+v, %v", l, err)
+	}
+}
+
+func TestListPRsETagPaginates(t *testing.T) {
+	var s *stubAPI
+	s = newStubAPI(t, map[string]http.HandlerFunc{
+		"GET /repos/o/r/pulls": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("page") == "2" {
+				_, _ = io.WriteString(w, `[{"number":2,"title":"b","state":"open"}]`)
+				return
+			}
+			w.Header().Set("ETag", `"p1"`)
+			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/pulls?page=2>; rel="next"`, s.URL))
+			_, _ = io.WriteString(w, `[{"number":1,"title":"a","state":"open"}]`)
+		},
+	})
+	h := newTestHTTP(t, s, nil)
+	l, err := h.ListPRsETag(context.Background(), "")
+	if err != nil || len(l.PRs) != 2 || l.ETag != `"p1"` {
+		t.Fatalf("list = %+v, %v", l, err)
 	}
 }
 
