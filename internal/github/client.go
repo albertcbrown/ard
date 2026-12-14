@@ -26,6 +26,14 @@ type Reader interface {
 	GetPermission(ctx context.Context, login string) (Permission, error)
 	GetPR(ctx context.Context, n int) (PullRequest, error)
 	ListPRs(ctx context.Context, o ListPRsOpts) ([]PullRequest, error)
+	// ListPRsETag lists open pull requests (all pages) with ETag support: when
+	// etag is the one a previous call returned and nothing changed, the result
+	// has NotModified set and no PRs.
+	ListPRsETag(ctx context.Context, etag string) (PRList, error)
+	// ListIssuesDelta lists issues and pull requests of every state updated at
+	// or after since, newest update first, all pages. A non-empty etag from an
+	// earlier call is sent as If-None-Match; a 304 gives NotModified.
+	ListIssuesDelta(ctx context.Context, since time.Time, etag string) (IssuesDelta, error)
 	ListPRFiles(ctx context.Context, n int) ([]PRFile, error)
 	ListReviewComments(ctx context.Context, n int) ([]ReviewComment, error)
 	ListReviews(ctx context.Context, n int) ([]Review, error) // all pages, oldest first

@@ -325,3 +325,26 @@ type AppInfo struct {
 	Slug        string
 	Permissions map[string]string // permission name -> "read" | "write" | "admin"
 }
+
+// IssuesDelta is the result of ListIssuesDelta. Issues includes pull
+// requests (Issue.IsPR). When NotModified is set, Issues is empty and ETag is
+// the etag the caller sent.
+type IssuesDelta struct {
+	Issues      []Issue
+	ETag        string
+	NotModified bool
+}
+
+// PRList is the result of ListPRsETag: the open pull requests, the list's
+// ETag and whether GitHub answered 304 (then PRs is empty).
+type PRList struct {
+	PRs         []PullRequest
+	ETag        string
+	NotModified bool
+}
+
+// RequestStats counts the requests the client sent to GitHub. NotModified
+// (304 answers) is also included in REST or Search.
+type RequestStats struct {
+	REST, Search, NotModified int64
+}
