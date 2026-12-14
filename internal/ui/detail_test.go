@@ -201,3 +201,24 @@ func TestDetailFinishedBlock(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenText(t *testing.T) {
+	tests := []struct {
+		name  string
+		block *snapshot.BlockReason
+		want  string
+	}{
+		{"not blocked", nil, "open · not blocked"},
+		{"waiting", &snapshot.BlockReason{Code: snapshot.BlockWaiting}, "open · waiting"},
+		{"needs human", &snapshot.BlockReason{Code: snapshot.BlockNeedsHuman}, "open · blocked (" + snapshot.BlockNeedsHuman + ")"},
+		{"empty code", &snapshot.BlockReason{}, "open · blocked ()"},
+		{"escape in code", &snapshot.BlockReason{Code: "x\x1b[31my"}, "open · blocked (xy)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := openText(tt.block); got != tt.want {
+				t.Errorf("openText = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
