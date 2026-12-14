@@ -326,10 +326,15 @@ func TestLtsProductsJSON(t *testing.T) {
 		_ = json.Unmarshal(b, &raw)
 		dec := json.NewDecoder(bytes.NewReader(raw[table]))
 		n := 0
-		dec.Token()
+		tok := func() {
+			if _, err := dec.Token(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tok()
 		for dec.More() {
-			dec.Token()
-			dec.Token()
+			tok()
+			tok()
 			n++
 		}
 		if n != len(m) {
