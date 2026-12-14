@@ -36,6 +36,10 @@ func (l *mirrorTicker) Interval(cfg *config.Resolved) time.Duration {
 // MinInterval lowers the scheduler floor to 5s for this loop.
 func (l *mirrorTicker) MinInterval() time.Duration { return mirrorFloor }
 
+// NoBackoff keeps the poller retrying every interval after errors: claims
+// stay paused until a poll succeeds.
+func (l *mirrorTicker) NoBackoff() bool { return true }
+
 func (l *mirrorTicker) Tick(ctx context.Context, env controller.Env) error {
 	if l.poller.M == nil || l.poller.Reader == nil {
 		return nil

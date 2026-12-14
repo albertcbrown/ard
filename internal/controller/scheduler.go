@@ -110,6 +110,15 @@ func (r *runner) tick(workCtx context.Context, stopping <-chan struct{}) time.Du
 		if st.Paused {
 			return r.nextWait(nil)
 		}
+		if r.c.deps.Stale != nil {
+			stale, changed := r.c.deps.Stale(r.cfg)
+			if changed {
+				r.c.staleTransition(stale)
+			}
+			if stale { // a stale mirror claims nothing; the kill-switch state is unchanged
+				return r.nextWait(nil)
+			}
+		}
 	}
 
 	interval := r.interval()
@@ -184,7 +193,9 @@ func (r *runner) safeTick(ctx context.Context, env Env) (err error) {
 func (r *runner) nextWait(err error) time.Duration {
 	interval := r.interval()
 	base := interval
-	if r.errs >= backoffAfter {
+	if nb, ok := r.loop.(NoBackoffer); ok && nb.NoBackoff() {
+		// keep retrying at the interval
+	} else if r.errs >= backoffAfter {
 		limit := max(interval, backoffCap)
 		base = interval
 		for i := 0; i < r.errs-backoffAfter+1 && base < limit; i++ {

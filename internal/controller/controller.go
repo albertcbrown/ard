@@ -56,6 +56,11 @@ type Deps struct {
 	DemandLoops func(now time.Time) []string
 	// FreedDebounce is the collect window; 0 means DefaultFreedDebounce.
 	FreedDebounce time.Duration
+	// Stale, when non-nil, reports whether the issue mirror is too old to
+	// claim from (stale), and whether that changed since the last call. While
+	// stale, loops that claim do not tick; running jobs continue. Nil means
+	// never stale.
+	Stale func(cfg *config.Resolved) (stale, changed bool)
 	// Rand returns a value in [0,1); nil means math/rand/v2.Float64.
 	Rand func() float64
 }
@@ -454,4 +459,22 @@ func (c *Controller) flushWakes() {
 		}
 		c.deps.Log.Info("controller.wake", "reason", reason, "loops", woken)
 	}
+}
+
+// staleTransition logs the start and end of a stale-mirror pause once each.
+// When it ends, the claiming loops are woken so claims resume without
+// waiting for their intervals.
+func (c *Controller) staleTransition(stale bool) {
+	if stale {
+		c.deps.Log.Warn("mirror.stale", "claims", "paused")
+		return
+	}
+	c.deps.Log.Info("mirror.fresh")
+	var names []string
+	for _, l := range c.loops {
+		if l.Claims() {
+			names = append(names, l.Name())
+		}
+	}
+	c.WakeLoops(WakeMirrorFresh, names...)
 }

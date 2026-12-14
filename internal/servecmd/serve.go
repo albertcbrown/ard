@@ -314,7 +314,12 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	// Every effect ard makes through d.Effects also updates the mirror once
 	// GitHub accepts it; dry-run effects are returned unchanged.
 	d.Effects = effects.WithMirror(d.Effects, mir, nil)
-	w := &wiring{
+	// Change events (a poll delta or a write-through) wake the loops that own
+	// the item. wakeLoops is bound to the controller late, so this is safe now.
+	var w *wiring
+	mir.Subscribe((&dispatcher{m: mir, wake: func(reason string, names ...string) { w.wakeLoops(reason, names...) }}).Handle)
+	staleness := mirror.NewStaleness(mir, time.Now(), time.Now)
+	w = &wiring{
 		mirror:     mir,
 		AgentImage: agentImage, Log: log, Reader: d.Reader, Effects: d.Effects, Store: store, MaxPods: config.DefaultMaxPods,
 		Repo: repo, Root: clone, Home: home, RemoteURL: d.RemoteURL, Token: d.Token, Scanners: scanners, Model: d.Model,
@@ -386,6 +391,9 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 			return c, nil
 		},
 		Pause: gate,
+		Stale: func(c *config.Resolved) (bool, bool) {
+			return staleness.Check(time.Duration(c.Intervals.Mirror))
+		},
 		Freed: func() <-chan struct{} {
 			if p := w.pool.Load(); p != nil {
 				return p.Freed()
@@ -852,9 +860,8 @@ var registerLoops = func(w *wiring) []controller.Loop {
 		Repo: w.Repo, Locks: &w.bodyLocks, Log: w.Log}))
 	loops = append(loops, budgetLoop(w), diskLoop(w), limitsNotifyLoop(w))
 	loops = append(loops, digestLoop(w))
-	loops = append(loops, &controller.ApprovalWatch{Search: func(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
-		return w.Reader.SearchIssues(ctx, q, o)
-	}, Blockers: func(ctx context.Context, n int) ([]github.IssueRef, error) { return w.Reader.BlockedBy(ctx, n) },
+	loops = append(loops, &controller.ApprovalWatch{
+		Waiting: waitingFromMirror(w.mirror),
 		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
 		Wake:    w.wakeLoops, Paused: w.Paused})
 	loops = append(loops, mirrorLoop(w))
