@@ -54,7 +54,9 @@ overrides:
   # Gate 3 (#53): starter scanners that feed the cohort. Starter values, except
   # group_size 3 for missing-tests and docs during the gate (owner, 2026-12-01).
   # lint's baseline is empty: existing lint findings count as work.
-  scanners/missing-tests: { every: 24h, max_open: 5, group_size: 3, autoclose: true }
+  # missing-tests max_open 20 so one run files its whole backlog instead of 5
+  # issues a day (owner, 2026-12-14).
+  scanners/missing-tests: { every: 24h, max_open: 20, group_size: 3, autoclose: true }
 
   # max_open 70: file every docs finding at once (owner, 2026-12-01).
   # group_size 40 (owner, 2026-12-02): the docs group is up to 3 files of one

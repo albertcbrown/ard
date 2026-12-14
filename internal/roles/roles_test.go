@@ -231,7 +231,7 @@ func TestEmbeddedMissingTestsRoleLoadsAsScanner(t *testing.T) {
 		if r.Kind != config.KindScanner || r.Name != "missing-tests" {
 			continue
 		}
-		if r.ScanPath != ".ard/scanners/missing-tests/scan" || !r.Autoclose || r.Every != 24*time.Hour || r.GroupSize != 10 || r.MaxOpen != 5 {
+		if r.ScanPath != ".ard/scanners/missing-tests/scan" || !r.Autoclose || r.Every != 24*time.Hour || r.GroupSize != 10 || r.MaxOpen != 20 {
 			t.Errorf("unexpected role: %+v", r)
 		}
 		if r.Dockerfile != ".ard/scanners/missing-tests/Dockerfile" {
