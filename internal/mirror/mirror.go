@@ -122,6 +122,11 @@ func (m *Mirror) upsert(is github.Issue) {
 	}
 	it := fromIssue(is)
 	if old, ok := m.items[is.Number]; ok {
+		// Same or older data never replaces the item: a write-through keeps
+		// the old updated_at, and a poll must not revert it. Newer wins.
+		if !is.UpdatedAt.After(old.UpdatedAt) {
+			return
+		}
 		it.BlockedBy = old.BlockedBy
 		it.HeadSHA, it.Draft = old.HeadSHA, old.Draft
 	}
@@ -253,4 +258,96 @@ func (m *Mirror) Counts() Counts {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.counts
+}
+
+// AddLabels adds the labels item n lacks. It does nothing when n is absent.
+// The writer methods below are the write-through API: they never touch the
+// poll time or the counters.
+func (m *Mirror) AddLabels(n int, labels ...string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok {
+		return
+	}
+	for _, l := range labels {
+		if !hasString(it.Labels, l) {
+			it.Labels = append(it.Labels, l)
+		}
+	}
+	m.items[n] = it
+}
+
+// RemoveLabel removes label from item n.
+func (m *Mirror) RemoveLabel(n int, label string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok {
+		return
+	}
+	out := make([]string, 0, len(it.Labels))
+	for _, l := range it.Labels {
+		if l != label {
+			out = append(out, l)
+		}
+	}
+	it.Labels = out
+	m.items[n] = it
+}
+
+// SetState closes (state "closed", with reason) or reopens item n. ts is the
+// close time; the clock is used when it is zero.
+func (m *Mirror) SetState(n int, state, reason string, ts time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok {
+		return
+	}
+	if state == string(github.StateClosed) {
+		if ts.IsZero() {
+			ts = m.now()
+		}
+		it.State, it.StateReason, it.ClosedAt = state, reason, ts
+	} else {
+		it.State, it.StateReason, it.ClosedAt = string(github.StateOpen), "", time.Time{}
+	}
+	m.items[n] = it
+}
+
+// AddBlocker appends edge e to item n unless the same edge exists.
+func (m *Mirror) AddBlocker(n int, e Edge) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok || len(it.BlockedBy) >= maxEdges {
+		return
+	}
+	for _, o := range it.BlockedBy {
+		if o.Repo == e.Repo && o.Number == e.Number {
+			return
+		}
+	}
+	it.BlockedBy = append(it.BlockedBy, e)
+	m.items[n] = it
+}
+
+// SetUpdatedAt moves item n's updated_at forward to t; it never moves back.
+func (m *Mirror) SetUpdatedAt(n int, t time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if it, ok := m.items[n]; ok && t.After(it.UpdatedAt) {
+		it.UpdatedAt = t
+		m.items[n] = it
+	}
+}
+
+func hasString(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
