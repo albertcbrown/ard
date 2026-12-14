@@ -33,7 +33,8 @@ func (jb *job) cleanMergeRound(ctx context.Context, cr conflictRound) {
 
 	stage, err := os.MkdirTemp("", "ard-code-")
 	if err == nil {
-		defer os.RemoveAll(stage)
+		tmp := stage
+		defer func() { _ = os.RemoveAll(tmp) }()
 		stage, err = filepath.EvalSymlinks(stage)
 	}
 	if err != nil {
