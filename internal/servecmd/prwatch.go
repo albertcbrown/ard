@@ -10,7 +10,7 @@ import (
 // labels and comments through the effect layer.
 func prwatchLoop(w *wiring) controller.Loop {
 	return prwatch.New(prwatch.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store,
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		StatusIssue: func() int { return int(w.statusIssue.Load()) },
 		Log:         w.Log,
 	})

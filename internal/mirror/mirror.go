@@ -48,8 +48,32 @@ type Item struct {
 	// BlockersKnown is true once the blocked-by edges were read (even if
 	// there are none), so a loop may trust BlockedBy without a live call.
 	BlockersKnown bool
-	HeadSHA       string // PRs; filled in a later part
-	Draft         bool   // PRs; filled in a later part
+	// Pull request fields, filled by the PR poller (ApplyPRs, SetPRDetail).
+	HeadSHA   string
+	Draft     bool
+	HeadRef   string
+	BaseRef   string
+	Merged    bool
+	Mergeable string // mergeable state; "" when unknown
+	Reviews   []ReviewSummary
+	Checks    ChecksSummary
+	// DetailUpdatedAt is the item's UpdatedAt when Reviews and Checks were
+	// read; zero when they never were.
+	DetailUpdatedAt time.Time
+}
+
+// ReviewSummary is one review without its body (untrusted and large).
+type ReviewSummary struct {
+	Author, State, CommitSHA string
+}
+
+// ChecksSummary is the judged state of the checks on Head: "green", "red",
+// "pending" or "none" ("" before the first read).
+type ChecksSummary struct {
+	Head    string
+	State   string
+	Pending []string
+	ReadAt  time.Time
 }
 
 // Counts are request counters for the dashboard.
@@ -109,6 +133,8 @@ func (it Item) clone() Item {
 	it.Labels = append([]string(nil), it.Labels...)
 	it.Assignees = append([]string(nil), it.Assignees...)
 	it.BlockedBy = append([]Edge(nil), it.BlockedBy...)
+	it.Reviews = append([]ReviewSummary(nil), it.Reviews...)
+	it.Checks.Pending = append([]string(nil), it.Checks.Pending...)
 	return it
 }
 
@@ -135,7 +161,9 @@ func (m *Mirror) upsert(is github.Issue) {
 			return
 		}
 		it.BlockedBy, it.BlockersKnown = old.BlockedBy, old.BlockersKnown
-		it.HeadSHA, it.Draft = old.HeadSHA, old.Draft
+		it.HeadSHA, it.Draft, it.HeadRef, it.BaseRef = old.HeadSHA, old.Draft, old.HeadRef, old.BaseRef
+		it.Merged, it.Mergeable, it.Reviews = old.Merged, old.Mergeable, old.Reviews
+		it.Checks, it.DetailUpdatedAt = old.Checks, old.DetailUpdatedAt
 	}
 	m.items[is.Number] = it
 	m.note(old, had, it)
@@ -177,6 +205,61 @@ func (m *Mirror) Replace(items []github.Issue, now time.Time) {
 		}
 	}
 	m.prune(now)
+}
+
+// ApplyPRs stores the head, refs, draft and mergeable state of open pull
+// requests, creating an item the delta poll has not seen yet. An existing
+// item keeps its labels, state and updated_at: the delta poll owns them.
+func (m *Mirror) ApplyPRs(prs []github.PullRequest) {
+	defer m.flush()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, pr := range prs {
+		if pr.Number <= 0 {
+			continue
+		}
+		it, had := m.items[pr.Number]
+		old := it.clone()
+		if !had {
+			it = Item{Number: pr.Number, IsPR: true, Title: pr.Title, Author: pr.Author,
+				Body: CutBody(pr.Body), State: string(github.StateOpen), Labels: append([]string(nil), pr.Labels...)}
+		}
+		it.IsPR = true
+		it.HeadSHA, it.Draft, it.HeadRef, it.BaseRef = pr.HeadSHA, pr.Draft, pr.HeadRef, pr.BaseRef
+		it.Merged, it.Mergeable = pr.Merged, pr.MergeableState
+		m.items[pr.Number] = it
+		m.note(old, had, it)
+	}
+}
+
+// SetPRDetail stores the reviews and the check summary read for PR n, and
+// remembers the updated_at they were read at.
+func (m *Mirror) SetPRDetail(n int, reviews []ReviewSummary, checks ChecksSummary) {
+	defer m.flush()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok {
+		return
+	}
+	old := it.clone()
+	it.Reviews = append([]ReviewSummary(nil), reviews...)
+	it.Checks = checks
+	it.Checks.Pending = append([]string(nil), checks.Pending...)
+	it.DetailUpdatedAt = it.UpdatedAt
+	m.items[n] = it
+	m.note(old, true, it)
+}
+
+// PRs returns the open pull request items by number.
+func (m *Mirror) PRs() []Item {
+	var out []Item
+	for _, it := range m.Open() {
+		if it.IsPR {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // Drop removes item n (deleted or transferred).

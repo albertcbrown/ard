@@ -134,3 +134,23 @@ func TestWaitingWithoutEdgesIsUnknown(t *testing.T) {
 		t.Fatalf("waiting = %+v, want none for an issue with no edges", got)
 	}
 }
+
+func TestChecksGreenWakesMerger(t *testing.T) {
+	m, w := dispMirror()
+	m.ApplyPRs([]github.PullRequest{
+		{Number: 1, HeadSHA: "a", HeadRef: "worker/e-1-x", BaseRef: "main"},
+		{Number: 2, HeadSHA: "b", HeadRef: "worker/e-2-x", BaseRef: "main", Draft: true},
+		{Number: 3, HeadSHA: "c", HeadRef: "worker/e-3-x", BaseRef: "main"},
+	})
+	w.got = nil
+	m.SetPRDetail(1, nil, mirror.ChecksSummary{Head: "a", State: "pending"})
+	m.SetPRDetail(2, nil, mirror.ChecksSummary{Head: "b", State: "pending"})
+	m.SetPRDetail(3, nil, mirror.ChecksSummary{Head: "c", State: "pending"})
+	w.got = nil
+	m.SetPRDetail(1, nil, mirror.ChecksSummary{Head: "a", State: "green"})
+	m.SetPRDetail(2, nil, mirror.ChecksSummary{Head: "b", State: "green"})
+	m.SetPRDetail(3, nil, mirror.ChecksSummary{Head: "c", State: "red"})
+	if want := []string{"checks-green:merger"}; !reflect.DeepEqual(w.got, want) {
+		t.Fatalf("wakes = %v, want %v", w.got, want)
+	}
+}

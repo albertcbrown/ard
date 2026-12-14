@@ -23,6 +23,7 @@ const (
 
 	WakeUnblockedDeps = "unblocked-deps" // the last blocker of an ard:waiting issue closed
 	WakeReviewDone    = "review-done"    // a review finished: the merger may act
+	WakeChecksGreen   = "checks-green"   // a PR's checks turned green: the merger may act
 	WakeMirrorFresh   = "mirror_fresh"   // the mirror recovered from a stale pause
 )
 
