@@ -542,7 +542,7 @@ func TestRemapJobQuitAndPage(t *testing.T) {
 }
 
 func TestRemapScannerKeys(t *testing.T) {
-	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenScanner: {"move_down": {"n"}, "open": {"u"}}})
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), kmo{keymap.ScreenScanner: {"move_down": {"n"}, "open": {"u"}, "run_now": {"x"}}})
 	m.scPage = true
 	m.scRuns = []ScannerRunRow{{Key: "r1"}, {Key: "r2"}}
 	m, _ = m.scannerKey("j")

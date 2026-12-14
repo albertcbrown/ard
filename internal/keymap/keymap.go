@@ -95,6 +95,7 @@ func buildActionTable() []Action {
 		sc(ScreenDashboard, "move_right", "move focus to the box on the right", "right"),
 		sc(ScreenDashboard, "run_now", "run the scanner of the selected loop row now", "n"),
 
+		sc(ScreenScanner, "run_now", "run this scanner now", "n"),
 		sc(ScreenAgents, "move_left", "go to the previous stage", "left"),
 		sc(ScreenAgents, "move_right", "go to the next stage", "right"),
 		sc(ScreenAgents, "why", "show or hide why the card is where it is", "w"),

@@ -271,12 +271,28 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 		m.scScrollBy(fileRows(m.height) - 1)
 	case "page_up":
 		m.scScrollBy(-(fileRows(m.height) - 1))
+	case "run_now":
+		if m.scLog || m.runNow == nil || m.scName == "" {
+			return m, nil
+		}
+		m.confirmRunNow = &runNowPrompt{Name: m.scName}
+		m.status = ""
 	case "help":
 		m.help = true
 	case "quit":
 		m.confirmQuit = true
 	}
 	return m, nil
+}
+
+// scannerBusy reports whether any run of the page's scanner is running.
+func (m Model) scannerBusy() bool {
+	for _, r := range m.scRuns {
+		if r.Running {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Model) scMove(d int) {
@@ -314,6 +330,9 @@ func renderScannerPage(m Model, bodyH int) []string {
 	w := m.width
 	g := mdGlyphs(m.ascii)
 	hint := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false)
+	if m.runNow != nil {
+		hint += "  " + m.keyLabel(keymap.ScreenScanner, "run_now") + " run now"
+	}
 	if m.scLog {
 		hint = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true)
 	}

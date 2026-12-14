@@ -62,6 +62,16 @@ func (m Model) runNowCmd(kind, name string) tea.Cmd {
 	}
 }
 
+// runNowScannerCmd forces a scanner; running says it is mid-run, so the
+// toast tells the run is queued behind it.
+func (m Model) runNowScannerCmd(name string, running bool) tea.Cmd {
+	run := m.runNow
+	return func() tea.Msg {
+		line, err := run("scanner", name)
+		return runNowDoneMsg{kind: "scanner", name: name, line: line, err: err, running: running}
+	}
+}
+
 func runNowPromptLine(m Model, p *runNowPrompt, w int) string {
 	return warnStyle.Render(Trunc(m.yn(fmt.Sprintf("Run scanner %s now? [y/N]", Clean(p.Name))), w))
 }

@@ -17,11 +17,11 @@ func TestScannerHelpGroups(t *testing.T) {
 			titles = append(titles, s.Title)
 		}
 	}
-	if got := strings.Join(titles, ","); got != "Move,Look,Other" {
+	if got := strings.Join(titles, ","); got != "Move,Look,Run,Other" {
 		t.Errorf("groups %q", got)
 	}
 	for _, s := range scannerHelp() {
-		if s.Title == "Other" {
+		if s.Title == "Other" || s.Title == "Run" {
 			continue // the note under Other says which keys do nothing
 		}
 		for _, r := range s.Rows {
