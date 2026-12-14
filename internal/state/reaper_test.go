@@ -216,7 +216,7 @@ func TestUpgradeFromInit(t *testing.T) {
 		VALUES('OLD','worker','eng',5,'failed',1,1,1)`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	versions := func(s *Store) int {
 		var n int
@@ -238,12 +238,14 @@ func TestUpgradeFromInit(t *testing.T) {
 		t.Fatalf("old row = %+v, %v", j, err)
 	}
 	n := versions(s)
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 	s2, err := Open(ctx, dir, Options{Now: func() time.Time { return t0 }})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	if versions(s2) != n {
 		t.Errorf("reopen added schema_version rows")
 	}
