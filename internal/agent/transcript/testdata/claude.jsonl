@@ -1,0 +1,14 @@
+{"type": "system", "subtype": "init", "session_id": "s1", "tools": ["Bash"], "uuid": "u0"}
+{"type": "assistant", "timestamp": "2026-01-01T23:30:00Z", "message": {"content": [{"type": "thinking", "thinking": "hmm"}], "usage": {"output_tokens": 42}}}
+{"type": "assistant", "timestamp": "2026-01-01T23:30:05Z", "message": {"content": [{"type": "text", "text": "Running the build.\nThen the tests."}]}}
+{"type": "assistant", "timestamp": "2026-01-01T23:30:06Z", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "go test ./..."}}]}}
+{"type": "user", "timestamp": "2026-01-01T23:30:20Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok pkg1\nok pkg2\nok pkg3\nok pkg4\nok pkg5\nok pkg6\nok pkg7\nok pkg8\nok pkg9\nok pkg10\nok pkg11\nok pkg12\nok pkg13\nok pkg14\nok pkg15\nok pkg16\nok pkg17\nok pkg18\nok pkg19\nok pkg20\nok pkg21\nok pkg22\nok pkg23\nok pkg24\nok pkg25"}]}}
+{"type": "assistant", "timestamp": "2026-01-01T23:30:21Z", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "go vet ./..."}}]}}
+{"type": "user", "timestamp": "2026-01-01T23:30:22Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": true, "content": "exit status 2\nvet: bad"}]}}
+{"type": "assistant", "timestamp": "2026-01-01T23:30:30Z", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "Edit", "input": {"file_path": "internal/x.go", "old_string": "a", "new_string": "b\nc"}}]}}
+{"type": "user", "timestamp": "2026-01-01T23:30:31Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "content": "updated"}]}}
+{"type": "rate_limit_event", "timestamp": "2026-01-01T23:30:32Z"}
+{"type": "result", "subtype": "success", "is_error": false, "timestamp": "2026-01-01T23:31:00Z", "duration_ms": 61000, "num_turns": 4, "total_cost_usd": 0.42, "result": "All done.\nTwo changes.", "usage": {"input_tokens": 1200, "output_tokens": 340, "cache_read_input_tokens": 5000, "cache_creation_input_tokens": 100}, "session_id": "s1"}
+make lint test
+ok all
+{not json

@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agent/transcript"
 	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
@@ -97,95 +98,68 @@ func transcriptLinesF(events []logItem, entries []logEntry, trimmed bool, w int,
 			ei++
 		}
 	}
-	prev := ""          // kind of the previous rendered line group
-	skipResult := false // the call's Detail already shows its outcome
-	sawDone, header := false, false
+	bld := transcript.NewBuilder(transcript.Options{ResultLines: transcriptResultLines, ToolLines: transcriptToolLines})
+	const stampW = 10 // "HH:MM:SS" and two spaces
 	for i := range entries {
 		e := &entries[i]
 		seq = e.Seq
 		flushEvents(e)
+		te := transcript.Entry{Seq: e.Seq, Raw: e.Raw, At: e.At}
 		for _, l := range e.Lines {
-			if l.Kind != "plain" && l.Kind != "malformed" {
-				sawDone, header = sawDone && l.Kind == "done", header && l.Kind == "done"
+			te.Lines = append(te.Lines, agent.DisplayLine{Kind: agent.LineKind(l.Kind), Time: l.Time, Text: l.Text,
+				Tool: l.Tool, Arg: l.Arg, Input: l.Input, Detail: l.Detail, Body: l.Body, Tokens: l.Tokens})
+		}
+		for _, b := range bld.Add(te) {
+			if b.Gap {
+				blank()
 			}
-			switch l.Kind {
-			case "text":
-				blank()
-				block(" "+dot+" ", "   ", l.Text, id)
-			case "tool":
-				blank()
-				in := l.Input
-				if in == "" {
-					in = l.Arg
+			stamp := strings.Repeat(" ", stampW)
+			if !b.Time.IsZero() {
+				stamp = dimStyle.Render(timefmt.Current().ShortSec(b.Time)) + "  "
+			}
+			sp := strings.Repeat(" ", stampW)
+			tw = max(w-6-stampW, 8)
+			text := strings.Join(b.Lines, "\n")
+			switch b.Kind {
+			case agent.KindText:
+				block(" "+stamp+dot+" ", "   "+sp, text, id)
+			case agent.KindTool:
+				block(" "+stamp+dot+" ", "   "+sp, text, id)
+				if b.More > 0 {
+					add("   " + sp + dimStyle.Render(fmt.Sprintf("%s +%d lines)", ell, b.More)))
 				}
-				lines, more := agent.HeadLines(in, transcriptToolLines)
-				call := l.Tool + "(" + strings.Join(lines, "\n") + ")"
-				if more > 0 {
-					call = l.Tool + "(" + strings.Join(lines, "\n")
-				}
-				block(" "+dot+" ", "   ", call, id)
-				if more > 0 {
-					add("   " + dimStyle.Render(fmt.Sprintf("%s +%d lines)", ell, more)))
-				}
-				skipResult = l.Detail != ""
-				if skipResult {
-					add("   " + dimStyle.Render(elbow+"  "+Clean(l.Detail)))
-				}
-			case "result", "error":
-				body := l.Body
-				if body == "" {
-					body = l.Text
-				}
-				isErr := l.Kind == "error"
-				if skipResult && !isErr && prev == "tool" {
-					skipResult = false
-					break
-				}
-				skipResult = false
+			case transcript.KindDetail:
+				add("   " + sp + dimStyle.Render(elbow+"  "+Clean(text)))
+			case agent.KindResult, agent.KindError:
 				st := id
-				if isErr {
+				if b.Err {
 					st = errorStyle.Render
 				}
-				head, pad := "   "+elbow+"  ", "      "
-				if prev != "tool" {
-					blank()
-					head, pad = " "+dot+" ", "   "
+				head, pad := "   "+sp+elbow+"  ", "      "+sp
+				if !b.Nested {
+					head, pad = " "+stamp+dot+" ", "   "+sp
 				}
-				lines, more := agent.ResultPreview(body, transcriptResultLines)
-				block(head, pad, strings.Join(lines, "\n"), st)
-				if more > 0 {
-					add(pad + dimStyle.Render(fmt.Sprintf("%s +%d lines", ell, more)))
+				block(head, pad, text, st)
+				if b.More > 0 {
+					add(pad + dimStyle.Render(fmt.Sprintf("%s +%d lines", ell, b.More)))
 				}
-			case "thinking":
-				if prev == "thinking" {
-					continue
-				}
-				blank()
+			case agent.KindThinking:
 				t := think + " Thinking" + ell
-				if l.Tokens > 0 {
-					t += fmt.Sprintf(" (%d tokens)", l.Tokens)
+				if b.Tokens > 0 {
+					t += fmt.Sprintf(" (%d tokens)", b.Tokens)
 				}
-				add(" " + dimStyle.Render(t))
-			case "done":
-				blank()
-				add(" " + dimStyle.Render(think+" "+Clean(l.Text)))
-				sawDone = true
-			case "plain", "malformed":
-				if sawDone && !header {
-					blank()
-					add(" " + dimStyle.Render(rule+" controller output "+rule))
-					header = true
+				add(" " + stamp + dimStyle.Render(t))
+			case agent.KindDone:
+				add(" " + stamp + dimStyle.Render(think+" "+Clean(text)))
+			case transcript.KindHeader:
+				add(" " + sp + dimStyle.Render(rule+" "+text+" "+rule))
+			case agent.KindPlain, agent.KindMalformed:
+				head, pad := " "+sp, "   "+sp
+				if b.Kind == agent.KindMalformed {
+					head = " " + sp + "? "
 				}
-				txt, pad := l.Text, "   "
-				head := " "
-				if l.Kind == "malformed" {
-					head, pad = " ? ", "   "
-				}
-				block(head, pad, txt, dimStyle.Render)
-			default:
-				continue // system and meta events show only in the raw view
+				block(head, pad, text, dimStyle.Render)
 			}
-			prev = l.Kind
 		}
 	}
 	seq = 0

@@ -9,7 +9,9 @@ import (
 
 var _ agent.Displayer = (*Adapter)(nil)
 
-// Display implements agent.Displayer for Kimi stream-json.
+// Display implements agent.Displayer for Kimi stream-json. Kimi events carry no
+// time and Display is pure, so every line has a zero Time; the transcript
+// renderer gives such a line the last known time.
 func (*Adapter) Display(line []byte) []agent.DisplayLine {
 	if len(strings.TrimSpace(string(line))) == 0 {
 		return nil
