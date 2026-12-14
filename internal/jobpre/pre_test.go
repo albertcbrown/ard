@@ -39,7 +39,9 @@ func commit(t *testing.T, dir, msg string) string {
 
 func write(t *testing.T, p, s string, mode os.FileMode) {
 	t.Helper()
-	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte(s), mode); err != nil {
 		t.Fatal(err)
 	}
@@ -56,13 +58,19 @@ func newFixture(t *testing.T) *fixture {
 	write(t, filepath.Join(seed, "run.sh"), "#!/bin/sh", 0o755)
 	write(t, filepath.Join(seed, "scrub.txt"), "x", 0o644)
 	write(t, filepath.Join(seed, "roles/eng/prompt.md"), "v1", 0o644)
-	os.Symlink("a.txt", filepath.Join(seed, "link"))
-	os.Symlink("a.txt", filepath.Join(seed, "in.txt"))
+	if err := os.Symlink("a.txt", filepath.Join(seed, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", filepath.Join(seed, "in.txt")); err != nil {
+		t.Fatal(err)
+	}
 	f.baseSHA = commit(t, seed, "base")
 	write(t, filepath.Join(seed, "roles/eng/prompt.md"), "v2", 0o644)
 	f.roleSHA = commit(t, seed, "role")
 	r := filepath.Join(f.base, "o", "r.git")
-	os.MkdirAll(r, 0o755)
+	if err := os.MkdirAll(r, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	gittest.Run(t, r, "init", "--bare", "--initial-branch=main", ".")
 	gittest.Run(t, seed, "push", r, "main")
 	gittest.Run(t, r, "config", "uploadpack.allowAnySHA1InWant", "true")
@@ -72,7 +80,9 @@ func newFixture(t *testing.T) *fixture {
 	write(t, filepath.Join(sc, "doc.md"), "sidecar", 0o644)
 	f.scSHA = commit(t, sc, "sc")
 	sr := filepath.Join(f.base, "o", "side.git")
-	os.MkdirAll(sr, 0o755)
+	if err := os.MkdirAll(sr, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	gittest.Run(t, sr, "init", "--bare", "--initial-branch=main", ".")
 	gittest.Run(t, sc, "push", sr, "main")
 	gittest.Run(t, sr, "config", "uploadpack.allowAnySHA1InWant", "true")
@@ -90,7 +100,9 @@ func newFixture(t *testing.T) *fixture {
 		history:   filepath.Join(root, "job", "history"),
 	}
 	for _, d := range []string{paths.ctl, paths.job, paths.bin, f.secret} {
-		os.MkdirAll(d, 0o755)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { paths = pathSet{}; workspace.ChmodWritable(root) })
 	t.Setenv("HOME", root)
@@ -236,12 +248,16 @@ func TestPre(t *testing.T) {
 func TestPreBadSecrets(t *testing.T) {
 	f := newFixture(t)
 	f.manifest(t, nil)
-	os.Remove(filepath.Join(f.secret, jobpod.ItemManifest))
+	if err := os.Remove(filepath.Join(f.secret, jobpod.ItemManifest)); err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(f.secret, jobpod.ItemManifest), "{", 0o440)
 	if got := exitCode(f.run("file://" + f.base)); got != 3 {
 		t.Errorf("bad manifest exit = %d", got)
 	}
-	os.Remove(filepath.Join(f.secret, jobpod.ItemManifest))
+	if err := os.Remove(filepath.Join(f.secret, jobpod.ItemManifest)); err != nil {
+		t.Fatal(err)
+	}
 	if got := exitCode(f.run("file://" + f.base)); got != 3 {
 		t.Errorf("unreadable manifest exit = %d", got)
 	}
