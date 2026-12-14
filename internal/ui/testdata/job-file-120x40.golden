@@ -35,6 +35,6 @@ file close-out (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                             Autoscroll:Off  FullScreen:Off  Wrap:Off │
+│                                                                           Autoscroll:Off  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 esc back  pgup/pgdn scroll  s autoscroll  ? all keys  q quit                                                            

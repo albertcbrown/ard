@@ -314,16 +314,16 @@ func (m Model) logAllLines(w int) ([]string, []uint64) {
 	if k := len(m.snap.Events); k > 0 {
 		evTime = m.snap.Events[k-1].Time
 	}
-	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logRaw, "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
+	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logRaw, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
 		"|", len(m.snap.Events), "|", evTime.UnixNano(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 	return m.logCache.get(key, func() ([]string, []uint64) {
-		return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w)
+		return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP))
 	})
 }
 
 // renderLogItems wraps merged log items to width w; seqs holds the entry
 // sequence number of each line.
-func renderLogItems(items []logItem, trimmed bool, w int) ([]string, []uint64) {
+func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int) ([]string, []uint64) {
 	const lw = 10
 	var out []string
 	var seqs []uint64
@@ -340,8 +340,12 @@ func renderLogItems(items []logItem, trimmed bool, w int) ([]string, []uint64) {
 		head := fmt.Sprintf(" %s  %s %-*s", ts, it.glyph, lw-1, Trunc(Clean(it.label), lw-1))
 		pad := strings.Repeat(" ", ansi.StringWidth(head))
 		text := Clean(it.text)
-		if !it.wrap {
-			add(it.seq, head+" "+Trunc(text, tw))
+		if !p.wraps(it.wrap) {
+			if hoff > 0 {
+				add(it.seq, head+" "+cutPad(text, hoff, tw))
+			} else {
+				add(it.seq, head+" "+Trunc(text, tw))
+			}
 			continue
 		}
 		for i, l := range strings.Split(ansi.Wrap(text, tw, ""), "\n") {
@@ -378,7 +382,7 @@ func (m Model) logTabLines(w, rows int) []string {
 	default:
 		marker = "loading agent log…"
 	}
-	lines := []string{" " + markerRow(Clean(marker), m.logVP.indicator(true, w-4), w-4)}
+	lines := []string{" " + markerRow(Clean(marker), m.logVP.indicator(true, m.logPrefs, w-4), w-4)}
 	all, seqs := m.logAllLines(w)
 	if len(all) == 0 {
 		return append(lines, " "+dimStyle.Render("no events or agent output for this issue"))
@@ -402,5 +406,20 @@ func (m *Model) logKeyPress(key string) bool {
 		m.logRaw = !m.logRaw
 		return true
 	}
-	return m.logVP.handle(m.logAct(key), seqs, rows, true)
+	act := m.logAct(key)
+	if m.wrapAct(act, &m.logVP, func() int {
+		return maxItemsW(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii))
+	}) {
+		return true
+	}
+	return m.logVP.handle(act, seqs, rows, true)
+}
+
+// maxItemsW is the width of the widest item text.
+func maxItemsW(items []logItem) int {
+	n := 0
+	for _, it := range items {
+		n = max(n, ansi.StringWidth(Clean(it.text)))
+	}
+	return n
 }

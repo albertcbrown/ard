@@ -25,6 +25,6 @@ file log (read-only)
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│ finished · filtered log                                                     Autoscroll:Off  FullScreen:Off  Wrap:Off │
+│ finished · filtered log                                                   Autoscroll:Off  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 esc back  pgup/pgdn scroll  s autoscroll  v raw  i prompt  ? all keys  q quit                                           

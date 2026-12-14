@@ -19,6 +19,6 @@ run never  (read-only)
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                      Autoscroll:On  FullScreen:Off  Wrap:Off │
+│                                    Autoscroll:On  FullScreen:Off  Wrap:Mixed │
 └──────────────────────────────────────────────────────────────────────────────┘
 cve is running; runs again when it ends                                         

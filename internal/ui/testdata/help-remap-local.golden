@@ -55,6 +55,7 @@ Look
   o              open the issue in the browser (needs an issue)
   Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
             s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top
+            w  line wrap on/off      left/right  scroll sideways (wrap off)
 Change the issue (asks y/N)
   h              needs a person: toggle ard:needs-human (needs an issue)
   H              hold: toggle ard:hold (needs an issue)
@@ -63,7 +64,7 @@ Change the issue (asks y/N)
 Other
   c  config      p  pause / unpause      + / -  job slots
   ctrl+l     redraw     q  quit (asks)     ctrl+c  stop now     ?  close
-  Unlike view 2: left/right and esc do nothing here (tabs are [ and ]);
+  Unlike view 2: esc does nothing here, and left/right only scroll the Log tab sideways (tabs are [ and ]);
   n, R and w work in other views only.
 --
 Issue list (view 6): open and recently closed issues in a table.
@@ -130,6 +131,7 @@ Look
                      unlike view 2, it does not open the issue
   G                  bottom of the file; resume autoscroll on a running job's live log
   s                  toggle autoscroll (a running job's live log)
+  w                  toggle line wrap;  left/right  scroll sideways (wrap off)
   v                  toggle the raw log lines (live log)
   i                  collapse or expand the prompt at the top of the log
   esc                back: file to list, list to the issue detail

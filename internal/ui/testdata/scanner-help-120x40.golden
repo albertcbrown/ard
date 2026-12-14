@@ -5,6 +5,7 @@
 ║   j/k  down/up   previous / next run (run list only)                                                                 ║
 ║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only);  g  home  top,  G  end  bottom                      ║
 ║   s   toggle autoscroll (log only); scrolling up turns it off                                                        ║
+║   w   toggle line wrap (log only);  left/right  scroll sideways (wrap off)                                           ║
 ║ Look                                                                                                                 ║
 ║   enter          read the selected run's log, read-only (needs a run)                                                ║
 ║                  running: live tail; finished: redacted copy only                                                    ║

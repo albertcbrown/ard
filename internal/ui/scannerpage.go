@@ -239,6 +239,9 @@ func (m *Model) closeScanner() {
 func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 	if m.scLog {
 		if a := m.logAct(key); a != "" {
+			if m.wrapAct(a, &m.scVP, func() int { return maxTextW(m.scLogText) }) {
+				return m, nil
+			}
 			_, seqs := m.scLines()
 			m.scVP.handle(a, seqs, fileRows(m.height), true)
 			return m, nil
@@ -448,7 +451,7 @@ func runLogView(m Model, g glyphs, bodyH int) []string {
 	end := min(scroll+rows, len(lines))
 	var in []string
 	for _, l := range lines[scroll:end] {
-		in = append(in, Trunc(l, w-4))
+		in = append(in, sideLine(l, m.hoffFor(m.scVP), w-4))
 	}
 	for len(in) < rows {
 		in = append(in, "")
@@ -457,7 +460,7 @@ func runLogView(m Model, g glyphs, bodyH int) []string {
 	if scroll > 0 || end < len(lines) {
 		marker = fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(lines)-end)
 	}
-	in = append(in, markerRow(marker, m.scVP.indicator(true, w-4), w-4))
+	in = append(in, markerRow(marker, m.scVP.indicator(true, m.logPrefs, w-4), w-4))
 	title := "log"
 	switch m.scLogState {
 	case LogRunning:
@@ -487,9 +490,15 @@ func (m Model) scLines() ([]string, []uint64) {
 		lines = []string{"no log for this run"}
 	default:
 		if len(m.scSeqs) == len(m.scLogText) {
+			if m.logPrefs.wrap == wrapOn {
+				return wrapPlain(m.scLogText, m.scSeqs, m.width-4)
+			}
 			return m.scLogText, m.scSeqs
 		}
 		lines = m.scLogText
+	}
+	if m.logPrefs.wrap == wrapOn {
+		return wrapPlain(lines, seqRange(len(lines)), m.width-4)
 	}
 	return lines, seqRange(len(lines))
 }
