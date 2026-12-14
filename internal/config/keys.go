@@ -23,8 +23,8 @@ func Keys() []string {
 		"overrides", "keyboard.<screen>.<action>",
 		// Per-role override keys.
 		"every", "max_open", "group_size", "autoclose", "route",
-		"model", "timeout", "sidecar", "after", "plan_section",
+		"model", "timeout", "network", "sidecar", "after", "plan_section",
 		"tests", "max_test_fixes", "max_review_rounds", "reviewers",
-		"diff_warn_lines", "diff_max_lines",
+		"diff_warn_lines", "diff_max_lines", "when.paths", "when.triage",
 	}
 }

@@ -128,7 +128,7 @@ func CheckKeys(fsys fs.FS, page string, keys []string) ([]string, error) {
 	}
 	documented := map[string]bool{}
 	for _, line := range strings.Split(string(data), "\n") {
-		if m := keyCell.FindStringSubmatch(line); m != nil {
+		if m := keyCell.FindStringSubmatch(line); m != nil && !strings.HasPrefix(m[1], "ARD_") {
 			documented[m[1]] = true
 		}
 	}
