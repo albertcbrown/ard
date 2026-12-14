@@ -28,6 +28,7 @@ type track struct {
 	finished time.Time
 	timer    *time.Timer
 	pid      int
+	outside  []string
 }
 
 type lockedWriter struct {
@@ -127,6 +128,7 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 	cmd.Stdout = io.MultiWriter(outf, combined)
 	cmd.Stderr = combined
 
+	before := l.snapshotWorkDir(h)
 	if err := cmd.Start(); err != nil {
 		_ = logf.Close()
 		_ = outf.Close()
@@ -167,8 +169,12 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 		_ = syscall.Kill(-hh.PID, syscall.SIGKILL)
 		_ = logf.Close()
 		_ = outf.Close()
+		// Record stray writes before publishing exit, so Status never
+		// reports Exited without them.
+		outside := l.outsideWrites(hh, before)
 		tr.mu.Lock()
 		tr.exited = true
+		tr.outside = outside
 		tr.finished = l.now().UTC()
 		tr.code = 0
 		if ps := cmd.ProcessState; ps != nil {
@@ -253,6 +259,7 @@ func (l *Local) Status(ctx context.Context, h executor.Handle) (executor.Status,
 		}
 		if tr.exited {
 			st.ExitCode, st.Signal, st.FinishedAt = tr.code, tr.signal, tr.finished
+			st.OutsideWrites = tr.outside
 		}
 		return st, nil
 	}

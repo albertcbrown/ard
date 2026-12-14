@@ -88,7 +88,8 @@ func NewCause(sj state.Job, kind closeout.CauseKind, detail string, transient bo
 //     process of this run that vanished, such as a container killed from
 //     outside.
 //  5. The agent reported a transient API error: rate_limit.
-//  6. Otherwise the zero Cause: a normal close-out from the role file and the
+//  6. The executor found stray writes outside the worktree: outside_write.
+//  7. Otherwise the zero Cause: a normal close-out from the role file and the
 //     exit code.
 //
 // Retry is set for a transient cause when sj is not itself a retry.
@@ -124,6 +125,14 @@ func CauseOf(sj state.Job, st executor.Status, res agent.Result, processStart ti
 			return NewCause(sj, closeout.CauseRestart, "process gone after a controller restart", true)
 		}
 		return NewCause(sj, closeout.CauseNoProcess, "process gone without a result", false)
+	case len(st.OutsideWrites) > 0:
+		paths := st.OutsideWrites
+		extra := ""
+		if len(paths) > 5 {
+			extra = fmt.Sprintf(" (+%d more)", len(paths)-5)
+			paths = paths[:5]
+		}
+		return NewCause(sj, closeout.CauseOutsideWrite, "wrote outside its worktree: "+strings.Join(paths, ", ")+extra, false)
 	case !res.OK && res.Transient():
 		return NewCause(sj, closeout.CauseRateLimit, fmt.Sprintf("API status %d", res.APIErrorStatus), true)
 	}

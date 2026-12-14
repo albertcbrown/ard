@@ -20,6 +20,7 @@ func userMessage(s agent.Spec) string {
 	for _, u := range s.Untrusted {
 		fmt.Fprintf(&b, "- %s\n", u)
 	}
+	b.WriteString("Your repository is the current directory. Write every output file, including .ard/<n>/..., relative to it, and never cd elsewhere.\n")
 	writeNetwork(&b, s.Network)
 	if len(s.WorkerRoles) > 0 {
 		parts := make([]string, 0, len(s.WorkerRoles))

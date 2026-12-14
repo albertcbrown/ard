@@ -185,6 +185,9 @@ type Status struct {
 	// End says why a Gone job ended without an exit code from the agent.
 	// Empty for every other state.
 	End End
+	// OutsideWrites lists stray entries a host job left in the shared work
+	// directory outside its worktree; the executor has removed them.
+	OutsideWrites []string
 }
 
 // End is the reason a job is Gone with no agent exit.
