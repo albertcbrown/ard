@@ -24,7 +24,7 @@ func (g *recGit) WorktreeAdd(_ context.Context, _, dir, _ string) error {
 }
 func (g *recGit) WorktreeRemove(_ context.Context, _, dir string, _ bool) error {
 	g.removed++
-	os.RemoveAll(dir)
+	_ = os.RemoveAll(dir) // fake cleanup; nothing to report
 	return nil
 }
 func (g *recGit) WorktreePrune(context.Context, string) error { g.pruned++; return nil }
@@ -69,8 +69,12 @@ func TestPrepareRollback(t *testing.T) {
 	j := testJob()
 	// Block the log dir so the failure comes after home creation.
 	logDir, _ := w.LogDir(j.Repo, j.Issue)
-	os.MkdirAll(filepath.Dir(logDir), 0o755)
-	os.WriteFile(logDir, []byte("file"), 0o644)
+	if err := os.MkdirAll(filepath.Dir(logDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(logDir, []byte("file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.Prepare(context.Background(), j); err == nil {
 		t.Fatal("want error")
 	}
@@ -103,5 +107,24 @@ func TestRemoveForeignRepoMakesNoGitCall(t *testing.T) {
 	}
 	if _, err := os.Lstat(h.Worktree); !os.IsNotExist(err) {
 		t.Error("worktree remains")
+	}
+}
+
+// Discard ignores log files that are already gone.
+func TestDiscardMissingLogs(t *testing.T) {
+	w, err := New(Options{Root: t.TempDir(), Git: &recGit{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	h, err := w.Prepare(ctx, testJob())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(h.LogPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Discard(ctx, h); err != nil {
+		t.Fatalf("Discard with a missing log = %v, want nil", err)
 	}
 }

@@ -31,11 +31,12 @@ func ChmodWritable(root string) {
 	}
 	if !st.IsDir() {
 		if st.Mode().IsRegular() {
-			os.Chmod(root, st.Mode().Perm()|0o200)
+			// best effort; RemoveAll reports the real failure
+			_ = os.Chmod(root, st.Mode().Perm()|0o200)
 		}
 		return
 	}
-	os.Chmod(root, st.Mode().Perm()|0o700)
+	_ = os.Chmod(root, st.Mode().Perm()|0o700) // best effort; RemoveAll reports the real failure
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
