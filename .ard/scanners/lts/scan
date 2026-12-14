@@ -13,9 +13,80 @@
 #   - stderr is the job log: tool versions, one line per skipped reference,
 #     final count.
 #
-# Tools (pinned in ./Dockerfile): jq, curl, and yq only when a Chart.yaml
-# exists. Network: https://endoflife.date/api/v1/products/<slug>, slugs from
-# products.json only. Exit codes: 0 success, 1 failure, 2 a required tool is
+# It also reports outdated direct dependencies per language (outdated.jq is
+# shared; gomod.jq parses Go): one finding per outdated direct Go module per
+# go.mod directory, fingerprint outdated:go:<dir>:<module>, severity low (go
+# list -u only reports same-major updates).
+#
+# JavaScript / TypeScript works the same way (npm.jq, npmlock.jq): outdated direct
+# dependencies of each package.json directory, severity medium when a newer major
+# exists, fingerprint outdated:npm:<dir>:<package>. npm, pnpm and yarn classic are
+# supported; yarn berry and bun are skipped with a stderr line.
+# Ruby: gemlock.jq reads each Gemfile.lock as text (the Gemfile is Ruby code and
+# is never evaluated; bundle is not used) and rubygems.jq compares the direct
+# gems with one rubygems.org latest.json answer per distinct gem; severity
+# medium on a new major. git/path gems are skipped with a stderr line.
+#
+# Python: pymanifest.jq reads requirements*.txt, pyproject.toml (PEP 621, Poetry,
+# PDM, uv) and Pipfile as data (TOML through yq; setup.py and build backends are
+# never run, nothing is installed), pylock.jq reads the lockfile next to it
+# (uv.lock, poetry.lock, pdm.lock, Pipfile.lock) and pypi.jq compares the direct
+# dependencies with one pypi.org JSON answer per distinct name, ignoring
+# pre-releases and yanked releases; without a lockfile or == pin the range's
+# lower bound is the current version and the finding body says so. A private
+# package index fails the run.
+#
+# Java / Kotlin: maven.jq reads each pom.xml and gradle.jq each Gradle version
+# catalog (gradle/libs.versions.toml) as data through yq, and literal coordinates
+# in build.gradle / build.gradle.kts by pattern (gradlescript.jq); mvn, gradle and gradlew never
+# run. mavenlatest.jq compares the direct dependencies with one Maven Central
+# maven-metadata.xml per distinct group:artifact, ignoring pre-releases;
+# severity medium on a new major, fingerprints outdated:maven:<dir>:<g:a> and
+# outdated:gradle:<dir>:<g:a>. Gradle scripts that are not literal are skipped
+# with a stderr line; a malformed pom or catalog, a registry failure (a 404
+# included) or bad metadata fails the run.
+#
+# Rust: cargodeps.jq reads each Cargo.toml (and the nearest Cargo.lock) as data
+# through yq; cargo never runs, so no build script executes. cargo.jq compares the
+# direct crates ([dependencies], [dev-dependencies], [build-dependencies], target
+# tables and [workspace.dependencies]) with one crates.io sparse index answer per
+# distinct crate, ignoring yanked and pre-release versions; severity medium on a
+# new major (0.x: a new minor), fingerprint outdated:cargo:<dir>:<crate>. path and
+# git dependencies are skipped with a stderr line; an alternate registry, a
+# registry failure (a 404 included) or a bad index answer fails the run.
+#
+# PHP: composer.jq reads `composer outdated --direct --locked --format=json
+# --no-plugins --no-scripts` for every composer.json that has a composer.lock beside
+# it (nothing is installed; Composer scripts and plugins never run, the caller's
+# environment is dropped, and custom `repositories` fail the run). Without a lock,
+# composer-packagist.jq compares the require / require-dev constraints with one
+# https://repo.packagist.org/p2/<vendor>/<name>.json answer per package (stable
+# releases only). Platform requirements (php, ext-*, lib-*) are skipped; severity
+# medium on a new major, fingerprint outdated:composer:<dir>:<vendor/name>.
+#
+# .NET: nuget.jq reads each *.csproj / *.fsproj / *.vbproj and Directory.Packages.props
+# (central package management; the props file is the manifest) as XML data through
+# yq; MSBuild, dotnet and restore never run, so no project code executes. nugetlatest.jq
+# compares the direct PackageReference / PackageVersion items with one NuGet
+# flat-container listing per distinct id, ignoring pre-releases; severity medium on
+# a new major, fingerprint outdated:nuget:<dir>:<package>. Ids are whitelisted before
+# they reach a URL; $(Property), floating and open-bounded versions are skipped with
+# a stderr line; a 404 (private or unknown package), a registry failure or bad
+# XML / JSON fails the run.
+#
+# Tools (pinned in ./Dockerfile): jq, curl, composer with php only when a composer.json has a composer.lock beside it, yq only when a Chart.yaml, pyproject.toml, Pipfile, pom.xml, Cargo.toml, Gradle version catalog, .NET project file or Directory.Packages.props exists,
+# go (from the base image) only when a go.mod exists, and npm (with node), pnpm
+# or yarn only when a package.json needs them. Network:
+# https://endoflife.date/api/v1/products/<slug>, slugs from products.json
+# only; proxy.golang.org and sum.golang.org for `go list`; registry.npmjs.org for npm, pnpm and
+# yarn (no credentials, scripts off, caches in the temp dir);
+# https://rubygems.org/api/v1/versions/<gem>/latest.json for direct gems;
+# https://pypi.org/pypi/<name>/json for direct Python packages;
+# https://repo1.maven.org/maven2/<group>/<artifact>/maven-metadata.xml for direct
+# Java / Kotlin dependencies; https://index.crates.io/<path> for direct Rust crates;
+# https://repo.packagist.org/p2/<vendor>/<name>.json for direct PHP packages (and
+# whatever `composer outdated` contacts through Packagist);
+# https://api.nuget.org/v3-flatcontainer/<id>/index.json for direct .NET packages. Exit codes: 0 success, 1 failure, 2 a required tool is
 # missing. LTS_TODAY=YYYY-MM-DD overrides today's date (for tests).
 set -eu
 
@@ -40,13 +111,34 @@ esac
 # 1. Manifests. Symlinks are not followed.
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
   -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
-  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \) -print > "$tmp/files.raw" \
+  -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
+  -o -name Gemfile -o -name Gemfile.lock \
+  -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \
+  -o -name Cargo.toml -o -name composer.json -o -name '*.csproj' -o -name '*.fsproj' -o -name '*.vbproj' -o -name Directory.Packages.props -o -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name libs.versions.toml \) -print > "$tmp/files.raw" \
   || die "find failed"
-LC_ALL=C sort "$tmp/files.raw" > "$tmp/files.txt"
+# libs.versions.toml only counts as a Gradle version catalog inside a gradle/ directory.
+grep -v '/libs\.versions\.toml$' "$tmp/files.raw" > "$tmp/files.filtered" || true
+grep '/gradle/libs\.versions\.toml$' "$tmp/files.raw" >> "$tmp/files.filtered" || true
+LC_ALL=C sort "$tmp/files.filtered" > "$tmp/files.txt"
 
 need jq
 need curl
-if grep -q '/Chart\.yaml$' "$tmp/files.txt"; then need yq; fi
+if grep -Eq '/(Chart\.yaml|pyproject\.toml|Pipfile|pom\.xml|libs\.versions\.toml|Cargo\.toml)$|\.(cs|fs|vb)proj$|/Directory\.Packages\.props$' "$tmp/files.txt"; then need yq; fi
+if grep -q '/go\.mod$' "$tmp/files.txt"; then
+  need go
+  echo "lts: $(go version 2>&1 | head -n 1)" >&2
+fi
+if grep -q '/composer\.json$' "$tmp/files.txt"; then
+  while IFS= read -r f; do
+    case $f in */composer.json) ;; *) continue ;; esac
+    if [ -f "${f%composer.json}composer.lock" ] && [ ! -L "${f%composer.json}composer.lock" ]; then
+      need composer
+      need php
+      echo "lts: $(composer --version --no-ansi 2>&1 | head -n 1)" >&2
+      break
+    fi
+  done < "$tmp/files.txt"
+fi
 echo "lts: $(jq --version 2>&1 | head -n 1)" >&2
 
 # 2. inputs.jsonl, one record per manifest.
@@ -65,6 +157,10 @@ while IFS= read -r f; do
           '{kind: "helmvalues", path: $path, json: $j[0]}' >> "$tmp/inputs.jsonl" || die "cannot read $vals"
       fi
       continue ;;
+    Gemfile) continue ;;
+    Gemfile.lock) continue ;;
+    Pipfile|pyproject.toml|requirements*.txt) continue ;;
+    pom.xml|build.gradle|build.gradle.kts|libs.versions.toml|Cargo.toml|composer.json) continue ;;
     *) kind=dockerfile ;;
   esac
   jq -c -R -s --arg kind "$kind" --arg path "$p" '{kind: $kind, path: $path, text: .}' "$p" \
@@ -101,6 +197,499 @@ jq -c -n --arg today "$today" --slurpfile refs "$tmp/refs.jsonl" --slurpfile api
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/eol.jsonl" >&2 || die "split failed"
 jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/refs.jsonl" >&2 || die "split failed"
 jq -c 'select(.fingerprint != null)' "$tmp/eol.jsonl" > "$tmp/out.jsonl" || die "split failed"
+
+# 6. Outdated direct Go modules, one `go list` per go.mod directory. go list
+# runs no project code. The caller's GOFLAGS, GOPRIVATE and GONOSUMDB are
+# replaced so a repository cannot steer the tool or skip the checksum database;
+# caches live in the temp dir; GOTOOLCHAIN=local forbids toolchain downloads.
+# A read-only worktree is fine: go.mod is only read when go list does not need
+# to update it, otherwise the run fails closed.
+: > "$tmp/deps.jsonl"
+n=0
+while IFS= read -r f; do
+  case $f in */go.mod) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  n=$((n + 1))
+  ( cd "$d" && env -u GOPRIVATE -u GONOSUMDB -u GONOSUMCHECK -u GOINSECURE -u GOFLAGS \
+      GOFLAGS=-mod=mod GOMODCACHE="$tmp/gomod" GOCACHE="$tmp/gocache" GOTOOLCHAIN=local \
+      GOPROXY="${GOPROXY:-https://proxy.golang.org}" GOSUMDB=sum.golang.org \
+      go list -u -m -json all > "$tmp/golist.$n" 2> "$tmp/golist.err" ) \
+    || die "go list failed in $d: $(head -n 1 "$tmp/golist.err" | cut -c1-300)"
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile gl "$tmp/golist.$n" -f "$dir/gomod.jq" >> "$tmp/deps.jsonl" \
+    || die "cannot parse go list output for $p"
+done < "$tmp/files.txt"
+# 7. Outdated direct JavaScript / TypeScript dependencies, per package.json
+# directory (each workspace member is its own manifest). The package manager
+# comes from the nearest lockfile in the directory or an ancestor inside the
+# repository: package-lock.json / npm-shrinkwrap.json -> npm, pnpm-lock.yaml ->
+# pnpm, yarn.lock -> yarn classic. Yarn berry (.yarnrc.yml) and bun are skipped
+# with a stderr line, not a failure. Nothing is installed and no lifecycle
+# script runs: scripts are disabled, project .pnpmfile.cjs and .yarnrc (yarn-path)
+# are ignored, and corepack is unused. npm: `npm outdated` needs node_modules
+# to see the installed version, so the installed version is read from
+# package-lock.json and only registry metadata comes from `npm view`, run in an
+# empty directory so a project .npmrc is not read. Without any lockfile the
+# declared range is compared with the registry's latest. Tools exit 1 when
+# something is outdated: 0 or 1 with JSON on stdout is accepted, anything else
+# fails the run.
+jsenv() {
+  env -u NPM_TOKEN -u NODE_AUTH_TOKEN -u NPM_CONFIG_USERCONFIG \
+    HOME="$tmp/home" npm_config_cache="$tmp/npm-cache" npm_config_store_dir="$tmp/pnpm-store" \
+    YARN_CACHE_FOLDER="$tmp/yarn-cache" COREPACK_HOME="$tmp/corepack" \
+    npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false \
+    npm_config_update_notifier=false NO_UPDATE_NOTIFIER=1 \
+    npm_config_registry=https://registry.npmjs.org/ npm_config_userconfig="$tmp/npmrc.user" \
+    npm_config_globalconfig="$tmp/npmrc.global" npm_config_manage_package_manager_versions=false \
+    COREPACK_ENABLE_AUTO_PIN=0 CI=true "$@"
+}
+
+# jsrun <max exit> <label> <dir> <out> <cmd...>: run in <dir>, stdout to <out>.
+# Exit codes above <max exit>, and output that is not JSON, fail the run; exit 1
+# without any output does too.
+jsrun() {
+  maxrc=$1 label=$2 wd=$3 out=$4
+  shift 4
+  rc=0
+  ( cd "$wd" && jsenv "$@" > "$out" 2> "$tmp/js.err" ) || rc=$?
+  bad=0
+  [ "$rc" -le "$maxrc" ] || bad=1
+  [ "$rc" = 0 ] || [ -s "$out" ] || bad=1
+  [ ! -s "$out" ] || jq . "$out" >/dev/null 2>&1 || bad=1
+  if [ "$bad" = 1 ] && [ "${js404:-}" = 1 ] && grep -q E404 "$tmp/js.err" "$out" 2>/dev/null; then
+    echo "lts: skip $label: not found in the registry" >&2
+    return 1
+  fi
+  [ "$bad" = 0 ] || die "$label failed (exit $rc): $(head -n 1 "$tmp/js.err" | cut -c1-300)"
+}
+
+# jslock <dir>: sets lockdir and lockfile to the nearest lockfile, or returns 1.
+jslock() {
+  l=$1
+  while :; do
+    for lf in package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb; do
+      if [ -f "$l/$lf" ] && [ ! -L "$l/$lf" ]; then lockdir=$l lockfile=$lf; return 0; fi
+    done
+    [ "$l" != . ] || return 1
+    l=$(dirname -- "$l")
+  done
+}
+
+mkdir -p "$tmp/home" "$tmp/neutral"
+: > "$tmp/npmrc.user"
+: > "$tmp/npmrc.global"
+nj=0
+while IFS= read -r f; do
+  case $f in */package.json) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  nj=$((nj + 1))
+  jq -e 'type == "object"' "$p" >/dev/null 2>&1 || die "cannot parse $p"
+  if jslock "$d"; then
+    case $lockfile in
+      package-lock.json|npm-shrinkwrap.json) mgr=npm ;;
+      pnpm-lock.yaml) mgr=pnpm ;;
+      yarn.lock) mgr=yarn ;;
+      *) echo "lts: skip $p: bun is not supported" >&2; continue ;;
+    esac
+    if [ "$mgr" = yarn ] && [ -f "$lockdir/.yarnrc.yml" ]; then
+      echo "lts: skip $p: yarn berry is not supported" >&2
+      continue
+    fi
+  else
+    mgr=registry lockdir=. lockfile=
+  fi
+  out="$tmp/js.$nj.json"
+  case $mgr in
+    pnpm)
+      need pnpm
+      jsrun 1 "pnpm outdated in $d" "$d" "$out" pnpm outdated --format json --ignore-pnpmfile --registry https://registry.npmjs.org/ ;;
+    yarn)
+      need yarn
+      jsrun 1 "yarn outdated in $d" "$d" "$out" yarn --no-default-rc --ignore-scripts --registry https://registry.npmjs.org/ outdated --json ;;
+    npm|registry)
+      if [ "$mgr" = npm ]; then
+        if [ "$lockdir" = "$d" ]; then rel=; else rel=${d#"$lockdir"/}; [ "$d" != . ] || rel=; fi
+        lj=$lockdir/$lockfile lockless=false
+      else
+        rel= lj=/dev/null lockless=true
+      fi
+      jq -c -n --arg rel "$rel" --argjson lockless "$lockless" --slurpfile m "$p" --slurpfile l "$lj" \
+        -f "$dir/npmlock.jq" > "$tmp/js.$nj.want" || die "cannot read dependencies of $p"
+      : > "$tmp/js.$nj.rows"
+      if [ -s "$tmp/js.$nj.want" ]; then need npm; fi
+      while IFS= read -r row; do
+        name=$(printf '%s' "$row" | jq -r .name)
+        cur=$(printf '%s' "$row" | jq -r .current)
+        range=$(printf '%s' "$row" | jq -r .range)
+        # A package the registry does not know (private, unpublished) is skipped;
+        # every other failure still ends the scan.
+        js404=1
+        jsrun 0 "npm view $name" "$tmp/neutral" "$tmp/js.latest" npm view "$name" dist-tags.latest --json || { js404=; continue; }
+        jsrun 0 "npm view $name@$range" "$tmp/neutral" "$tmp/js.wanted" npm view "$name@$range" version --json || { js404=; continue; }
+        js404=
+        jq -c -n --arg name "$name" --arg cur "$cur" --slurpfile l "$tmp/js.latest" --slurpfile w "$tmp/js.wanted" \
+          '{name: $name, current: $cur, latest: ($l[0] // ""), wanted: (($w[0] // "") | if type == "array" then (last // "") else . end)}' \
+          >> "$tmp/js.$nj.rows" || die "unexpected npm view output for $name"
+      done < "$tmp/js.$nj.want"
+      jq -s 'map({(.name): {current, wanted, latest}}) | add // {}' "$tmp/js.$nj.rows" > "$out" \
+        || die "cannot combine registry data for $p"
+      ;;
+  esac
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile o "$out" --slurpfile m "$p" -f "$dir/npm.jq" >> "$tmp/deps.jsonl" \
+    || die "cannot parse outdated output for $p"
+done < "$tmp/files.txt"
+
+# 8. Outdated direct gems. Gemfile.lock is parsed as text; no Gemfile is read.
+# One rubygems.org request per distinct direct gem; any failure fails the run.
+: > "$tmp/gems.jsonl"
+while IFS= read -r f; do
+  case $f in */Gemfile.lock) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  jq -c -n --arg dir "$d" --arg path "$p" --rawfile text "$p" -f "$dir/gemlock.jq" >> "$tmp/gemlock.jsonl" \
+    || die "cannot parse $p"
+done < "$tmp/files.txt"
+while IFS= read -r f; do
+  case $f in */Gemfile) ;; *) continue ;; esac
+  [ -f "$f.lock" ] || echo "lts: ${f#./}: no Gemfile.lock, skipped" >&2
+done < "$tmp/files.txt"
+if [ -f "$tmp/gemlock.jsonl" ]; then
+  jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/gemlock.jsonl" >&2 || die "split failed"
+  jq -c 'select(.skip == null)' "$tmp/gemlock.jsonl" > "$tmp/gems.jsonl" || die "split failed"
+fi
+mkdir "$tmp/rubygems"
+jq -r '.package' "$tmp/gems.jsonl" | LC_ALL=C sort -u > "$tmp/gemnames.txt"
+echo '{}' > "$tmp/latest.json"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|.*|*[!A-Za-z0-9._-]*) die "invalid gem name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid gem name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 1M \
+    -A ard-lts-scanner -o "$tmp/rubygems/$g.json" -w '%{http_code}' \
+    "https://rubygems.org/api/v1/versions/$g/latest.json") || die "request for gem $g failed"
+  [ "$code" = 200 ] || die "rubygems.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/rubygems/$g.json" >> "$tmp/latest.lines" \
+    || die "rubygems.org response for $g is not JSON"
+done < "$tmp/gemnames.txt"
+if [ -f "$tmp/latest.lines" ]; then
+  jq -s 'add' "$tmp/latest.lines" > "$tmp/latest.json" || die "cannot merge rubygems.org responses"
+fi
+jq -c -n --slurpfile gems "$tmp/gems.jsonl" --slurpfile latest "$tmp/latest.json" -f "$dir/rubygems.jq" >> "$tmp/deps.jsonl" \
+  || die "cannot evaluate outdated gems"
+
+# 9. Outdated direct Python dependencies. Manifests are read as data (TOML via
+# yq, requirements as text); no pip, setup.py or build backend runs. The lock
+# next to a pyproject.toml (uv.lock, poetry.lock, pdm.lock) or Pipfile
+# (Pipfile.lock) supplies the current version; it is only consulted for names
+# the manifest declares. One pypi.org request per distinct normalised name; any
+# failure fails the run.
+: > "$tmp/py.jsonl"
+pn=0
+while IFS= read -r f; do
+  case ${f##*/} in
+    requirements*.txt) kind=requirements ;;
+    pyproject.toml) kind=pyproject ;;
+    Pipfile) kind=pipfile ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  pn=$((pn + 1))
+  if [ "$kind" = requirements ]; then
+    jq -c -R -s --arg dir "$d" --arg path "$p" '{kind: "requirements", dir: $dir, path: $path, text: .}' "$p" \
+      > "$tmp/py.in" || die "cannot read $p"
+  else
+    yq -p toml -o json '.' "$p" > "$tmp/py.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    jq -c --arg kind "$kind" --arg dir "$d" --arg path "$p" '{kind: $kind, dir: $dir, path: $path, json: .}' "$tmp/py.json" \
+      > "$tmp/py.in" || die "cannot read $p"
+  fi
+  jq -c -n --slurpfile in "$tmp/py.in" -f "$dir/pymanifest.jq" > "$tmp/py.$pn.deps" 2> "$tmp/py.err" \
+    || die "cannot read dependencies of $p: $(head -n 1 "$tmp/py.err" | cut -c1-300)"
+  lk= lkind=
+  if [ "$kind" = pyproject ]; then
+    for l in uv.lock poetry.lock pdm.lock; do
+      if [ -f "$d/$l" ] && [ ! -L "$d/$l" ]; then lk=$d/$l lkind=toml; break; fi
+    done
+  elif [ "$kind" = pipfile ] && [ -f "$d/Pipfile.lock" ] && [ ! -L "$d/Pipfile.lock" ]; then
+    lk=$d/Pipfile.lock lkind=pipfile
+  fi
+  if [ -z "$lk" ]; then
+    echo '{}' > "$tmp/py.lock.json"
+  else
+    if [ "$lkind" = toml ]; then
+      yq -p toml -o json '.' "$lk" > "$tmp/py.lock.raw" 2> "$tmp/yq.err" || die "cannot parse $lk: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+    else
+      cp "$lk" "$tmp/py.lock.raw" || die "cannot read $lk"
+    fi
+    jq -c -n --arg kind "$lkind" --slurpfile in "$tmp/py.lock.raw" -f "$dir/pylock.jq" > "$tmp/py.lock.json" \
+      || die "cannot parse $lk"
+  fi
+  jq -c --slurpfile lock "$tmp/py.lock.json" \
+    'if .skip != null then . else . + {locked: ($lock[0][.package] // null)} end' "$tmp/py.$pn.deps" >> "$tmp/py.jsonl" \
+    || die "cannot combine $p with its lockfile"
+done < "$tmp/files.txt"
+mkdir "$tmp/pypi"
+jq -r 'select(.skip == null) | .package' "$tmp/py.jsonl" | LC_ALL=C sort -u > "$tmp/pynames.txt"
+echo '{}' > "$tmp/pypi.json"
+: > "$tmp/pypi.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|*-|*[!a-z0-9-]*) die "invalid Python package name \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid Python package name \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/pypi/$g.json" -w '%{http_code}' \
+    "https://pypi.org/pypi/$g/json") || die "request for Python package $g failed"
+  [ "$code" = 200 ] || die "pypi.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): {releases: (.releases | map_values([.[] | {yanked: (.yanked == true)}]))}}' "$tmp/pypi/$g.json" >> "$tmp/pypi.lines" \
+    || die "pypi.org response for $g is not valid"
+  rm -f "$tmp/pypi/$g.json"
+done < "$tmp/pynames.txt"
+if [ -s "$tmp/pypi.lines" ]; then
+  jq -s 'add' "$tmp/pypi.lines" > "$tmp/pypi.json" || die "cannot merge pypi.org responses"
+fi
+jq -c -n --slurpfile deps "$tmp/py.jsonl" --slurpfile pypi "$tmp/pypi.json" -f "$dir/pypi.jq" > "$tmp/py.out" \
+  || die "cannot evaluate outdated Python packages"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/py.out" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/py.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 10. Outdated direct Java / Kotlin dependencies. pom.xml (XML) and the Gradle
+# version catalog gradle/libs.versions.toml (TOML) are read as data through yq;
+# build.gradle and build.gradle.kts are scanned for literal coordinates only.
+# mvn, gradle and gradlew never run, so no plugin or build script executes. A
+# malformed pom or catalog fails the run (it could hide dependencies); a Gradle
+# script that cannot be understood is skipped with a stderr line. Only Maven
+# Central is queried, one maven-metadata.xml per distinct group:artifact; any
+# failure, including a 404 (private artifact), fails the run.
+: > "$tmp/jv.jsonl"
+jn=0
+while IFS= read -r f; do
+  case ${f##*/} in
+    pom.xml) jkind=pom ;;
+    libs.versions.toml) jkind=catalog ;;
+    build.gradle|build.gradle.kts) jkind=script ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  jn=$((jn + 1))
+  case $jkind in
+    pom)
+      eco=maven
+      yq -p xml -o json '.' "$p" > "$tmp/jv.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      jq -c -n --arg dir "$d" --arg path "$p" --slurpfile in "$tmp/jv.json" -f "$dir/maven.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err" \
+        || die "cannot read dependencies of $p: $(head -n 1 "$tmp/jv.err" | cut -c1-300)" ;;
+    catalog)
+      eco=gradle
+      d=$(dirname -- "$d")
+      yq -p toml -o json '.' "$p" > "$tmp/jv.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      jq -c -n --arg dir "$d" --arg path "$p" --slurpfile in "$tmp/jv.json" -f "$dir/gradle.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err" \
+        || die "cannot read dependencies of $p: $(head -n 1 "$tmp/jv.err" | cut -c1-300)" ;;
+    script)
+      eco=gradle
+      if ! jq -c -n --arg dir "$d" --arg path "$p" --rawfile text "$p" -f "$dir/gradlescript.jq" > "$tmp/jv.$jn" 2> "$tmp/jv.err"; then
+        echo "lts: $p: Gradle script not parsed" >&2
+        continue
+      fi ;;
+  esac
+  jq -c --arg eco "$eco" 'if .skip != null then . else .ecosystem = $eco end' "$tmp/jv.$jn" >> "$tmp/jv.jsonl" \
+    || die "cannot read dependencies of $p"
+done < "$tmp/files.txt"
+mkdir "$tmp/maven"
+jq -r 'select(.skip == null) | .package' "$tmp/jv.jsonl" | LC_ALL=C sort -u > "$tmp/mvnames.txt"
+echo '{}' > "$tmp/maven.json"
+: > "$tmp/maven.lines"
+while IFS= read -r g; do
+  grp=${g%%:*} art=${g#*:}
+  for part in "$grp" "$art"; do
+    case $part in
+      ""|.*|*.|-*|*..*|*[!A-Za-z0-9_.-]*) die "invalid Maven coordinate \"$g\"" ;;
+    esac
+    [ ${#part} -le 100 ] || die "invalid Maven coordinate \"$g\""
+  done
+  gpath=$(printf '%s' "$grp" | tr . /)
+  n=$(printf '%s' "$g" | cksum | cut -d' ' -f1)
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 60 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/maven/$n.xml" -w '%{http_code}' \
+    "https://repo1.maven.org/maven2/$gpath/$art/maven-metadata.xml") || die "request for Maven artifact $g failed"
+  [ "$code" = 200 ] || die "repo1.maven.org answered $code for $g"
+  yq -p xml -o json '.' "$tmp/maven/$n.xml" > "$tmp/maven/$n.json" 2> "$tmp/yq.err" \
+    || die "Maven Central metadata for $g is not valid XML: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/maven/$n.json" >> "$tmp/maven.lines" \
+    || die "Maven Central metadata for $g is not valid"
+  rm -f "$tmp/maven/$n.xml" "$tmp/maven/$n.json"
+done < "$tmp/mvnames.txt"
+if [ -s "$tmp/maven.lines" ]; then
+  jq -s 'add' "$tmp/maven.lines" > "$tmp/maven.json" || die "cannot merge Maven Central responses"
+fi
+jq -c -n --slurpfile deps "$tmp/jv.jsonl" --slurpfile meta "$tmp/maven.json" -f "$dir/mavenlatest.jq" > "$tmp/jv.out" \
+  || die "cannot evaluate outdated Java / Kotlin dependencies"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.out" >&2 || die "split failed"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/jv.jsonl" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/jv.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 11. Outdated direct Rust crates. Cargo.toml and the nearest Cargo.lock (the
+# manifest's directory or an ancestor; workspace members share the root's) are
+# read as data through yq; cargo never runs. One crates.io sparse index request
+# per distinct crate name; any failure, a 404 included, fails the run.
+: > "$tmp/cg.jsonl"
+cn=0
+while IFS= read -r f; do
+  case $f in */Cargo.toml) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  cn=$((cn + 1))
+  yq -p toml -o json '.' "$p" > "$tmp/cg.json" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+  echo '{}' > "$tmp/cg.lock.json"
+  l=$d
+  while :; do
+    if [ -f "$l/Cargo.lock" ] && [ ! -L "$l/Cargo.lock" ]; then
+      yq -p toml -o json '.' "$l/Cargo.lock" > "$tmp/cg.lock.json" 2> "$tmp/yq.err" \
+        || die "cannot parse $l/Cargo.lock: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+      break
+    fi
+    [ "$l" != . ] || break
+    l=$(dirname -- "$l")
+  done
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile m "$tmp/cg.json" --slurpfile lock "$tmp/cg.lock.json" \
+    -f "$dir/cargodeps.jq" >> "$tmp/cg.jsonl" 2> "$tmp/cg.err" \
+    || die "cannot read dependencies of $p: $(head -n 1 "$tmp/cg.err" | cut -c1-300)"
+done < "$tmp/files.txt"
+mkdir "$tmp/crates"
+jq -r 'select(.skip == null) | .package | ascii_downcase' "$tmp/cg.jsonl" | LC_ALL=C sort -u > "$tmp/cgnames.txt"
+echo '{}' > "$tmp/crates.json"
+: > "$tmp/crates.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|-*|*[!a-z0-9_-]*) die "invalid crate name \"$g\"" ;;
+  esac
+  [ ${#g} -le 64 ] || die "invalid crate name \"$g\""
+  case ${#g} in
+    1) ipath=1/$g ;;
+    2) ipath=2/$g ;;
+    3) ipath=3/$(printf '%s' "$g" | cut -c1)/$g ;;
+    *) ipath=$(printf '%s' "$g" | cut -c1-2)/$(printf '%s' "$g" | cut -c3-4)/$g ;;
+  esac
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/crates/$g" -w '%{http_code}' \
+    "https://index.crates.io/$ipath") || die "request for crate $g failed"
+  [ "$code" = 200 ] || die "index.crates.io answered $code for $g"
+  jq -c -s --arg g "$g" '{($g): .}' "$tmp/crates/$g" >> "$tmp/crates.lines" \
+    || die "index.crates.io response for $g is not JSON"
+  rm -f "$tmp/crates/$g"
+done < "$tmp/cgnames.txt"
+if [ -s "$tmp/crates.lines" ]; then
+  jq -s 'add' "$tmp/crates.lines" > "$tmp/crates.json" || die "cannot merge index.crates.io responses"
+fi
+jq -c -n --slurpfile deps "$tmp/cg.jsonl" --slurpfile idx "$tmp/crates.json" -f "$dir/cargo.jq" > "$tmp/cg.out" \
+  || die "cannot evaluate outdated Rust crates"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/cg.out" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/cg.out" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 12. Outdated direct PHP packages. With a composer.lock beside composer.json,
+# `composer outdated --locked` reads the two files (nothing is installed, no
+# script or plugin runs, the caller's COMPOSER_* variables are dropped). Without
+# one, the require / require-dev constraints are compared with Packagist's p2
+# metadata. Custom repositories and registry settings fail the run, so a
+# manifest cannot steer the scanner to another host.
+mkdir "$tmp/pk"
+: > "$tmp/cp.jsonl"
+cpn=0
+while IFS= read -r f; do
+  case $f in */composer.json) ;; *) continue ;; esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  cpn=$((cpn + 1))
+  jq -e 'type == "object"' "$p" > /dev/null 2>&1 || die "cannot parse $p"
+  jq -e '
+    (.repositories // []) as $r
+    | (if ($r | type) == "array" then $r | map(select(. != {"packagist.org": false} and . != {"packagist": false})) | length == 0
+       elif ($r | type) == "object" then ($r | to_entries | map(select(.value != false)) | length) == 0
+       else false end)
+    and (((.config // {}) | if type == "object" then keys else ["?"] end) | map(select(. == "secure-http" or . == "cafile" or . == "capath" or . == "github-protocols" or . == "gitlab-domains" or . == "github-domains" or . == "bearer" or . == "http-basic" or . == "gitlab-token" or . == "github-oauth" or . == "gitlab-oauth" or . == "bitbucket-oauth" or . == "custom-headers" or . == "?")) | length == 0)' \
+    "$p" > /dev/null 2>&1 || die "composer: $p declares custom repositories or registry settings (private registries are out of scope)"
+  if [ -f "$d/composer.lock" ] && [ ! -L "$d/composer.lock" ]; then
+    ( cd "$d" && env -u COMPOSER -u COMPOSER_AUTH -u COMPOSER_MIRROR_PATH_REPOS -u COMPOSER_HOME -u COMPOSER_CACHE_DIR -u COMPOSER_VENDOR_DIR \
+        COMPOSER_HOME="$tmp/composer-home" COMPOSER_CACHE_DIR="$tmp/composer-cache" COMPOSER_NO_INTERACTION=1 \
+        COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_DISABLE_XDEBUG_WARN=1 COMPOSER_NO_AUDIT=1 \
+        composer outdated --direct --locked --format=json --no-plugins --no-scripts --no-interaction --no-ansi \
+        > "$tmp/composer.$cpn" 2> "$tmp/composer.err" ) \
+      || die "composer outdated failed in $d: $(head -n 1 "$tmp/composer.err" | cut -c1-300)"
+    jq -c -n --arg dir "$d" --arg path "$p" --slurpfile co "$tmp/composer.$cpn" -f "$dir/composer.jq" \
+      >> "$tmp/cp.jsonl" 2> "$tmp/cp.err" \
+      || die "cannot read composer output for $p: $(head -n 1 "$tmp/cp.err" | cut -c1-300)"
+  else
+    jq -r '[(.require // {}), (.["require-dev"] // {})] | map(to_entries[]) | .[] | select(.key | test("^(php|hhvm|php-64bit|php-ipv6|php-zts|php-debug|composer-plugin-api|composer-runtime-api|composer)$|^(ext|lib)-") | not) | [.key, (.value | tostring)] | @tsv' \
+      "$p" > "$tmp/cp.reqs" 2> "$tmp/cp.err" || die "cannot read requirements of $p: $(head -n 1 "$tmp/cp.err" | cut -c1-300)"
+    [ "$(wc -l < "$tmp/cp.reqs" | tr -d ' ')" -le 200 ] || die "composer: $p has more than 200 requirements"
+    while IFS="$(printf '\t')" read -r name constraint; do
+      [ -n "$name" ] || continue
+      printf '%s' "$name" | grep -Eq '^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9]([_.-]?[a-z0-9]+)*$' || die "invalid Composer package name in $p"
+      [ ${#name} -le 150 ] || die "invalid Composer package name in $p"
+      n=$(printf '%s' "$p $name" | cksum | cut -d' ' -f1)
+      code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 10M \
+        -A ard-lts-scanner -o "$tmp/pk/$n.json" -w '%{http_code}' \
+        "https://repo.packagist.org/p2/$name.json") || die "request for Composer package $name failed"
+      [ "$code" = 200 ] || die "repo.packagist.org answered $code for $name"
+      jq -c -n --arg dir "$d" --arg path "$p" --arg name "$name" --arg constraint "$constraint" \
+        --slurpfile pk "$tmp/pk/$n.json" -f "$dir/composer-packagist.jq" >> "$tmp/cp.jsonl" 2> "$tmp/cp.err" \
+        || die "cannot evaluate Packagist data for $name: $(head -n 1 "$tmp/cp.err" | cut -c1-300)"
+      rm -f "$tmp/pk/$n.json"
+    done < "$tmp/cp.reqs"
+  fi
+done < "$tmp/files.txt"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/cp.jsonl" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/cp.jsonl" >> "$tmp/deps.jsonl" || die "split failed"
+
+# 13. Outdated direct .NET packages. Project files and Directory.Packages.props are
+# parsed as XML data through yq (no MSBuild, no restore, no project code). One
+# NuGet flat-container request per distinct lowercase id; any failure, a 404
+# included, fails the run.
+: > "$tmp/nu.jsonl"
+nun=0
+while IFS= read -r f; do
+  case $f in
+    *.csproj|*.fsproj|*.vbproj|*/Directory.Packages.props) ;;
+    *) continue ;;
+  esac
+  p=${f#./}
+  d=$(dirname -- "$p")
+  nun=$((nun + 1))
+  yq -p=xml -o=json '.' "$p" > "$tmp/nuget.$nun" 2> "$tmp/yq.err" || die "cannot parse $p: $(head -n 1 "$tmp/yq.err" | cut -c1-300)"
+  jq -c -n --arg dir "$d" --arg path "$p" --slurpfile x "$tmp/nuget.$nun" -f "$dir/nuget.jq" \
+    >> "$tmp/nu.jsonl" 2> "$tmp/nu.err" || die "cannot read dependencies of $p: $(head -n 1 "$tmp/nu.err" | cut -c1-300)"
+  rm -f "$tmp/nuget.$nun"
+done < "$tmp/files.txt"
+jq -r 'select(.skip != null) | "lts: " + .skip' "$tmp/nu.jsonl" >&2 || die "split failed"
+jq -c 'select(.skip == null)' "$tmp/nu.jsonl" > "$tmp/nu.recs" || die "split failed"
+mkdir "$tmp/nuget"
+jq -r '.package | ascii_downcase' "$tmp/nu.recs" | LC_ALL=C sort -u > "$tmp/nunames.txt"
+[ "$(wc -l < "$tmp/nunames.txt" | tr -d ' ')" -le 200 ] || die "more than 200 distinct NuGet packages"
+echo '{}' > "$tmp/nuget.json"
+: > "$tmp/nuget.lines"
+while IFS= read -r g; do
+  case $g in
+    ""|*[!a-z0-9._-]*) die "invalid NuGet package id \"$g\"" ;;
+  esac
+  [ ${#g} -le 100 ] || die "invalid NuGet package id \"$g\""
+  code=$(curl --proto =https --tlsv1.2 -sS --max-time 30 --retry 2 --max-filesize 10M \
+    -A ard-lts-scanner -o "$tmp/nuget/$g.json" -w '%{http_code}' \
+    "https://api.nuget.org/v3-flatcontainer/$g/index.json") || die "request for NuGet package $g failed"
+  [ "$code" = 200 ] || die "api.nuget.org answered $code for $g"
+  jq -c --arg g "$g" '{($g): .}' "$tmp/nuget/$g.json" >> "$tmp/nuget.lines" \
+    || die "api.nuget.org response for $g is not JSON"
+  rm -f "$tmp/nuget/$g.json"
+done < "$tmp/nunames.txt"
+if [ -s "$tmp/nuget.lines" ]; then
+  jq -s 'add' "$tmp/nuget.lines" > "$tmp/nuget.json" || die "cannot merge api.nuget.org responses"
+fi
+jq -c -n --slurpfile recs "$tmp/nu.recs" --slurpfile idx "$tmp/nuget.json" -f "$dir/nugetlatest.jq" >> "$tmp/deps.jsonl" \
+  2> "$tmp/nu.err" || die "cannot evaluate outdated .NET packages: $(head -n 1 "$tmp/nu.err" | cut -c1-300)"
+
+jq -c -n --slurpfile deps "$tmp/deps.jsonl" -f "$dir/outdated.jq" >> "$tmp/out.jsonl" \
+  || die "cannot evaluate outdated dependencies"
 
 echo "lts: $(wc -l < "$tmp/out.jsonl" | tr -d ' ') finding(s)" >&2
 cat "$tmp/out.jsonl"
