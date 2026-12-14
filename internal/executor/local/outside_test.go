@@ -19,12 +19,12 @@ func shCmd(script string) executor.Command {
 }
 
 func TestIsJobEntry(t *testing.T) {
-	for _, n := range []string{ulidA, ulidA + ".home", ulidA + "t1", ulidA + "f12", "lanes"} {
+	for _, n := range []string{ulidA, ulidA + ".home", ulidA + "t1", ulidA + "f12", ulidA + "t1.home", ulidA + "f12.home", "lanes"} {
 		if !isJobEntry(n) {
 			t.Errorf("%q should be a job entry", n)
 		}
 	}
-	for _, n := range []string{"", ".ard", "foo", ulidA + "x", ulidA + "t", ulidA + "t1x", ulidA + ".homes", "lanes2"} {
+	for _, n := range []string{"", ".ard", "foo", ulidA + "x", ulidA + "t", ulidA + "t1x", ulidA + ".homes", ulidA + "t.home", ulidA + "t1x.home", ulidA + "t1.home.home", ulidA + ".home.home", "lanes2"} {
 		if isJobEntry(n) {
 			t.Errorf("%q should not be a job entry", n)
 		}
