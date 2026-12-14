@@ -29,7 +29,7 @@ A second `ard serve` for the same repository exits with an error naming the hold
 
 ## Low disk
 
-When free space on `~/.ard` (and on the clone, except with the Kubernetes executor) falls below 2 GiB, ard stops starting jobs. It starts again once free space is back above 3 GiB. Running jobs continue. ard posts one status-issue comment when the pause begins and one when it ends. This is separate from the kill switch.
+When free space on `~/.ard` (and on the clone, except with the [Kubernetes executor](kubernetes.md)) falls below 2 GiB, ard stops starting jobs. It starts again once free space is back above 3 GiB. Running jobs continue. ard posts one status-issue comment when the pause begins and one when it ends. This is separate from the kill switch.
 
 ## Job slots
 
@@ -59,6 +59,7 @@ The Reaper runs every minute. It marks a job that died or ran over time `ard:exe
 | `controller_restart` | The job was orphaned across a restart |
 | `no_process` | The job never started or its process vanished |
 | `rate_limit` | The agent reported a transient API error; retried once automatically |
+| `evicted` | The Kubernetes Pod was evicted, deleted or never scheduled; retried once automatically (see [Running on Kubernetes](kubernetes.md)) |
 | `clone_failed` | Preparing the worktree failed at git or clone |
 | `usage_limit` | The agent's usage limit is exhausted |
 

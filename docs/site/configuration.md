@@ -9,8 +9,8 @@ Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `max_pods` | `3` | Job slots shared by all loops |
-| `executor` | `local` | Where jobs run: `local` or `k8s` |
-| `agent` | `claude` | The agent CLI adapter: `claude` or `kimi`. `kimi` runs only in a container, so a role that uses it needs its own Dockerfile or [`ARD_AGENT_IMAGE`](#environment-variables); it is not supported on executor `k8s` |
+| `executor` | `local` | Where jobs run: `local` or `k8s` ([Running on Kubernetes](kubernetes.md)) |
+| `agent` | `claude` | The agent CLI adapter: `claude` or `kimi`. `kimi` runs only in a container, so a role that uses it needs its own Dockerfile or [`ARD_AGENT_IMAGE`](#environment-variables); it is not supported on executor [`k8s`](kubernetes.md#not-supported-yet) |
 | `require_approval` | `true` | A worker starts only after a human adds `ard:approved` |
 | `budget_usd_per_day` | `50` | Daily dollar cap for the repository (local day in the display time zone) |
 | `tokens_per_day` | unset | Default daily token cap per role (`40M`, `1.5M`, `500k` or an integer). The cap is enforced when a job is claimed: a role is refused once its tokens used today reach the cap, or when the room left is less than its largest recorded job. Running jobs reserve nothing, and the count clears at local midnight in the display zone. A job that reports no tokens is not counted and is marked on the issue |
