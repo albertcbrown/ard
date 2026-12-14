@@ -87,3 +87,9 @@ func TestKnownLoopsMatchLoopNames(t *testing.T) {
 		t.Errorf("knownLoops = %v, want %v", knownLoops, want)
 	}
 }
+
+func TestServeLoopNamesMatchKnownLoops(t *testing.T) {
+	if !reflect.DeepEqual(cli.ServeLoopNames, knownLoops) {
+		t.Errorf("cli.ServeLoopNames = %v, want knownLoops %v", cli.ServeLoopNames, knownLoops)
+	}
+}

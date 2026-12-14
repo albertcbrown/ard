@@ -11,6 +11,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// ServeLoopNames lists the controller loops `ard serve --loops` accepts, in
+// registration order. internal/servecmd tests that it equals its knownLoops.
+var ServeLoopNames = []string{"scanners", "stale", "triage", "workers", "reviewers", "reviewfix", "merger", "prwatch", "janitor", "reaper", "budget", "limits", "digest", "approvals", "issues"}
+
 func newServe(app *App) *cobra.Command {
 	var opts ServeOpts
 	cmd := &cobra.Command{
@@ -64,9 +68,9 @@ func newServe(app *App) *cobra.Command {
 	f.StringVar(&k.RoleImageRepository, "k8s-role-image-repository", envStr("ARD_K8S_ROLE_IMAGE_REPOSITORY", ""), "executor k8s: registry path role images are pushed to (env ARD_K8S_ROLE_IMAGE_REPOSITORY)")
 	f.StringVar(&k.RoleImagePushSecret, "k8s-role-image-push-secret", envStr("ARD_K8S_ROLE_IMAGE_PUSH_SECRET", ""), "executor k8s: name of the registry push Secret in the build namespace (env ARD_K8S_ROLE_IMAGE_PUSH_SECRET)")
 	cmd.Flags().StringSliceVar(&opts.Loops, "loops", nil,
-		"run only these controller loops (comma-separated: scanners, stale, triage, workers, reviewers, reviewfix, merger, janitor, reaper); default every loop")
+		"run only these controller loops (comma-separated: "+strings.Join(ServeLoopNames, ", ")+"); default every loop")
 	var ui, noUI bool
-	f.BoolVar(&ui, "ui", false, "draw the read-only command center (default: only when stdin and stdout are a terminal)")
+	f.BoolVar(&ui, "ui", false, "draw the command center, where you can approve, hold, retry, pause and run jobs now (default: only when stdin and stdout are a terminal)")
 	f.BoolVar(&noUI, "no-ui", false, "never draw the command center; keep the plain log output")
 	cmd.MarkFlagsMutuallyExclusive("ui", "no-ui")
 	cmd.PreRunE = func(*cobra.Command, []string) error {
