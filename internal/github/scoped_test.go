@@ -56,11 +56,11 @@ func TestMintReadToken(t *testing.T) {
 				t.Errorf("body = %+v", body)
 			}
 			w.WriteHeader(http.StatusCreated)
-			fmt.Fprintf(w, `{"token":%q,"expires_at":"2030-01-01T00:00:00Z"}`, scopedSecretValue)
+			_, _ = fmt.Fprintf(w, `{"token":%q,"expires_at":"2030-01-01T00:00:00Z"}`, scopedSecretValue)
 		}},
 		{name: "422", repos: []Repo{{"o", "r"}}, requests: 1, wantErr: ErrNotInInstallation, handler: func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			fmt.Fprint(w, `{"message":"repo not accessible"}`)
+			_, _ = fmt.Fprint(w, `{"message":"repo not accessible"}`)
 		}},
 		{name: "other owner", repos: []Repo{{"x", "r"}}, requests: 0, wantErr: ErrNotInInstallation, handler: func(w http.ResponseWriter, r *http.Request) {}},
 		{name: "redirect", repos: []Repo{{"o", "r"}}, requests: 1, anyErr: true, handler: func(w http.ResponseWriter, r *http.Request) {

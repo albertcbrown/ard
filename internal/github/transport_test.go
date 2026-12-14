@@ -47,12 +47,12 @@ func status(code int, hdr ...string) func(http.ResponseWriter) {
 			w.Header().Set(hdr[i], hdr[i+1])
 		}
 		w.WriteHeader(code)
-		fmt.Fprint(w, `{"message":"m"}`)
+		_, _ = fmt.Fprint(w, `{"message":"m"}`)
 	}
 }
 
 func statusBody(code int, body string) func(http.ResponseWriter) {
-	return func(w http.ResponseWriter) { w.WriteHeader(code); fmt.Fprint(w, body) }
+	return func(w http.ResponseWriter) { w.WriteHeader(code); _, _ = fmt.Fprint(w, body) }
 }
 
 type rig struct {
@@ -181,7 +181,7 @@ func TestRetryTransport(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer resp.Body.Close()
+				defer func() { _ = resp.Body.Close() }()
 				if resp.StatusCode != tc.wantStatus {
 					t.Errorf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
 				}
@@ -210,7 +210,7 @@ func TestRetryTransportTransientAfterExhaustedServerErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
 	err = statusError(resp.StatusCode, b)
 	var he *HTTPError
@@ -238,7 +238,7 @@ func TestRetryTransportSearchSpacing(t *testing.T) {
 		t.Helper()
 		resp, err := r.do(t, ctx, "GET", "/search/issues", "")
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		return err
 	}
@@ -264,7 +264,7 @@ func TestRetryTransportSearchSpacing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("non-search request was throttled: %v", err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	})
 
 	t.Run("spacing", func(t *testing.T) {
@@ -305,7 +305,7 @@ func TestReadOnlyTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if hits != 1 {
 		t.Errorf("GET hits = %d", hits)
 	}
@@ -340,7 +340,7 @@ func TestTimeoutTransportRetriesSlowGET(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				resp.Body.Close()
+				_ = resp.Body.Close()
 			} else if err == nil {
 				t.Error("POST timeout: want error")
 			}
