@@ -15,6 +15,7 @@
 ║   a              approve the plan (needs an issue waiting for approval)                                              ║
 ║ Run                                                                                                                  ║
 ║   n              Next tick box only: wake the loop; scanner row: run it                                              ║
+║   [/]  Budget & limits box only: lower / raise today's spend cap by $10                                              ║
 ║ Other                                                                                                                ║
 ║   1-6 tab/shift+tab   switch view     c  config     p  pause / unpause                                               ║
 ║   +/-  job slots     r  redraw     q  quit     ctrl+c  stop now     ?  close                                         ║

@@ -284,6 +284,16 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if act == "run_now" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()
 	}
+	if (act == "budget_up" || act == "budget_down") && m.view == 1 {
+		if m.focus != boxLimits {
+			m.setToast("focus Budget & limits first")
+		} else if act == "budget_up" {
+			m.budgetKey(func() (string, error) { return m.ctl.BudgetUp() })
+		} else {
+			m.budgetKey(func() (string, error) { return m.ctl.BudgetDown() })
+		}
+		return m, nil
+	}
 	if act == "open" && m.view == 1 && m.focus == boxTick {
 		if cmd, ok := m.openScanner(); ok {
 			return m, cmd
@@ -519,6 +529,17 @@ func (m *Model) pauseKey() {
 		return
 	}
 	m.setToast("paused (pause file written)")
+}
+
+func (m *Model) budgetKey(f func() (string, error)) {
+	if m.ctl == nil {
+		return
+	}
+	msg, err := f()
+	if err != nil {
+		msg = "budget: " + err.Error()
+	}
+	m.setToast(msg)
 }
 
 func (m *Model) slotKey(f func() (string, error)) {

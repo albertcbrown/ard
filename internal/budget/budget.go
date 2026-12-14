@@ -34,6 +34,7 @@ type Gate struct {
 	cfg    func() *config.Resolved
 	now    func() time.Time
 	log    *slog.Logger
+	ovr    *Override // nil: no runtime override
 
 	mu     sync.Mutex
 	day    time.Time       // display-zone day start the logged map belongs to
@@ -50,6 +51,24 @@ func New(store SpendReader, cfg func() *config.Resolved, now func() time.Time, l
 		log = slog.Default()
 	}
 	return &Gate{store: store, cfg: cfg, now: now, log: log, logged: map[string]bool{}}
+}
+
+// SetOverride wires the runtime repo-cap override; nil removes it.
+func (g *Gate) SetOverride(o *Override) { g.ovr = o }
+
+func (g *Gate) repoCap(cfg *config.Resolved) float64 {
+	return g.ovr.Effective(cfg.BudgetUSDPerDay, g.now())
+}
+
+// EffectiveRepoCap returns the repo cap in force, the configured cap and
+// whether a runtime override is active. All zero without a config.
+func (g *Gate) EffectiveRepoCap() (eff, cfgCap float64, override bool) {
+	cfg := g.cfg()
+	if cfg == nil {
+		return 0, 0, false
+	}
+	eff, override = g.ovr.Active(cfg.BudgetUSDPerDay, g.now())
+	return eff, cfg.BudgetUSDPerDay, override
 }
 
 func kindOf(c pool.Class) (config.Kind, string, bool) {
@@ -88,8 +107,8 @@ func (g *Gate) Denied(c pool.Candidate) (bool, string) {
 		g.log.Error("budget.read_failed", "error", err)
 		return true, "budget: spend unreadable, failing closed"
 	}
-	if cfg.BudgetUSDPerDay > 0 && repo.USD >= cfg.BudgetUSDPerDay {
-		return true, g.capped(dayStart, "repo", "", repo, cfg.BudgetUSDPerDay)
+	if rc := g.repoCap(cfg); rc > 0 && repo.USD >= rc {
+		return true, g.capped(dayStart, "repo", "", repo, rc)
 	}
 	if limit, set := cfg.RoleBudgetUSDPerDay(role); set {
 		sp := per[state.RoleKey{Stage: stage, Role: c.Role}]
@@ -150,8 +169,8 @@ func (g *Gate) Capped(ctx context.Context) ([]Cap, time.Time, error) {
 		return nil, dayStart, err
 	}
 	var out []Cap
-	if cfg.BudgetUSDPerDay > 0 && repo.USD >= cfg.BudgetUSDPerDay {
-		out = append(out, Cap{Scope: "repo", Spent: repo, Limit: cfg.BudgetUSDPerDay})
+	if rc := g.repoCap(cfg); rc > 0 && repo.USD >= rc {
+		out = append(out, Cap{Scope: "repo", Spent: repo, Limit: rc})
 	}
 	stages := map[config.Kind]string{config.KindScanner: "scanner", config.KindTriage: "triage", config.KindWorker: "worker", config.KindReviewer: "review"}
 	for _, role := range cfg.Roles {

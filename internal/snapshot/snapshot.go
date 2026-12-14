@@ -285,14 +285,18 @@ func spendPeriod(period string, s state.Spend) SpendPeriod {
 
 // SpendView is spend for the session and today, against the daily caps.
 type SpendView struct {
-	RepoUSD  float64 // today; same as Today.USD
-	RepoCap  float64 // 0 when no config
-	Unpriced int     // today
-	Today    SpendPeriod
-	Session  SpendPeriod // since serve start; zero value when the start is unknown
-	Last24h  SpendPeriod // rolling, ending at TakenAt
-	Last7d   SpendPeriod
-	Last30d  SpendPeriod
+	RepoUSD float64 // today; same as Today.USD
+	RepoCap float64 // effective daily cap (override applied); 0 when no config
+	// RepoCapConfig is budget_usd_per_day from config; RepoCapOverride marks a
+	// runtime override (RepoCap then differs from RepoCapConfig).
+	RepoCapConfig   float64
+	RepoCapOverride bool
+	Unpriced        int // today
+	Today           SpendPeriod
+	Session         SpendPeriod // since serve start; zero value when the start is unknown
+	Last24h         SpendPeriod // rolling, ending at TakenAt
+	Last7d          SpendPeriod
+	Last30d         SpendPeriod
 	// Since30d is the time of the earliest recorded step when the data covers
 	// less than 30 days; zero when it covers 30 days or more, or there is none.
 	Since30d  time.Time
@@ -368,7 +372,10 @@ type Sources struct {
 	// so on) for Snapshot.Config; optional. It must not return secret values.
 	Info func() Config
 	// Override reports the runtime max_pods override, if any (optional).
-	Override  func() (int, bool)
+	Override func() (int, bool)
+	// BudgetCap reports the effective repo daily cap, the configured cap and
+	// whether a runtime override is active (optional).
+	BudgetCap func() (eff, cfgCap float64, override bool)
 	Ring      *Ring
 	Approvals QueueSource // may be nil
 	// Issues is the open-issues cache the loops' searches fill (optional).
@@ -508,6 +515,9 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		fail("spend", err)
 	} else {
 		snap.Spend = spendView(per, repo, cfg)
+		if t.s.BudgetCap != nil && cfg != nil {
+			snap.Spend.RepoCap, snap.Spend.RepoCapConfig, snap.Spend.RepoCapOverride = t.s.BudgetCap()
+		}
 		if !snap.SessionFrom.IsZero() {
 			sper, srepo, err := t.s.State.SpendSince(ctx, snap.SessionFrom)
 			if err != nil {
@@ -796,6 +806,7 @@ func spendView(per map[state.RoleKey]state.Spend, repo state.Spend, cfg *config.
 	v := SpendView{RepoUSD: repo.USD, Unpriced: repo.Unpriced, Today: spendPeriod(PeriodToday, repo)}
 	if cfg != nil {
 		v.RepoCap = cfg.BudgetUSDPerDay
+		v.RepoCapConfig = cfg.BudgetUSDPerDay
 	}
 	for k, s := range per {
 		v.Roles = append(v.Roles, RoleSpend{Stage: k.Stage, Role: k.Role, USD: s.USD, Today: spendPeriod(PeriodToday, s)})

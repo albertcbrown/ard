@@ -225,7 +225,9 @@ func (m Model) dashFooter() string {
 	keys := []string{kl("move_left") + "/" + kl("move_right") + " box", kl("move_down") + "/" + kl("move_up") + " move"}
 	runNow := false
 	switch m.focus {
-	case boxLimits, boxJobs:
+	case boxLimits:
+		keys = append(keys, kl("budget_down")+"/"+kl("budget_up")+" cap")
+	case boxJobs:
 		keys = append(keys, enter+": nothing here")
 	case boxTick:
 		scanner := false

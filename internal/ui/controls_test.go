@@ -14,14 +14,16 @@ import (
 )
 
 type fakeCtl struct {
-	pause, unpause, up, down int
-	err                      error
+	pause, unpause, up, down, bup, bdown int
+	err                                  error
 }
 
-func (f *fakeCtl) Pause() error              { f.pause++; return f.err }
-func (f *fakeCtl) Unpause() error            { f.unpause++; return f.err }
-func (f *fakeCtl) SlotUp() (string, error)   { f.up++; return "max_pods 4 (config 3)", f.err }
-func (f *fakeCtl) SlotDown() (string, error) { f.down++; return "max_pods 2", f.err }
+func (f *fakeCtl) Pause() error                { f.pause++; return f.err }
+func (f *fakeCtl) Unpause() error              { f.unpause++; return f.err }
+func (f *fakeCtl) SlotUp() (string, error)     { f.up++; return "max_pods 4 (config 3)", f.err }
+func (f *fakeCtl) BudgetUp() (string, error)   { f.bup++; return "daily cap $60 (config $50)", f.err }
+func (f *fakeCtl) BudgetDown() (string, error) { f.bdown++; return "daily cap $40 (config $50)", f.err }
+func (f *fakeCtl) SlotDown() (string, error)   { f.down++; return "max_pods 2", f.err }
 
 func pressKey(m Model, s string) Model {
 	r := []rune(s)
@@ -125,5 +127,37 @@ func TestHeaderOverrideDrainingAndHelp(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+}
+
+func TestBudgetKeysOnlyInLimitsBox(t *testing.T) {
+	f := &fakeCtl{}
+	m, _ := ctlModel(f)
+	m.view, m.focus = 1, boxIssues
+	m = pressKey(m, "]")
+	m = pressKey(m, "[")
+	if f.bup != 0 || f.bdown != 0 || !strings.Contains(m.toast, "Budget & limits") {
+		t.Fatalf("unfocused: up=%d down=%d toast=%q", f.bup, f.bdown, m.toast)
+	}
+	m.focus = boxLimits
+	m = pressKey(m, "]")
+	if f.bup != 1 || !strings.Contains(m.toast, "$60") {
+		t.Errorf("raise: up=%d toast=%q", f.bup, m.toast)
+	}
+	m = pressKey(m, "[")
+	if f.bdown != 1 || !strings.Contains(m.toast, "$40") {
+		t.Errorf("lower: down=%d toast=%q", f.bdown, m.toast)
+	}
+}
+
+func TestLimitsBoxMarksBudgetOverride(t *testing.T) {
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	s := snapshot.Snapshot{TakenAt: now}
+	s.Spend.Today = snapshot.SpendPeriod{Any: true, USD: 52.10}
+	s.Spend.RepoCap, s.Spend.RepoCapConfig, s.Spend.RepoCapOverride = 60, 50, true
+	m := model(200, 60, s)
+	m.view = 1
+	if out := ansi.Strip(Render(m)); !strings.Contains(out, "(override, config $50)") {
+		t.Errorf("override not marked:\n%s", out)
 	}
 }

@@ -303,3 +303,19 @@ func TestConfigHostArdCPURow(t *testing.T) {
 		t.Errorf("k8s shows row:\n%s", p)
 	}
 }
+
+func TestConfigBudgetRow(t *testing.T) {
+	snap := cfgSnap(false)
+	snap.Config.BudgetCapConfig, snap.Config.BudgetCap, snap.Config.BudgetOverride = 50, 60, true
+	m := model(160, 45, snap)
+	m.cfgScreen = true
+	if p := ansi.Strip(Render(m)); !strings.Contains(p, "budget_usd_per_day $50") || !strings.Contains(p, "override $60 (today only)") {
+		t.Errorf("override row missing:\n%s", p)
+	}
+	snap.Config.BudgetOverride = false
+	m = model(160, 45, snap)
+	m.cfgScreen = true
+	if p := ansi.Strip(Render(m)); !strings.Contains(p, "budget_usd_per_day $50") || strings.Contains(p, "today only") {
+		t.Errorf("plain row wrong:\n%s", p)
+	}
+}
