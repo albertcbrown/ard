@@ -169,7 +169,7 @@ func (a *AppAuth) discover(ctx context.Context, base http.RoundTripper) (int64, 
 	if err != nil {
 		return 0, fmt.Errorf("github: discover installation: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	switch resp.StatusCode {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
