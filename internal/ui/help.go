@@ -309,7 +309,7 @@ func masterDetailHelp() []helpSection {
 			"  Log tab:  {raw_log}  view           up/down  {paging}  scroll",
 			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
 			"            {wrap}  line wrap on/off      {full_screen}  full screen (esc leaves it)   left/right  scroll sideways (wrap off)",
-			"            {filter} filter by regex (tab: search)   {search} search (highlight only)   {match_next}/{match_prev}  next / previous match",
+			"            {filter} filter by regex (tab: search)   {search} search (highlight only)   {match_next}/{match_prev}  next / previous match   {mark}  mark the end of a live log",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  {needs_human:15}needs a person: toggle ard:needs-human (needs an issue)",
@@ -414,7 +414,7 @@ func scannerHelp() []helpSection {
 			"  up/down  {paging}   scroll the log (log only);  {scroll_top+}  top,  {scroll_bottom+}  bottom",
 			"  {autoscroll}   toggle autoscroll (log only); scrolling up turns it off",
 			"  {full_screen}   toggle full screen (log only; esc leaves it);  {wrap}   toggle line wrap (log only);  left/right  scroll sideways (wrap off)",
-			"  {filter}   filter the log by regex (tab: search);  {search}   search (highlight only);  {match_next}/{match_prev}   next / previous match",
+			"  {filter}   filter the log by regex (tab: search);  {search}   search (highlight only);  {match_next}/{match_prev}   next / previous match;  {mark}   mark the end of a live log",
 		}},
 		{Title: "Look", Rows: []string{
 			"  {open:15}read the selected run's log, read-only (needs a run)",
@@ -471,6 +471,7 @@ func jobPageHelp() []helpSection {
 			"  {follow:19}bottom of the file; resume autoscroll on a running job's live log",
 			"  {autoscroll:19}toggle autoscroll (a running job's live log)",
 			"  {wrap:19}toggle line wrap;  left/right  scroll sideways (wrap off)",
+			"  {mark:19}mark the end of a running job's live log",
 			"  {raw_log:19}cycle transcript / parsed / raw (live log)",
 			"  {toggle_prompt:19}collapse or expand the prompt at the top of the log",
 			"  esc                back: file to list, list to the issue detail",
