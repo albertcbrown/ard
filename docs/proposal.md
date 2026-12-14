@@ -517,7 +517,7 @@ overrides:                   # only what differs from convention
   scanners/trufflehog:      { every: 24h, max_open: 5, group_size: 1, autoclose: true, route: needs-human, timeout: 30m }
   scanners/trufflehog-history: { every: 7d, max_open: 5, group_size: 1, autoclose: false, route: needs-human, timeout: 60m }
   scanners/architecture:    { model: claude-sonnet-5-5, every: 3d, max_open: 3, group_size: 1, timeout: 20m, max_budget_usd: 2 }
-  scanners/lint:            { every: 24h, max_open: 3, group_size: 20, autoclose: true }
+  scanners/lint:            { every: 24h, max_open: 20, group_size: 20, autoclose: true }
   triage/lead:              { sidecar: vpe-specs, timeout: 15m, model: claude-opus-5-5 }
   triage/architect:         { sidecar: vpe-specs }
   triage/engineer:          { after: [architect, product-manager, designer, documentation-planner] }
