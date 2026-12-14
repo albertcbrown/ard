@@ -78,13 +78,13 @@ func TestRemapDashboardMove(t *testing.T) {
 }
 
 func TestRemapOpenCalm(t *testing.T) {
-	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"m"}}})
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"z"}}})
 	m.view = 5
 	if m = pressKey(m, "enter"); m.calmOpen {
 		t.Fatal("old key enter still opens")
 	}
-	if m = pressKey(m, "m"); !m.calmOpen {
-		t.Fatal("remapped key m does not open")
+	if m = pressKey(m, "z"); !m.calmOpen {
+		t.Fatal("remapped key z does not open")
 	}
 }
 

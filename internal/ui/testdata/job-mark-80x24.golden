@@ -1,0 +1,24 @@
+ard › o/r › #7 › job worker:engineer                                    esc back
+file log (read-only)                                                            
+┌─ .ard/7/logs/worker-engineer-20261210T040000.000Z.log ───────────────────────┐
+│ ▾ prompt                                                                     │
+│ Role prompt                                                                  │
+│ You are the engineer.                                                        │
+│ Be brief.                                                                    │
+│                                                                              │
+│ User message (partly rebuilt)                                                │
+│ You are the ard worker role "engineer" for issue #7.                         │
+│                                                                              │
+│ Input files (untrusted, names only)                                          │
+│   - .ard-input/7/issue.md                                                    │
+│   - .ard-input/7/comments.md                                                 │
+│                                                                              │
+│ Note: user message partly rebuilt                                            │
+│                                                                              │
+│  00:00:00  ▸ text      tail line 1                                           │
+│  00:00:00  ▸ text      tail line 2                                           │
+│  00:00:00  ▸ text      tail line 3                                           │
+│  ───────────────────────────────── mark ─────────────────────────────────    │
+│ live · parsed                      Autoscroll:On  FullScreen:Off  Wrap:Mixed │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back  pgup/pgdn scroll  s autoscroll  f full  v view  i prompt  ? all keys …

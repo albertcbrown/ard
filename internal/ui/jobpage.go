@@ -134,7 +134,7 @@ func (m *Model) openJob() tea.Cmd {
 	id := jl[m.jobSel()].JobID
 	m.jobPage, m.jobView, m.jobID = true, false, id
 	m.jobFile = 0
-	m.jobVP = logViewport{off: true}
+	m.jobVP, m.jobMarks = logViewport{off: true}, nil
 	m.jobFacts, m.jobFiles, m.jobErr, m.jobLoaded = nil, nil, "", false
 	m.jobLive, m.jobLog, m.jobLogMode = false, logHolder{}, modeTranscript
 	m.jobPrompt, m.jobPromptErr, m.jobPromptFor, m.jobPromptFolded = nil, "", "", false
@@ -178,6 +178,14 @@ func (m *Model) onFileLoaded(msg fileLoadedMsg) {
 func (m Model) jobKey(key string) (Model, tea.Cmd) {
 	if m.jobView {
 		if a := m.logAct(key); a != "" {
+			if a == "mark" {
+				var last uint64
+				if k := len(m.jobLog.entries); k > 0 {
+					last = m.jobLog.entries[k-1].Seq
+				}
+				m.markKey(&m.jobMarks, m.jobLive && m.jobIsLog(), last)
+				return m, nil
+			}
 			if m.wrapAct(a, &m.jobVP, m.jobMaxW) {
 				return m, nil
 			}
@@ -631,7 +639,7 @@ func (m Model) jobLinesKey(w int) string {
 		first, last = m.jobLog.entries[0].Seq, m.jobLog.entries[k-1].Seq
 	}
 	return fmt.Sprint("job|", "|", m.jobID, "|", w, "|", m.logPrefs.wrap, "|", m.hoffFor(m.jobVP), "|", m.jobLogMode, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
-		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", m.logFilter.cacheKey(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
+		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", m.logFilter.cacheKey(), "|", m.jobMarks.key(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 }
 
 func (m Model) jobBody() []string {
@@ -659,7 +667,8 @@ func (m Model) jobLogBody(w int) ([]string, []uint64) {
 	if one != nil {
 		return one, seqRange(1)
 	}
-	return renderLogMode(nil, 0, m.jobLog.entries, m.jobLogMode, m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP), m.ascii, m.logFilter)
+	lines, seqs := renderLogMode(nil, 0, m.jobLog.entries, m.jobLogMode, m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP), m.ascii, m.logFilter)
+	return insertMarks(lines, seqs, m.jobMarks, w, m.ascii)
 }
 
 // jobLogMarker is the state line of the log view.
@@ -684,7 +693,7 @@ func (m Model) openFile() (Model, tea.Cmd) {
 	m.jobView = true
 	m.jobText, m.jobTextErr, m.jobTextOK, m.jobTextLoaded = nil, "", false, false
 	m.jobLive, m.jobLog, m.jobLogErr, m.jobLogLoaded = false, logHolder{}, "", false
-	m.jobVP = logViewport{off: true}
+	m.jobVP, m.jobMarks = logViewport{off: true}, nil
 	m.logFilter.clear()
 	switch f.Label {
 	case "prompt":
@@ -702,7 +711,7 @@ func (m Model) openFile() (Model, tea.Cmd) {
 		cmds := []tea.Cmd{m.loadPrompt()}
 		if m.agentLog != nil && m.jobFacts != nil && m.jobFacts.Status == "running" {
 			m.jobLive = true
-			m.jobVP = logViewport{}
+			m.jobVP, m.jobMarks = logViewport{}, nil
 			cmds = append(cmds, m.jobAgentLogCmd())
 		} else {
 			cmds = append(cmds, m.jobFileCmd(f))
@@ -754,7 +763,7 @@ func (m *Model) jobLogSwitch(was bool) tea.Cmd {
 		return nil
 	}
 	m.jobLive, m.jobLog = false, logHolder{}
-	m.jobVP = logViewport{off: true}
+	m.jobVP, m.jobMarks = logViewport{off: true}, nil
 	m.jobLogState, m.jobLogNote, m.jobLogErr = "", "", ""
 	m.jobText, m.jobTextErr, m.jobTextOK, m.jobTextLoaded = nil, "", false, false
 	return m.jobFileCmd(m.jobFiles[m.jobFile])
@@ -786,4 +795,7 @@ func (m *Model) onJobAgentLog(msg jobAgentLogMsg) {
 		return
 	}
 	m.jobLog.mergeTail(msg.res.Entries, m.clock())
+	if len(m.jobLog.entries) > 0 {
+		m.jobMarks.prune(m.jobLog.entries[0].Seq)
+	}
 }
