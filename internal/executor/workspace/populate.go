@@ -47,7 +47,7 @@ func Populate(s PopulateSpec) (Populated, error) {
 		if err != nil {
 			return p, fmt.Errorf("open worktree: %w", err)
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }() // only checked writes go through r; a close error is not actionable
 		for _, f := range s.Inputs {
 			rel := filepath.FromSlash(f.Path)
 			if err := r.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
@@ -99,7 +99,7 @@ func scrub(wt string, paths []string) error {
 	if err != nil {
 		return fmt.Errorf("open worktree: %w", err)
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }() // only checked writes go through r; a close error is not actionable
 	for _, p := range paths {
 		rel := filepath.FromSlash(p)
 		parent, err := r.Lstat(filepath.Dir(rel))

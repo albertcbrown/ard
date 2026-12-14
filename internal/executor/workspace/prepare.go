@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -58,11 +59,16 @@ func (w *Workspace) Prepare(ctx context.Context, j executor.Job) (h executor.Han
 			if rerr := w.git.WorktreeRemove(context.WithoutCancel(ctx), j.RepoDir, wt, true); rerr != nil {
 				err = errors.Join(err, rerr)
 			}
-			RemoveAllWritable(wt)
-			w.git.WorktreePrune(context.WithoutCancel(ctx), j.RepoDir)
+			if rerr := RemoveAllWritable(wt); rerr != nil {
+				err = errors.Join(err, rerr)
+			}
+			// best-effort prune on the failure path
+			_ = w.git.WorktreePrune(context.WithoutCancel(ctx), j.RepoDir)
 		}
 		for _, p := range created {
-			RemoveAllWritable(p) // a sidecar tree under home is a-w
+			if rerr := RemoveAllWritable(p); rerr != nil { // a sidecar tree under home is a-w
+				err = errors.Join(err, rerr)
+			}
 		}
 		h = executor.Handle{}
 	}()
@@ -109,8 +115,10 @@ func (w *Workspace) Prepare(ctx context.Context, j executor.Job) (h executor.Han
 		if f, err = os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
 			return h, fmt.Errorf("create log %s: %w", p, err)
 		}
-		f.Close()
 		created = append(created, p)
+		if err = f.Close(); err != nil {
+			return h, fmt.Errorf("close log %s: %w", p, err)
+		}
 	}
 	if h.SidecarDir != "" { // #28: read-only in both modes; Docker also mounts :ro
 		if err = ChmodReadOnly(h.SidecarDir); err != nil {
@@ -126,7 +134,9 @@ func (w *Workspace) Discard(ctx context.Context, h executor.Handle) error {
 	err := w.Remove(ctx, h)
 	for _, p := range []string{h.LogPath, h.StdoutPath} {
 		if p != "" {
-			os.Remove(p)
+			if rerr := os.Remove(p); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+				err = errors.Join(err, rerr)
+			}
 		}
 	}
 	return err
