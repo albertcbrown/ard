@@ -51,6 +51,8 @@ func newAgentLogSource(store jobStore, committed committedLogs) *agentLogSource 
 	}}
 }
 
+// AgentLog serves two callers: the Log tab and the job page, which tails a
+// running job live through it.
 func (s *agentLogSource) AgentLog(ctx context.Context, jobID string) (ui.AgentLogResult, error) {
 	j, err := s.store.Job(ctx, jobID)
 	if err != nil {
