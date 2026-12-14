@@ -96,7 +96,9 @@ func TestRedactorPII(t *testing.T) {
 	tok := "gh" + "s_" + randStr(21, 36)
 	in := "token " + tok + " mail bob@corp.test ip 10.9.8.7 bot noreply@github.com\n"
 	sec := NewSecrets()
-	sec.Add("tok", tok)
+	if err := sec.Add("tok", tok); err != nil {
+		t.Fatal(err)
+	}
 	for _, withPII := range []bool{true, false} {
 		r, err := New(sec, Options{PII: map[bool]*PII{true: DefaultPII()}[withPII]})
 		if err != nil {
@@ -104,7 +106,9 @@ func TestRedactorPII(t *testing.T) {
 		}
 		dir := t.TempDir()
 		src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
-		os.WriteFile(src, []byte(in), 0o600)
+		if err := os.WriteFile(src, []byte(in), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		res, err := r.Log(context.Background(), src, dst)
 		if err != nil || res.Flagged {
 			t.Fatalf("Log: %v flagged=%v", err, res.Flagged)
@@ -141,7 +145,9 @@ func TestRedactorPIIFailsClosed(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
-	os.WriteFile(src, []byte(strings.Repeat("a", maxPIILine+10)+"\n"), 0o600)
+	if err := os.WriteFile(src, []byte(strings.Repeat("a", maxPIILine+10)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.Log(context.Background(), src, dst); err == nil {
 		t.Error("Log: want error")
 	}

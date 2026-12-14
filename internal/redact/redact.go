@@ -90,7 +90,7 @@ func (r *Redactor) Log(ctx context.Context, src, dst string) (LogResult, error) 
 	if err != nil {
 		return LogResult{}, fmt.Errorf("redact %s: %w", src, err)
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }() // read-only handle
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".redact-*.tmp")
 	if err != nil {
 		return LogResult{}, fmt.Errorf("redact %s: create temp: %w", src, err)
@@ -99,8 +99,8 @@ func (r *Redactor) Log(ctx context.Context, src, dst string) (LogResult, error) 
 	renamed := false
 	defer func() {
 		if !renamed {
-			tmp.Close()
-			os.Remove(tmpName)
+			_ = tmp.Close() // cleanup of an abandoned temp file
+			_ = os.Remove(tmpName)
 		}
 	}()
 
@@ -146,7 +146,7 @@ func (r *Redactor) Log(ctx context.Context, src, dst string) (LogResult, error) 
 	ok := false
 	defer func() {
 		if !ok {
-			os.Remove(dst)
+			_ = os.Remove(dst) // best-effort removal of partial output
 		}
 	}()
 
@@ -157,7 +157,7 @@ func (r *Redactor) Log(ctx context.Context, src, dst string) (LogResult, error) 
 			return LogResult{}, fmt.Errorf("redact %s: open redacted: %w", src, err)
 		}
 		capped, trunc, err := capReader(f, st.Size(), r.opts.MaxBytes, r.opts.HeadBytes)
-		f.Close()
+		_ = f.Close() // read-only handle
 		if err != nil {
 			return LogResult{}, fmt.Errorf("redact %s: %w", src, err)
 		}
@@ -257,13 +257,13 @@ func (r *Redactor) piiPass(ctx context.Context, cur *os.File, dst **os.File, dir
 		err = bw.Flush()
 	}
 	if err != nil {
-		next.Close()
-		os.Remove(next.Name())
+		_ = next.Close() // failed pass: discard the new temp file
+		_ = os.Remove(next.Name())
 		return nil, err
 	}
 	old := cur.Name()
-	cur.Close()
-	os.Remove(old)
+	_ = cur.Close() // old temp file is already flushed and replaced
+	_ = os.Remove(old)
 	*dst = next
 	return counts, nil
 }

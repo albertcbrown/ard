@@ -60,7 +60,7 @@ func (g gitleaks) Scan(ctx context.Context, r io.Reader) ([]Finding, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gitleaks: temp dir: %w", err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }() // best-effort temp cleanup
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("gitleaks: temp dir: %w", err)
 	}
@@ -71,7 +71,7 @@ func (g gitleaks) Scan(ctx context.Context, r io.Reader) ([]Finding, error) {
 		return nil, fmt.Errorf("gitleaks: write input: %w", err)
 	}
 	if _, err := io.Copy(f, r); err != nil {
-		f.Close()
+		_ = f.Close() // the copy error is returned
 		return nil, fmt.Errorf("gitleaks: write input: %w", err)
 	}
 	if err := f.Close(); err != nil {
