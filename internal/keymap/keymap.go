@@ -107,10 +107,10 @@ func buildActionTable() []Action {
 
 		sc(ScreenMasterDetail, "prev_tab", "previous detail tab", "["),
 		sc(ScreenMasterDetail, "next_tab", "next detail tab", "]"),
-		sc(ScreenMasterDetail, "raw_log", "toggle the raw log", "v"),
+		sc(ScreenMasterDetail, "raw_log", "cycle the log view (transcript, parsed, raw)", "v"),
 		sc(ScreenMasterDetail, "follow", "follow the end of the log", "G", "end"),
 
-		sc(ScreenJob, "raw_log", "toggle the raw log", "v"),
+		sc(ScreenJob, "raw_log", "cycle the log view (transcript, parsed, raw)", "v"),
 		sc(ScreenJob, "follow", "follow the end of a live log", "G", "end"),
 		sc(ScreenJob, "toggle_prompt", "collapse or expand the prompt header of the log", "i"),
 

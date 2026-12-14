@@ -115,7 +115,7 @@ Every action, as the built-in registry defines it. A screen entry overrides a gl
 | agents | `move_up` | `k`, `up` | move the selection up |
 | master_detail | `prev_tab` | `[` | previous detail tab |
 | master_detail | `next_tab` | `]` | next detail tab |
-| master_detail | `raw_log` | `v` | toggle the raw log |
+| master_detail | `raw_log` | `v` | cycle the log view (transcript, parsed, raw) |
 | master_detail | `follow` | `G`, `end` | follow the end of the log |
 | master_detail | `move_down` | `j`, `down` | move the selection down |
 | master_detail | `move_up` | `k`, `up` | move the selection up |
@@ -145,7 +145,7 @@ Every action, as the built-in registry defines it. A screen entry overrides a gl
 | issue_detail | `move_up` | `up` | select the previous row of the focused panel |
 | issue_detail | `page_down` | `pgdown`, `ctrl+d` | scroll a page down |
 | issue_detail | `page_up` | `pgup`, `ctrl+u` | scroll a page up |
-| job | `raw_log` | `v` | toggle the raw log |
+| job | `raw_log` | `v` | cycle the log view (transcript, parsed, raw) |
 | job | `follow` | `G`, `end` | follow the end of a live log |
 | job | `toggle_prompt` | `i` | collapse or expand the prompt header of the log |
 | job | `move_down` | `j`, `down` | move the selection down |

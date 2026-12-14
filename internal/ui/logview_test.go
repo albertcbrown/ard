@@ -138,12 +138,12 @@ func TestLogCacheHitsAndMisses(t *testing.T) {
 	if m.logCache.builds != 2 {
 		t.Errorf("width change must miss: %d", m.logCache.builds)
 	}
-	m.logRaw = true
+	m.logMode = modeRaw
 	m.logAllLines(w - 1)
 	if m.logCache.builds != 3 {
 		t.Errorf("raw toggle must miss: %d", m.logCache.builds)
 	}
-	m.logRaw = false
+	m.logMode = modeParsed
 	es = append(es, ent(AgentLine{Kind: "tool", Tool: "Read", Arg: "file100"}))
 	src.res.Entries = es
 	m = load(t, m)

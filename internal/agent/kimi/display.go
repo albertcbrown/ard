@@ -28,7 +28,7 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 		} `json:"tool_calls"`
 	}
 	if err := json.Unmarshal(line, &ev); err != nil || ev.Role == "" {
-		return []agent.DisplayLine{{Kind: agent.KindMeta, Text: "unparsed line"}}
+		return agent.PlainOrMalformed(line)
 	}
 	switch ev.Role {
 	case "assistant":
@@ -37,11 +37,11 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 			out = append(out, agent.DisplayLine{Kind: agent.KindText, Text: t})
 		}
 		for _, c := range ev.ToolCalls {
-			out = append(out, agent.DisplayLine{Kind: agent.KindTool, Tool: c.Function.Name, Arg: toolArg(c.Function.Arguments)})
+			out = append(out, agent.DisplayLine{Kind: agent.KindTool, Tool: c.Function.Name, Arg: toolArg(c.Function.Arguments), Input: toolInput(c.Function.Arguments)})
 		}
 		return out
 	case "tool":
-		return []agent.DisplayLine{{Kind: agent.KindResult, Text: agent.ResultSummary(contentText(ev.Content))}}
+		return []agent.DisplayLine{{Kind: agent.KindResult, Text: agent.ResultSummary(contentText(ev.Content)), Body: contentText(ev.Content)}}
 	case "meta":
 		if strings.Contains(ev.Type, "retry") || strings.Contains(ev.Type, "error") {
 			return []agent.DisplayLine{{Kind: agent.KindError, Text: strings.TrimSpace(ev.ErrorName + ": " + ev.ErrorMsg + " (" + ev.Type + ")")}}
@@ -76,6 +76,19 @@ func toolArg(args string) string {
 	for _, k := range []string{"path", "file_path", "command", "pattern", "url"} {
 		if s, ok := in[k].(string); ok && s != "" {
 			return agent.Summary(s, agent.MaxArg)
+		}
+	}
+	return ""
+}
+
+func toolInput(args string) string {
+	var in map[string]any
+	if json.Unmarshal([]byte(args), &in) != nil {
+		return strings.TrimSpace(args)
+	}
+	for _, k := range []string{"path", "file_path", "command", "pattern", "url"} {
+		if s, ok := in[k].(string); ok && s != "" {
+			return s
 		}
 	}
 	return ""

@@ -54,6 +54,7 @@ func logModel(w, h int, status string, src AgentLogSource) Model {
 		}
 	}
 	m.tab = 3
+	m.logMode = modeParsed // the existing tests cover the one-row view
 	return m
 }
 
@@ -80,7 +81,7 @@ func TestMergeOrder(t *testing.T) {
 		{ent(AgentLine{Kind: "thinking", Text: "a"}, AgentLine{Kind: "tool", Tool: "Read", Arg: "x"}), t0, 1},
 		{ent(AgentLine{Kind: "result", Text: "ok"}), t0.Add(5 * time.Second), 2},
 	}
-	items := mergeLog(events, 7, entries, false, false)
+	items := mergeLog(events, 7, entries, modeParsed, false)
 	var got []string
 	for _, it := range items {
 		got = append(got, it.label)
@@ -89,7 +90,7 @@ func TestMergeOrder(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Errorf("order = %v, want %s", got, want)
 	}
-	raw := mergeLog(nil, 7, entries, true, false)
+	raw := mergeLog(nil, 7, entries, modeRaw, false)
 	if len(raw) != 2 || raw[0].label != "raw" {
 		t.Errorf("raw = %+v", raw)
 	}
@@ -156,6 +157,10 @@ func TestRawToggle(t *testing.T) {
 	m, _ = send(m, "v")
 	if out := ansi.Strip(Render(m)); !strings.Contains(out, `{"k":"text"`) || !strings.Contains(out, "raw") {
 		t.Fatalf("raw view:\n%s", out)
+	}
+	m, _ = send(m, "v")
+	if m.logMode != modeTranscript || !strings.Contains(ansi.Strip(Render(m)), "transcript") {
+		t.Fatalf("mode after a full cycle = %v", m.logMode)
 	}
 }
 

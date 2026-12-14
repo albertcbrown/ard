@@ -53,7 +53,7 @@ Look
   E              open the issue page; esc comes back (needs an issue)
   [ / ]          previous / next detail tab (Why, Plan, Jobs, Log, Labels)
   o              open the issue in the browser (needs an issue)
-  Log tab:  v  raw / parsed     up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
+  Log tab:  v  view           up/down  pgup/pgdn  ctrl+u/ctrl+d  scroll
             s autoscroll on/off (scrolling up turns it off)   G  end  bottom, autoscroll on   g  home  top
             w  line wrap on/off      left/right  scroll sideways (wrap off)
 Change the issue (asks y/N)
@@ -132,7 +132,7 @@ Look
   G                  bottom of the file; resume autoscroll on a running job's live log
   s                  toggle autoscroll (a running job's live log)
   w                  toggle line wrap;  left/right  scroll sideways (wrap off)
-  v                  toggle the raw log lines (live log)
+  v                  cycle transcript / parsed / raw (live log)
   i                  collapse or expand the prompt at the top of the log
   esc                back: file to list, list to the issue detail
 Other

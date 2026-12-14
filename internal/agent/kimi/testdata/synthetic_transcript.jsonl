@@ -1,0 +1,5 @@
+{"role": "assistant", "content": "Looking at the file.", "tool_calls": [{"function": {"name": "Shell", "arguments": "{\"command\": \"cat a.txt\\nls\"}"}}]}
+{"role": "tool", "content": "hello\nworld"}
+{"role": "assistant", "content": "done"}
+go vet ./...
+{bad

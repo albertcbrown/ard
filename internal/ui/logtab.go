@@ -28,10 +28,15 @@ const (
 
 // AgentLine is one display line parsed by an adapter. Every string is untrusted.
 type AgentLine struct {
-	Kind string // thinking, text, tool, result, error, meta
+	Kind string // thinking, text, tool, result, error, meta, done, plain, malformed
 	Text string
 	Tool string
 	Arg  string
+
+	Body   string // result: the full text
+	Input  string // tool: the full command, pattern or path
+	Detail string // tool: Edit/Write outcome
+	Tokens int    // thinking: output tokens, 0 when unknown
 }
 
 // AgentEntry is one raw stream-json line and the display lines parsed from it.
@@ -245,7 +250,7 @@ type logItem struct {
 // mergeLog interleaves controller events and agent lines by time. The sort
 // is stable, so items with the same time keep their source order: events
 // first, then agent lines in the order the agent wrote them.
-func mergeLog(events []snapshot.Event, n int, entries []logEntry, raw bool, ascii bool) []logItem {
+func mergeLog(events []snapshot.Event, n int, entries []logEntry, mode logMode, ascii bool) []logItem {
 	ev, ag, rs := "●", "▸", "◂"
 	if ascii {
 		ev, ag, rs = "*", ">", "<"
@@ -257,7 +262,7 @@ func mergeLog(events []snapshot.Event, n int, entries []logEntry, raw bool, asci
 		}
 	}
 	for _, e := range entries {
-		if raw {
+		if mode == modeRaw {
 			items = append(items, logItem{t: e.At, glyph: ag, label: "raw", text: e.Raw, seq: e.Seq})
 			continue
 		}
@@ -270,6 +275,12 @@ func mergeLog(events []snapshot.Event, n int, entries []logEntry, raw bool, asci
 				it.text = strings.TrimSpace(l.Tool + " " + l.Arg)
 			case "result":
 				it.glyph, it.text = rs, l.Text
+			case "done":
+				it.glyph, it.label, it.text = rs, "result", l.Text
+			case "plain":
+				it.label, it.text, it.wrap = "output", l.Text, true
+			case "malformed":
+				it.label, it.text = "?", l.Text
 			default:
 				it.text = l.Text
 			}
@@ -314,11 +325,32 @@ func (m Model) logAllLines(w int) ([]string, []uint64) {
 	if k := len(m.snap.Events); k > 0 {
 		evTime = m.snap.Events[k-1].Time
 	}
-	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logRaw, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
+	key := fmt.Sprint("tab|", m.logKey, "|", m.sel(), "|", w, "|", m.logMode, "|", m.logPrefs.wrap, "|", m.hoffFor(m.logVP), "|", m.ascii, "|", m.logTrimmed, "|", len(m.logEntries), "|", first, "|", last,
 		"|", len(m.snap.Events), "|", evTime.UnixNano(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 	return m.logCache.get(key, func() ([]string, []uint64) {
-		return renderLogItems(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii), m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP))
+		return renderLogMode(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.logTrimmed, w, m.logPrefs, m.hoffFor(m.logVP), m.ascii)
 	})
+}
+
+// renderLogMode renders a log in one of the modes. The transcript always
+// wraps, so wrap and sideways scrolling apply to the other two.
+func renderLogMode(events []snapshot.Event, n int, entries []logEntry, mode logMode, trimmed bool, w int, p logPrefs, hoff int, ascii bool) ([]string, []uint64) {
+	items := mergeLog(events, n, entries, mode, ascii)
+	if mode != modeTranscript {
+		return renderLogItems(items, trimmed, w, p, hoff)
+	}
+	return transcriptLines(eventItems(events, n), entries, trimmed, w, ascii)
+}
+
+// eventItems are the controller events of issue n as timeline items.
+func eventItems(events []snapshot.Event, n int) []logItem {
+	var items []logItem
+	for _, e := range events {
+		if eventMatches(e, n) {
+			items = append(items, logItem{t: e.Time, label: e.Msg, text: e.Attrs})
+		}
+	}
+	return items
 }
 
 // renderLogItems wraps merged log items to width w; seqs holds the entry
@@ -361,10 +393,7 @@ func renderLogItems(items []logItem, trimmed bool, w int, p logPrefs, hoff int) 
 
 // logTabLines is the body of the Log tab, rows lines of width w.
 func (m Model) logTabLines(w, rows int) []string {
-	mode := "parsed"
-	if m.logRaw {
-		mode = "raw"
-	}
+	mode := m.logMode.String()
 	var marker string
 	live := m.logState == LogRunning
 	switch {
@@ -403,12 +432,15 @@ func (m *Model) logKeyPress(key string) bool {
 	}
 	_, seqs := m.logAllLines(w)
 	if m.act(keymap.ScreenMasterDetail, key) == "raw_log" {
-		m.logRaw = !m.logRaw
+		m.logMode = m.logMode.next()
 		return true
 	}
 	act := m.logAct(key)
+	if m.logMode == modeTranscript && (act == "scroll_left" || act == "scroll_right") {
+		return true
+	}
 	if m.wrapAct(act, &m.logVP, func() int {
-		return maxItemsW(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logRaw, m.ascii))
+		return maxItemsW(mergeLog(m.snap.Events, m.sel(), m.logEntries, m.logMode, m.ascii))
 	}) {
 		return true
 	}

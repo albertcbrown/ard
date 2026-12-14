@@ -76,7 +76,7 @@ Opening the `log` of a running job tails its output live, parsed into thinking, 
 
 | Key | Does |
 | --- | --- |
-| `v` | Switch between the parsed and the raw stream. |
+| `v` | Cycle the log view: transcript (the default), parsed, raw. |
 | `G` or `end` | Jump to the end and follow new output. |
 | `s` | Toggle autoscroll. |
 | `g` or `home` | Go to the top. |

@@ -135,7 +135,7 @@ func (m *Model) openJob() tea.Cmd {
 	m.jobFile = 0
 	m.jobVP = logViewport{off: true}
 	m.jobFacts, m.jobFiles, m.jobErr, m.jobLoaded = nil, nil, "", false
-	m.jobLive, m.jobLog, m.jobLogRaw = false, logHolder{}, false
+	m.jobLive, m.jobLog, m.jobLogMode = false, logHolder{}, modeTranscript
 	m.jobPrompt, m.jobPromptErr, m.jobPromptFor, m.jobPromptFolded = nil, "", "", false
 	src := m.jobs
 	return func() tea.Msg {
@@ -211,7 +211,7 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 		}
 	case "raw_log":
 		if m.jobView && m.jobIsLog() {
-			m.jobLogRaw = !m.jobLogRaw
+			m.jobLogMode = m.jobLogMode.next()
 		}
 	case "follow":
 		if m.jobView && m.jobIsLog() {
@@ -578,7 +578,7 @@ func (m Model) jobLines(w int) ([]string, []uint64) {
 // jobMaxW is the width of the widest line of the open file.
 func (m Model) jobMaxW() int {
 	if m.jobIsLog() && m.jobLive {
-		return maxItemsW(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii))
+		return maxItemsW(mergeLog(nil, 0, m.jobLog.entries, m.jobLogMode, m.ascii))
 	}
 	if m.jobIsLog() {
 		return max(maxTextW(promptHeader(m)), maxTextW(m.jobBody()))
@@ -592,7 +592,7 @@ func (m Model) jobLinesKey(w int) string {
 	if k := len(m.jobLog.entries); k > 0 {
 		first, last = m.jobLog.entries[0].Seq, m.jobLog.entries[k-1].Seq
 	}
-	return fmt.Sprint("job|", "|", m.jobID, "|", w, "|", m.logPrefs.wrap, "|", m.hoffFor(m.jobVP), "|", m.jobLogRaw, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
+	return fmt.Sprint("job|", "|", m.jobID, "|", w, "|", m.logPrefs.wrap, "|", m.hoffFor(m.jobVP), "|", m.jobLogMode, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
 		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 }
 
@@ -621,7 +621,7 @@ func (m Model) jobLogBody(w int) ([]string, []uint64) {
 	if one != nil {
 		return one, seqRange(1)
 	}
-	return renderLogItems(mergeLog(nil, 0, m.jobLog.entries, m.jobLogRaw, m.ascii), m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP))
+	return renderLogMode(nil, 0, m.jobLog.entries, m.jobLogMode, m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP), m.ascii)
 }
 
 // jobLogMarker is the state line of the log view.
@@ -629,10 +629,7 @@ func jobLogMarker(m Model) string {
 	if !m.jobPage || !m.jobView || !m.jobIsLog() {
 		return ""
 	}
-	mode := "parsed"
-	if m.jobLogRaw {
-		mode = "raw"
-	}
+	mode := m.jobLogMode.String()
 	switch {
 	case m.jobLive:
 		return "live · " + mode
