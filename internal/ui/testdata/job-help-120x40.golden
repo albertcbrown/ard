@@ -10,6 +10,7 @@
 ║   G                  bottom of the file; resume autoscroll on a running job's live log                               ║
 ║   s                  toggle autoscroll (a running job's live log)                                                    ║
 ║   w                  toggle line wrap;  left/right  scroll sideways (wrap off)                                       ║
+║   m                  mark the end of a running job's live log                                                        ║
 ║   v                  cycle transcript / parsed / raw (live log)                                                      ║
 ║   i                  collapse or expand the prompt at the top of the log                                             ║
 ║   esc                back: file to list, list to the issue detail                                                    ║
@@ -20,7 +21,6 @@
 ║   ?  esc             close help                                                                                      ║
 ║                                                                                                                      ║
 ║ Every other key does nothing on this page.                                                                           ║
-║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
 ║                                                                                                                      ║
