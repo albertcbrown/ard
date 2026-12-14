@@ -2,7 +2,7 @@
 
 The command center is the terminal screen `ard serve` draws. It shows what every loop and agent is doing, and it is where you approve a plan, hold an issue, retry a failure, pause the loop and run a loop or scanner now. Anything that changes GitHub asks `y/N` first.
 
-This page is an overview. For rebinding keys and the full key table, see [Keyboard](configuration.md#keyboard). Press `?` in the command center for the keys of the screen you are on.
+This page is an overview. For rebinding keys and the full key table, see [Keys reference and remapping](keys.md). Press `?` in the command center for the keys of the screen you are on.
 
 ## Starting it
 
