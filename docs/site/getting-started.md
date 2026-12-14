@@ -38,7 +38,17 @@ ard init
 
 `ard init` writes the starter `.ard/` tree into your local clone: `config.yaml` and the starter role directories. It also writes `.ard/ard-init.lock`, the hash of each starter file it wrote or found already identical to the starter. Review the files, commit them on a branch and merge them by pull request. Merge with **Squash** or a **merge commit**, never fast-forward or rebase. To have ard open the pull request for you, run `ard init --pr` instead; it opens the `ard-init` PR.
 
-Nothing takes effect until the tree is merged, because `ard serve` reads its configuration from `origin/main`. Rerunning `ard init` after an upgrade updates only files you have not edited, never touches an edited file (it prints a diff against the starter instead) and never deletes.
+Nothing takes effect until the tree is merged, because `ard serve` reads its configuration from `origin/main`. `ard init` also adds `.ard/config.local.yaml` to `.gitignore`, so a personal key map is never checked in. It adds the line only when it is not already there. It also writes the three context docs, `.ard/PRODUCT.md`, `.ard/VISION.md` and `.ard/TECH_STACK.md`, but only when they are missing; it never updates one afterwards.
+
+To see what `ard init` would write without writing anything, run:
+
+```sh
+ard init --dry-run
+```
+
+With `--pr`, the dry run prints `dry-run: would open a PR` instead of opening it.
+
+Rerunning `ard init` after an upgrade updates only files you have not edited, never touches an edited file (it prints a diff against the starter instead) and never deletes.
 
 ## 3. Run setup
 
@@ -80,10 +90,12 @@ Then start it for real:
 ard serve
 ```
 
-In a terminal this draws [the command center](command-center.md); pass `--no-ui` for plain log output.
+When stdin and stdout are a terminal, the [command center](command-center.md) opens. Pass `--no-ui` for plain log output, or `--ui` to open it even when they are not a terminal.
 
 ## 7. File and label a first issue
 
 File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (15 minutes by default) the lead writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.
+
+While triage is queued or running, the issue shows in the Intake column of view 2 (Agents) of the [command center](command-center.md#2-agents). If the plan lists open blockers, ard adds `ard:waiting` once the issue is planned and approved. When the blockers close, ard removes `ard:waiting` and re-plans the issue; add `ard:approved` again to let a worker start. See [Labels and issue states](labels.md) and [Blocked by](labels.md#blocked-by).
 
 If nothing happens, see [Troubleshooting](troubleshooting.md).
