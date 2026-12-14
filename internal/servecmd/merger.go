@@ -14,7 +14,7 @@ import (
 // instead of going straight to needs-human.
 func mergerLoop(w *wiring, rounds merger.Rounds) controller.Loop {
 	return merger.New(merger.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Git: gitx.New(""),
+		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Git: gitx.New(""),
 		RepoDir: w.Root, RemoteURL: w.RemoteURL, Token: w.Token, Log: w.Log, Rounds: rounds,
 	})
 }

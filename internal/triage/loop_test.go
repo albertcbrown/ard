@@ -112,31 +112,7 @@ func TestAppAuthoredIssueIsExemptFromTheHash(t *testing.T) {
 	}
 }
 
-type staleReader struct {
-	Reader
-	stale map[int]github.Issue
-}
-
-func (s staleReader) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
-	out, err := s.Reader.SearchIssues(ctx, q, o)
-	for _, is := range s.stale {
-		out = append(out, is)
-	}
-	return out, err
-}
-
 func TestCandidates(t *testing.T) {
-	t.Run("stale search hit is dropped after the re-read", func(t *testing.T) {
-		h := newHarness(t)
-		n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead, labels.Done(labels.StageTriage, "lead")}, CreatedAt: t0})
-		stale := h.issue(n)
-		stale.Labels = []string{lead} // what the lagging search index still says
-		h.loop.d.Reader = staleReader{h.loop.d.Reader, map[int]github.Issue{n: stale}}
-		h.mustTick()
-		if len(h.ex.prepared) != 0 || h.pool.offers != 1 || len(h.pool.last) != 0 {
-			t.Errorf("prepared %d, offers %d, last %v", len(h.ex.prepared), h.pool.offers, h.pool.last)
-		}
-	})
 	t.Run("a non-lead request on an admitted human issue claims with reason admitted", func(t *testing.T) {
 		h := newHarness(t)
 		n := h.human("t", "body", labels.Request(labels.StageTriage, "architect"))

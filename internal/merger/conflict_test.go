@@ -3,6 +3,7 @@ package merger
 import (
 	"context"
 	"encoding/json"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"strings"
 	"testing"
 
@@ -127,7 +128,7 @@ func TestUpdateBranchConflictRequestsRound(t *testing.T) {
 // as review rounds and the cap comment and event say conflict.
 func TestConflictCountsWithReviewRounds(t *testing.T) {
 	h := newHarness(t)
-	rf := reviewfix.New(reviewfix.Deps{Reader: h.gh, Effects: h.fx, Store: h.store, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare, Log: quiet})
+	rf := reviewfix.New(reviewfix.Deps{Mirror: mirrortest.Live{L: h.gh}, Reader: h.gh, Effects: h.fx, Store: h.store, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare, Log: quiet})
 	withRounds(h, rf, 2)
 	p := h.newPR(func(s *spec) { s.mergeSt = "dirty" })
 	data, _ := json.Marshal(reviewfix.Round{N: 1, Phase: reviewfix.PhaseRequested, Reason: reviewfix.ReasonReview, PR: p.n, Head: "old", Worker: "engineer"})
@@ -147,7 +148,7 @@ func TestConflictCountsWithReviewRounds(t *testing.T) {
 
 func TestConflictCapReached(t *testing.T) {
 	h := newHarness(t)
-	rf := reviewfix.New(reviewfix.Deps{Reader: h.gh, Effects: h.fx, Store: h.store, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare, Log: quiet})
+	rf := reviewfix.New(reviewfix.Deps{Mirror: mirrortest.Live{L: h.gh}, Reader: h.gh, Effects: h.fx, Store: h.store, Git: gitx.New(""), RepoDir: h.clone, RemoteURL: h.bare, Log: quiet})
 	withRounds(h, rf, 1)
 	p := h.newPR(func(s *spec) { s.mergeSt = "dirty" })
 	data, _ := json.Marshal(reviewfix.Round{N: 1, Phase: reviewfix.PhaseRequested, Reason: reviewfix.ReasonReview, PR: p.n, Head: "old", Worker: "engineer"})

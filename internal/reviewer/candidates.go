@@ -9,8 +9,8 @@ import (
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/github"
-	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 )
 
 // candidate is a PR a reviewer role may claim, with the fresh re-read of the
@@ -58,43 +58,19 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 			workerBusy[j.Issue] = true
 		}
 	}
+	if !l.d.Mirror.Loaded() {
+		return nil, nil
+	}
 	var out []candidate
 	var errs []error
 	for _, role := range t.cfg.RolesOf(config.KindReviewer) {
-		q, err := query.RoleQuery{
-			Type: query.TypePR, Request: labels.Request(labels.StageReview, role.Name),
-			States: []string{labels.Running(labels.StageReview, role.Name), labels.Done(labels.StageReview, role.Name), labels.Changes(role.Name)},
-			Guards: []string{labels.ExecutorFailed, labels.NeedsHuman, labels.Hold, labels.TestsFailed},
-		}.Build()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("review role %s: %w", role.Name, err))
-			continue
-		}
-		hits, err := l.d.Reader.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 50})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("review role %s: search: %w", role.Name, err))
-			continue
-		}
-		// A PR labelled P0 or P1 beyond the oldest 50 would never be seen, so
-		// search for those too. A P0 label only on the linked issue is not
-		// searched for: that gap is accepted (see doc.go).
-		hq, qerr := query.RoleQuery{
-			Type: query.TypePR, Request: labels.Request(labels.StageReview, role.Name),
-			States: []string{labels.Running(labels.StageReview, role.Name), labels.Done(labels.StageReview, role.Name), labels.Changes(role.Name)},
-			Guards: []string{labels.ExecutorFailed, labels.NeedsHuman, labels.Hold, labels.TestsFailed},
-			AnyOf:  []string{labels.P0, labels.P1},
-		}.Build()
-		if qerr == nil {
-			var more []github.Issue
-			if more, qerr = l.d.Reader.SearchIssues(ctx, hq, github.SearchOpts{Sort: "created", Order: "asc", Max: 50}); qerr == nil {
-				hits = mergeHits(hits, more)
-			}
-		}
-		if qerr != nil {
-			t.log.Warn("review.priority_search_failed", "role", role.Name, "error", qerr)
-		}
+		hits := l.d.Mirror.Candidates(mirror.Filter{
+			PR:      true,
+			Has:     []string{labels.Request(labels.StageReview, role.Name)},
+			Without: excludedLabels(role.Name),
+		})
 		for _, hit := range hits {
-			c, ok, err := t.consider(ctx, role, hit, workerBusy)
+			c, ok, err := t.consider(ctx, role, hit.Number, workerBusy)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -112,11 +88,10 @@ func (t *tick) skip(pr int, role, reason string) {
 	t.l.out.Skip(pr, reason)
 }
 
-// consider re-reads PR hit.Number (search is eventually consistent) and its
+// consider re-reads PR n live (the mirror may be stale; a disagreement aborts the claim) and its
 // issue, then applies the rules in the package comment.
-func (t *tick) consider(ctx context.Context, role config.Role, hit github.Issue, workerBusy map[int]bool) (candidate, bool, error) {
+func (t *tick) consider(ctx context.Context, role config.Role, n int, workerBusy map[int]bool) (candidate, bool, error) {
 	l := t.l
-	n := hit.Number
 	pr, err := l.d.Reader.GetPR(ctx, n)
 	if err != nil {
 		if errors.Is(err, github.ErrNotFound) {
@@ -164,7 +139,7 @@ func (t *tick) consider(ctx context.Context, role config.Role, hit github.Issue,
 	if err != nil || !ok {
 		return candidate{}, false, err
 	}
-	return candidate{role: role, pr: pr, issue: is, since: hit.CreatedAt,
+	return candidate{role: role, pr: pr, issue: is, since: is.CreatedAt,
 		priority: labels.Priority(append(append([]string(nil), is.Labels...), pr.Labels...))}, true, nil
 }
 
@@ -184,19 +159,4 @@ func hasLabel(have []string, want string) bool {
 		}
 	}
 	return false
-}
-
-// mergeHits appends the hits of more that are not already in hits.
-func mergeHits(hits, more []github.Issue) []github.Issue {
-	seen := make(map[int]bool, len(hits))
-	for _, h := range hits {
-		seen[h.Number] = true
-	}
-	for _, h := range more {
-		if !seen[h.Number] {
-			seen[h.Number] = true
-			hits = append(hits, h)
-		}
-	}
-	return hits
 }

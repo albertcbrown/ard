@@ -527,15 +527,17 @@ func TestGateOther(t *testing.T) {
 			t.Errorf("ledger = %s", led)
 		}
 	})
-	t.Run("stale search hit already has the worker label", func(t *testing.T) {
+	t.Run("stale mirror hit already has the worker label", func(t *testing.T) {
 		h := gateHarness(t, false)
-		n := h.ready("ard:worker:engineer")
-		stale := h.issue(n)
-		stale.Labels = []string{leadDone}
-		h.loop.d.Reader = staleReader{h.loop.d.Reader, map[int]github.Issue{n: stale}}
+		n := h.ready()
+		mirrorOf(h, nil) // the mirror does not show the worker label yet
+		if err := h.gh.AddLabels(context.Background(), n, "ard:worker:engineer"); err != nil {
+			t.Fatal(err)
+		}
+		w := h.writes()
 		h.mustTick()
-		if h.writes() != 0 {
-			t.Errorf("wrote %v", h.gh.Writes())
+		if h.writes() != w {
+			t.Errorf("wrote %v", h.gh.Writes()[w:])
 		}
 	})
 	t.Run("closed issue", func(t *testing.T) {

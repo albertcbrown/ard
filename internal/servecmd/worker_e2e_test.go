@@ -3,6 +3,7 @@ package servecmd
 import (
 	"context"
 	"encoding/json"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"math"
@@ -155,7 +156,7 @@ func newWorkerE2E(t *testing.T, script string) *workerE2E {
 		t.Fatal(err)
 	}
 	e.loop = worker.New(worker.Deps{
-		Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
+		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Code: w.branchCommitter(), Git: gitx.New(""),
 		Pool:   func() worker.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,

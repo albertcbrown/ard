@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -343,7 +344,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.loop = New(Deps{
+	h.loop = New(Deps{Mirror: mirrortest.Live{L: h.gh},
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin, Code: h.code, Git: gitx.New(""),
 		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Secrets: func() *redact.Secrets { s := redact.NewSecrets(); _ = s.Add("MODEL_KEY", tokenVal); return s },

@@ -1,0 +1,156 @@
+package triage
+
+import (
+	"context"
+	"testing"
+
+	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/mirror"
+)
+
+// mirrorOf copies every issue of the harness's fake into a loaded mirror and
+// installs it. edges maps an issue to its stored blocked-by edges; an issue
+// not in the map has unknown edges (BlockersKnown false).
+func mirrorOf(h *harness, edges map[int][]mirror.Edge) *mirror.Mirror {
+	h.t.Helper()
+	items, err := h.gh.ListIssues(context.Background(), github.ListIssuesOpts{State: github.StateAll, IncludePRs: true})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	m := mirror.New(nil)
+	m.Apply(items, t0)
+	m.MarkLoaded()
+	for n, es := range edges {
+		m.SetBlockers(n, es)
+	}
+	h.loop.d.Mirror = m
+	return m
+}
+
+func TestReadyClaimMakesNoBlockedByCalls(t *testing.T) {
+	h := gateHarness(t, false)
+	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	mirrorOf(h, map[int][]mirror.Edge{n: nil})
+	h.mustTick()
+	if !h.has(n, "ard:worker:engineer") {
+		t.Fatalf("not claimed for the worker: %v", h.issue(n).Labels)
+	}
+	if got := h.gh.BlockedByCalls(n); got != 0 {
+		t.Errorf("BlockedBy called %d times on the ready path", got)
+	}
+}
+
+func TestGateReadsStoredEdges(t *testing.T) {
+	seed := func(h *harness, st github.State, why github.StateReason) int {
+		return h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: st, StateReason: why, CreatedAt: t0, UpdatedAt: t0})
+	}
+	cases := []struct {
+		name    string
+		setup   func(h *harness, n int) map[int][]mirror.Edge
+		worker  bool
+		waiting bool
+		human   bool
+	}{
+		{"open edge waits", func(h *harness, n int) map[int][]mirror.Edge {
+			b := seed(h, github.StateOpen, "")
+			return map[int][]mirror.Edge{n: {{Number: b, State: "open"}}, b: nil}
+		}, false, true, false},
+		{"closed completed releases", func(h *harness, n int) map[int][]mirror.Edge {
+			b := seed(h, github.StateClosed, github.ReasonCompleted)
+			return map[int][]mirror.Edge{n: {{Number: b, State: "open"}}} // the edge is older than the close
+		}, true, false, false},
+		{"closed not planned goes to a human", func(h *harness, n int) map[int][]mirror.Edge {
+			b := seed(h, github.StateClosed, github.ReasonNotPlanned)
+			return map[int][]mirror.Edge{n: {{Number: b}}}
+		}, false, false, true},
+		{"cycle in stored edges", func(h *harness, n int) map[int][]mirror.Edge {
+			b := seed(h, github.StateOpen, "")
+			return map[int][]mirror.Edge{n: {{Number: b}}, b: {{Number: n}}}
+		}, false, false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := gateHarness(t, false)
+			n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+			mirrorOf(h, c.setup(h, n))
+			h.mustTick()
+			if got := h.has(n, "ard:worker:engineer"); got != c.worker {
+				t.Errorf("worker label = %v, want %v", got, c.worker)
+			}
+			if got := h.has(n, "ard:waiting"); got != c.waiting {
+				t.Errorf("waiting = %v, want %v", got, c.waiting)
+			}
+			if got := h.has(n, "ard:needs-human"); got != c.human {
+				t.Errorf("needs-human = %v, want %v", got, c.human)
+			}
+			if got := h.gh.BlockedByCalls(n); got != 0 {
+				t.Errorf("BlockedBy called %d times with edges stored", got)
+			}
+		})
+	}
+}
+
+func TestGateUnknownEdgesFallBackToOneLiveCall(t *testing.T) {
+	h := gateHarness(t, false)
+	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
+	h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
+	mirrorOf(h, nil)
+	h.mustTick()
+	if got := h.gh.BlockedByCalls(n); got != 1 {
+		t.Errorf("BlockedBy called %d times, want 1", got)
+	}
+	if !h.has(n, "ard:waiting") {
+		t.Errorf("not waiting: %v", h.issue(n).Labels)
+	}
+}
+
+func TestStaleMirrorClaimAborts(t *testing.T) {
+	t.Run("claim: live shows the request label gone", func(t *testing.T) {
+		h := newHarness(t)
+		n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead}, CreatedAt: t0})
+		mirrorOf(h, nil) // the mirror still shows ard:pending
+		if err := h.gh.RemoveLabel(context.Background(), n, lead); err != nil {
+			t.Fatal(err)
+		}
+		h.mustTick()
+		if len(h.ex.prepared) != 0 || len(h.jobs()) != 0 {
+			t.Errorf("claimed on a stale mirror: prepared %d, jobs %d", len(h.ex.prepared), len(h.jobs()))
+		}
+	})
+	t.Run("claim: live shows ard:hold", func(t *testing.T) {
+		h := newHarness(t)
+		n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead}, CreatedAt: t0})
+		mirrorOf(h, nil)
+		if err := h.gh.AddLabels(context.Background(), n, "ard:hold"); err != nil {
+			t.Fatal(err)
+		}
+		h.mustTick()
+		if len(h.ex.prepared) != 0 {
+			t.Error("claimed a held issue")
+		}
+	})
+	t.Run("claim: live shows the issue closed", func(t *testing.T) {
+		h := newHarness(t)
+		n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead}, CreatedAt: t0})
+		mirrorOf(h, nil)
+		closed := github.StateClosed
+		if err := h.gh.UpdateIssue(context.Background(), n, github.IssueUpdate{State: &closed}); err != nil {
+			t.Fatal(err)
+		}
+		h.mustTick()
+		if len(h.ex.prepared) != 0 {
+			t.Error("claimed a closed issue")
+		}
+	})
+}
+
+func TestUnloadedMirrorSelectsNothing(t *testing.T) {
+	h := newHarness(t)
+	h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead}, CreatedAt: t0})
+	h.loop.d.Mirror = mirror.New(nil)
+	h.mustTick()
+	if len(h.ex.prepared) != 0 {
+		t.Error("claimed from a mirror that has not loaded")
+	}
+}

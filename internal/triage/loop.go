@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"log/slog"
 	"sort"
 	"sync"
@@ -30,6 +31,14 @@ const (
 	stageTriage     = "triage"
 	leadRole        = "lead"
 )
+
+// Mirror is the mirror's candidate and blocker reads. Claims still re-read
+// GitHub live.
+type Mirror interface {
+	Candidates(mirror.Filter) []mirror.Item
+	Get(n int) (mirror.Item, bool)
+	Loaded() bool
+}
 
 // Reader is the part of github.Reader the loop uses.
 type Reader interface {
@@ -81,6 +90,7 @@ type Offerer interface {
 // ones the Reaper uses: the Reaper asks the same executor, and the Finisher
 // shares the one Closer.
 type Deps struct {
+	Mirror   Mirror
 	Reader   Reader
 	Effects  Effects
 	Store    Store

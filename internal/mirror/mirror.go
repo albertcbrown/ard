@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/labels"
 )
 
 const (
@@ -44,8 +45,11 @@ type Item struct {
 	UpdatedAt   time.Time
 	ClosedAt    time.Time
 	BlockedBy   []Edge
-	HeadSHA     string // PRs; filled in a later part
-	Draft       bool   // PRs; filled in a later part
+	// BlockersKnown is true once the blocked-by edges were read (even if
+	// there are none), so a loop may trust BlockedBy without a live call.
+	BlockersKnown bool
+	HeadSHA       string // PRs; filled in a later part
+	Draft         bool   // PRs; filled in a later part
 }
 
 // Counts are request counters for the dashboard.
@@ -130,7 +134,7 @@ func (m *Mirror) upsert(is github.Issue) {
 		if !is.UpdatedAt.After(old.UpdatedAt) {
 			return
 		}
-		it.BlockedBy = old.BlockedBy
+		it.BlockedBy, it.BlockersKnown = old.BlockedBy, old.BlockersKnown
 		it.HeadSHA, it.Draft = old.HeadSHA, old.Draft
 	}
 	m.items[is.Number] = it
@@ -220,6 +224,7 @@ func (m *Mirror) SetBlockers(n int, edges []Edge) {
 	if it, ok := m.items[n]; ok {
 		old := it.clone()
 		it.BlockedBy = append([]Edge(nil), edges...)
+		it.BlockersKnown = true
 		m.items[n] = it
 		m.note(old, true, it)
 	}
@@ -371,4 +376,47 @@ func hasString(s []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// Filter selects candidates. PR picks pull requests instead of issues.
+type Filter struct {
+	PR      bool
+	Has     []string // every one must be present
+	Without []string // none may be present
+}
+
+// Candidates returns the open items that match f, highest priority first
+// (labels.Priority), then by number ascending: the mirror has no creation
+// time, and numbers grow with creation. It returns nothing until the first
+// full listing completed.
+func (m *Mirror) Candidates(f Filter) []Item {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if !m.loaded {
+		return nil
+	}
+	var out []Item
+	for _, it := range m.items {
+		if it.State != string(github.StateOpen) || it.IsPR != f.PR {
+			continue
+		}
+		ok := true
+		for _, l := range f.Has {
+			ok = ok && hasString(it.Labels, l)
+		}
+		for _, l := range f.Without {
+			ok = ok && !hasString(it.Labels, l)
+		}
+		if ok {
+			out = append(out, it.clone())
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		pi, pj := labels.Priority(out[i].Labels), labels.Priority(out[j].Labels)
+		if pi != pj {
+			return pi < pj
+		}
+		return out[i].Number < out[j].Number
+	})
+	return out
 }

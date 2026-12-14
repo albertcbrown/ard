@@ -1,6 +1,7 @@
 package mirror
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -146,5 +147,42 @@ func TestApplyIgnoresOlderOrEqual(t *testing.T) {
 	m.Apply([]github.Issue{issue(1, github.StateOpen, t0.Add(time.Minute))}, t0)
 	if it, _ := m.Get(1); hasString(it.Labels, "ard:approved") {
 		t.Fatalf("newer data did not win: %v", it.Labels)
+	}
+}
+
+func TestCandidates(t *testing.T) {
+	mk := func(n int, pr bool, lbls ...string) github.Issue {
+		return github.Issue{Number: n, IsPR: pr, State: github.StateOpen, UpdatedAt: t0, Labels: lbls}
+	}
+	items := []github.Issue{
+		mk(1, false, "req"),
+		mk(2, false, "req", "ard:p3"),
+		mk(3, false, "req", "ard:p0"),
+		mk(4, false, "req", "ard:hold"),
+		mk(5, true, "req"),
+		mk(6, false, "req", "ard:p1"),
+		mk(7, false, "other"),
+		mk(8, false, "req", "ard:p0"),
+	}
+	closed := mk(9, false, "req", "ard:p0")
+	closed.State = github.StateClosed
+	items = append(items, closed)
+	m := New(nil)
+	m.Apply(items, t0)
+	f := Filter{Has: []string{"req"}, Without: []string{"ard:hold"}}
+	if got := m.Candidates(f); len(got) != 0 {
+		t.Fatalf("a mirror that has not loaded returned %d items", len(got))
+	}
+	m.MarkLoaded()
+	var got []int
+	for _, it := range m.Candidates(f) {
+		got = append(got, it.Number)
+	}
+	if want := []int{3, 8, 6, 1, 2}; !slices.Equal(got, want) {
+		t.Errorf("issues = %v, want %v (P0, P1, P2, P3; oldest first; no PR, hold or closed)", got, want)
+	}
+	f.PR = true
+	if got := m.Candidates(f); len(got) != 1 || got[0].Number != 5 {
+		t.Errorf("PRs = %v, want [5]", got)
 	}
 }

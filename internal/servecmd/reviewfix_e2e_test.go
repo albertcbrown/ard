@@ -13,6 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/reviewfix"
 	"github.com/albertcbrown/ard/internal/state"
 )
@@ -72,6 +73,16 @@ func newReviewfixE2E(t *testing.T, script string, maxRounds int) *reviewfixE2E {
 func (e *reviewfixE2E) tickFix() {
 	e.t.Helper()
 	ctx := context.Background()
+	// The loop reads candidates from the mirror: rebuild it from the fake.
+	items, err := e.gh.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen, IncludePRs: true})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	m := mirror.New(nil)
+	m.Apply(items, time.Now())
+	m.MarkLoaded()
+	e.w.mirror = m
+	e.fix = reviewfixLoop(e.w)
 	if err := e.fix.Tick(ctx, controller.Env{Cfg: e.cfg, Log: e.w.Log, Inflight: controller.NewInflight(ctx, e.w.Log)}); err != nil {
 		e.t.Fatalf("reviewfix tick: %v", err)
 	}

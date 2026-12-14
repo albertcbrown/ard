@@ -3,6 +3,7 @@ package reviewfix
 import (
 	"context"
 	"encoding/json"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -108,7 +109,7 @@ func newHarnessAt(t *testing.T, max int, dry bool, now func() time.Time) *harnes
 		t.Cleanup(func() { d.Close() })
 		fx = d
 	}
-	h.loop = New(Deps{Reader: h.gh, Effects: fx, Store: st, Git: h.git, RepoDir: t.TempDir(), RemoteURL: "x", Log: quiet})
+	h.loop = New(Deps{Mirror: mirrortest.Live{L: h.gh}, Reader: h.gh, Effects: fx, Store: st, Git: h.git, RepoDir: t.TempDir(), RemoteURL: "x", Log: quiet})
 	return h
 }
 

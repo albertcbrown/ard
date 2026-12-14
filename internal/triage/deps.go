@@ -18,15 +18,46 @@ func (t *tick) blockersOf(ctx context.Context, n int) ([]github.IssueRef, error)
 	if refs, ok := t.blockers[n]; ok {
 		return refs, nil
 	}
-	refs, err := t.l.d.Reader.BlockedBy(ctx, n)
-	if err != nil {
-		return nil, fmt.Errorf("blocked by %d: %w", n, err)
+	refs, ok := t.mirrorBlockers(n)
+	if !ok {
+		// The mirror has not read this issue's edges yet: ask GitHub.
+		var err error
+		if refs, err = t.l.d.Reader.BlockedBy(ctx, n); err != nil {
+			return nil, fmt.Errorf("blocked by %d: %w", n, err)
+		}
 	}
 	if t.blockers == nil {
 		t.blockers = map[int][]github.IssueRef{}
 	}
 	t.blockers[n] = refs
 	return refs, nil
+}
+
+// mirrorBlockers returns n's blockers from the mirror, with an in-repo
+// blocker's state taken from its own mirror item (an unknown state counts as
+// open). ok is false when the mirror has not read n's edges, so no call is
+// made on the ready path.
+func (t *tick) mirrorBlockers(n int) ([]github.IssueRef, bool) {
+	m := t.l.d.Mirror
+	if m == nil || !m.Loaded() {
+		return nil, false
+	}
+	it, found := m.Get(n)
+	if !found || !it.BlockersKnown {
+		return nil, false
+	}
+	refs := make([]github.IssueRef, 0, len(it.BlockedBy))
+	for _, e := range it.BlockedBy {
+		state, reason := e.State, e.Reason
+		if e.Repo == "" {
+			if b, ok := m.Get(e.Number); ok {
+				state, reason = b.State, b.StateReason
+			}
+		}
+		refs = append(refs, github.IssueRef{Number: e.Number, Repo: e.Repo,
+			State: github.State(state), StateReason: github.StateReason(reason)})
+	}
+	return refs, true
 }
 
 func refName(r github.IssueRef) string {

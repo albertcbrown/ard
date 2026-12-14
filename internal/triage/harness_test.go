@@ -2,6 +2,7 @@ package triage
 
 import (
 	"context"
+	"github.com/albertcbrown/ard/internal/mirror/mirrortest"
 	"io"
 	"log/slog"
 	"os"
@@ -247,7 +248,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.loop = New(Deps{
+	h.loop = New(Deps{Mirror: mirrortest.Live{L: h.gh},
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin,
 		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Wake: func(reason string, names ...string) {

@@ -14,9 +14,9 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
-	"github.com/albertcbrown/ard/internal/github/query"
 	"github.com/albertcbrown/ard/internal/intake"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -165,7 +165,7 @@ func names(rs []config.Role) map[string]bool {
 	return m
 }
 
-// fanIn is the fan-in gate step of a tick. One search per tick finds issues
+// fanIn is the fan-in gate step of a tick. One mirror read per tick finds issues
 // whose lead is done and that no worker has been requested for; each hit is
 // re-read and decided. Errors for one issue are joined, never stop the rest.
 func (t *tick) fanIn(ctx context.Context) []error {
@@ -188,17 +188,13 @@ func (t *tick) fanIn(ctx context.Context) []error {
 	}
 	// Gated issues keep ard:triage:lead:done until they close, so the worker
 	// request labels are excluded or they would fill the window and starve new ones.
-	q, err := query.RoleQuery{
-		Type: query.TypeIssue, Request: labels.Done(labels.StageTriage, leadRole), States: states,
-		Guards: []string{labels.ExecutorFailed, labels.NeedsHuman, labels.Hold},
-	}.Build()
-	if err != nil {
-		return []error{fmt.Errorf("triage gate: %w", err)}
+	if !l.d.Mirror.Loaded() {
+		return nil
 	}
-	hits, err := l.d.Reader.SearchIssues(ctx, q, github.SearchOpts{Sort: "updated", Order: "desc", Max: 100})
-	if err != nil {
-		return []error{fmt.Errorf("triage gate: search: %w", err)}
-	}
+	hits := l.d.Mirror.Candidates(mirror.Filter{
+		Has:     []string{labels.Done(labels.StageTriage, leadRole)},
+		Without: append(states, labels.ExecutorFailed, labels.NeedsHuman, labels.Hold),
+	})
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Number < hits[j].Number })
 	var errs []error
 	for _, hit := range hits {
@@ -212,7 +208,7 @@ func (t *tick) fanIn(ctx context.Context) []error {
 	return errs
 }
 
-// gateIssue re-reads issue n (search is eventually consistent) and acts on the
+// gateIssue re-reads issue n live (the mirror may be stale) and acts on the
 // gate's verdict.
 func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 	l := t.l
