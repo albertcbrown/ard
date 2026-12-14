@@ -31,5 +31,6 @@ nav:
   - Operations:
       - operations.md
       - Gate 2 runbook: operations/gate-2-runbook.md
+  - The command center: command-center.md
   - Security model: security.md
   - Troubleshooting: troubleshooting.md

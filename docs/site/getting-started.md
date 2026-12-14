@@ -80,6 +80,8 @@ Then start it for real:
 ard serve
 ```
 
+In a terminal this draws [the command center](command-center.md); pass `--no-ui` for plain log output.
+
 ## 7. File and label a first issue
 
 File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (15 minutes by default) the lead writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.

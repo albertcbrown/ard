@@ -4,6 +4,8 @@
 
 `ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
 
+In a terminal `ard serve` draws [the command center](command-center.md), where you can watch every loop, approve, hold, retry and pause; `--no-ui` keeps plain logs.
+
 Send `SIGUSR1` to the process to make every loop run one tick now (waking loops, #161).
 
 ## Kill switch

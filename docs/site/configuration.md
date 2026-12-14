@@ -28,7 +28,7 @@ The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one ma
 
 ## Keyboard
 
-The command center's keys can be rebound with a `keyboard:` block: `keyboard` → `global` or a screen name → an action → one key or a list of keys.
+The [command center's](command-center.md) keys can be rebound with a `keyboard:` block: `keyboard` → `global` or a screen name → an action → one key or a list of keys.
 
 ```yaml
 keyboard:
