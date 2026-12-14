@@ -35,7 +35,9 @@ func TestFetchPinned(t *testing.T) {
 	}
 	// Second call reuses the repo.
 	marker := filepath.Join(dir, "marker")
-	os.WriteFile(marker, nil, 0o644)
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := FetchPinned(ctx, g, dir, bare, sha, nil); err != nil {
 		t.Fatal(err)
 	}

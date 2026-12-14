@@ -114,7 +114,9 @@ func TestPopulate(t *testing.T) {
 	})
 	t.Run("scrub of a directory fails", func(t *testing.T) {
 		tree := t.TempDir()
-		os.Mkdir(filepath.Join(tree, "d"), 0o755)
+		if err := os.Mkdir(filepath.Join(tree, "d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := Populate(PopulateSpec{Tree: tree, Scrub: []string{"d"}}); err == nil {
 			t.Error("want error")
 		}
