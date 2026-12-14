@@ -103,7 +103,7 @@ func Print(w io.Writer, rep Report, dryRun bool) {
 		if pad < 1 {
 			pad = 1
 		}
-		fmt.Fprintf(w, "%s%s%s\n", verb, strings.Repeat(" ", pad), rest)
+		_, _ = fmt.Fprintf(w, "%s%s%s\n", verb, strings.Repeat(" ", pad), rest)
 	}
 	failedCreates := 0
 	for _, l := range rep.Create {
@@ -132,11 +132,11 @@ func Print(w io.Writer, rep Report, dryRun bool) {
 	}
 	created, updated := len(rep.Create)-failedCreates, len(rep.Update)-failedUpdates
 	if dryRun {
-		fmt.Fprintf(w, "dry-run: would create %d, would update %d, unchanged %d, stale %d\n",
+		_, _ = fmt.Fprintf(w, "dry-run: would create %d, would update %d, unchanged %d, stale %d\n",
 			len(rep.Create), len(rep.Update), len(rep.Unchanged), len(rep.Stale))
 		return
 	}
-	fmt.Fprintf(w, "created %d, updated %d, unchanged %d, stale %d\n", created, updated, len(rep.Unchanged), len(rep.Stale))
+	_, _ = fmt.Fprintf(w, "created %d, updated %d, unchanged %d, stale %d\n", created, updated, len(rep.Unchanged), len(rep.Stale))
 }
 
 func diffSummary(u Update) string {
