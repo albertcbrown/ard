@@ -95,7 +95,7 @@ type Model struct {
 	jobLogLoaded    bool
 	jobVP           logViewport // scroll state of the file view
 	jobCache        *linesCache
-	jobLogRaw       bool
+	jobLogMode      logMode
 	jobPromptFolded bool // the prompt header of the log view is collapsed
 	jobPrompt       *JobPrompt
 	jobPromptErr    string
@@ -128,7 +128,7 @@ type Model struct {
 	logErr     string
 	logLoaded  bool
 	logTrimmed bool        // older output was dropped or scrolled out of the tail
-	logRaw     bool        // show raw stream-json lines
+	logMode    logMode     // transcript, parsed or raw
 	logVP      logViewport // scroll state of the Log tab
 	logCache   *linesCache // rendered Log tab lines, shared by Model copies
 

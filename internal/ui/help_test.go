@@ -517,7 +517,7 @@ func mdFullModel() Model {
 }
 
 func mdEffect(m Model) string {
-	return fmt.Sprint(effectKey(m), m.tab, m.selected, m.logRaw, m.logVP, m.confirmUnpause)
+	return fmt.Sprint(effectKey(m), m.tab, m.selected, m.logMode, m.logVP, m.confirmUnpause)
 }
 
 func TestMasterDetailKeyConsistency(t *testing.T) {

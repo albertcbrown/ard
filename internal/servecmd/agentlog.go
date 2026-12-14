@@ -102,7 +102,8 @@ func (s *agentLogSource) parse(content string) []ui.AgentEntry {
 	for _, l := range lines {
 		e := ui.AgentEntry{Raw: l}
 		for _, dl := range d.Display([]byte(l)) {
-			e.Lines = append(e.Lines, ui.AgentLine{Kind: string(dl.Kind), Text: dl.Text, Tool: dl.Tool, Arg: dl.Arg})
+			e.Lines = append(e.Lines, ui.AgentLine{Kind: string(dl.Kind), Text: dl.Text, Tool: dl.Tool, Arg: dl.Arg,
+				Body: dl.Body, Input: dl.Input, Detail: dl.Detail, Tokens: dl.Tokens})
 		}
 		out = append(out, e)
 	}

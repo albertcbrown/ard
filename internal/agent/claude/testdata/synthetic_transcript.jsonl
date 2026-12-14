@@ -1,0 +1,15 @@
+{"type": "system", "subtype": "init", "session_id": "s1"}
+{"type": "assistant", "message": {"usage": {"output_tokens": 120}, "content": [{"type": "thinking", "thinking": "secret reasoning"}]}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "I'll **write** the helper, then run `make lint test` and check the layout at both widths."}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cat > /tmp/x.go <<'EOF'\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nEOF"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "out 1\nout 2\nout 3\nout 4\nout 5\nout 6\nout 7\nout 8\nout 9\nout 10"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "go build ./..."}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": true, "content": "exit status 1\nmain.go:3: undefined: foo"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "Edit", "input": {"file_path": "main.go", "old_string": "foo()", "new_string": "bar()\nbaz()"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "content": "The file main.go has been updated."}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Write", "input": {"file_path": "notes.md", "content": "a\nb\nc\n"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t4", "content": "File created successfully at: notes.md"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "duration_ms": 252000, "num_turns": 38, "total_cost_usd": 1.23, "result": "done"}
+go vet ./...
+go: downloading example.com/mod v1.2.3
+{bad

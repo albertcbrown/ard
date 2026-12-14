@@ -2,7 +2,9 @@ package claude
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
 )
@@ -25,8 +27,15 @@ type displayEvent struct {
 	Result  string `json:"result"`
 	IsError bool   `json:"is_error"`
 	Error   string `json:"error"`
-	Message struct {
+
+	DurationMS int64   `json:"duration_ms"`
+	NumTurns   int     `json:"num_turns"`
+	CostUSD    float64 `json:"total_cost_usd"`
+	Message    struct {
 		Content json.RawMessage `json:"content"`
+		Usage   struct {
+			OutputTokens int `json:"output_tokens"`
+		} `json:"usage"`
 	} `json:"message"`
 }
 
@@ -37,7 +46,7 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 	}
 	var ev displayEvent
 	if err := json.Unmarshal(line, &ev); err != nil || ev.Type == "" {
-		return []agent.DisplayLine{{Kind: agent.KindMeta, Text: "unparsed line"}}
+		return agent.PlainOrMalformed(line)
 	}
 	switch ev.Type {
 	case "system":
@@ -55,9 +64,9 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 			if t == "" {
 				t = ev.Subtype
 			}
-			return []agent.DisplayLine{{Kind: agent.KindError, Text: t}}
+			return []agent.DisplayLine{{Kind: agent.KindError, Text: t, Body: t}}
 		}
-		return nil
+		return []agent.DisplayLine{{Kind: agent.KindDone, Text: doneText(ev.DurationMS, ev.NumTurns, ev.CostUSD)}}
 	case "assistant", "user":
 	default:
 		return nil
@@ -75,20 +84,21 @@ func (*Adapter) Display(line []byte) []agent.DisplayLine {
 		switch b.Type {
 		case "thinking":
 			if strings.TrimSpace(b.Thinking) != "" {
-				out = append(out, agent.DisplayLine{Kind: agent.KindThinking, Text: b.Thinking})
+				out = append(out, agent.DisplayLine{Kind: agent.KindThinking, Text: b.Thinking, Tokens: ev.Message.Usage.OutputTokens})
 			}
 		case "text":
 			if strings.TrimSpace(b.Text) != "" {
 				out = append(out, agent.DisplayLine{Kind: agent.KindText, Text: b.Text})
 			}
 		case "tool_use":
-			out = append(out, agent.DisplayLine{Kind: agent.KindTool, Tool: b.Name, Arg: toolArg(b.Input)})
+			out = append(out, agent.DisplayLine{Kind: agent.KindTool, Tool: b.Name, Arg: toolArg(b.Input), Input: toolInput(b.Input), Detail: toolDetail(b.Name, b.Input)})
 		case "tool_result":
 			kind := agent.KindResult
 			if b.IsError {
 				kind = agent.KindError
 			}
-			out = append(out, agent.DisplayLine{Kind: kind, Text: agent.ResultSummary(resultText(b.Content))})
+			body := resultText(b.Content)
+			out = append(out, agent.DisplayLine{Kind: kind, Text: agent.ResultSummary(body), Body: body})
 		}
 	}
 	return out
@@ -125,4 +135,65 @@ func resultText(raw json.RawMessage) string {
 		b.WriteString(p.Text)
 	}
 	return b.String()
+}
+
+// toolInput is the full value of the first usual argument key.
+func toolInput(raw json.RawMessage) string {
+	var in map[string]any
+	if json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	for _, k := range []string{"file_path", "path", "command", "pattern", "url", "description"} {
+		if s, ok := in[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// toolDetail describes what an Edit or Write changed.
+func toolDetail(name string, raw json.RawMessage) string {
+	var in map[string]any
+	if json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	str := func(k string) (string, bool) { s, ok := in[k].(string); return s, ok }
+	count := func(s string) int {
+		if s == "" {
+			return 0
+		}
+		return strings.Count(strings.TrimRight(s, "\n"), "\n") + 1
+	}
+	switch name {
+	case "Write":
+		if c, ok := str("content"); ok {
+			return fmt.Sprintf("Wrote %d lines", count(c))
+		}
+	case "Edit", "MultiEdit":
+		o, ok1 := str("old_string")
+		n, ok2 := str("new_string")
+		if ok1 || ok2 {
+			return fmt.Sprintf("+%d −%d", count(n), count(o))
+		}
+	}
+	return ""
+}
+
+// doneText is the footer for a finished run.
+func doneText(ms int64, turns int, cost float64) string {
+	parts := []string{"Done"}
+	if ms > 0 {
+		parts[0] = "Done in " + (time.Duration(ms/1000) * time.Second).String()
+		d := time.Duration(ms/1000) * time.Second
+		if d >= time.Minute {
+			parts[0] = fmt.Sprintf("Done in %dm %ds", int(d.Minutes()), int(d.Seconds())%60)
+		}
+	}
+	if turns > 0 {
+		parts = append(parts, fmt.Sprintf("%d turns", turns))
+	}
+	if cost > 0 {
+		parts = append(parts, fmt.Sprintf("$%.2f", cost))
+	}
+	return strings.Join(parts, " · ")
 }

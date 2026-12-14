@@ -307,7 +307,7 @@ func TestRemapLog(t *testing.T) {
 	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
 	m := load(t, logModel(160, 45, "running", src))
 	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}}, keymap.ScreenLog: {"scroll_bottom": {"F"}, "scroll_page_up": {"P"}, "scroll_page_down": {"N"}}})
-	if pressKey(m, "v").logRaw || !pressKey(m, "V").logRaw {
+	if pressKey(m, "v").logMode != modeParsed || pressKey(m, "V").logMode != modeRaw {
 		t.Fatal("raw_log remap wrong")
 	}
 	if got, _ := m.handleKey(keyMsg("pgup")); got.logVP.off {

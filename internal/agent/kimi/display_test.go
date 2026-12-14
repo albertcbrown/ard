@@ -29,8 +29,8 @@ func TestDisplayToolCall(t *testing.T) {
 	got := displayFile(t, "real_2.10.0_toolcall.jsonl")
 	want := [][]agent.DisplayLine{
 		nil, // system.version
-		{{Kind: agent.KindTool, Tool: "Write", Arg: "hello.txt"}},
-		{{Kind: agent.KindResult, Text: "Wrote 3 bytes to hello.txt"}},
+		{{Kind: agent.KindTool, Tool: "Write", Arg: "hello.txt", Input: "hello.txt"}},
+		{{Kind: agent.KindResult, Text: "Wrote 3 bytes to hello.txt", Body: "Wrote 3 bytes to hello.txt"}},
 		{{Kind: agent.KindText, Text: "done"}},
 		nil, // session.resume_hint
 	}
@@ -51,12 +51,30 @@ func TestDisplayErrorAndMalformed(t *testing.T) {
 	}
 	for _, ls := range displayFile(t, "synthetic_malformed.jsonl") {
 		for _, l := range ls {
-			if l.Kind != agent.KindMeta && l.Kind != agent.KindText && l.Kind != agent.KindError {
+			if l.Kind != agent.KindPlain && l.Kind != agent.KindMalformed && l.Kind != agent.KindMeta && l.Kind != agent.KindText && l.Kind != agent.KindError {
 				t.Fatalf("unexpected %+v", l)
 			}
 		}
 	}
-	if got := (&Adapter{}).Display([]byte("{nope")); len(got) != 1 || got[0].Kind != agent.KindMeta {
+	if got := (&Adapter{}).Display([]byte("{nope")); len(got) != 1 || got[0].Kind != agent.KindMalformed {
 		t.Fatalf("malformed = %+v", got)
+	}
+}
+
+func TestDisplayTranscriptFixture(t *testing.T) {
+	var all []agent.DisplayLine
+	for _, ls := range displayFile(t, "synthetic_transcript.jsonl") {
+		all = append(all, ls...)
+	}
+	var kinds []agent.LineKind
+	for _, l := range all {
+		kinds = append(kinds, l.Kind)
+	}
+	want := []agent.LineKind{agent.KindText, agent.KindTool, agent.KindResult, agent.KindText, agent.KindPlain, agent.KindMalformed}
+	if !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	if all[1].Input != "cat a.txt\nls" || all[2].Body != "hello\nworld" || all[4].Text != "go vet ./..." {
+		t.Fatalf("got %+v", all)
 	}
 }

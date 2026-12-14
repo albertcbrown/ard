@@ -36,6 +36,7 @@ func liveJob(t *testing.T, w, h int) (Model, *fakeJobs, *fakeAgentLog) {
 	m := openedJob(t, w, h, src).WithAgentLog(al)
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
+	m.jobLogMode = modeParsed // the existing tests cover the one-row view
 	if !m.jobLive {
 		t.Fatal("a running job's log must open live")
 	}

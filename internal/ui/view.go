@@ -150,7 +150,7 @@ func (m Model) footer() string {
 			footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true) + m.gk("  ? all keys  {quit} quit")
 			if m.jobIsLog() {
 				footer = m.pageHint(keymap.ScreenJob, "esc back  pgup/pgdn scroll  s autoscroll", "", "", true) +
-					m.expandRow(keymap.ScreenJob, "  {raw_log} raw  {toggle_prompt} prompt") + m.gk("  ? all keys  {quit} quit")
+					m.expandRow(keymap.ScreenJob, "  {raw_log} view  {toggle_prompt} prompt") + m.gk("  ? all keys  {quit} quit")
 			}
 		}
 		if m.confirmQuit {
