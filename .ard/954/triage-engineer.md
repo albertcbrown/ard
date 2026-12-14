@@ -3,8 +3,8 @@ role: engineer
 status: done
 attempt: 1
 ---
-Plans eight new entries for the troubleshooting page, each checked against the code or the proposal, with links to the pages that hold the detail. It is docs only: size S, risk low.
+Refreshed against main: the plan still holds. It adds eight operator-facing entries to the troubleshooting page, each checked against the code, with links to the pages holding the detail. Size S, risk low.
 
 ## Open issues
-- The audit is wrong on two points. The lock message really reads "another ard serve holds the leader lock" with the holder's pid, host and start time, and a dry-run serve holds the same lock. The two log notes belong to different pages: "no redacted copy yet" is on job pages and "withheld: not redacted" is on scanner pages.
-- Do not link to `ard config keys` unless the subcommand is on main when the worker starts.
+- The audit is wrong on two points: the lock message reads "another ard serve holds the leader lock" with holder details, and a dry-run serve holds the same lock. The two log notes belong to different pages (job pages and scanner pages).
+- `ard config keys` is still a stub on main (tracked in #872) although the keys page documents it. The plan leaves it out of the new entries; the keys page needs a separate fix.
