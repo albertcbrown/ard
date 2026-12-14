@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01M9VA4DG7E98ZYRJBEZTAD9B8",
+  "issue": 1065,
+  "stage": "triage",
+  "role": "lead",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "outside_write",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "tokens": {
+    "input": 6,
+    "output": 856,
+    "cache_write": 6496,
+    "cache_read": 31568
+  },
+  "cost_usd": 0.07542560000000001,
+  "steps": 1,
+  "started_at": "2026-12-14T22:17:51Z",
+  "ended_at": "2026-12-14T22:18:04Z"
+}

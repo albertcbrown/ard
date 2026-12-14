@@ -41,11 +41,14 @@ func isJobEntry(name string) bool {
 	return jobSuffix(name[26:])
 }
 
-// jobSuffix reports whether rest is ".home", or t<n> / f<n>.
+// jobSuffix reports whether rest is ".home", t<n> / f<n>, or t<n>.home /
+// f<n>.home: a worker's test and fix steps run as jobs <id>t<n> and <id>f<n>,
+// each with its own home directory.
 func jobSuffix(rest string) bool {
 	if rest == ".home" {
 		return true
 	}
+	rest = strings.TrimSuffix(rest, ".home")
 	if len(rest) > 1 && (rest[0] == 't' || rest[0] == 'f') {
 		for _, r := range rest[1:] {
 			if r < '0' || r > '9' {
