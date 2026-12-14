@@ -125,3 +125,12 @@ func (r *releaseRec) CreateComment(context.Context, int, string) (github.Comment
 	*r.calls = append(*r.calls, "comment")
 	return github.Comment{}, nil
 }
+
+// TestWaitingWithoutEdgesIsUnknown: a waiting issue whose blocked-by edges
+// were never read (or the read failed) is not listed, so it is not released.
+func TestWaitingWithoutEdgesIsUnknown(t *testing.T) {
+	m, _ := dispMirror(open(1, "ard:waiting"))
+	if got := waitingFromMirror(m)(); len(got) != 0 {
+		t.Fatalf("waiting = %+v, want none for an issue with no edges", got)
+	}
+}

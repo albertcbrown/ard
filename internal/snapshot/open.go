@@ -3,7 +3,6 @@ package snapshot
 import (
 	"context"
 	"fmt"
-	"github.com/albertcbrown/ard/internal/mirror"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/hoststat"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
 )
 

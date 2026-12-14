@@ -94,6 +94,11 @@ func waitingFromMirror(m *mirror.Mirror) func() []controller.WaitingItem {
 			if it.IsPR || !slices.Contains(it.Labels, labels.Waiting) {
 				continue
 			}
+			if len(it.BlockedBy) == 0 {
+				// No edges stored: never read, or the read failed. Unknown,
+				// not "all closed", so the issue is not released.
+				continue
+			}
 			wi := controller.WaitingItem{Number: it.Number}
 			for _, e := range it.BlockedBy {
 				state, reason := e.State, e.Reason
