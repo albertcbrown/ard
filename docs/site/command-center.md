@@ -35,7 +35,7 @@ A level falls back only after the reading recovers a little (for example CPU bel
 
 Separately from these colours, the pool stops starting new jobs when free disk drops below 2 GiB, and starts again above 3 GiB. Running jobs are not stopped.
 
-On wide terminals (160 columns and up) each meter also shows a short history sparkline and, for CPU, ard's own share as `(ard 18%)`. Narrower terminals show shorter forms: below 120 columns memory is a percentage and disk drops "free", and below 60 columns healthy meters are hidden so only yellow and red ones remain. Under the Kubernetes executor jobs run in pods, not on this machine, so the meters are not shown.
+On wide terminals (160 columns and up) each meter also shows a short history sparkline and, for CPU, ard's own share as `(ard 18%)`. Narrower terminals show shorter forms: below 120 columns memory is a percentage and disk drops "free", and below 60 columns healthy meters are hidden so only yellow and red ones remain. Under the [Kubernetes executor](kubernetes.md) jobs run in pods, not on this machine, so the meters are not shown.
 
 ## The views
 
