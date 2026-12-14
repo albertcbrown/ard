@@ -31,7 +31,7 @@ func Write(src string) error {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only file: close error is not actionable
 	fi, err := f.Stat()
 	if err != nil {
 		return err
@@ -58,11 +58,11 @@ func Write(src string) error {
 		return err
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, src+Suffix); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
@@ -104,7 +104,7 @@ func Start(ctx context.Context, src string, every time.Duration) (stop func()) {
 		stopped = true
 		close(quit)
 		<-done
-		os.Remove(src + Suffix)
-		os.Remove(src + Suffix + ".tmp")
+		_ = os.Remove(src + Suffix)
+		_ = os.Remove(src + Suffix + ".tmp")
 	}
 }
