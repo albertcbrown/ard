@@ -386,3 +386,19 @@ func TestServeK8sFlags(t *testing.T) {
 		}
 	})
 }
+
+func TestServeHelpListsLoops(t *testing.T) {
+	var stdout, stderr strings.Builder
+	h := Handlers{Serve: func(_ context.Context, _ *Env, _ ServeOpts) error { return nil }}
+	Run([]string{"serve", "--help"}, &stdout, &stderr, h, "dev")
+	out := stdout.String() + stderr.String()
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, n := range ServeLoopNames {
+		if !strings.Contains(flat, n) {
+			t.Errorf("serve --help omits loop %q", n)
+		}
+	}
+	if !strings.Contains(flat, "approve") || strings.Contains(flat, "read-only") {
+		t.Errorf("serve --help --ui text wrong: %s", out)
+	}
+}
