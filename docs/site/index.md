@@ -37,6 +37,8 @@ flowchart TB
 5. **The merger** squash-merges a pull request once every review passed and its checks are green.
 6. **The Reaper** marks dead or overdue jobs `ard:executor:failed`.
 
+In a terminal, `ard serve` draws the [command center](command-center.md), where you watch every loop and act on issues.
+
 `.ard/<issue#>/` in your repository holds each issue's plan, per-role summaries and full logs.
 
 ## The `ard:` labels
@@ -49,13 +51,15 @@ GitHub labels prefixed `ard:` are the queue and the state machine. Most follow `
 | `ard:approved` | Human go-ahead for a worker to start |
 | `ard:needs-approval` | The pull request touches a protected path and waits for a human |
 | `ard:needs-human` | Blocked; automation stops until a human acts |
+| `ard:waiting` | Planned and approved but blocked by an open issue. ard removes it when every blocker closes; the issue then needs a fresh `ard:approved` (see [Blocked by](labels.md#blocked-by)) |
+| `ard:p0`, `ard:p1`, `ard:p2`, `ard:p3` | Priority, `p0` highest. Only humans set them |
 | `ard:hold` | The controller ignores this issue or pull request |
 | `ard:executor:failed` | A job died or ran over time; remove the label to retry |
 | `ard:tests:failed` | The worker could not get the tests green |
 | `ard:keep` | Keep failed-job resources past 24 hours |
 | `ard:pause` | On the status issue: stop all new claims |
 
-The full state machine is in the [design proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
+The [labels reference](labels.md) lists every label. The full state machine is in the [design proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
 
 ## What humans still decide
 
@@ -64,4 +68,4 @@ The full state machine is in the [design proposal](https://github.com/albertcbro
 - **Merges.** The merger lands pull requests that pass every gate. To keep merging by hand, start `ard serve` without the `merger` loop (see [Operations](operations.md)).
 - **Workflows.** Agents cannot edit `.github/workflows/`; a person does.
 
-Next: [Install](install.md), then [Getting started](getting-started.md). The design source of truth is the [proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
+Next: [Install](install.md), then [Getting started](getting-started.md). To watch a running ard, see the [command center](command-center.md). The design source of truth is the [proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).

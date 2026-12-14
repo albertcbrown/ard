@@ -10,7 +10,7 @@ ard makes a GitHub repository maintain itself. Scanners file deduplicated issues
 
 One rule holds the system together: **a deterministic controller owns every GitHub and git side effect; agents only read and write files in a worktree.**
 
-One `ard` process per repository runs six loops that share a small pool of job slots (default 3):
+One `ard` process per repository runs a set of loops that share a small pool of job slots (default 3):
 
 | Loop | Every | What it does |
 | --- | --- | --- |
@@ -20,6 +20,13 @@ One `ard` process per repository runs six loops that share a small pool of job s
 | Reviewers | 5 min | Role agents (security, license, eng, PM) review the PR and request fixes |
 | Merger | 5 min | Squash-merge PRs whose reviews all passed and whose checks are green |
 | Reaper | 1 min | Mark dead or overdue jobs `ard:executor:failed`, keep their evidence 24 h |
+| PR watch | 5 min | Watch open PRs and keep them moving (`intervals.prwatch`) |
+| Approvals | 1 min | Notice `ard:approved` and cleared blockers (`intervals.approvals`) |
+| Digest | daily | Post a status summary as a comment on the status issue |
+| Stale | periodic | Close scanner issues untouched for `stale.inactive_for` (default 30 days) |
+| Mirror | 30 s | Mirror the issue list for the command center |
+
+Smaller loops (janitor, budget and limits notices, review fixes) are listed with the `--loops` names in [Operations](docs/site/operations.md). In a terminal `ard serve` draws the [command center](docs/site/command-center.md).
 
 GitHub labels prefixed `ard:` are the queue and the state machine. `.ard/<issue#>/` in the target repository holds each issue's plan, per-role summaries and full agent logs.
 
