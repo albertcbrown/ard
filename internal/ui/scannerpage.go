@@ -242,6 +242,9 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 			if m.wrapAct(a, &m.scVP, func() int { return maxTextW(m.scLogText) }) {
 				return m, nil
 			}
+			if m.filterAct(a, &m.scVP, m.scLines, m.fileRows(), m.logPrefs.wrap == wrapOn) {
+				return m, nil
+			}
 			_, seqs := m.scLines()
 			m.scVP.handle(a, seqs, m.fileRows(), true)
 			return m, nil
@@ -249,7 +252,8 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 	}
 	switch m.act(keymap.ScreenScanner, key) {
 	case "back":
-		if m.scLog && m.logPrefs.full { // the filter goes before this
+		if m.scLog && m.filterBack() {
+		} else if m.scLog && m.logPrefs.full {
 			m.logPrefs.full = false
 		} else if m.scLog {
 			m.scLog = false
@@ -269,6 +273,7 @@ func (m Model) scannerKey(key string) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.scLog, m.scVP, m.scSeqs = true, logViewport{}, nil
+		m.logFilter.clear()
 		m.scLogText, m.scLogErr, m.scLogState, m.scLogNote, m.scLogLoaded = nil, "", "", "", false
 		m.scSelKey = m.scRuns[m.scSel].Key
 		return m, m.loadRunLog()
@@ -456,7 +461,7 @@ func runLogView(m Model, g glyphs, bodyH int) []string {
 	end := min(scroll+rows, len(lines))
 	var in []string
 	for _, l := range lines[scroll:end] {
-		in = append(in, sideLine(l, m.hoffFor(m.scVP), w-4))
+		in = append(in, m.viewLine(l, m.hoffFor(m.scVP), w-4))
 	}
 	for len(in) < rows {
 		in = append(in, "")
@@ -464,6 +469,9 @@ func runLogView(m Model, g glyphs, bodyH int) []string {
 	marker := ""
 	if scroll > 0 || end < len(lines) {
 		marker = fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(lines)-end)
+	}
+	if fl := m.logFilter.label(); fl != "" {
+		marker = fl + "  " + marker
 	}
 	in = append(in, markerRow(marker, m.scVP.indicator(true, m.logPrefs, w-4), w-4))
 	title := "log"
@@ -494,16 +502,22 @@ func (m Model) scLines() ([]string, []uint64) {
 	case m.scLogState == LogNone:
 		lines = []string{"no log for this run"}
 	default:
-		if len(m.scSeqs) == len(m.scLogText) {
-			if m.logPrefs.wrap == wrapOn {
-				return wrapPlain(m.scLogText, m.scSeqs, m.width-4)
-			}
-			return m.scLogText, m.scSeqs
-		}
 		lines = m.scLogText
+		if len(m.scSeqs) == len(lines) {
+			return m.scFilter(lines, m.scSeqs)
+		}
+	}
+	return m.scFilter(lines, seqRange(len(lines)))
+}
+
+// scFilter applies the filter and the wrap to the run log's lines.
+func (m Model) scFilter(lines []string, seqs []uint64) ([]string, []uint64) {
+	re := m.logFilter.re
+	if m.logFilter.hides() {
+		lines, seqs = keepMatching(lines, seqs, re)
 	}
 	if m.logPrefs.wrap == wrapOn {
-		return wrapPlain(lines, seqRange(len(lines)), m.width-4)
+		return wrapPlain(lines, seqs, m.width-4, re)
 	}
-	return lines, seqRange(len(lines))
+	return lines, seqs
 }

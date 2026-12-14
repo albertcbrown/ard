@@ -19,6 +19,10 @@ import (
 // else must go through the key map (m.act), so a remapped key works and help
 // shows it. Key is "function:literal"; the value says why it is fixed.
 var literalAllow = map[string]string{
+	"key:enter":              "log filter input mode: enter keeps the pattern",
+	"key:esc":                "log filter input mode: esc cancels typing",
+	"key:tab":                "log filter input mode: tab switches filter and search",
+	"key:backspace":          "log filter input mode: backspace edits the typed text",
 	"issueListKey:enter":     "search input mode: enter accepts the query",
 	"issueListKey:esc":       "search input mode: esc cancels, and the filter bar closes on esc",
 	"issueListKey:backspace": "search input mode: backspace edits the typed text",
