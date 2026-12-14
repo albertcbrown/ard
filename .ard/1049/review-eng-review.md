@@ -8,19 +8,17 @@ findings:
     line: 706
     severity: info
     message: |
-      FailingThreshold is duplicated from scanner.FailingThreshold. TestFailingThresholdsAgree guards it, which is acceptable.
+      FailingThreshold is duplicated from scanner.FailingThreshold. TestFailingThresholdsAgree guards it, so this needs no action.
 ---
-The previous blocking finding (invalid Docker tag for `.ard/` roles) is fixed. The failure tracking, UI, and log changes match the issue and are tested. Approved.
+The per-scanner failure tracking, UI, log lines and the `make roles-build` target match the issue and plan, and the tests cover them. Approved.
 
 ## Checks
-- `go vet -tags dockerbuild ./internal/roles/`: clean.
 - `go test ./internal/scanner ./internal/ui ./internal/servecmd ./internal/snapshot`: all pass.
-- `make lint` was not re-run. It stopped last round on a parse error in an untouched testdata file.
-- I did not run `make roles-build`: it needs Docker and a long network build, and the change added it.
-- Diff coverage: last round showed the new code was exercised; the tests in this round still pass.
+- `go vet -tags dockerbuild ./internal/roles/`: clean.
+- `make lint` was not re-run. It stopped in an earlier round on a parse error in an untouched testdata file.
+- I did not run `make roles-build`: it needs Docker and a long network build, and this change added it.
+- Diff coverage: not re-measured. The new failure tracking, health reading, dashboard and scanner page code is exercised by the added tests.
 - The issue asks the PR to name the CI job that should call `make roles-build`. That belongs in the PR description.
 
 ## Previous findings
-- internal/roles/dockerbuild_test.go: resolved. The tag is now built from the trimmed name (`TrimLeft(name, ".-")`) and prefixed afterwards, so `../../.ard/scanners/lts` gives `ard-rolecheck:ard-scanners-lts`, a valid tag.
-- internal/ui/dashboard_test.go: resolved. The expectations are now explicit per-size entries.
 - internal/snapshot/snapshot.go: still present, info only, no action needed.
