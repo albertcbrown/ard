@@ -50,8 +50,9 @@ func TestDockerBuildRoles(t *testing.T) {
 			if bytes.Contains(df, []byte("ard-agent:dev")) {
 				t.Skip("builds FROM ard-agent:dev; run `make agent-image` first")
 			}
-			tag := "ard-rolecheck:" + unsafeTag.ReplaceAllString(strings.ToLower(strings.ReplaceAll(rel, "/", "-")), "-")
-			tag = strings.ReplaceAll(tag, "..-", "")
+			name := unsafeTag.ReplaceAllString(strings.ToLower(strings.ReplaceAll(rel, "/", "-")), "-")
+			// A Docker tag cannot start with "." or "-", so trim before prefixing.
+			tag := "ard-rolecheck:" + strings.TrimLeft(name, ".-")
 			if se, err := buildOut(20*time.Minute, "build", "-q", "-t", tag, dir); err != nil {
 				t.Fatalf("docker build %s: %v\n%s", rel, err, tail(se, 4000))
 			}
