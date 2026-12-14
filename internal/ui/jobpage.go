@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"time"
 
@@ -180,6 +181,9 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 			if m.wrapAct(a, &m.jobVP, m.jobMaxW) {
 				return m, nil
 			}
+			if m.filterAct(a, &m.jobVP, func() ([]string, []uint64) { return m.jobLines(m.width - 4) }, m.fileRows(), m.jobLive && m.jobIsLog() || m.logPrefs.wrap == wrapOn) {
+				return m, nil
+			}
 			seqs := m.jobSeqs()
 			m.jobVP.handle(a, seqs, m.fileRows(), m.jobGrows())
 			return m, nil
@@ -187,7 +191,8 @@ func (m Model) jobKey(key string) (Model, tea.Cmd) {
 	}
 	switch m.act(keymap.ScreenJob, key) {
 	case "back":
-		if m.jobView && m.logPrefs.full { // the filter goes before this
+		if m.jobView && m.filterBack() {
+		} else if m.jobView && m.logPrefs.full {
 			m.logPrefs.full = false
 		} else if m.jobView {
 			m.jobView = false
@@ -418,9 +423,9 @@ func fileView(m Model, g glyphs, bodyH int) []string {
 	live := m.jobIsLog() && m.jobLive // live lines were cut when rendered
 	for _, l := range lines[scroll:end] {
 		if live {
-			in = append(in, Trunc(l, w-4))
+			in = append(in, ansi.Truncate(l, max(w-4, 0), "…"))
 		} else {
-			in = append(in, sideLine(l, m.hoffFor(m.jobVP), w-4))
+			in = append(in, m.viewLine(l, m.hoffFor(m.jobVP), w-4))
 		}
 	}
 	for len(in) < rows {
@@ -575,11 +580,21 @@ func promptHeader(m Model) []string {
 
 // jobLines is every line of the open file view, wrapped to width w.
 func (m Model) jobLines(w int) ([]string, []uint64) {
+	re := m.logFilter.re
 	if m.jobIsLog() && m.jobLive {
 		return m.jobCache.get(m.jobLinesKey(w), func() ([]string, []uint64) {
 			hdr := promptHeader(m)
+			hseq := make([]uint64, len(hdr))
+			if re != nil {
+				if m.logFilter.hides() {
+					hdr, hseq = keepMatching(hdr, hseq, re)
+				}
+				for i, l := range hdr { // cleaned and highlighted; the view only cuts
+					hdr[i] = highlightLine(Clean(l), re)
+				}
+			}
 			body, seqs := m.jobLogBody(w)
-			return append(hdr, body...), append(make([]uint64, len(hdr)), seqs...)
+			return append(hdr, body...), append(hseq, seqs...)
 		})
 	}
 	var lines []string
@@ -588,10 +603,14 @@ func (m Model) jobLines(w int) ([]string, []uint64) {
 	} else {
 		lines = m.jobBody()
 	}
-	if m.logPrefs.wrap == wrapOn {
-		return wrapPlain(lines, seqRange(len(lines)), w)
+	seqs := seqRange(len(lines))
+	if m.logFilter.hides() {
+		lines, seqs = keepMatching(lines, seqs, re)
 	}
-	return lines, seqRange(len(lines))
+	if m.logPrefs.wrap == wrapOn {
+		return wrapPlain(lines, seqs, w, re)
+	}
+	return lines, seqs
 }
 
 // jobMaxW is the width of the widest line of the open file.
@@ -612,7 +631,7 @@ func (m Model) jobLinesKey(w int) string {
 		first, last = m.jobLog.entries[0].Seq, m.jobLog.entries[k-1].Seq
 	}
 	return fmt.Sprint("job|", "|", m.jobID, "|", w, "|", m.logPrefs.wrap, "|", m.hoffFor(m.jobVP), "|", m.jobLogMode, "|", m.ascii, "|", m.jobLog.trimmed, "|", len(m.jobLog.entries), "|", first, "|", last,
-		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
+		"|", m.jobLogErr, "|", m.jobLogLoaded, "|", m.jobPromptFolded, "|", len(promptHeader(m)), "|", m.logFilter.cacheKey(), "|", timefmt.Current().ShortSec(time.Unix(86399, 0)))
 }
 
 func (m Model) jobBody() []string {
@@ -640,7 +659,7 @@ func (m Model) jobLogBody(w int) ([]string, []uint64) {
 	if one != nil {
 		return one, seqRange(1)
 	}
-	return renderLogMode(nil, 0, m.jobLog.entries, m.jobLogMode, m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP), m.ascii)
+	return renderLogMode(nil, 0, m.jobLog.entries, m.jobLogMode, m.jobLog.trimmed, w, m.logPrefs, m.hoffFor(m.jobVP), m.ascii, m.logFilter)
 }
 
 // jobLogMarker is the state line of the log view.
@@ -666,6 +685,7 @@ func (m Model) openFile() (Model, tea.Cmd) {
 	m.jobText, m.jobTextErr, m.jobTextOK, m.jobTextLoaded = nil, "", false, false
 	m.jobLive, m.jobLog, m.jobLogErr, m.jobLogLoaded = false, logHolder{}, "", false
 	m.jobVP = logViewport{off: true}
+	m.logFilter.clear()
 	switch f.Label {
 	case "prompt":
 		m.jobTextLoaded = m.jobs == nil

@@ -165,3 +165,7 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | log | `scroll_down` | `down` | scroll the log down a line |
 | log | `scroll_page_up` | `pgup`, `ctrl+u` | scroll the log up a page |
 | log | `scroll_page_down` | `pgdown`, `ctrl+d` | scroll the log down a page |
+| log | `filter` | `/` | filter the log by a regular expression (tab switches to search) |
+| log | `search` | `ctrl+f` | highlight matches of a regular expression without hiding lines |
+| log | `match_next` | `n` | jump to the next match |
+| log | `match_prev` | `N` | jump to the previous match |

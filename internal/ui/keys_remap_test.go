@@ -32,7 +32,7 @@ func TestRemapGlobalQuit(t *testing.T) {
 
 func TestRemapViewsAndNextView(t *testing.T) {
 	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{
-		keymap.ScreenGlobal: {"view_calm": {"9"}, "next_view": {"N"}},
+		keymap.ScreenGlobal: {"view_calm": {"9"}, "next_view": {"M"}},
 	})
 	if m = pressKey(m, "5"); m.view == 5 {
 		t.Fatal("old key 5 still opens calm")
@@ -41,7 +41,7 @@ func TestRemapViewsAndNextView(t *testing.T) {
 		t.Fatalf("view %d after 9", m.view)
 	}
 	m.view = 1
-	if m = pressKey(m, "N"); m.view != 2 {
+	if m = pressKey(m, "M"); m.view != 2 {
 		t.Fatalf("view %d after N", m.view)
 	}
 	tab, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab})
@@ -306,7 +306,7 @@ func TestRemapLog(t *testing.T) {
 	}
 	src := &fakeAgentLog{res: AgentLogResult{State: LogRunning, Entries: es}}
 	m := load(t, logModel(160, 45, "running", src))
-	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}}, keymap.ScreenLog: {"scroll_bottom": {"F"}, "scroll_page_up": {"P"}, "scroll_page_down": {"N"}}})
+	m = remapped(t, m, kmo{keymap.ScreenMasterDetail: {"raw_log": {"V"}}, keymap.ScreenLog: {"scroll_bottom": {"F"}, "scroll_page_up": {"P"}, "scroll_page_down": {"M"}}})
 	if pressKey(m, "v").logMode != modeParsed || pressKey(m, "V").logMode != modeRaw {
 		t.Fatal("raw_log remap wrong")
 	}
@@ -330,7 +330,7 @@ func TestRemapLog(t *testing.T) {
 	}
 	m = pressKey(m, "P")
 	top := topOf(m)
-	if m = pressKey(m, "N"); topOf(m) <= top {
+	if m = pressKey(m, "M"); topOf(m) <= top {
 		t.Fatal("remapped page_down does not scroll")
 	}
 	m = pressKey(m, "F")

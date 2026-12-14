@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -238,7 +239,7 @@ func (v logViewport) indicator(grows bool, p logPrefs, w int) string {
 func (m Model) logAct(key string) string {
 	a := m.act(keymap.ScreenLog, key)
 	switch a {
-	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "full_screen", "scroll_left", "scroll_right":
+	case "autoscroll", "scroll_top", "scroll_bottom", "scroll_up", "scroll_down", "scroll_page_up", "scroll_page_down", "wrap", "full_screen", "scroll_left", "scroll_right", "filter", "search", "match_next", "match_prev":
 		return a
 	}
 	return ""
@@ -323,11 +324,11 @@ func (m *Model) wrapAct(act string, v *logViewport, maxW func() int) bool {
 
 // wrapPlain wraps each plain line to w cells, repeating its seq on the
 // continuation lines. Text is cleaned first.
-func wrapPlain(lines []string, seqs []uint64, w int) ([]string, []uint64) {
+func wrapPlain(lines []string, seqs []uint64, w int, re *regexp.Regexp) ([]string, []uint64) {
 	var out []string
 	var oseq []uint64
 	for i, l := range lines {
-		for _, p := range strings.Split(ansi.Wrap(Clean(l), max(w, 1), ""), "\n") {
+		for _, p := range strings.Split(ansi.Wrap(highlightLine(Clean(l), re), max(w, 1), ""), "\n") {
 			out, oseq = append(out, p), append(oseq, seqs[i])
 		}
 	}
@@ -335,10 +336,27 @@ func wrapPlain(lines []string, seqs []uint64, w int) ([]string, []uint64) {
 }
 
 // sideLine cuts a plain line to w cells at the viewport offset; at offset 0
-// it is Trunc, as before.
-func sideLine(l string, hoff, w int) string {
-	if hoff <= 0 {
-		return Trunc(l, w)
+// it is Trunc, as before. Matches of re are styled after cleaning and before
+// the cut, which keeps the styling (never Trunc or Clean on styled text).
+func sideLine(l string, hoff, w int, re *regexp.Regexp) string {
+	if re == nil {
+		if hoff <= 0 {
+			return Trunc(l, w)
+		}
+		return cutPad(Clean(l), hoff, w)
 	}
-	return cutPad(Clean(l), hoff, w)
+	s := highlightLine(Clean(l), re)
+	if hoff <= 0 {
+		return ansi.Truncate(s, max(w, 0), "…")
+	}
+	return ansi.Cut(s, hoff, hoff+max(w, 0))
+}
+
+// viewLine is a plain line of a file or run log as drawn: wrapped lines carry
+// their highlight already, the others are cut and highlighted here.
+func (m Model) viewLine(l string, hoff, w int) string {
+	if m.logPrefs.wrap == wrapOn {
+		return ansi.Truncate(l, max(w, 0), "")
+	}
+	return sideLine(l, hoff, w, m.logFilter.re)
 }

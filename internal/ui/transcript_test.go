@@ -160,7 +160,7 @@ func TestTranscriptModeCycle(t *testing.T) {
 
 func TestParsedShowsPlainText(t *testing.T) {
 	es := []logEntry{{AgentEntry{Raw: "x", Lines: []AgentLine{{Kind: "plain", Text: "go vet ./..."}, {Kind: "malformed", Text: "{bad"}}}, time0, 1}}
-	out := plainLines(first(renderLogMode(nil, 0, es, modeParsed, false, 100, logPrefs{}, 0, false)))
+	out := plainLines(first(renderLogMode(nil, 0, es, modeParsed, false, 100, logPrefs{}, 0, false, logFilter{})))
 	if !strings.Contains(out, "output") || !strings.Contains(out, "go vet ./...") || !strings.Contains(out, "{bad") || strings.Contains(out, "unparsed") {
 		t.Fatalf("parsed:\n%s", out)
 	}

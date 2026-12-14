@@ -6,6 +6,7 @@
 ║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the log (log only);  g  home  … ║
 ║   s   toggle autoscroll (log only); scrolling up turns it off                ║
 ║   f   toggle full screen (log only; esc leaves it);  w   toggle line wrap (… ║
+║   /   filter the log by regex (tab: search);  ctrl+f   search (highlight on… ║
 ║ Look                                                                         ║
 ║   enter          read the selected run's log, read-only (needs a run)        ║
 ║                  running: live tail; finished: redacted copy only            ║
@@ -20,5 +21,4 @@
 ║                  while paused, it runs on unpause                            ║
 ║ Other                                                                        ║
 ║   r  ctrl+l      redraw the screen                                           ║
-║   q              quit (asks)     ctrl+c  stop now                            ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

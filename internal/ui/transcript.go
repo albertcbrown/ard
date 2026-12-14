@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -47,6 +48,11 @@ const (
 // timeline rows placed before the first entry that is newer. Every line
 // carries the sequence number of its entry.
 func transcriptLines(events []logItem, entries []logEntry, trimmed bool, w int, ascii bool) ([]string, []uint64) {
+	return transcriptLinesF(events, entries, trimmed, w, ascii, nil)
+}
+
+// transcriptLinesF is transcriptLines with the matches of re highlighted.
+func transcriptLinesF(events []logItem, entries []logEntry, trimmed bool, w int, ascii bool, re *regexp.Regexp) ([]string, []uint64) {
 	dot, elbow, think, ell, rule := "●", "⎿", "✻", "…", "──"
 	if ascii {
 		dot, elbow, think, ell, rule = "*", "|_", "*", "...", "--"
@@ -68,7 +74,7 @@ func transcriptLines(events []logItem, entries []logEntry, trimmed bool, w int, 
 	// block writes text wrapped, the first line after head, the rest after pad.
 	block := func(head, pad, text string, style func(...string) string) {
 		for i, para := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-			para = Clean(strings.TrimRight(para, " \t\r"))
+			para = highlightLine(Clean(strings.TrimRight(para, " \t\r")), re)
 			for j, l := range strings.Split(ansi.Wrap(para, tw, ""), "\n") {
 				if i == 0 && j == 0 {
 					add(head + style(l))

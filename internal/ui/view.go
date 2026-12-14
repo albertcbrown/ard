@@ -214,6 +214,12 @@ func (m Model) footer() string {
 	if m.confirmApprove != nil {
 		footer = m.gk("{confirm} approve  any other key cancels")
 	}
+	if fl := m.footerFilter(max(m.width/2, 10)); fl != "" && m.toast == "" && m.status == "" && !m.confirmQuit {
+		footer = fl + "  " + Clean(footer) // the filter first: the hints give way
+		if m.width > 0 {
+			footer = Trunc(footer, m.width)
+		}
+	}
 	return Clean(footer)
 }
 
