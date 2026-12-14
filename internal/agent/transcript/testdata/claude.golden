@@ -1,0 +1,44 @@
+[18:30:00] ✻ thinking (42 tokens)
+
+[18:30:05] ● Running the build.
+             Then the tests.
+
+[18:30:06] ● Bash(go test ./...)
+             ⎿  ok pkg1
+                ok pkg2
+                ok pkg3
+                ok pkg4
+                ok pkg5
+                ok pkg6
+                ok pkg7
+                ok pkg8
+                ok pkg9
+                ok pkg10
+                ok pkg11
+                ok pkg12
+                ok pkg13
+                ok pkg14
+                ok pkg15
+                ok pkg16
+                ok pkg17
+                ok pkg18
+                ok pkg19
+                ok pkg20
+                … +5 lines
+
+[18:30:21] ● Bash(go vet ./...)
+             ⎿  [error] exit status 2
+                vet: bad
+
+[18:30:30] ● Edit(internal/x.go)
+             ⎿  +2 −1
+
+[18:31:00] ✻ Done: success · 4 turns · 1m1s
+             tokens: 1200 in · 340 out · 5100 cache · $0.42
+             All done.
+             Two changes.
+
+           ── controller output ──
+make lint test
+ok all
+{not json
