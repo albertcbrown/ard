@@ -4,7 +4,7 @@ ard runs on macOS and Linux. It needs:
 
 - Go (to build), `make` and `git` 2.47.0 or newer. An older git fails some fetches.
 - The `claude` CLI for the default agent.
-- Docker, only for roles that ship a `Dockerfile` (the cve, docs and lint scanners).
+- Docker, only for roles that ship a `Dockerfile` (the cve, docs, error-codes, lint, lts, missing-tests, trufflehog and trufflehog-history scanners, and the security-review reviewer). The other starter roles run as host subprocesses. See [Roles](roles/index.md).
 
 ## Homebrew
 
