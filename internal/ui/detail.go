@@ -23,7 +23,7 @@ func (m *Model) openDetail(n int) {
 	}
 	m.back.view, m.back.selected = m.view, m.selected
 	m.detail, m.detailIssue = true, n
-	m.detailScroll, m.detailJob = 0, 0
+	m.detailScroll, m.detailJob = 0, -1
 }
 
 // closeDetail leaves the detail and restores the view and the selection.
@@ -63,7 +63,7 @@ func (m *Model) nextBlocked(d int) {
 	for i, n := range ns {
 		if n == m.detailIssue {
 			m.detailIssue = ns[(i+d+len(ns))%len(ns)]
-			m.detailScroll, m.detailJob = 0, 0
+			m.detailScroll, m.detailJob = 0, -1
 			return
 		}
 	}
@@ -72,7 +72,7 @@ func (m *Model) nextBlocked(d int) {
 	} else {
 		m.detailIssue = ns[len(ns)-1]
 	}
-	m.detailScroll, m.detailJob = 0, 0
+	m.detailScroll, m.detailJob = 0, -1
 }
 
 // wrapText cleans text and wraps it to w cells, each line starting with prefix.
@@ -266,20 +266,32 @@ func renderDetail(m Model, bodyH int) []string {
 	}
 	head := []string{l1, withMeters(m, status, w)}
 
-	if oi == nil && queued == nil {
-		for _, x := range s.Finished {
-			if x.Issue != n {
-				continue
-			}
-			body := []string{"", "  Finished: closed as completed", ""}
-			for _, f := range finishedFacts(x, s.TakenAt) {
-				body = append(body, "  "+Clean(f))
-			}
-			body = append(body, "", "  Press esc to go back.")
-			return append(head, padTo(body, bodyH)...)
+	jl := detailJobList(m)
+	var fin *snapshot.FinishedView
+	for i := range s.Finished {
+		if s.Finished[i].Issue == n {
+			fin = &s.Finished[i]
 		}
+	}
+	cl, hasClosed := s.ClosedIssue(n)
+	if oi == nil && queued == nil && !hasClosed && fin == nil && len(jl) == 0 {
 		body := []string{"", "  #" + fmt.Sprint(n) + " is no longer open. Press esc to go back."}
 		return append(head, padTo(body, bodyH)...)
+	}
+	closed := oi == nil && queued == nil
+	outside := closed && !hasClosed
+	if closed {
+		status = closedText(cl, hasClosed, fin, s.TakenAt)
+		head[1] = withMeters(m, status, w)
+	}
+	if title == "" && hasClosed {
+		title = cl.Title
+	}
+	if title == "" {
+		title = "#" + fmt.Sprint(n)
+		head[0] = joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d", m.Repo, n), w-4)), dimStyle.Render(hint), w)
+	} else {
+		head[0] = joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)), dimStyle.Render(hint), w)
 	}
 
 	wide := w >= detailWide
@@ -322,26 +334,80 @@ func renderDetail(m Model, bodyH int) []string {
 		steps = []string{"Nothing for you to do here."}
 	}
 
-	// Labels.
-	var labs []string
-	if oi != nil {
-		var cl []string
-		for _, l := range sortLabels(oi.Labels) {
-			cl = append(cl, Clean(l))
+	// Facts.
+	var lab []string
+	var author, descBody string
+	switch {
+	case oi != nil:
+		lab, author, descBody = oi.Labels, oi.Author, oi.Body
+	case hasClosed:
+		lab, author, descBody = cl.Labels, cl.Author, cl.Body
+	}
+	pr := 0
+	switch {
+	case oi != nil:
+		pr = oi.PR
+	case hasClosed:
+		pr = cl.PR
+	}
+	if pr == 0 {
+		for _, j := range jl {
+			if j.PR > 0 {
+				pr = j.PR
+			}
 		}
-		labs = wrapText(strings.Join(cl, "  "), descWidth(w), "")
 	}
-	if len(labs) == 0 {
-		labs = []string{dimStyle.Render("no labels known")}
+	if pr == 0 && fin != nil {
+		pr = fin.MergedPR
 	}
+	var facts []string
+	facts = append(facts, Trunc("issue  "+IssueURL(m.Repo, n), inner(cw)))
+	if queued != nil && queued.PlanURL != "" {
+		facts = append(facts, Trunc("plan   "+queued.PlanURL, inner(cw)))
+	}
+	byPR := "no PR"
+	if pr > 0 {
+		byPR = fmt.Sprintf("PR #%d  %s", pr, PRURL(m.Repo, pr))
+	}
+	if !outside {
+		who := author
+		if who == "" {
+			who = "-"
+		}
+		byPR = "by " + who + " · " + byPR
+	}
+	facts = append(facts, Trunc(byPR, inner(cw)))
+	if outside {
+		facts = append(facts, wrapText("note   older than the closed-issue cache (7 days / 200 issues): description, labels and reporter are not kept", inner(cw), "")...)
+	} else {
+		var cls []string
+		for _, l := range sortLabels(lab) {
+			cls = append(cls, Clean(l))
+		}
+		if len(cls) == 0 {
+			facts = append(facts, "labels "+dimStyle.Render("none known"))
+		} else {
+			for i, l := range wrapText(strings.Join(cls, "  "), inner(cw)-7, "") {
+				pre := "       "
+				if i == 0 {
+					pre = "labels "
+				}
+				facts = append(facts, pre+l)
+			}
+		}
+	}
+	facts = append(facts, wrapText("totals "+detailTotals(jl, fin, closed, cl, hasClosed, m.clock()), inner(cw), "")...)
 
 	// Description and jobs.
 	descH := panelRows(bodyH)
-	desc := descLines(oi, descWidth(w), m.detailScroll, descH)
+	desc := descLines(descBody, descWidth(w), m.detailScroll, descH)
 	var jobs []string
-	if oi != nil && len(oi.Timeline) > 0 {
-		jobs = jobRows(oi.Timeline, m.detailJob, descWidth(w), descH, g.ptr)
-	} else {
+	switch {
+	case m.detailJobsErr != "":
+		jobs = []string{dimStyle.Render("jobs not loaded: " + Trunc(m.detailJobsErr, inner(cw)-18))}
+	case len(jl) > 0:
+		jobs = jobRows(jl, m.jobSel(), inner(cw), descH, g.ptr, m.clock())
+	default:
 		jobs = []string{dimStyle.Render("no jobs recorded")}
 	}
 	life := "-"
@@ -357,14 +423,9 @@ func renderDetail(m Model, bodyH int) []string {
 	if !s.SessionFrom.IsZero() && s.Spend.Session.Any {
 		session = fmt.Sprintf("$%.2f", s.Spend.Session.USD)
 	}
-	jobs = append(jobs, fmt.Sprintf("lifetime %s · this session (all issues) %s", life, session))
-
-	// Links.
-	var links []string
-	if queued != nil && queued.PlanURL != "" {
-		links = append(links, Trunc("plan  "+queued.PlanURL, inner(cw)))
+	if !closed {
+		jobs = append(jobs, fmt.Sprintf("lifetime %s · this session (all issues) %s", life, session))
 	}
-	links = append(links, Trunc("issue "+IssueURL(m.Repo, n)+"   (o opens it)", inner(cw)))
 
 	said := ardSaid(oi, inner(cw))
 	if len(said) == 0 {
@@ -374,18 +435,20 @@ func renderDetail(m Model, bodyH int) []string {
 	pWhy := panel{"Why ard stopped", "", g.heavy, why}
 	pSaid := panel{"What ard said", "", g.light, said}
 	pDo := panel{"What you should do", "", g.double, steps}
-	pLab := panel{"Labels", "", g.light, labs}
+	pFacts := panel{"Facts", "", g.light, facts}
 	pDesc := panel{"Description", "", g.light, desc}
 	pJobs := panel{"Jobs & cost", right, g.light, jobs}
-	pLinks := panel{"Links", "", g.light, links}
 
 	var body []string
-	if wide {
-		left := pack([]panel{pWhy, pSaid, pDo, pLinks}, cw, bodyH)
-		rgt := pack([]panel{pLab, pDesc, pJobs}, rw, bodyH)
-		body = joinCols(left, rgt)
-	} else {
-		body = pack([]panel{pWhy, pDo, pLinks, pLab, pJobs, pDesc, pSaid}, w, bodyH)
+	switch {
+	case closed && wide:
+		body = joinCols(pack([]panel{pJobs}, cw, bodyH), pack(descPanels(outside, pFacts, pDesc), rw, bodyH))
+	case closed:
+		body = pack(append([]panel{pFacts, pJobs}, descPanels(outside, pDesc)...), w, bodyH)
+	case wide:
+		body = joinCols(pack([]panel{pWhy, pDo, pJobs, pSaid}, cw, bodyH), pack([]panel{pFacts, pDesc}, rw, bodyH))
+	default:
+		body = pack([]panel{pWhy, pDo, pJobs, pFacts, pDesc, pSaid}, w, bodyH)
 	}
 	return append(head, body...)
 }
@@ -414,18 +477,61 @@ func descWidth(w int) int {
 	return w - 4
 }
 
-// descAll is the cleaned, wrapped description of oi.
-func descAll(oi *snapshot.OpenIssue, w int) []string {
-	if oi == nil {
-		return nil
+// descAll is the cleaned, wrapped description. It keeps line breaks, blank
+// lines, headings and list items (with a hanging indent); text only.
+func descAll(body string, w int) []string {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	var out []string
+	for _, raw := range strings.Split(body, "\n") {
+		if len(out) >= 2000 {
+			break
+		}
+		l := strings.TrimRight(Clean(raw), " ")
+		if strings.TrimSpace(l) == "" {
+			out = append(out, "")
+			continue
+		}
+		hang := listIndent(l)
+		for i, p := range wrapText(l, w-hang, "") {
+			if i > 0 {
+				p = strings.Repeat(" ", hang) + p
+			}
+			out = append(out, p)
+		}
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			out[len(out)-1] = titleStyle.Render(out[len(out)-1])
+		}
 	}
-	return wrapText(oi.Body, w, "")
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+// listIndent is the hanging indent of a list item line: the leading spaces
+// plus its marker (-, *, +, or 1.), else 0.
+func listIndent(l string) int {
+	t := strings.TrimLeft(l, " ")
+	lead := len(l) - len(t)
+	for _, mk := range []string{"- ", "* ", "+ "} {
+		if strings.HasPrefix(t, mk) {
+			return lead + 2
+		}
+	}
+	i := 0
+	for i < len(t) && t[i] >= '0' && t[i] <= '9' {
+		i++
+	}
+	if i > 0 && i < 4 && strings.HasPrefix(t[i:], ". ") {
+		return lead + i + 2
+	}
+	return 0
 }
 
 // descLines is a window of h lines of the description from scroll, with
 // markers for the lines above and below.
-func descLines(oi *snapshot.OpenIssue, w, scroll, h int) []string {
-	all := descAll(oi, w)
+func descLines(body string, w, scroll, h int) []string {
+	all := descAll(body, w)
 	if len(all) == 0 {
 		return []string{dimStyle.Render("no description")}
 	}
@@ -438,28 +544,34 @@ func descLines(oi *snapshot.OpenIssue, w, scroll, h int) []string {
 	return out
 }
 
-// jobRows is the job table, newest first, with the selected row marked and at
-// most rows rows of jobs shown around it.
-func jobRows(tl []snapshot.TimelineEntry, sel, w, rows int, mark string) []string {
-	n := len(tl)
+// jobRows is the job table, oldest first, with the selected row marked and at
+// most rows rows of jobs shown around it. A running job's duration is live.
+func jobRows(jl []IssueJob, sel, w, rows int, mark string, now time.Time) []string {
+	n := len(jl)
 	sel = min(max(sel, 0), n-1)
 	start := min(max(sel-rows+1, 0), max(n-rows, 0))
-	out := []string{fmt.Sprintf("  %-15s %-7s %-5s %-6s %s", "stage:role", "status", "start", "took", "cost")}
+	sw := min(max(w-37, 6), 15)
+	out := []string{Trunc(fmt.Sprintf("  %-3s %-5s %-*s %-3s %-7s %-6s %s", "#", "start", sw, "stage:role", "try", "status", "took", "cost"), w)}
 	for k := start; k < min(start+rows, n); k++ {
-		t := tl[n-1-k] // newest first
-		d := "-"
-		if t.Duration > 0 {
-			d = dur(t.Duration)
+		j := jl[k]
+		d, c := "-", usd(j.CostUSD)
+		switch {
+		case isRunning(j) && !j.Start.IsZero():
+			d, c = dur(now.Sub(j.Start)), "—"
+		case isRunning(j):
+			c = "—"
+		case j.Duration > 0:
+			d = dur(j.Duration)
 		}
 		at := "-"
-		if !t.StartedAt.IsZero() {
-			at = tz().Short(t.StartedAt)
+		if !j.Start.IsZero() {
+			at = tz().Short(j.Start)
 		}
 		pre := "  "
 		if k == sel {
 			pre = mark + " "
 		}
-		out = append(out, Trunc(fmt.Sprintf("%s%-15s %-7s %-5s %-6s %s", pre, Trunc(Clean(jobName(t)), 15), Trunc(Clean(t.Status), 7), at, d, usd(t.CostUSD)), w))
+		out = append(out, Trunc(fmt.Sprintf("%s%-3d %-5s %-*s %-3d %-7s %-6s %s", pre, k+1, at, sw, Trunc(Clean(j.Stage+":"+j.Role), sw), j.Attempt, Trunc(Clean(j.Status), 7), d, c), w))
 	}
 	if n > rows {
 		out = append(out, dimStyle.Render(fmt.Sprintf("%d jobs", n)))
@@ -469,16 +581,13 @@ func jobRows(tl []snapshot.TimelineEntry, sel, w, rows int, mark string) []strin
 
 // detailJobMove moves the job selection by d, clamped to the issue's jobs.
 func (m *Model) detailJobMove(d int) {
-	n := 0
-	if oi := findOpen(m.snap, m.detailIssue); oi != nil {
-		n = len(oi.Timeline)
-	}
-	m.detailJob = min(max(m.detailJob+d, 0), max(n-1, 0))
+	n := len(detailJobList(*m))
+	m.detailJob = min(max(m.jobSel()+d, 0), max(n-1, 0))
 }
 
 // detailScrollBy scrolls the description by d lines, clamped.
 func (m *Model) detailScrollBy(d int) {
-	n := len(descAll(findOpen(m.snap, m.detailIssue), descWidth(m.width)))
+	n := len(descAll(detailBody(m.snap, m.detailIssue), descWidth(m.width)))
 	h := panelRows(m.height - 3)
 	m.detailScroll = min(max(m.detailScroll+d, 0), max(n-h, 0))
 }
@@ -486,3 +595,149 @@ func (m *Model) detailScrollBy(d int) {
 // panelRows is how many description or job rows the page shows for a body of
 // bodyH rows.
 func panelRows(bodyH int) int { return min(max(bodyH/3, 3), 12) }
+
+// openText is the state of an open issue for the facts panel.
+func openText(block *snapshot.BlockReason) string {
+	switch {
+	case block != nil && block.Code == snapshot.BlockWaiting:
+		return "open · waiting"
+	case block != nil:
+		return "open · blocked (" + Clean(block.Code) + ")"
+	}
+	return "open · not blocked"
+}
+
+// closedText is the state of a closed issue: how it closed and when.
+func closedText(cl snapshot.ClosedIssue, ok bool, fin *snapshot.FinishedView, now time.Time) string {
+	txt := "closed"
+	var at time.Time
+	if ok {
+		switch cl.StateReason {
+		case "completed":
+			txt = "closed as completed"
+		case "not_planned":
+			txt = "closed as not planned"
+		}
+		at = cl.ClosedAt
+	}
+	if at.IsZero() && fin != nil {
+		at = fin.ClosedAt
+	}
+	if !at.IsZero() {
+		txt += " · closed " + remaining(now.Sub(at)) + " ago"
+	}
+	return txt
+}
+
+// detailTotals is the time, cost and job count by stage of the issue. The
+// finished-issue record wins when there is one; otherwise it is computed from
+// the loaded jobs.
+func detailTotals(jl []IssueJob, fin *snapshot.FinishedView, closed bool, cl snapshot.ClosedIssue, hasClosed bool, now time.Time) string {
+	var parts []string
+	if fin != nil {
+		if !fin.FirstJobAt.IsZero() && !fin.ClosedAt.Before(fin.FirstJobAt) {
+			parts = append(parts, "took "+remaining(fin.ClosedAt.Sub(fin.FirstJobAt)))
+		}
+		return strings.Join(append(parts, usd(fin.CostUSD), jobBreakdown(*fin)), " · ")
+	}
+	if len(jl) == 0 {
+		return "no jobs"
+	}
+	var sum float64
+	known := false
+	stages := map[string]int{}
+	var order []string
+	var first time.Time
+	for _, j := range jl {
+		if j.CostUSD != nil {
+			sum += *j.CostUSD
+			known = true
+		}
+		if stages[j.Stage] == 0 {
+			order = append(order, j.Stage)
+		}
+		stages[j.Stage]++
+		if !j.Start.IsZero() && (first.IsZero() || j.Start.Before(first)) {
+			first = j.Start
+		}
+	}
+	if closed && hasClosed && !first.IsZero() && !cl.ClosedAt.Before(first) {
+		parts = append(parts, "took "+remaining(cl.ClosedAt.Sub(first)))
+	}
+	if known {
+		parts = append(parts, fmt.Sprintf("$%.2f", sum))
+	} else {
+		parts = append(parts, "-")
+	}
+	var bs []string
+	for _, st := range order {
+		bs = append(bs, fmt.Sprintf("%d %s", stages[st], Clean(st)))
+	}
+	parts = append(parts, fmt.Sprintf("%d jobs: %s", len(jl), strings.Join(bs, ", ")))
+	return strings.Join(parts, " · ")
+}
+
+// descPanels is the description panel, left out beyond the cache window where
+// no description is kept.
+func descPanels(outside bool, ps ...panel) []panel {
+	if outside {
+		return ps[:len(ps)-1]
+	}
+	return ps
+}
+
+// detailJobList is the job rows of the open detail, oldest first: the loaded
+// IssueJobs, else the snapshot's timeline (which is oldest first too).
+func detailJobList(m Model) []IssueJob {
+	if m.detailJobsFor == m.detailIssue && m.detailJobs != nil {
+		return m.detailJobs
+	}
+	oi := findOpen(m.snap, m.detailIssue)
+	if oi == nil {
+		return nil
+	}
+	out := make([]IssueJob, 0, len(oi.Timeline))
+	for _, t := range oi.Timeline { // already oldest first
+		j := IssueJob{JobID: t.JobID, Stage: t.Stage, Role: t.Role, Status: t.Status, Attempt: t.Attempt,
+			Start: t.StartedAt, Duration: t.Duration, CostUSD: t.CostUSD, PR: t.PR}
+		if t.Duration > 0 {
+			j.End = t.StartedAt.Add(t.Duration)
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
+func isRunning(j IssueJob) bool { return j.Status == "running" && j.End.IsZero() }
+
+// defaultJobSel is the row selected on open: the running job (the last, if
+// several), else the newest.
+func defaultJobSel(jobs []IssueJob) int {
+	for i := len(jobs) - 1; i >= 0; i-- {
+		if isRunning(jobs[i]) {
+			return i
+		}
+	}
+	return max(len(jobs)-1, 0)
+}
+
+// jobSel is the selected job row. -1 means no key moved it yet, so the default
+// applies; it follows the list as it loads.
+func (m Model) jobSel() int {
+	jobs := detailJobList(m)
+	if m.detailJob < 0 {
+		return defaultJobSel(jobs)
+	}
+	return min(m.detailJob, max(len(jobs)-1, 0))
+}
+
+// detailBody is the description of issue n from the open set or closed cache.
+func detailBody(s snapshot.Snapshot, n int) string {
+	if oi := findOpen(s, n); oi != nil {
+		return oi.Body
+	}
+	if c, ok := s.ClosedIssue(n); ok {
+		return c.Body
+	}
+	return ""
+}

@@ -6,19 +6,19 @@ open · not blocked · 00:00 PST
 ╔═ What you should do ═════════════════════════════════════════════════════════╗
 ║ Nothing for you to do here.                                                  ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
-┌─ Links ──────────────────────────────────────────────────────────────────────┐
-│ issue https://github.com/o/r/issues/7   (o opens it)                         │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌─ Labels ─────────────────────────────────────────────────────────────────────┐
-│ ard:approved                                                                 │
-└──────────────────────────────────────────────────────────────────────────────┘
 ┌─ Jobs & cost ────────────────────────────────────────────────────────────────┐
-│   stage:role      status  start took   cost                                  │
-│ ▸ worker:engineer done    18:00 25m00s $0.50                                 │
-│   worker:engineer done    17:00 24m00s $0.50                                 │
-│   worker:engineer done    16:00 23m00s $0.50                                 │
-│   worker:engineer done    15:00 22m00s $0.50                                 │
-│   worker:engineer done    14:00 21m00s $0.50                                 │
+│   #   start stage:role      try status  took   cost                          │
+│   19  12:00 worker:engineer 19  done    19m00s $0.50                         │
+│   20  13:00 worker:engineer 20  done    20m00s $0.50                         │
+│   21  14:00 worker:engineer 21  done    21m00s $0.50                         │
+│   22  15:00 worker:engineer 22  done    22m00s $0.50                         │
+│   23  16:00 worker:engineer 23  done    23m00s $0.50                         │
+│   24  17:00 worker:engineer 24  done    24m00s $0.50                         │
+│ ▸ 25  18:00 worker:engineer 25  done    25m00s $0.50                         │
+│ 25 jobs                                                                      │
+│ lifetime - · this session (all issues) -                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Facts ──────────────────────────────────────────────────────────────────────┐
 │ …                                                                            │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  ↑/↓ job  enter job  j/k blocked  ? all keys                           

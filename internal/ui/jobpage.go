@@ -108,12 +108,11 @@ type fileLoadedMsg struct {
 
 // openJob opens the job page for the selected job of the issue detail.
 func (m *Model) openJob() tea.Cmd {
-	oi := findOpen(m.snap, m.detailIssue)
-	if oi == nil || len(oi.Timeline) == 0 || m.jobs == nil {
+	jl := detailJobList(*m)
+	if len(jl) == 0 || m.jobs == nil {
 		return nil
 	}
-	i := len(oi.Timeline) - 1 - min(max(m.detailJob, 0), len(oi.Timeline)-1)
-	id := oi.Timeline[i].JobID
+	id := jl[m.jobSel()].JobID
 	m.jobPage, m.jobView, m.jobID = true, false, id
 	m.jobFile, m.jobScroll = 0, 0
 	m.jobFacts, m.jobFiles, m.jobErr, m.jobLoaded = nil, nil, "", false

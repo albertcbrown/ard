@@ -1,31 +1,31 @@
 ard › o/r › #7  page                                                   esc back  ↑/↓ job  pgup/dn text  j/k next blocked
 open · not blocked · 00:00 PST                                                                                          
-┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Labels ─────────────────────────────────────┐
-┃ Nothing is stopping ard on this issue.                               ┃│ ard:approved                                 │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────────────┘
-┌─ What ard said ──────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────┐
-│ no close-out recorded                                                ││ short body                                   │
-└──────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────┘
-╔═ What you should do ═════════════════════════════════════════════════╗┌─ Jobs & cost ────────────────────────────────┐
-║ Nothing for you to do here.                                          ║│   stage:role      status  start took   cost  │
-╚══════════════════════════════════════════════════════════════════════╝│ ▸ worker:engineer done    18:00 25m00s $0.50 │
-┌─ Links ──────────────────────────────────────────────────────────────┐│   worker:engineer done    17:00 24m00s $0.50 │
-│ issue https://github.com/o/r/issues/7   (o opens it)                 ││   worker:engineer done    16:00 23m00s $0.50 │
-└──────────────────────────────────────────────────────────────────────┘│   worker:engineer done    15:00 22m00s $0.50 │
-                                                                        │   worker:engineer done    14:00 21m00s $0.50 │
-                                                                        │   worker:engineer done    13:00 20m00s $0.50 │
-                                                                        │   worker:engineer done    12:00 19m00s $0.50 │
-                                                                        │   worker:engineer done    11:00 18m00s $0.50 │
-                                                                        │   worker:engineer done    10:00 17m00s $0.50 │
-                                                                        │   worker:engineer done    09:00 16m00s $0.50 │
-                                                                        │   worker:engineer done    08:00 15m00s $0.50 │
-                                                                        │   worker:engineer done    07:00 14m00s $0.50 │
-                                                                        │ 25 jobs                                      │
-                                                                        │ lifetime - · this session (all issues) -     │
-                                                                        └──────────────────────────────────────────────┘
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
+┏━ Why ard stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Facts ──────────────────────────────────────┐
+┃ Nothing is stopping ard on this issue.                               ┃│ issue  https://github.com/o/r/issues/7       │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ by - · no PR                                 │
+╔═ What you should do ═════════════════════════════════════════════════╗│ labels ard:approved                          │
+║ Nothing for you to do here.                                          ║│ totals $12.50 · 25 jobs: 25 worker           │
+╚══════════════════════════════════════════════════════════════════════╝└──────────────────────────────────────────────┘
+┌─ Jobs & cost ────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────┐
+│   #   start stage:role      try status  took   cost                  ││ short body                                   │
+│   14  07:00 worker:engineer 14  done    14m00s $0.50                 │└──────────────────────────────────────────────┘
+│   15  08:00 worker:engineer 15  done    15m00s $0.50                 │                                                
+│   16  09:00 worker:engineer 16  done    16m00s $0.50                 │                                                
+│   17  10:00 worker:engineer 17  done    17m00s $0.50                 │                                                
+│   18  11:00 worker:engineer 18  done    18m00s $0.50                 │                                                
+│   19  12:00 worker:engineer 19  done    19m00s $0.50                 │                                                
+│   20  13:00 worker:engineer 20  done    20m00s $0.50                 │                                                
+│   21  14:00 worker:engineer 21  done    21m00s $0.50                 │                                                
+│   22  15:00 worker:engineer 22  done    22m00s $0.50                 │                                                
+│   23  16:00 worker:engineer 23  done    23m00s $0.50                 │                                                
+│   24  17:00 worker:engineer 24  done    24m00s $0.50                 │                                                
+│ ▸ 25  18:00 worker:engineer 25  done    25m00s $0.50                 │                                                
+│ 25 jobs                                                              │                                                
+│ lifetime - · this session (all issues) -                             │                                                
+└──────────────────────────────────────────────────────────────────────┘                                                
+┌─ What ard said ──────────────────────────────────────────────────────┐                                                
+│ no close-out recorded                                                │                                                
+└──────────────────────────────────────────────────────────────────────┘                                                
                                                                                                                         
                                                                                                                         
                                                                                                                         

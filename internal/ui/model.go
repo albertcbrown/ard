@@ -58,7 +58,7 @@ type Model struct {
 	detail         bool                // full-screen issue detail is open
 	detailIssue    int                 // issue shown in the detail
 	detailScroll   int                 // first visible line of the description
-	detailJob      int                 // selected job in the detail, newest first
+	detailJob      int                 // selected job row in the detail, oldest first; -1 until chosen
 	detailJobs     []IssueJob          // every job of detailIssue, oldest first; nil until loaded
 	detailJobsFor  int                 // issue detailJobs was requested for; 0 when none
 	detailJobsErr  string
