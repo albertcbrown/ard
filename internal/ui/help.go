@@ -485,13 +485,15 @@ func detailHelp() []helpSection {
 		{Title: "Look", Rows: []string{
 			"  {open:19}open the selected job's page (needs a job)",
 			"  {open_browser:19}open the issue in the browser",
+			"  {open_pr:19}open the pull request in the browser (needs a PR)",
 			"  esc                back to the list",
 		}},
 		{Title: "Change the issue (asks y/N)", Rows: []string{
 			"  {needs_human:19}needs a person: toggle ard:needs-human",
 			"  {hold:19}hold: toggle ard:hold",
 			"  {retry:19}retry a failed issue (needs a failed issue)",
-			"                     there is no a (approve) here, unlike view 2",
+			"  {approve:19}approve a plan that waits for approval",
+			"                     on a closed issue every change refuses: #N is closed",
 		}},
 		{Title: "Other", Rows: []string{
 			"  {config:19}config",
@@ -500,7 +502,7 @@ func detailHelp() []helpSection {
 			"  ctrl+c             stop now",
 			"  ?  esc             close help",
 			"",
-			"Every other key does nothing here, including 1-6, tab, a, n, p, +/-, R, w.",
+			"Every other key does nothing here, including 1-6, tab, n, p, +/-, R, w.",
 		}},
 	}
 }

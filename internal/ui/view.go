@@ -159,9 +159,9 @@ func (m Model) footer() string {
 		return footer
 	}
 	if m.detail {
-		footer := m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {next_blocked}/{prev_blocked} blocked  ? all keys")
+		footer := m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {open_browser}/{open_pr} browser  ? all keys")
 		if m.hold != nil {
-			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {needs_human} human  {hold} hold  ? all keys")
+			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ job  {open} job  {hold} hold  {open_browser}/{open_pr} browser  ? all keys")
 		}
 		if m.confirmHold != nil {
 			footer = m.gk("{confirm} confirm  any other key cancels")
