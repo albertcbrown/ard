@@ -146,3 +146,26 @@ func TestKeyboardLocalSymlinkRefused(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestKeySource(t *testing.T) {
+	repo := "keyboard:\n  global:\n    quit: Q\n    pause: Z\n  agents:\n    hold: 'H'\n"
+	local := "keyboard:\n  global:\n    pause: P\n"
+	res, err := LoadFS(kbFS(repo, local), "/r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		s    keymap.Screen
+		a    string
+		want KeySource
+	}{
+		{keymap.ScreenGlobal, "help", KeySourceDefault},
+		{keymap.ScreenGlobal, "quit", KeySourceRepo},
+		{keymap.ScreenGlobal, "pause", KeySourceLocal}, // local over repo
+		{keymap.ScreenAgents, "hold", KeySourceRepo},
+	} {
+		if got := res.KeySource(c.s, c.a); got != c.want {
+			t.Errorf("KeySource(%s, %s) = %s, want %s", c.s, c.a, got, c.want)
+		}
+	}
+}

@@ -36,6 +36,7 @@ func TestRun(t *testing.T) {
 		{"labels parent prints help", []string{"labels"}, 0, []string{"Usage:", "sync"}, nil},
 		{"serve stub", []string{"serve"}, 1, nil, []string{"ard serve: not implemented yet (tracked in #15)"}},
 		{"config check stub", []string{"config", "check"}, 1, nil, []string{"ard config check: not implemented yet (tracked in #11)"}},
+		{"config keys stub", []string{"config", "keys"}, 1, nil, []string{"ard config keys: not implemented yet (tracked in #872)"}},
 		{"labels sync stub", []string{"labels", "sync"}, 1, nil, []string{"ard labels sync: not implemented yet (tracked in #22)"}},
 		{"rebuild-state stub", []string{"rebuild-state", "cve"}, 1, nil, []string{"ard rebuild-state: not implemented yet (tracked in #23)"}},
 		{"init stub", []string{"init"}, 1, nil, []string{"ard init: not implemented yet (tracked in #27)"}},
