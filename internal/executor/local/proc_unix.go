@@ -120,7 +120,7 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 	}
 	outf, err := os.OpenFile(h.StdoutPath, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		logf.Close()
+		_ = logf.Close()
 		return h, fmt.Errorf("open stdout log: %w", err)
 	}
 	combined := &lockedWriter{w: logf}
@@ -128,8 +128,8 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 	cmd.Stderr = combined
 
 	if err := cmd.Start(); err != nil {
-		logf.Close()
-		outf.Close()
+		_ = logf.Close()
+		_ = outf.Close()
 		return h, fmt.Errorf("start %s: %w", c.Path, err)
 	}
 	h.PID = cmd.Process.Pid
@@ -164,9 +164,9 @@ func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command
 		werr := cmd.Wait()
 		tr.timer.Stop()
 		// Reap stragglers left in the process group.
-		syscall.Kill(-hh.PID, syscall.SIGKILL)
-		logf.Close()
-		outf.Close()
+		_ = syscall.Kill(-hh.PID, syscall.SIGKILL)
+		_ = logf.Close()
+		_ = outf.Close()
 		tr.mu.Lock()
 		tr.exited = true
 		tr.finished = l.now().UTC()
@@ -197,7 +197,7 @@ func (l *Local) stop(h executor.Handle, done <-chan struct{}) {
 	if done == nil && !verified(h) {
 		return
 	}
-	syscall.Kill(-h.PID, syscall.SIGTERM)
+	_ = syscall.Kill(-h.PID, syscall.SIGTERM)
 	if h.Kind == "docker" {
 		l.dockerKill("TERM", h)
 	}
@@ -222,7 +222,7 @@ func (l *Local) stop(h executor.Handle, done <-chan struct{}) {
 	if wait(l.grace) {
 		return
 	}
-	syscall.Kill(-h.PID, syscall.SIGKILL)
+	_ = syscall.Kill(-h.PID, syscall.SIGKILL)
 	if h.Kind == "docker" {
 		l.dockerKill("KILL", h)
 	}

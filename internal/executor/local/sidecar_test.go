@@ -61,7 +61,9 @@ func (sf *scFixture) push(t *testing.T, files map[string]string) string {
 	t.Helper()
 	for rel, c := range files {
 		p := filepath.Join(sf.clone, rel)
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +179,7 @@ func TestSidecarReadOnlyHost(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(h.SidecarDir, "probe")); err == nil {
 		t.Error("probe exists")
 	}
-	filepath.WalkDir(h.SidecarDir, func(p string, d fs.DirEntry, err error) error {
+	if err := filepath.WalkDir(h.SidecarDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +187,9 @@ func TestSidecarReadOnlyHost(t *testing.T) {
 			t.Errorf("%s is writable: %v", p, info.Mode())
 		}
 		return nil
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Lstat(filepath.Join(h.SidecarDir, ".git")); !os.IsNotExist(err) {
 		t.Errorf(".git in the sidecar tree: %v", err)
 	}
@@ -290,14 +294,16 @@ func TestSidecarTokenNeverLeaks(t *testing.T) {
 	if strings.Contains(readFile(t, h.StdoutPath), secret) {
 		t.Error("token in the job's environment output")
 	}
-	filepath.WalkDir(sf.cacheDir(t), func(p string, d fs.DirEntry, err error) error {
+	if err := filepath.WalkDir(sf.cacheDir(t), func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() && (d.Name() == "config" || d.Name() == "shallow") {
 			if strings.Contains(readFile(t, p), secret) {
 				t.Errorf("token in %s", p)
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSidecarConcurrentPrepare(t *testing.T) {
@@ -383,7 +389,9 @@ func TestSidecarOldHandle(t *testing.T) {
 	h, _ := sf.run(t, sf.job(time.Minute), agent(t, "ok"))
 	var m map[string]any
 	b, _ := json.Marshal(h)
-	json.Unmarshal(b, &m)
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
 	delete(m, "Sidecar")
 	delete(m, "SidecarSHA")
 	b, _ = json.Marshal(m)

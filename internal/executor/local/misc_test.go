@@ -58,7 +58,7 @@ func TestImageTag(t *testing.T) {
 		t.Error("content change ignored")
 	}
 	b, _ := imageTag("worker", "dev", dir)
-	os.Chmod(filepath.Join(dir, "prompt.txt"), 0o755)
+	mustOK(t, os.Chmod(filepath.Join(dir, "prompt.txt"), 0o755))
 	if c, _ := imageTag("worker", "dev", dir); b == c {
 		t.Error("mode change ignored")
 	}
