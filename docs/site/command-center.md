@@ -64,7 +64,7 @@ The issue list on the left and details of the selected issue on the right, with 
 
 The **Log** tab is a live timeline of the controller's events for the issue interleaved with the agent's own output (thinking, text, tool calls and results). `v` switches to the raw stream, and `s` toggles autoscroll. While a job runs you see its output as it arrives; once it finishes you see only the committed, redacted log, or a note that it is not committed yet. The command center never shows an unredacted log of a finished job.
 
-`enter` opens the issue's own page: facts, description, jobs table (oldest first) and related issues. From the jobs table `enter` opens a job page with its details and its files (close-out, log, prompt and costs).
+`enter` opens the issue's own page: facts, description, jobs table (oldest first) and the Related panel. From the jobs table `enter` opens a job page with its details and its files (close-out, log, prompt and costs). See [Issue detail, jobs and logs](command-center/issue-and-job-pages.md).
 
 ### 4 Timeline
 
@@ -98,7 +98,7 @@ On a selected open issue, in the lists and on the issue page:
 | `H` | put the issue on hold (`ard:hold`), or release it |
 | `o` | open the issue in the browser (`O` the pull request, on the issue page) |
 
-Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is closed`.
+Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is closed`. The issue page is described in [Issue detail, jobs and logs](command-center/issue-and-job-pages.md#the-issue-page).
 
 `p` pauses all new claims by writing the local pause file (`~/.ard/pause/<owner>/<repo>`), and `p` again, with a prompt, removes it. If something else holds the loop paused, such as `ard:pause` on the status issue or `paused: true` in the configuration, a toast says what to lift; see [Kill switch](operations.md#kill-switch).
 
