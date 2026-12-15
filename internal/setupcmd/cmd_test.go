@@ -183,8 +183,8 @@ func TestConfirm(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer r.Close()
-		defer w.Close()
+		defer func() { _ = r.Close() }()
+		defer func() { _ = w.Close() }()
 		var out bytes.Buffer
 		got, err := confirm(r, &out)("Go?")
 		if got || err != nil || out.Len() != 0 {
@@ -196,7 +196,7 @@ func TestConfirm(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.Close()
+		_ = f.Close()
 		if got, err := confirm(f, &bytes.Buffer{})("Go?"); got || err != nil {
 			t.Errorf("got %v, %v", got, err)
 		}
@@ -206,7 +206,7 @@ func TestConfirm(t *testing.T) {
 		if err != nil {
 			t.Skip("no /dev/null")
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		var out bytes.Buffer
 		got, err := confirm(f, &out)("Go?")
 		if got || err == nil || !strings.Contains(out.String(), "Go? [y/N] ") {

@@ -51,7 +51,7 @@ overrides:
   scanners/error-codes: { every: 24h, group_size: 20, autoclose: true }
   scanners/missing-tests: { every: 24h, max_open: 20, group_size: 10, autoclose: true }
   # needs a human-made `baseline` next to `scan`; see its Dockerfile
-  scanners/lint: { every: 24h, max_open: 3, group_size: 20, autoclose: true }
+  scanners/lint: { every: 24h, max_open: 20, group_size: 20, autoclose: true }
   # Leaked credentials go straight to a human: route: needs-human files without
   # ard:pending, so no agent triages them.
   scanners/trufflehog: { every: 24h, max_open: 5, group_size: 1, autoclose: true, route: needs-human, timeout: 30m }

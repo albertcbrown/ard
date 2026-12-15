@@ -300,7 +300,6 @@ func renderDetail(m Model, bodyH int) []string {
 		title = cl.Title
 	}
 	if title == "" {
-		title = "#" + fmt.Sprint(n)
 		head[0] = joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d", m.Repo, n), w-4)), dimStyle.Render(hint), w)
 	} else {
 		head[0] = joinEnds(titleStyle.Render(Trunc(fmt.Sprintf("ard › %s › #%d  %s", m.Repo, n, title), w-4)), dimStyle.Render(hint), w)

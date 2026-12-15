@@ -22,7 +22,9 @@ func write(t *testing.T, p, body string, mode os.FileMode) {
 	if err := os.WriteFile(p, []byte(body), mode); err != nil {
 		t.Fatal(err)
 	}
-	os.Chmod(p, mode)
+	if err := os.Chmod(p, mode); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func listTar(t *testing.T, data []byte) map[string]*tar.Header {
@@ -48,7 +50,7 @@ func listTar(t *testing.T, data []byte) map[string]*tar.Header {
 func lstatView(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	v := map[string]string{}
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,6 +67,9 @@ func lstatView(t *testing.T, dir string) map[string]string {
 		v[rel] = s
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return v
 }
 
@@ -72,9 +77,15 @@ func TestRoundTrip(t *testing.T) {
 	src := t.TempDir()
 	write(t, filepath.Join(src, "a/b/file"), "hello", 0o644)
 	write(t, filepath.Join(src, "run.sh"), "#!/bin/sh", 0o755)
-	os.MkdirAll(filepath.Join(src, "empty"), 0o755)
-	os.Symlink("a/b/file", filepath.Join(src, "rel"))
-	os.Symlink("nowhere", filepath.Join(src, "dangling"))
+	if err := os.MkdirAll(filepath.Join(src, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a/b/file", filepath.Join(src, "rel")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("nowhere", filepath.Join(src, "dangling")); err != nil {
+		t.Fatal(err)
+	}
 
 	var buf bytes.Buffer
 	st, err := Pack(&buf, []Root{{Name: "work", Dir: src}})
@@ -85,7 +96,9 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("stats = %+v", st)
 	}
 	var again bytes.Buffer
-	Pack(&again, []Root{{Name: "work", Dir: src}})
+	if _, err := Pack(&again, []Root{{Name: "work", Dir: src}}); err != nil {
+		t.Fatal(err)
+	}
 	if !bytes.Equal(buf.Bytes(), again.Bytes()) {
 		t.Error("pack is not deterministic")
 	}
@@ -149,7 +162,9 @@ func TestPackSymlinkToSecret(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "secret")
 	write(t, secret, "SECRET-MARKER", 0o600)
 	src := t.TempDir()
-	os.Symlink(secret, filepath.Join(src, "leak"))
+	if err := os.Symlink(secret, filepath.Join(src, "leak")); err != nil {
+		t.Fatal(err)
+	}
 	var buf bytes.Buffer
 	if _, err := Pack(&buf, []Root{{Name: "w", Dir: src}}); err != nil {
 		t.Fatal(err)
