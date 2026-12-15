@@ -225,7 +225,7 @@ func TestServeDryRunWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if _, err := st.Meta(context.Background(), controller.StatusIssueKey); !errors.Is(err, state.ErrNotFound) {
 		t.Errorf("dry-run cached a status issue: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestServeLiveRestartReusesStatusIssue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if v, err := st.Meta(context.Background(), controller.StatusIssueKey); err != nil || v != "1" {
 		t.Errorf("cached status issue = %q, %v; want 1", v, err)
 	}
@@ -658,7 +658,7 @@ func TestRecordHostUntrusted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 			if err := recordHostUntrusted(st)(ctx, tc.h); err != nil {
 				t.Fatal(err)
 			}
@@ -848,7 +848,7 @@ func TestServeRefusesForeignClonePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("leader lock still held: %v", err)
 	}
-	l.Release()
+	_ = l.Release()
 }
 
 func TestServeRefusesOldGit(t *testing.T) {
