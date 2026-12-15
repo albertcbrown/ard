@@ -76,7 +76,7 @@ func rebuildState(ctx context.Context, e *cli.Env, name string, build readerBuil
 		}
 		return fmt.Errorf("ard rebuild-state: %w", err)
 	}
-	defer leader.Release()
+	defer func() { _ = leader.Release() }()
 
 	// The live state only: the dry-run database holds synthetic issues that
 	// are not on GitHub, so it is never rebuilt.
@@ -99,7 +99,7 @@ func rebuildState(ctx context.Context, e *cli.Env, name string, build readerBuil
 		return err
 	}
 	if closeFn != nil {
-		defer closeFn()
+		defer func() { _ = closeFn() }()
 	}
 	fresh, err := scanner.Rebuild(ctx, rd, cfg, name, time.Now())
 	if err != nil {
@@ -115,7 +115,7 @@ func rebuildState(ctx context.Context, e *cli.Env, name string, build readerBuil
 		if db, err = scannerdb.Open(ctx, stateDir, name, scannerdb.Options{}); err != nil {
 			return fmt.Errorf("ard rebuild-state: %w", err)
 		}
-		defer db.Close()
+		defer func() { _ = db.Close() }()
 		rows, err := db.Findings(ctx)
 		if err != nil {
 			return fmt.Errorf("ard rebuild-state: %w", err)
@@ -136,7 +136,7 @@ func rebuildState(ctx context.Context, e *cli.Env, name string, build readerBuil
 	if err := db.Replace(ctx, rows, sups); err != nil {
 		return fmt.Errorf("ard rebuild-state: %w", err)
 	}
-	fmt.Fprintf(e.Stdout, "replaced state of scanner %s: %d findings, %d suppressions\n", name, len(rows), len(sups))
+	_, _ = fmt.Fprintf(e.Stdout, "replaced state of scanner %s: %d findings, %d suppressions\n", name, len(rows), len(sups))
 	return nil
 }
 
@@ -146,18 +146,18 @@ func printReport(e *cli.Env, name string, rep scanner.RebuildReport, fresh scann
 		mode = " (dry-run: nothing written)"
 	}
 	if rep.Empty() {
-		fmt.Fprintf(e.Stdout, "scanner %s: the database already matches GitHub (%d findings, %d suppressions)%s\n",
+		_, _ = fmt.Fprintf(e.Stdout, "scanner %s: the database already matches GitHub (%d findings, %d suppressions)%s\n",
 			name, len(fresh.Rows), len(fresh.Suppressions), mode)
 		return
 	}
-	fmt.Fprintf(e.Stdout, "scanner %s: %d added, %d removed, %d changed%s\n", name, len(rep.Added), len(rep.Removed), len(rep.Changed), mode)
+	_, _ = fmt.Fprintf(e.Stdout, "scanner %s: %d added, %d removed, %d changed%s\n", name, len(rep.Added), len(rep.Removed), len(rep.Changed), mode)
 	for _, l := range rep.Added {
-		fmt.Fprintln(e.Stdout, "  + "+l)
+		_, _ = fmt.Fprintln(e.Stdout, "  + "+l)
 	}
 	for _, l := range rep.Removed {
-		fmt.Fprintln(e.Stdout, "  - "+l)
+		_, _ = fmt.Fprintln(e.Stdout, "  - "+l)
 	}
 	for _, l := range rep.Changed {
-		fmt.Fprintln(e.Stdout, "  ~ "+l)
+		_, _ = fmt.Fprintln(e.Stdout, "  ~ "+l)
 	}
 }

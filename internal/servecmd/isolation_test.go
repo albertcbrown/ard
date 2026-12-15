@@ -147,7 +147,7 @@ func TestServeLocksPerRepo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("different repo should lock: %v", err)
 	}
-	defer cd.Release()
+	defer func() { _ = cd.Release() }()
 	for _, r := range []string{"a/b", "A/B"} {
 		if _, err := acquire(r); !errors.Is(err, controller.ErrLeaderHeld) {
 			t.Errorf("%s: want ErrLeaderHeld, got %v", r, err)
@@ -160,5 +160,5 @@ func TestServeLocksPerRepo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("after release: %v", err)
 	}
-	again.Release()
+	_ = again.Release()
 }

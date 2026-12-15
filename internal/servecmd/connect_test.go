@@ -75,7 +75,7 @@ func TestBuildDepsTokenLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.Close != nil {
-		defer d.Close()
+		defer func() { _ = d.Close() }()
 	}
 	if n := strings.Count(logs.String(), "github.connect"); n != 1 {
 		t.Errorf("github.connect logged %d times: %s", n, logs)
@@ -162,7 +162,7 @@ func TestGhTokenNotLeaked(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.Close != nil {
-		defer d.Close()
+		defer func() { _ = d.Close() }()
 	}
 	if !strings.Contains(errs.String(), "gh auth token") {
 		t.Errorf("stderr does not say gh is used: %q", errs)
