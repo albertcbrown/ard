@@ -255,8 +255,8 @@ func (e *Executor) registryDigest(ctx context.Context, repo, tag string) (string
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case resp.StatusCode == 200:
+	switch resp.StatusCode {
+	case 200:
 		var tok struct{ Token string }
 		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&tok)
 		_ = resp.Body.Close()
@@ -264,7 +264,7 @@ func (e *Executor) registryDigest(ctx context.Context, repo, tag string) (string
 			return "", fmt.Errorf("token response unusable")
 		}
 		hdr["Authorization"] = "Bearer " + tok.Token
-	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404:
+	case 401, 403, 404:
 		_ = resp.Body.Close()
 		return "", nil
 	default:
