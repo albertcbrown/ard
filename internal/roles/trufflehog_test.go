@@ -85,7 +85,9 @@ func thRunFull(t *testing.T, role, out, errlog string, rc int, files map[string]
 	}
 	for name, body := range files {
 		p := filepath.Join(repo, name)
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -213,10 +215,17 @@ func TestTrufflehogFailsClosed(t *testing.T) {
 			if c.allow != "" { // allow lives beside scan: use a copy of the role dir
 				cp := t.TempDir()
 				for _, n := range []string{"scan", "findings.jq", "exclude-paths"} {
-					b, _ := os.ReadFile(filepath.Join(role, n))
-					os.WriteFile(filepath.Join(cp, n), b, 0o755)
+					b, err := os.ReadFile(filepath.Join(role, n))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(cp, n), b, 0o755); err != nil {
+						t.Fatal(err)
+					}
 				}
-				os.WriteFile(filepath.Join(cp, "allow"), []byte(c.allow), 0o644)
+				if err := os.WriteFile(filepath.Join(cp, "allow"), []byte(c.allow), 0o644); err != nil {
+					t.Fatal(err)
+				}
 				role = cp
 			}
 			r := thRunRole(t, role, c.out, c.log, c.rc)
