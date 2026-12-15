@@ -84,7 +84,7 @@ func TestProtectedNotMovedFailsAtOnce(t *testing.T) {
 func TestProtectedBranchLaneNoRetry(t *testing.T) {
 	g := &gh006{still: 1000}
 	c := newCodeEnv(t, nil)
-	g.Effects = c.env.live()
+	g.Effects = c.live()
 	c.b = NewBranches(c.cfg, g, c.g)
 	t.Cleanup(func() { _ = c.b.Close(context.Background()) })
 	r := c.req(CodeFile{Path: "new.go", Src: c.srcFile(t, "new.go", "package x\n")})

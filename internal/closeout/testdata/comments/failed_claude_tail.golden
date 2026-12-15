@@ -1,0 +1,16 @@
+<!-- ard:closeout job=01JTEST attempt=1 -->
+**ard · triage:lead · failed**
+
+`agent exited 1`
+
+Output: log [.ard/7/logs/triage-lead-20260102T030405Z.log](https://github.com/o/r/blob/abc123/.ard/7/logs/triage-lead-20260102T030405Z.log) · job `01JTEST` · attempt 1
+Kept until 2026-01-03 03:04 UTC (worktree and host files of job `01JTEST`); add `ard:keep` to hold them longer.
+
+Last log lines:
+```
+[23:30:05] ● Running the build.
+
+[23:30:06] ● Bash(go test ./...)
+           ⎿  FAIL pkg1
+           ⎿  exit status 1
+```
