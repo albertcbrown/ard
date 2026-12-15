@@ -494,7 +494,7 @@ func (jb *job) triageInputs(wt string) []string {
 	if err != nil {
 		return nil
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	regular := func(rel string) bool {
 		fi, err := root.Lstat(rel)
 		return err == nil && fi.Mode().IsRegular()
@@ -513,7 +513,7 @@ func (jb *job) triageInputs(wt string) []string {
 		if err != nil {
 			return
 		}
-		defer d.Close()
+		defer func() { _ = d.Close() }()
 		names, err := d.Readdirnames(-1)
 		if err != nil {
 			return
@@ -541,7 +541,7 @@ func (jb *job) peekRole(h executor.Handle) (closeout.RoleFile, error, bool) {
 	if err != nil {
 		return closeout.RoleFile{}, nil, false
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	fi, err := root.Lstat(rel)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > closeout.MaxRoleFileBytes {
 		return closeout.RoleFile{}, nil, false
@@ -550,7 +550,7 @@ func (jb *job) peekRole(h executor.Handle) (closeout.RoleFile, error, bool) {
 	if err != nil {
 		return closeout.RoleFile{}, nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, closeout.MaxRoleFileBytes+1))
 	if err != nil {
 		return closeout.RoleFile{}, nil, false
@@ -702,7 +702,8 @@ func (jb *job) round(ctx context.Context, s step) (head string, noCode, done boo
 	jb.setFetched(ctx, s.h, rf.Fetched)
 	stage, err := os.MkdirTemp("", "ard-code-")
 	if err == nil {
-		defer os.RemoveAll(stage)
+		tmp := stage
+		defer func() { _ = os.RemoveAll(tmp) }()
 		// The committer refuses a source path that involves a symlink (/var on macOS).
 		stage, err = filepath.EvalSymlinks(stage)
 	}
@@ -914,7 +915,7 @@ func (jb *job) testLoop(ctx context.Context, head string) (res closeout.WorkerRe
 func (jb *job) testOutput(h executor.Handle, command string, exit int) []byte {
 	var tail []byte
 	if f, err := os.Open(h.LogPath); err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if fi, err := f.Stat(); err == nil {
 			off := max(0, fi.Size()-testOutputBytes)
 			if _, err := f.Seek(off, io.SeekStart); err == nil {
