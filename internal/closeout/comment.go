@@ -117,7 +117,7 @@ func evidenceLines(r Record) (before []string, tail string) {
 	case p.Tail != "":
 		s := sanitize(p.Tail)
 		f := fenceFor(s)
-		tail = "Last 50 log lines:\n" + f + "\n" + s + "\n" + f
+		tail = "Last log lines:\n" + f + "\n" + s + "\n" + f
 	case p.TailWithheld:
 		tail = "Log tail withheld."
 	}

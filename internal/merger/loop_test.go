@@ -513,7 +513,7 @@ func (c *claimStore) RunningJobs(ctx context.Context) ([]state.Job, error) {
 	jobs, err := c.Store.RunningJobs(ctx)
 	c.reads++
 	if c.reads == 1 {
-		if _, cerr := c.Store.CreateJob(ctx, state.NewJob{Stage: "review", Role: reviewer, Issue: c.p.issue, PR: c.p.n, Branch: c.p.branch}); cerr != nil {
+		if _, cerr := c.CreateJob(ctx, state.NewJob{Stage: "review", Role: reviewer, Issue: c.p.issue, PR: c.p.n, Branch: c.p.branch}); cerr != nil {
 			c.t.Fatal(cerr)
 		}
 	}
