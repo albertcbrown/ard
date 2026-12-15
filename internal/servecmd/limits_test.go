@@ -98,7 +98,7 @@ func TestLimitStopBlocksThePool(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			res, err := claude.New(claude.Options{}).Parse(f, 1)
 			if err != nil && !errors.Is(err, agent.ErrNoResult) {
 				t.Fatal(err)

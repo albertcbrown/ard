@@ -146,16 +146,16 @@ func TestBudgetKeysWake(t *testing.T) {
 		}
 	}
 	c := &controls{w: w, loops: []string{"workers"}}
-	c.BudgetUp()
-	c.BudgetUp()
+	_, _ = c.BudgetUp()
+	_, _ = c.BudgetUp()
 	if wakes != 2 {
 		t.Fatalf("wakes after two changes: %d", wakes)
 	}
-	c.BudgetUp() // at the ceiling
+	_, _ = c.BudgetUp() // at the ceiling
 	if wakes != 2 {
 		t.Errorf("a bound must not wake: %d", wakes)
 	}
-	c.BudgetDown()
+	_, _ = c.BudgetDown()
 	if wakes != 3 {
 		t.Errorf("down wakes: %d", wakes)
 	}
