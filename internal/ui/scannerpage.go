@@ -30,7 +30,10 @@ type ScannerFacts struct {
 	LastRun                     time.Time
 	LastOutcome, LastSHA        string
 	Spend24h, Spend7d, Spend30d *float64
-	SpendNote                   string // e.g. "n/a (no LLM)"; replaces the amounts when set
+	SpendNote                   string    // e.g. "n/a (no LLM)"; replaces the amounts when set
+	Failing                     int       // consecutive failed runs (outcome=error)
+	LastOK                      time.Time // last successful run; zero: none recorded
+	LastError                   string    // first line of the last error
 }
 
 // ScannerRunRow is one run, newest first. Key identifies it for RunLog.
@@ -408,12 +411,25 @@ func scannerFactLines(m Model, w int) []string {
 	if f.LastSHA != "" {
 		last += " · " + Trunc(f.LastSHA, 13)
 	}
-	return []string{
+	lines := []string{
 		Trunc("Name      "+f.Name, w),
 		Trunc("Every     "+everyS, w),
 		Trunc("Last run  "+last, w),
 		Trunc("Spend     "+scSpend(f), w),
 	}
+	if f.Failing > 0 {
+		ok := "never succeeded"
+		if !f.LastOK.IsZero() {
+			ok = scDur(f.LastOK)
+		}
+		lines = append(lines,
+			Trunc(fmt.Sprintf("State     error · %d consecutive failures", f.Failing), w),
+			Trunc("Last ok   "+ok, w))
+		if e := Clean(f.LastError); e != "" {
+			lines = append(lines, Trunc("Error     "+e, w))
+		}
+	}
+	return lines
 }
 
 func scannerRunLines(m Model, g glyphs, w int) []string {

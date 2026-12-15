@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*-*' --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build test test-race lint fmt clean cve-fixtures lts-fixtures lint-scanner-fixtures chart-test image-test agent-image agent-image-test kind-e2e docs-check release-check
+.PHONY: build test test-race lint fmt clean cve-fixtures lts-fixtures lint-scanner-fixtures chart-test image-test agent-image agent-image-test kind-e2e docs-check release-check roles-build
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/ard ./cmd/ard
@@ -42,6 +42,12 @@ agent-image:
 # checks it (needs Docker buildx, network, go and jq; not part of `make test`).
 agent-image-test:
 	deploy/test-agent-image.sh ard-agent:dev
+
+# Runs `docker build` (with the build cache) on every role directory that has a
+# Dockerfile: internal/roles/** and this repo's .ard/<type>/<name>/. Skips when
+# Docker is not available. Needs Docker and network; not part of `make test`.
+roles-build:
+	go test -tags dockerbuild -run TestDockerBuildRoles -count=1 -timeout 60m ./internal/roles/
 
 # Regenerates the real cve scanner fixtures inside the pinned tool image.
 # Needs Docker and network; not part of `make test`.
