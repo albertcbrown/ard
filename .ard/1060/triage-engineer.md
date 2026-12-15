@@ -3,7 +3,8 @@ role: engineer
 status: done
 attempt: 1
 ---
-Discards the unchecked Close and Release errors explicitly with `_ =` in internal/servecmd, matching the style already used in other packages, and keeps the `logs:` stderr line identical. Size S, risk low.
+Refreshed the plan against main: the unchecked Close and Release errors in internal/servecmd are discarded explicitly with `_ =`, and the `logs:` stderr line is unchanged. Size S, risk low.
 
 ## Open issues
-- Issue #1059 is also an errcheck issue for internal/servecmd, covering other files. Check it for overlap, since both may touch the same package at once.
+- The scannerinfo.go finding moved to about line 254 after the earlier overlapping issue landed; the plan was updated.
+- Issue #1059 is another errcheck issue for the same package; the worker should rebase if it lands first.
