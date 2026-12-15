@@ -144,7 +144,7 @@ func newHarness(t *testing.T, mod func(*config.Role)) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	h.db, h.store = db, &flakyStore{Store: db}
 	h.p = &Pipeline{
 		Reader: h.gh, Effects: h.fx, Committer: h.com, Engine: h.eng, Repo: "",
