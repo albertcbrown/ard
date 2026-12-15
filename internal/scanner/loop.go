@@ -262,6 +262,7 @@ func (l *Loop) runBuiltin(ctx context.Context, env controller.Env, b Builtin) er
 	if _, err := store.RecordRun(context.WithoutCancel(ctx), scannerdb.Run{StartedAt: start, FinishedAt: l.p.now(), Outcome: outcome}); err != nil {
 		env.Log.Error("scanner.record_run_failed", "scanner", b.Name(), "error", err)
 	}
+	l.p.trackFailure(ctx, store, b.Name(), outcome, rerr)
 	if rerr != nil {
 		return fmt.Errorf("built-in scanner %s: %w", b.Name(), rerr)
 	}

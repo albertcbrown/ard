@@ -70,7 +70,8 @@ func toEdges(bs []Blocker) []mirror.Edge {
 		} else {
 			name = strings.TrimPrefix(name, "#")
 		}
-		fmt.Sscanf(name, "%d", &e.Number)
+		// A non-numeric name deliberately leaves Number at 0.
+		_, _ = fmt.Sscanf(name, "%d", &e.Number)
 		e.State, e.Reason = b.State, b.Reason
 		out = append(out, e)
 	}

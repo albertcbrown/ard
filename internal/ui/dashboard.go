@@ -465,6 +465,14 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 		sel = m.boxSelClamped(boxTick)
 	}
 	var out []string
+	// One warning for the first scanner that has failed repeatedly; it goes
+	// when the scanner next succeeds.
+	for _, sc := range s.Scanners {
+		if sc.Failing >= snapshot.FailingThreshold {
+			out = append(out, warnStyle.Render(Trunc(fmt.Sprintf("! scanner %s failing (%d runs)", Clean(sc.Name), sc.Failing), w)))
+			break
+		}
+	}
 	// selFirst and selLast are the lines of the selected item.
 	selFirst, selLast := 0, 0
 	items := tickItems(s)
@@ -655,7 +663,7 @@ func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scanne
 		n = max(n, len([]rune(Clean(name))))
 	}
 	for _, sc := range scs {
-		n = max(n, len([]rune(Clean(sc.Name))))
+		n = max(n, len([]rune(scannerLabel(sc))))
 	}
 	n = min(n, scannerNameMax)
 	l := scannerLayout{nameW: n, every: true, w: w}
@@ -699,6 +707,15 @@ func (l scannerLayout) loopCols(name, next, every string) string {
 	return l.withEvery(l.name(name)+rightAlign(next, 2*tickCol), every)
 }
 
+// scannerLabel is a scanner's name with its failing marker.
+func scannerLabel(sc snapshot.ScannerView) string {
+	name := Clean(sc.Name)
+	if sc.Failing > 0 {
+		name += fmt.Sprintf(" fail×%d", sc.Failing)
+	}
+	return name
+}
+
 // scannerRow is one scanner under the scanners loop: name, last run, next due
 // and its every, in the columns l lays out.
 func scannerRow(sc snapshot.ScannerView, now time.Time, l scannerLayout) string {
@@ -709,7 +726,7 @@ func scannerRow(sc snapshot.ScannerView, now time.Time, l scannerLayout) string 
 			next = durText(d)
 		}
 	}
-	return l.cols(Clean(sc.Name), last, next, durText(sc.Every))
+	return l.cols(scannerLabel(sc), last, next, durText(sc.Every))
 }
 
 // durText is a short duration: 45s, 12m, 3h, 2d.

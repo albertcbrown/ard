@@ -105,7 +105,7 @@ func TestCallbackLoopbackStateAndSingleUse(t *testing.T) {
 	}
 	var pb bytes.Buffer
 	_, _ = pb.ReadFrom(page.Body)
-	page.Body.Close()
+	_ = page.Body.Close()
 	if !strings.Contains(pb.String(), "&lt;b&gt;") || strings.Contains(pb.String(), "<b>") {
 		t.Errorf("manifest not escaped: %s", pb.String())
 	}
@@ -113,7 +113,7 @@ func TestCallbackLoopbackStateAndSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Body.Close()
+	_ = r.Body.Close()
 	if r.StatusCode != http.StatusBadRequest {
 		t.Errorf("wrong state status %d", r.StatusCode)
 	}
@@ -121,7 +121,7 @@ func TestCallbackLoopbackStateAndSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Body.Close()
+	_ = r.Body.Close()
 	if r.StatusCode != 200 {
 		t.Errorf("status %d", r.StatusCode)
 	}
@@ -130,7 +130,7 @@ func TestCallbackLoopbackStateAndSingleUse(t *testing.T) {
 	}
 	c := http.Client{Timeout: time.Second}
 	if r, err := c.Get(base + "callback?code=c2&state=s"); err == nil {
-		r.Body.Close()
+		_ = r.Body.Close()
 		t.Error("server still accepting after the first valid request")
 	}
 }
@@ -142,7 +142,7 @@ func TestCallbackTimeoutAndCancel(t *testing.T) {
 	}
 	c := http.Client{Timeout: time.Second}
 	if r, err := c.Get(base); err == nil {
-		r.Body.Close()
+		_ = r.Body.Close()
 		t.Error("listener open after timeout")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -275,14 +275,14 @@ func TestCreateAppUserAndOrg(t *testing.T) {
 					}
 					var b bytes.Buffer
 					_, _ = b.ReadFrom(resp.Body)
-					resp.Body.Close()
+					_ = resp.Body.Close()
 					form = b.String()
 					// GitHub would redirect back with the state it was given.
 					i := strings.Index(form, "state=")
 					st := form[i+len("state=") : i+len("state=")+32]
 					r, err := http.Get(local + "callback?code=thecode&state=" + st)
 					if err == nil {
-						r.Body.Close()
+						_ = r.Body.Close()
 					}
 					return err
 				},
@@ -328,10 +328,10 @@ func TestCreateAppInstallTimeoutAndBrowserFailure(t *testing.T) {
 				resp, _ := http.Get(local)
 				b := new(bytes.Buffer)
 				_, _ = b.ReadFrom(resp.Body)
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				st := b.String()[strings.Index(b.String(), "state=")+6:][:32]
 				r, _ := http.Get(local + "callback?code=thecode&state=" + st)
-				r.Body.Close()
+				_ = r.Body.Close()
 			}()
 			return fmt.Errorf("no browser")
 		},

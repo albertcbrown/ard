@@ -11,6 +11,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/scanner"
+	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/state"
 	"github.com/albertcbrown/ard/internal/state/scannerdb"
 	"github.com/albertcbrown/ard/internal/ui"
@@ -43,6 +44,14 @@ func (f *fakeScannerStore) SpendSince(_ context.Context, from time.Time) (map[st
 type fakeScannerDB struct {
 	runs []scannerdb.Run
 	fnds []scannerdb.Finding
+	meta map[string]string
+}
+
+func (f fakeScannerDB) Meta(_ context.Context, k string) (string, error) {
+	if v, ok := f.meta[k]; ok {
+		return v, nil
+	}
+	return "", scannerdb.ErrNotFound
 }
 
 func (f fakeScannerDB) Runs(context.Context, int) ([]scannerdb.Run, error) { return f.runs, nil }
@@ -174,5 +183,36 @@ func TestScannerInfoRunLog(t *testing.T) {
 	}
 	if r, _ := src.RunLog(t.Context(), "cve", "running"); r.State != ui.LogRunning || r.Content != "" {
 		t.Errorf("no tail yet: %+v", r)
+	}
+}
+
+func TestScannerInfoHealth(t *testing.T) {
+	st := &fakeScannerStore{now: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC), jobs: map[string]state.Job{}}
+	for _, c := range []struct {
+		name    string
+		meta    map[string]string
+		failing int
+		lastOK  bool
+		err     string
+	}{
+		{"missing keys", nil, 0, false, ""},
+		{"failing", map[string]string{"fail_count": "3", "last_ok": "1700000000", "last_error": "boom"}, 3, true, "boom"},
+		{"bad numbers", map[string]string{"fail_count": "x", "last_ok": "y"}, 0, false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, _, _, err := newTestScannerSource(st, fakeScannerDB{meta: c.meta}).Scanner(t.Context(), "lts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.Failing != c.failing || f.LastOK.IsZero() == c.lastOK || f.LastError != c.err {
+				t.Errorf("facts = %+v", f)
+			}
+		})
+	}
+}
+
+func TestFailingThresholdsAgree(t *testing.T) {
+	if scanner.FailingThreshold != snapshot.FailingThreshold {
+		t.Fatalf("scanner %d != snapshot %d", scanner.FailingThreshold, snapshot.FailingThreshold)
 	}
 }
