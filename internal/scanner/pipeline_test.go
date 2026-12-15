@@ -641,7 +641,7 @@ func TestDryRunAdoptsLedgerIssuesAfterACrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dry.Close()
+	defer func() { _ = dry.Close() }()
 	h.p.Effects = dry
 	h.eng.set(fnd("a", SevHigh), fnd("b", SevLow))
 	h.store.failApply = 2 // both saves after the synthetic CreateIssue calls fail
@@ -735,7 +735,7 @@ func TestDryRunAdoptedLedgerIssueCountsTowardsMaxOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dry.Close()
+	defer func() { _ = dry.Close() }()
 	h.p.Effects = dry
 	// One real open issue, and one synthetic issue in the ledger whose rows
 	// were never saved (a crash): max_open - 1 real plus one synthetic.
