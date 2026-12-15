@@ -36,6 +36,7 @@ type scannerStore interface {
 type scannerRuns interface {
 	Runs(ctx context.Context, limit int) ([]scannerdb.Run, error)
 	Findings(ctx context.Context) ([]scannerdb.Finding, error)
+	Meta(ctx context.Context, key string) (string, error)
 }
 
 // scannerInfoSource implements ui.ScannerSource. Its log reads are fail
@@ -125,6 +126,8 @@ func (s *scannerInfoSource) Scanner(ctx context.Context, name string) (ui.Scanne
 	sort.SliceStable(rows, func(a, b int) bool { return rows[a].Start.After(rows[b].Start) })
 
 	f := ui.ScannerFacts{Name: name}
+	h := scanner.ReadHealth(ctx, db)
+	f.Failing, f.LastOK, f.LastError = h.Failing, h.LastOK, h.LastError
 	if len(runs) > 0 {
 		f.LastRun, f.LastOutcome, f.LastSHA = runs[0].StartedAt, runs[0].Outcome, runs[0].SHA
 	}
