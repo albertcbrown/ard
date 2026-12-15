@@ -68,7 +68,7 @@ func TestCheckLegacyUnreadable(t *testing.T) {
 	if err := os.Chmod(d, 0); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chmod(d, 0o700)
+	defer func() { _ = os.Chmod(d, 0o700) }()
 	err := CheckLegacy(root, "o/r")
 	if err == nil || errors.Is(err, ErrLegacyDir) {
 		t.Fatalf("err = %v, want a read error", err)
