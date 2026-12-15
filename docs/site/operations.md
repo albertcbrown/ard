@@ -46,6 +46,7 @@ ard keeps one pinned status issue per repository. It shows what each loop last d
 ## Logs and state
 
 - **Logs.** Every agent run's full output is committed to `.ard/<issue#>/logs/<stage>-<role>-<timestamp>.log`, after redaction. With `--no-ui` (or when output is not a terminal) the controller logs to stderr as structured lines; `--log-level debug` shows more. With [the command center](command-center.md), logs go to `~/.ard/logs/<owner>/<repo>/serve.log` instead (rotated to `serve.log.1` at 10 MiB); the path is shown on the config screen and printed when you quit.
+- **Scanner health.** The controller logs `scanner.failing` (Warn) once when a scanner has failed 2 runs in a row (`outcome=error`) and `scanner.recovered` (Info) when it next succeeds. The count is kept per scanner in its state database, so it survives restarts and works for `every: 1d` scanners.
 - **State directory.** `~/.ard/` on the host holds the config snapshots (`config/`), scanner state (`state/<owner>/<repo>/<scanner>.db`), job worktrees, logs (`logs/`) and the leader locks (`locks/`). It is a cache: GitHub is the truth.
 
 ## The Reaper and failure causes

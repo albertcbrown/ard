@@ -7,7 +7,7 @@ Convention already used in the repo (for example internal/ui/transcript_test.go:
 
 1. `internal/servecmd/serve.go`: wrap the deferred calls as `defer func() { _ = x.Close() }()` for `lf.Close` (~211), `store.Close` (~247), `scanners.Close` (~249) and `d.Close` (~260, inside `if d.Close != nil`), and `leader.Release` (~183). Change the `logs:` line (~217) to `defer func() { _, _ = fmt.Fprintln(e.Stderr, "logs:", path) }()`. The output stays exactly the same. Reason: the errors are unactionable at shutdown, and the stderr line is best-effort.
 2. `internal/servecmd/uilog.go`: `_ = f.Close()` at ~49 and ~54 (open error paths: the original error is the one returned), `_ = c.f.Close()` at ~69 (rotation; the rename error follows), `_ = r.Close()` at ~110 and `_ = pw.Close()` at ~116.
-3. `internal/servecmd/scannerinfo.go` ~251: `defer func() { _ = f.Close() }()` (read-only file).
+3. `internal/servecmd/scannerinfo.go` ~254 (moved after #1049): `defer func() { _ = f.Close() }()` (read-only file).
 4. `internal/servecmd/rebuild_test.go`: ~88 `t.Cleanup(func() { _ = db.Close() })`; ~164 `defer func() { _ = leader.Release() }()`; ~194 `defer func() { _ = w.Scanners.Close() }()`.
 5. `internal/servecmd/serve_test.go`: `st.Close` at ~228, ~282, ~661 and `l.Release()` at ~851, all as `_ =` (wrap in a func for defers).
 6. `internal/servecmd/uilog_test.go`: ~24 `pr.Close`, ~25 `pw.Close`, ~54 `lf.Close`, wrapped the same way.

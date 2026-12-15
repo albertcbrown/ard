@@ -60,6 +60,10 @@ The command center could not start a browser. Copy the URL from the message and 
 
 Neither is a fault. `no redacted copy yet` appears on a job page: the log is shown only after close-out commits its redacted copy. `withheld: not redacted` appears on a scanner page: the log exists but is not marked redacted. A log that fails the secret scan stays withheld. See [Security](security.md) and [Issue and job pages](command-center/issue-and-job-pages.md).
 
+## A log shows `scanner.failing`
+
+A scanner's last two or more runs ended in `outcome=error`, for example because its image does not build. The log line carries the failure count and the first line of the error; the dashboard shows a warning and the scanner's page shows the details. `scanner.recovered` is logged when it next succeeds. No GitHub issue is opened. Fix the role (try `make roles-build` for image build errors) and the next run clears it.
+
 ## A keyboard config error
 
 `ard serve` and `ard config check` fail on an invalid key map, and name the key:
