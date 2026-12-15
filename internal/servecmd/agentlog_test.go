@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/logtail"
 	"github.com/albertcbrown/ard/internal/state"
@@ -79,5 +80,22 @@ func TestAgentLogNeverOpensRawLog(t *testing.T) {
 	}
 	if res, _ = src.AgentLog(t.Context(), "scan"); res.State != ui.LogNone {
 		t.Errorf("scanner job: %+v", res)
+	}
+}
+
+// An old job has only a JSONL .log, a new one a readable .log and a .jsonl: the
+// viewer parses the raw stream in both cases.
+func TestAgentLogFinishedRawStream(t *testing.T) {
+	jobs := fakeJobs{jobs: map[string]state.Job{"done": {ID: "done", Stage: "worker", Role: "engineer", Status: state.StatusDone}}}
+	raw := `{"type":"assistant","message":{"content":[{"type":"text","text":"old job"}]}}` + "\n"
+	src := newAgentLogSource(jobs, fakeCommitted{content: raw, ok: true})
+	res, err := src.AgentLog(t.Context(), "done")
+	if err != nil || res.State != ui.LogRedacted || len(res.Entries) != 1 || res.Entries[0].Lines[0].Text != "old job" || res.Entries[0].Raw == "" {
+		t.Fatalf("old JSONL log: %+v %v", res, err)
+	}
+	// A readable .log with no .jsonl shows as plain text.
+	src.committed = fakeCommitted{content: "ard agent log\n[10:00:00] ● hello\n", ok: true}
+	if res, err = src.AgentLog(t.Context(), "done"); err != nil || len(res.Entries) != 2 || res.Entries[1].Lines[0].Kind != string(agent.KindPlain) {
+		t.Fatalf("readable log: %+v %v", res, err)
 	}
 }

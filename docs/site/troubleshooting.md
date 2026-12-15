@@ -58,7 +58,7 @@ The command center could not start a browser. Copy the URL from the message and 
 
 ## A log shows `no redacted copy yet` or `withheld: not redacted`
 
-Neither is a fault. `no redacted copy yet` appears on a job page: the log is shown only after close-out commits its redacted copy. `withheld: not redacted` appears on a scanner page: the log exists but is not marked redacted. A log that fails the secret scan stays withheld. See [Security](security.md) and [Issue and job pages](command-center/issue-and-job-pages.md).
+Neither is a fault. `no redacted copy yet` appears on a job page: the log is shown only after close-out commits its redacted copy. `withheld: not redacted` appears on a scanner page: the log exists but is not marked redacted. A log that fails the secret scan, in either the raw `.jsonl` or the rendered `.log`, stays withheld: neither file is committed. See [Security](security.md) and [Issue and job pages](command-center/issue-and-job-pages.md).
 
 ## A log shows `scanner.failing`
 

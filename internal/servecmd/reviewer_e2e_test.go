@@ -264,7 +264,9 @@ func TestReviewEndToEndInlineComments(t *testing.T) {
 		case strings.HasPrefix(f, ".ard/"+n+"/costs/") && strings.HasSuffix(f, ".json"):
 			costs++ // the controller's usage record rides the PR branch
 		case strings.HasPrefix(f, ".ard/"+n+"/logs/"):
-			logs++
+			if strings.HasSuffix(f, ".log") {
+				logs++ // each log has its raw .jsonl beside it
+			}
 			if b := gittest.Run(t, e.bare, "show", e.branch+":"+f); strings.Contains(b, e2eToken) || !strings.Contains(b, "using token") {
 				t.Errorf("committed log %s must hold the redacted line, not the token", f)
 			}
