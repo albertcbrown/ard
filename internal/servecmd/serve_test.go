@@ -120,10 +120,7 @@ func TestServeSecondInstanceExits(t *testing.T) {
 	// status issue last), so cancelling it is a clean shutdown.
 	home, _ := os.UserHomeDir()
 	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if f.Pinned(1) {
-			break
-		}
+	for !f.Pinned(1) {
 		if time.Now().After(deadline) {
 			t.Fatal("first serve never finished startup")
 		}
