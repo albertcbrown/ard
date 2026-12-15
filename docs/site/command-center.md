@@ -62,7 +62,7 @@ Done · 24h lists only issues closed as completed in the last 24 hours that ard 
 
 The issue list on the left and details of the selected issue on the right, with tabs **Why**, **Plan**, **Jobs**, **Log** and **Labels** (`[` and `]` switch tab). **Why** says in plain words what, if anything, you need to do.
 
-The **Log** tab is a live timeline of the controller's events for the issue interleaved with the agent's own output (thinking, text, tool calls and results). `v` switches to the raw stream, and `s` toggles autoscroll. While a job runs you see its output as it arrives; once it finishes you see only the committed, redacted log, or a note that it is not committed yet. The command center never shows an unredacted log of a finished job.
+The **Log** tab is a live timeline of the controller's events for the issue interleaved with the agent's own output (thinking, text, tool calls and results). `v` switches to the raw stream, and `s` toggles autoscroll. While a job runs you see its output as it arrives; once it finishes you see only the committed, redacted raw stream (the `.jsonl` beside the readable `.log`), or a note that it is not committed yet. The command center never shows an unredacted log of a finished job.
 
 `enter` opens the issue's own page: facts, description, jobs table (oldest first) and the Related panel. From the jobs table `enter` opens a job page with its details and its files (close-out, log, prompt and costs). See [Issue detail, jobs and logs](command-center/issue-and-job-pages.md).
 

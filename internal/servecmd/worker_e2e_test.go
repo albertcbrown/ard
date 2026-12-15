@@ -270,7 +270,9 @@ func TestWorkerEndToEndDraftPR(t *testing.T) {
 		case strings.Contains(f, ".ard-input"):
 			t.Errorf("untrusted input committed: %s", f)
 		case strings.HasPrefix(f, ".ard/"+itoa(n)+"/logs/"):
-			logs++
+			if strings.HasSuffix(f, ".log") {
+				logs++ // each log has its raw .jsonl beside it
+			}
 			if b := gittest.Run(t, e.bare, "show", branch+":"+f); strings.Contains(b, e2eToken) || !strings.Contains(b, "using token") {
 				t.Errorf("committed log %s must hold the redacted line, not the token", f)
 			}
