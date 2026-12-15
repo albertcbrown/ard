@@ -23,6 +23,10 @@ Decision: `merge.queue_depth` (default 1, at least 1) replaces `merge.max_update
 9. `internal/merger/doc.go`: rewrite the paragraph about "updates at most merge.max_updates_per_tick" and gate 4 to describe the serial queue, `merge.queue_depth` and `merge.queued`.
 10. `docs/proposal.md` (line 423 merger section and config example at line 504) and `docs/site/configuration.md` (line 106 and a note on `docs/site/command-center.md` for the queue position): document the queue, `merge.queue_depth` (default 1) and the deprecated alias. Add the new keys and log event to any events list in the docs.
 
+11. Head time limit (owner addition, `merge.head_timeout`): duration, default `30m`, minimum `5m`. Config, same pattern as `queue_depth`: `internal/config/raw.go` (`headTimeout *time.Duration`, decoded like other duration keys in the file), `defaults.go` (`defaultHeadTimeout = 30 * time.Minute`, exported `DefaultHeadTimeout`, error `must be at least 5m` naming `merge.head_timeout`), `types.go` (`Merge.HeadTimeout time.Duration`), `keys.go`, `render.go` (rendered as a duration string, as other durations are) and `testdata/resolved.golden`. Update the unknown-key message in `raw.go` to list it.
+12. `internal/merger/loop.go`: add `Loop.headSince map[int]headClock{sha string; since time.Time}` (guarded by `l.mu`), cleaned in `forget`. Each tick, for each PR in positions < 1 (the head, not the whole depth K), set the clock when it first becomes head or when its head SHA changes (a new SHA, including after `updateBranch`, restarts it); never reset on an unchanged SHA. If required checks are still pending or missing and `now - since >= HeadTimeout`: drop the PR from the head (reset its `readySince` to now so it goes to the back of its priority level), log once `t.log.Warn("merge.head_timeout", "pr", n, "head", sha, "waited", d)`, and let the next PR become head in the same tick. Use the loop's existing clock (check for a `Deps` clock/`now`; add one if absent so tests do not sleep). Green checks before the limit merge normally; red checks still follow the existing failure path. A timed-out PR rejoins normally and merges when it is head again with green checks. Under queue_depth K>1 the timeout applies to position 0 only, since only the head blocks the queue.
+13. `docs/proposal.md` (merger section and config example) and `docs/site/configuration.md`: document `merge.head_timeout` (default 30m, minimum 5m, what the clock measures, back-of-priority-level behaviour, the `merge.head_timeout` WARN event). Also update the `internal/merger/doc.go` text from step 9.
+
 ### Network inputs
 None.
 
@@ -38,6 +42,10 @@ Command: `make lint test` (single package: `go test ./internal/merger ./internal
 - `TestQueueDryRun`: dry-run logs `merge.would_update` and `merge.would_merge` for the head only.
 - `TestQueueLogsPosition`: `merge.queued` is logged on a position change and not repeated for unchanged positions.
 - `TestQueueStableOrder`: the order does not change when another PR's CI finishes first; a PR keeps `readySince` across ticks.
+- `TestHeadTimeoutMovesBack` (`loop_test.go`): head checks stay pending past `head_timeout` (fake clock advanced). Expected: head goes behind the other ready PR at its priority, the next PR gets `UpdateBranch`, one `merge.head_timeout` WARN logged, not repeated next tick.
+- `TestHeadTimeoutResetsOnNewSHA`: head is updated (new SHA) just before the limit; clock restarts, no timeout.
+- `TestHeadTimeoutGreenBeforeLimit`: checks turn green before the limit; head merges normally, no WARN.
+- `internal/config/load_test.go`: `TestLoadHeadTimeout` (unset -> 30m, `5m` ok, `4m` and `0` rejected with the key name, wrong type error); update golden and `keys_test.go`.
 - Update existing tests in `loop_test.go` that assert the 15-update cap (e.g. waiting_update) to the new behaviour; check `internal/merger/integration_test.go` still passes.
 - `internal/config/load_test.go`: replace `TestLoadMaxUpdatesPerTick` with `TestLoadQueueDepth` (unset -> 1, null -> 1, 2, alias only -> alias value, both -> queue_depth wins, 0 and negative rejected with the key name, wrong type error). Update `keys_test.go` and the golden file.
 - `internal/snapshot` and `internal/ui`: a PR with a queue position renders "merge queue #2" in the detail; position 0 renders nothing.
@@ -45,7 +53,7 @@ Command: `make lint test` (single package: `go test ./internal/merger ./internal
 
 ### Risk
 
-Medium. The merger is the gate for every merge, so a wrong order or an ungated merge is serious; the plan keeps every gate and fail-closed read as is and only changes which PRs may act. Public interfaces: the config schema (new key, deprecated alias) and `controller.TickOutcome`. No migration and no concurrency change beyond new fields guarded by `l.mu`. No `merge.protected_paths` file is touched. Throughput drops by design with K=1; a stuck head (CI that never finishes) now blocks the queue, so the head must leave on failure, needs-human or conflict.
+Medium. The merger is the gate for every merge, so a wrong order or an ungated merge is serious; the plan keeps every gate and fail-closed read as is and only changes which PRs may act. Public interfaces: the config schema (new key, deprecated alias) and `controller.TickOutcome`. No migration and no concurrency change beyond new fields guarded by `l.mu`. No `merge.protected_paths` file is touched. Throughput drops by design with K=1; a stuck head (CI that never finishes) would block the queue, so the head leaves on failure, needs-human, conflict or `merge.head_timeout` (new key, default 30m, min 5m).
 
 ### Size
 
