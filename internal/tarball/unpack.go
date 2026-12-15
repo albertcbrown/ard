@@ -101,14 +101,16 @@ func Unpack(r io.Reader, dest string, l Limits) (Stats, error) {
 	if err != nil {
 		return st, err
 	}
-	defer root.Close()
+	// Written files are closed and checked in writeFile; a close error here loses nothing.
+	defer func() { _ = root.Close() }()
 
 	m := &meter{l: l}
 	gz, err := gzip.NewReader(&countReader{r: r, m: m})
 	if err != nil {
 		return st, wrap(m, err)
 	}
-	defer gz.Close()
+	// Read side only; a close error cannot lose data.
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(&countReader{r: gz, m: m, decompress: true})
 
 	seen := map[string]bool{}
@@ -243,11 +245,11 @@ func writeFile(root *os.Root, tr io.Reader, name string, h *tar.Header, l Limits
 	}
 	n, err := io.CopyN(f, tr, limit)
 	if err != nil && err != io.EOF {
-		f.Close()
+		_ = f.Close()
 		return wrap(m, err)
 	}
 	if l.MaxFileBytes > 0 && n > l.MaxFileBytes {
-		f.Close()
+		_ = f.Close()
 		return newError(ErrLimit, name, "file over limit")
 	}
 	if err := f.Close(); err != nil {

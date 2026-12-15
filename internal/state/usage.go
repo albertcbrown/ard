@@ -145,7 +145,7 @@ func (s *Store) JobUsage(ctx context.Context, jobID string) (JobUsage, error) {
 	if err != nil {
 		return JobUsage{}, fmt.Errorf("job usage %s: %w", jobID, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out JobUsage
 	seen := map[string]bool{}
 	for rows.Next() {
@@ -170,7 +170,7 @@ func (s *Store) IssueUsage(ctx context.Context, issue int) (map[string]JobUsage,
 	if err != nil {
 		return nil, fmt.Errorf("issue usage %d: %w", issue, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]JobUsage{}
 	seen := map[string]map[string]bool{}
 	for rows.Next() {
@@ -230,7 +230,7 @@ func (s *Store) spendBetween(ctx context.Context, dayStart, until time.Time) (ma
 	if err != nil {
 		return nil, Spend{}, fmt.Errorf("spend since %s: %w", dayStart.UTC().Format(time.RFC3339), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	per := map[RoleKey]Spend{}
 	var repo Spend
 	for rows.Next() {
@@ -264,7 +264,7 @@ func (s *Store) RoleTokens(ctx context.Context, dayStart time.Time) (map[RoleKey
 	if err != nil {
 		return nil, fmt.Errorf("role tokens since %s: %w", dayStart.UTC().Format(time.RFC3339), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[RoleKey]int64{}
 	for rows.Next() {
 		var k RoleKey
@@ -330,7 +330,7 @@ func (s *Store) SpendPeriods(ctx context.Context, bounds []PeriodBounds) (map[Ro
 	if err != nil {
 		return nil, nil, fmt.Errorf("spend periods: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var k RoleKey
 		sp := make([]Spend, n)
