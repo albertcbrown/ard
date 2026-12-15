@@ -49,7 +49,7 @@ func unusedHelper() {}
 func main() {
 	os.Remove("a")
 	fmt.Printf("%d\n", "x")
-	os.Remove("b") //nolint:errcheck
+	os.Remove("b") ` + nolintMark + `:errcheck
 }
 `,
 		// issues.new would hide everything in a clean checkout; the forced flags win.
