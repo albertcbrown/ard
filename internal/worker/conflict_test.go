@@ -21,7 +21,7 @@ func TestMarkersLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	got := markersLeft(root, map[string]bool{"bad.go": true, "ok.go": true, "gone.go": true})
 	if len(got) != 1 || got[0] != "bad.go" {
 		t.Fatalf("markersLeft = %v, want [bad.go]", got)
