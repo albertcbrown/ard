@@ -80,7 +80,7 @@ func (s *Store) RecordStepUsage(ctx context.Context, jobID, step string, u StepU
 	if err != nil {
 		return false, fmt.Errorf("record step usage %s: begin: %w", jobID, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, `INSERT INTO step_usage(job_id, step, models, tokens_in, tokens_out,
 		tokens_cache_write, tokens_cache_read, cost_usd, recorded_at) VALUES(?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(job_id, step) DO NOTHING`, jobID, step, mv, ti, to, tw, tr, cv, s.now().Unix())
