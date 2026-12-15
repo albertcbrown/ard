@@ -36,7 +36,7 @@
 //   - Outcomes: done, changes, stale and needs-human are results; failed sets
 //     ard:executor:failed; retry (a named transient cause) does not, and keeps
 //     the request label so the next claim runs the job again as a new job.
-//     Failed and retry comments carry the last 50 redacted log lines and the
+//     Failed and retry comments carry the last whole blocks of the readable log (about 30 lines) and the
 //     time the worktree and host files are kept until (24 h).
 //   - A worker job closes out with Job.Worker (the loop's PR, reviewers and
 //     test result, passed through reaper.Finisher.FinishWith) and Job.ExtraLogs

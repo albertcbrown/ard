@@ -480,7 +480,11 @@ func prepareLog(ctx context.Context, red Redactor, j Job, issue int, stage strin
 		return nil, nil, "", "secret scan flagged it (rules: " + ruleList(res.Findings) + ")", nil
 	}
 	// The readable log comes from the clean bytes, never from the host log.
-	rendered := renderLog(res.Clean, j, timefmt.Current().Loc)
+	loc := timefmt.Current().Loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	rendered := renderLog(res.Clean, j, loc)
 	tr, terr := red.Text(ctx, []byte(rendered))
 	switch {
 	case terr != nil:
@@ -496,12 +500,31 @@ func prepareLog(ctx context.Context, red Redactor, j Job, issue int, stage strin
 	if err != nil {
 		return nil, nil, "", "", fmt.Errorf("closeout job %s: %w", j.ID, err)
 	}
-	return &lref, &jref, cleanTail(ctx, red, tr.Clean), "", nil
+	_, blocks := buildBlocks(res.Clean, loc)
+	return &lref, &jref, cleanTail(ctx, red, blocks), "", nil
 }
 
 // renderLog renders the clean stream-json bytes as a transcript under a header.
 // A line that does not parse is kept as it is.
 func renderLog(clean []byte, j Job, loc *time.Location) string {
+	name, blocks := buildBlocks(clean, loc)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "ard agent log\nissue:   #%d\nstage:   %s/%s (attempt %d)\nagent:   %s\n", j.Issue, j.Stage, j.Role, j.Attempt, name)
+	if len(j.Usage.Models) > 0 {
+		fmt.Fprintf(&sb, "model:   %s\n", strings.Join(j.Usage.Models, ", "))
+	}
+	fmt.Fprintf(&sb, "job:     %s\n", j.ID)
+	if !j.StartedAt.IsZero() {
+		fmt.Fprintf(&sb, "started: %s\n", j.StartedAt.In(loc).Format("2006-01-02 15:04:05 -07:00 MST"))
+	}
+	sb.WriteString("\n")
+	sb.WriteString(transcript.Render(blocks))
+	return sb.String()
+}
+
+// buildBlocks parses the clean stream-json bytes into transcript blocks and
+// names the agent that wrote them.
+func buildBlocks(clean []byte, loc *time.Location) (string, []transcript.Block) {
 	var raw []string
 	for _, l := range strings.Split(strings.ReplaceAll(string(clean), "\r\n", "\n"), "\n") {
 		if strings.TrimSpace(l) != "" {
@@ -520,30 +543,18 @@ func renderLog(clean []byte, j Job, loc *time.Location) string {
 	if loc == nil {
 		loc = time.UTC
 	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "ard agent log\nissue:   #%d\nstage:   %s/%s (attempt %d)\nagent:   %s\n", j.Issue, j.Stage, j.Role, j.Attempt, name)
-	if len(j.Usage.Models) > 0 {
-		fmt.Fprintf(&sb, "model:   %s\n", strings.Join(j.Usage.Models, ", "))
-	}
-	fmt.Fprintf(&sb, "job:     %s\n", j.ID)
-	if !j.StartedAt.IsZero() {
-		fmt.Fprintf(&sb, "started: %s\n", j.StartedAt.In(loc).Format("2006-01-02 15:04:05 -07:00 MST"))
-	}
-	sb.WriteString("\n")
-	sb.WriteString(transcript.Render(transcript.Build(entries, transcript.Options{Loc: loc})))
-	return sb.String()
+	return name, transcript.Build(entries, transcript.Options{Loc: loc})
 }
 
 const (
-	tailLines    = 50
-	tailLineRune = 300
+	tailLines    = 30
 	tailMaxBytes = 8 << 10
 )
 
-// cleanTail cuts the last lines of an already redacted log and scans the cut
-// again. It fails closed: an error or a hit gives no tail.
-func cleanTail(ctx context.Context, red Redactor, clean []byte) string {
-	t := lastLines(clean, tailLines, tailLineRune, tailMaxBytes)
+// cleanTail builds the comment tail from the last whole blocks and scans the
+// excerpt again. It fails closed: an error or a hit gives no tail.
+func cleanTail(ctx context.Context, red Redactor, blocks []transcript.Block) string {
+	t := tailText(blocks)
 	if t == "" {
 		return ""
 	}
@@ -554,24 +565,48 @@ func cleanTail(ctx context.Context, red Redactor, clean []byte) string {
 	return string(res.Clean)
 }
 
-// lastLines returns the last n lines of b, each cut to maxRunes runes, at most
-// maxBytes in all (whole lines are dropped from the front first).
-func lastLines(b []byte, n, maxRunes, maxBytes int) string {
-	lines := strings.Split(strings.TrimRight(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n"), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	for i, l := range lines {
-		l = strings.ToValidUTF8(l, "?")
-		if r := []rune(l); len(r) > maxRunes {
-			l = string(r[:maxRunes-1]) + "…"
+// tailText renders the last whole blocks, about tailLines lines in all. A
+// result or detail stays with the tool call above it. Only a single group
+// longer than the limit is cut, to its last lines. The text is at most
+// tailMaxBytes; whole groups are dropped first.
+func tailText(blocks []transcript.Block) string {
+	var groups [][]transcript.Block
+	for _, b := range blocks {
+		n := len(groups)
+		if n > 0 && (b.Nested || b.Kind == transcript.KindDetail) {
+			groups[n-1] = append(groups[n-1], b)
+			continue
 		}
-		lines[i] = l
+		groups = append(groups, []transcript.Block{b})
 	}
-	for len(lines) > 0 && len(strings.Join(lines, "\n")) > maxBytes {
-		lines = lines[1:]
+	var parts []string
+	lines := 0
+	for i := len(groups) - 1; i >= 0; i-- {
+		t := transcript.Render(groups[i])
+		n := strings.Count(t, "\n")
+		if len(parts) == 0 && n > tailLines {
+			ls := strings.Split(strings.TrimRight(t, "\n"), "\n")
+			t = "…\n" + strings.Join(ls[len(ls)-tailLines:], "\n") + "\n"
+			parts = append(parts, t)
+			break
+		}
+		if lines+n > tailLines {
+			break
+		}
+		lines += n
+		parts = append(parts, t)
 	}
-	return strings.Join(lines, "\n")
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	for len(parts) > 1 && len(strings.Join(parts, "")) > tailMaxBytes {
+		parts = parts[1:]
+	}
+	t := strings.ToValidUTF8(strings.Join(parts, ""), "?")
+	if len(t) > tailMaxBytes {
+		t = strings.ToValidUTF8(t[len(t)-tailMaxBytes:], "")
+	}
+	return strings.Trim(t, "\n")
 }
 
 // stageFile writes cleaned bytes under stage at the repo-relative path.
