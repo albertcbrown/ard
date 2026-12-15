@@ -70,12 +70,12 @@ func (h *harness) checkEvidence(sj state.Job, wantReason string) {
 		t.Errorf("comment lacks reason %q:\n%s", wantReason, body)
 	}
 	if noLog { // never started: there is no log to tail or commit
-		if strings.Contains(body, "Last 50") || !onlyUsageCommits(h.cm.reqs, sj.Issue) || !strings.Contains(body, "Kept until") {
+		if strings.Contains(body, "Last log") || !onlyUsageCommits(h.cm.reqs, sj.Issue) || !strings.Contains(body, "Kept until") {
 			t.Errorf("a job with no log:\n%s", body)
 		}
 		return
 	}
-	i := strings.Index(body, "Last 50 log lines:")
+	i := strings.Index(body, "Last log lines:")
 	if i < 0 {
 		t.Fatalf("no tail:\n%s", body)
 	}
