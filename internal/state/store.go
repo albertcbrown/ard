@@ -61,11 +61,11 @@ func Open(ctx context.Context, dir string, o Options) (*Store, error) {
 	}
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("controller migrations: %w", err)
 	}
 	if _, err := sqlitex.Migrate(ctx, db, sub, now()); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("migrate controller db: %w", err)
 	}
 	return &Store{db: db, now: now, ent: ulid.Monotonic(rand.Reader, 0)}, nil

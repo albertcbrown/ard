@@ -51,7 +51,7 @@ func (s *Store) DepsOf(ctx context.Context, issue int) ([]Dep, error) {
 	if err != nil {
 		return nil, fmt.Errorf("deps of %d: %w", issue, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Dep
 	for rows.Next() {
 		var d Dep

@@ -264,7 +264,7 @@ func (s *Store) RunningJobs(ctx context.Context) ([]Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list running jobs: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Job
 	for rows.Next() {
 		j, err := scanJob(rows)
@@ -420,7 +420,7 @@ func (s *Store) OpenCloseouts(ctx context.Context) ([]Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list open closeouts: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Job
 	for rows.Next() {
 		j, err := scanJob(rows)
@@ -444,7 +444,7 @@ func (s *Store) CloseoutsOf(ctx context.Context, issue int, stage string) ([]Job
 	if err != nil {
 		return nil, fmt.Errorf("list closeouts of issue %d: %w", issue, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Job
 	for rows.Next() {
 		j, err := scanJob(rows)
@@ -541,7 +541,7 @@ func (s *Store) Attempts(ctx context.Context, id string) ([]Attempt, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list attempts %s: %w", id, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Attempt
 	for rows.Next() {
 		a := Attempt{JobID: id}
@@ -767,7 +767,7 @@ func (s *Store) IssueJobStats(ctx context.Context, issue int) (IssueJobStats, er
 	if err != nil {
 		return out, fmt.Errorf("job stats for issue %d: %w", issue, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var first int64
 	for rows.Next() {
 		var stage string
@@ -810,7 +810,7 @@ func (s *Store) CountEndedSince(ctx context.Context, since, until time.Time) (ma
 	if err != nil {
 		return nil, fmt.Errorf("count jobs ended in window: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[RoleKey]JobCounts{}
 	for rows.Next() {
 		var k RoleKey
@@ -834,7 +834,7 @@ func (s *Store) CountEndedSince(ctx context.Context, since, until time.Time) (ma
 }
 
 func collectJobs(rows *sql.Rows, what string) ([]Job, error) {
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Job
 	for rows.Next() {
 		j, err := scanJob(rows)
@@ -901,7 +901,7 @@ func (s *Store) RoleDurations(ctx context.Context, k RoleKey, limit int) ([]time
 	if err != nil {
 		return nil, fmt.Errorf("list durations of %s:%s: %w", k.Stage, k.Role, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []time.Duration
 	for rows.Next() {
 		var secs int64
