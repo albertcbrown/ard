@@ -266,6 +266,8 @@ A scanner is a directory, `.ard/scanners/<name>/`, holding either an executable 
 
 Intervals and group sizes are starting values to tune, not measurements.
 
+**A scanner that keeps failing is visible.** The controller counts consecutive runs with `outcome=error` per scanner, in the scanner's own state, so a scanner that runs once a day still builds up its count. Other outcomes (skipped, paused, `scan_failed`, `timeout`) leave the count alone; a run with `outcome=ok` resets it. At 2 failures in a row the controller logs `scanner.failing` (Warn) once, and the dashboard shows one warning; at the next success it logs `scanner.recovered` (Info) and the warning clears. The scanners list and the scanner page show the failure count, the time of the last successful run (or `never succeeded`) and the first line of the last error. This is operator state, shown in the UI and the log only: no GitHub issue is opened for it. Role images are built before merge with `make roles-build`.
+
 ## Triage loop
 
 Triage turns an issue into a `plan.md` a worker can execute, one role at a time, and writes only to `.ard/<issue#>/` on `main`.
@@ -515,7 +517,7 @@ overrides:                   # only what differs from convention
   scanners/trufflehog:      { every: 24h, max_open: 5, group_size: 1, autoclose: true, route: needs-human, timeout: 30m }
   scanners/trufflehog-history: { every: 7d, max_open: 5, group_size: 1, autoclose: false, route: needs-human, timeout: 60m }
   scanners/architecture:    { model: claude-sonnet-5-5, every: 3d, max_open: 3, group_size: 1, timeout: 20m, max_budget_usd: 2 }
-  scanners/lint:            { every: 24h, max_open: 3, group_size: 20, autoclose: true }
+  scanners/lint:            { every: 24h, max_open: 20, group_size: 20, autoclose: true }
   triage/lead:              { sidecar: vpe-specs, timeout: 15m, model: claude-opus-5-5 }
   triage/architect:         { sidecar: vpe-specs }
   triage/engineer:          { after: [architect, product-manager, designer, documentation-planner] }

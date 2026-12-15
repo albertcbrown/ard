@@ -31,6 +31,10 @@ A scanner finds problems (CVEs, lint, missing tests, docs gaps, secrets) and fil
 - **Network:** endoflife.date, `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org`, `rubygems.org`, `pypi.org`, `repo1.maven.org` (Maven Central only), `index.crates.io`, `repo.packagist.org` and `api.nuget.org`. No credentials are sent. The executor must be able to reach these hosts.
 - **No project code runs:** nothing is installed or built, and no lifecycle scripts or plugins run. Manifests are read as data; a Gemfile is never evaluated.
 
+## Checking a role image
+
+If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to build every role image under `internal/roles/` and `.ard/` and catch a Dockerfile that no longer builds before it merges. It is not part of `make test`.
+
 ## Config overrides
 
 Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md)): `every`, `max_open`, `group_size`, `autoclose`, `route`, `timeout`. The global `intervals.scanners` and `global_max_open` apply to all scanners.

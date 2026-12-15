@@ -166,7 +166,8 @@ func packFile(tw *tar.Writer, path string, h *tar.Header, fi fs.FileInfo, st *Pa
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	// Read-only file: a close error cannot lose data.
+	defer func() { _ = f.Close() }()
 	if cur, err := f.Stat(); err != nil || !cur.Mode().IsRegular() {
 		return fmt.Errorf("tarball: %s changed while packing", h.Name)
 	}

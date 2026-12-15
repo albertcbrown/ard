@@ -102,7 +102,7 @@ func createApp(ctx context.Context, e *cli.Env, repo github.Repo, o CreateAppOpt
 	}
 	if e.DryRun {
 		b, _ := render("http://127.0.0.1:<port>")
-		fmt.Fprintf(e.Stdout, "dry-run: would create a GitHub App; nothing was created.\nmanifest URL: %s\nmanifest:\n%s\n", ManifestURL(repo.Owner, isOrg, "<state>"), b)
+		_, _ = fmt.Fprintf(e.Stdout, "dry-run: would create a GitHub App; nothing was created.\nmanifest URL: %s\nmanifest:\n%s\n", ManifestURL(repo.Owner, isOrg, "<state>"), b)
 		return nil
 	}
 	if _, err := BuildManifest(name, "http://127.0.0.1/callback"); err != nil {
@@ -118,9 +118,9 @@ func createApp(ctx context.Context, e *cli.Env, repo github.Repo, o CreateAppOpt
 		return err
 	}
 	ready := func(local string) {
-		fmt.Fprintf(e.Stdout, "Open this URL to create the App on GitHub (listening on loopback only):\n  %s\n", local)
+		_, _ = fmt.Fprintf(e.Stdout, "Open this URL to create the App on GitHub (listening on loopback only):\n  %s\n", local)
 		if err := d.openBrowser(local); err != nil {
-			fmt.Fprintln(e.Stdout, "could not open a browser; open the URL above yourself")
+			_, _ = fmt.Fprintln(e.Stdout, "could not open a browser; open the URL above yourself")
 		}
 	}
 	code, err := serveCallback(ctx, render, state, d.callbackWait, ready)
@@ -142,16 +142,16 @@ func createApp(ctx context.Context, e *cli.Env, repo github.Repo, o CreateAppOpt
 		return fmt.Errorf("%w (the App %q was already created; its key could not be saved anywhere)", err, conv.Slug)
 	}
 	if used != path {
-		fmt.Fprintf(e.Stdout, "could not write %s; the key was saved to %s instead.\n", path, used)
+		_, _ = fmt.Fprintf(e.Stdout, "could not write %s; the key was saved to %s instead.\n", path, used)
 		path = used
 	}
-	fmt.Fprintf(e.Stdout, "App %q created; private key written to %s (mode 0600).\n", conv.Slug, path)
+	_, _ = fmt.Fprintf(e.Stdout, "App %q created; private key written to %s (mode 0600).\n", conv.Slug, path)
 	installURL := "https://github.com/apps/" + conv.Slug + "/installations/new"
-	fmt.Fprintf(e.Stdout, "Install it on %s: %s\n", repo, installURL)
+	_, _ = fmt.Fprintf(e.Stdout, "Install it on %s: %s\n", repo, installURL)
 
 	instID, err := waitInstallation(ctx, d, conv, repo)
 	if err != nil {
-		fmt.Fprintf(e.Stdout, "Set ARD_GITHUB_APP_ID=%d and ARD_GITHUB_PRIVATE_KEY_FILE=%s, install the App, then rerun `ard setup`.\n", conv.ID, path)
+		_, _ = fmt.Fprintf(e.Stdout, "Set ARD_GITHUB_APP_ID=%d and ARD_GITHUB_PRIVATE_KEY_FILE=%s, install the App, then rerun `ard setup`.\n", conv.ID, path)
 		return err
 	}
 	lines := [][2]string{
@@ -159,9 +159,9 @@ func createApp(ctx context.Context, e *cli.Env, repo github.Repo, o CreateAppOpt
 		{"ARD_GITHUB_INSTALLATION_ID", strconv.FormatInt(instID, 10)},
 		{"ARD_GITHUB_PRIVATE_KEY_FILE", path},
 	}
-	fmt.Fprintln(e.Stdout, "Add these to ard's environment:")
+	_, _ = fmt.Fprintln(e.Stdout, "Add these to ard's environment:")
 	for _, l := range lines {
-		fmt.Fprintf(e.Stdout, "  %s=%s\n", l[0], l[1])
+		_, _ = fmt.Fprintf(e.Stdout, "  %s=%s\n", l[0], l[1])
 		if err := os.Setenv(l[0], l[1]); err != nil {
 			return fmt.Errorf("setup: %w", err)
 		}
@@ -197,7 +197,7 @@ func lookupOwnerIsOrg(ctx context.Context, hc *http.Client, apiBase, owner strin
 	if err != nil {
 		return false, fmt.Errorf("setup: look up owner %s: %w", owner, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return false, fmt.Errorf("setup: look up owner %s: HTTP %d", owner, resp.StatusCode)
 	}
