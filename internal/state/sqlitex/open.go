@@ -44,7 +44,8 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxLifetime(0)
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+		// The original error is the one worth returning; a Close failure adds nothing.
+		_ = db.Close()
 		return nil, fmt.Errorf("ping %s: %w", path, err)
 	}
 	// Switching to WAL needs a lock that busy_timeout does not cover when
@@ -58,23 +59,23 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		}
 		var se *sqlite.Error
 		if !errors.As(err, &se) || se.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
-			db.Close()
+			_ = db.Close()
 			return nil, fmt.Errorf("set journal_mode of %s: %w", path, err)
 		}
 		select {
 		case <-ctx.Done():
-			db.Close()
+			_ = db.Close()
 			return nil, fmt.Errorf("set journal_mode of %s: %w", path, ctx.Err())
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
 	var fk int
 	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("read foreign_keys of %s: %w", path, err)
 	}
 	if mode != "wal" || fk != 1 {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("open %s: pragmas not applied (journal_mode=%s foreign_keys=%d)", path, mode, fk)
 	}
 	return db, nil
