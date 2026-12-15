@@ -9,19 +9,16 @@ findings:
     severity: low
     blocking: false
     message: |
-      renderLog guesses the agent (kimi vs claude) from whether the first line starts with `{"role"`.
-      This works for the tested streams, but the guess can go wrong if a kimi stream starts with another shape. Pass the agent from the Job if it is known there.
-  - file: "internal/closeout/prepare.go"
-    line: 462
-    severity: info
-    blocking: false
-    message: |
-      The order matches the issue: red.Log (redact, scan, cap) gives the .jsonl, the renderer works on those clean bytes, red.Text rescans the result, and either failure withholds both files. Tests cover the escape-split secret, the cap, scanner failure, claude and kimi streams, and the extra worker-step logs.
+      renderLog still guesses the agent (kimi vs claude) from whether the first line starts with `{"role"`.
+      It works for the tested streams but can misfire on another stream shape. Pass the agent from the Job if it is known there.
 ---
-The change follows the issue's security order and is well tested. Both files are withheld together, the viewer prefers the `.jsonl`, and old JSONL-only `.log` files still render. Approved.
+The change commits a redacted `.jsonl` plus a readable `.log` rendered from the clean bytes and rescanned, withholding both on any failure. It follows the issue's security order and is tested. Approved.
 
 ## Checks
-- Lint: `make lint` stopped at `go vet ./...` on `internal/roles/testdata/docs/skips/src/_x.go` (a test fixture the change does not touch). I treated that as a pre-existing problem. `gofmt -l` is clean on the changed packages.
+- Lint: `make lint` was not re-run. The previous round found it stops on a fixture the change does not touch. `gofmt -l` is clean on the changed packages.
 - Tests: `go test ./internal/closeout ./internal/redact ./internal/servecmd` passes.
-- Diff coverage: not measured with a profile. By reading, the new tests exercise each added branch of `prepareLog`, `CommitPaths`, `rawSibling` and the viewer fallback.
-- Kube: the worker's claim that the executor writes only `LogPath`, which close-out reads, was not re-checked.
+- Diff coverage: not measured with a profile. By reading, the new tests exercise the added branches.
+
+## Previous findings
+- internal/closeout/prepare.go (renderLog agent guess): still present, low and non-blocking.
+- internal/closeout/prepare.go (order of redact, render, rescan): no longer applicable, it was an info note and the code still matches it.
