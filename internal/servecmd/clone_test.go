@@ -124,7 +124,7 @@ func TestOpenClone(t *testing.T) {
 			if err := os.MkdirAll(p+".tmp-init", 0o700); err != nil {
 				t.Fatal(err)
 			}
-			os.WriteFile(filepath.Join(p+".tmp-init", "junk"), []byte("x"), 0o600)
+			_ = os.WriteFile(filepath.Join(p+".tmp-init", "junk"), []byte("x"), 0o600)
 			log, _ := cloneLog()
 			if _, err := openClone(context.Background(), gitx.New(""), home, testRepo, "file://"+bare, nil, log); err != nil {
 				t.Fatal(err)

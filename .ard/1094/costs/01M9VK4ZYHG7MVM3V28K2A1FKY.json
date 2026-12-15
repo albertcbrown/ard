@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "job": "01M9VK4ZYHG7MVM3V28K2A1FKY",
+  "issue": 1094,
+  "stage": "triage",
+  "role": "lead",
+  "attempt": 1,
+  "outcome": "retry",
+  "cause": "clone_failed",
+  "models": [],
+  "tokens": null,
+  "cost_usd": null,
+  "steps": 0,
+  "started_at": "2026-12-15T00:55:27Z",
+  "ended_at": "2026-12-15T00:55:36Z"
+}

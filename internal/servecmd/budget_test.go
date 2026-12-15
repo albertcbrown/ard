@@ -32,7 +32,7 @@ func budgetWiring(t *testing.T, dir string, clk *budgetClock) (*wiring, *state.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	w := &wiring{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Store: st, budgetNow: clk.now}
 	w.cfg.Store(budgetConfig())
 	return w, st
@@ -102,7 +102,7 @@ func TestBudgetGateServeLevel(t *testing.T) {
 
 	// Restart: new wiring and pool on the same store still deny.
 	w2, st2 := budgetWiring(t, dir, clk)
-	st.Close()
+	_ = st.Close()
 	p2 := budgetPool(t, w2, st2)
 	if v := verdict(p2, bc(pool.ClassReview, "rev", 6)); v != pool.DeniedBudget {
 		t.Errorf("after restart = %v", v)
@@ -119,7 +119,7 @@ func TestBudgetGateFailsClosedOnReadError(t *testing.T) {
 	clk := &budgetClock{t: time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)}
 	w, st := budgetWiring(t, t.TempDir(), clk)
 	p := budgetPool(t, w, st)
-	st.Close()
+	_ = st.Close()
 	if v := verdict(p, bc(pool.ClassWorker, "other", 1)); v != pool.DeniedBudget {
 		t.Errorf("closed store = %v, want budget", v)
 	}
