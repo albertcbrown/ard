@@ -159,7 +159,11 @@ func TestSpendPeriodsAndLiveCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	j, err := st.CreateJob(ctx, state.NewJob{Stage: "worker", Role: "engineer", Issue: 7})
 	if err != nil {
 		t.Fatal(err)
