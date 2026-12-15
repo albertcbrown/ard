@@ -747,3 +747,38 @@ func TestRunningJobCPUColumn(t *testing.T) {
 		}
 	}
 }
+
+func TestDashScannerFailing(t *testing.T) {
+	for _, sz := range [][2]int{{120, 40}, {80, 24}} {
+		for _, c := range []struct {
+			name    string
+			failing int
+			warn    bool
+			// marker: whether the row marker is visible, per size (the warning
+			// line pushes the row out at 120x40).
+			marker map[[2]int]bool
+		}{
+			{"healthy", 0, false, map[[2]int]bool{{120, 40}: false, {80, 24}: false}},
+			{"one failure", 1, false, map[[2]int]bool{{120, 40}: true, {80, 24}: true}},
+			{"two failures", 2, true, map[[2]int]bool{{120, 40}: false, {80, 24}: true}},
+			{"five failures", 5, true, map[[2]int]bool{{120, 40}: false, {80, 24}: true}},
+		} {
+			t.Run(fmt.Sprintf("%s %dx%d", c.name, sz[0], sz[1]), func(t *testing.T) {
+				s := evSnap()
+				s.Scanners = []snapshot.ScannerView{{Name: "lts\x07", Every: 24 * time.Hour, Failing: c.failing}}
+				m := dashModel(sz[0], sz[1], s)
+				out := ansi.Strip(Render(m))
+				checkFrame(t, Render(m), sz[0], sz[1])
+				if got := strings.Contains(out, "scanner lts"); got != c.warn {
+					t.Errorf("warning shown = %v, want %v:\n%s", got, c.warn, out)
+				}
+				if got := strings.Contains(out, fmt.Sprintf("fail×%d", c.failing)); got != c.marker[sz] {
+					t.Errorf("row marker shown = %v:\n%s", got, out)
+				}
+				if strings.Contains(out, "\x1b") {
+					t.Errorf("escape reached the frame:\n%s", out)
+				}
+			})
+		}
+	}
+}

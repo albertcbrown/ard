@@ -447,3 +447,37 @@ func TestScannerRunNowGoldens(t *testing.T) {
 		goldenFile(t, name("running"), Render(size(runCmdMsgs(b, cmd), true)))
 	}
 }
+
+func TestScannerPageFailingFacts(t *testing.T) {
+	ok := time.Now().Add(-3 * time.Hour)
+	for _, c := range []struct {
+		name  string
+		facts ScannerFacts
+		want  []string
+	}{
+		{"failing", ScannerFacts{Failing: 3, LastOK: ok, LastError: "prepare scan: exit status 1"},
+			[]string{"error · 3 consecutive failures", "Last ok", "Error     prepare scan: exit status 1"}},
+		{"never succeeded", ScannerFacts{Failing: 2, LastError: "boom"}, []string{"2 consecutive failures", "never succeeded"}},
+		{"hostile error", ScannerFacts{Failing: 2, LastError: "bad \x1b[31mred\x07\nsecond"}, []string{"Error     bad "}},
+		{"healthy", ScannerFacts{LastOK: ok}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src := baseScanners()
+			f := src.facts
+			f.Failing, f.LastOK, f.LastError = c.facts.Failing, c.facts.LastOK, c.facts.LastError
+			src.facts = f
+			out := ansi.Strip(Render(openedScanner(t, src)))
+			for _, w := range c.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("frame lacks %q:\n%s", w, out)
+				}
+			}
+			if c.want == nil && (strings.Contains(out, "consecutive") || strings.Contains(out, "Last ok")) {
+				t.Errorf("healthy scanner shows failure lines:\n%s", out)
+			}
+			if strings.Contains(out, "\x1b") || strings.Contains(out, "\x07") {
+				t.Errorf("hostile text reached the frame:\n%s", out)
+			}
+		})
+	}
+}
