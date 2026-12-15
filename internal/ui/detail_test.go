@@ -222,3 +222,20 @@ func TestOpenText(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueText(t *testing.T) {
+	cases := []struct {
+		oi   *snapshot.OpenIssue
+		want string
+	}{
+		{nil, ""},
+		{&snapshot.OpenIssue{}, ""},
+		{&snapshot.OpenIssue{QueuePos: 1}, " · merge queue #1 (head)"},
+		{&snapshot.OpenIssue{QueuePos: 2}, " · merge queue #2"},
+	}
+	for _, c := range cases {
+		if got := queueText(c.oi); got != c.want {
+			t.Errorf("queueText(%+v) = %q, want %q", c.oi, got, c.want)
+		}
+	}
+}

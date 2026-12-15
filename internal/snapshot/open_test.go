@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -66,5 +67,20 @@ func TestClosedIssuesAndOutsideWindow(t *testing.T) {
 	}
 	if !snap.OutsideWindow(99) {
 		t.Error("an unknown issue is outside the window")
+	}
+}
+
+func TestOpenIssueQueuePosition(t *testing.T) {
+	cache := NewIssueCache()
+	cache.Add(now, CachedIssue{Number: 1, Title: "a"}, CachedIssue{Number: 2, Title: "b"})
+	st := &recentState{jobs: []state.Job{
+		{ID: "j1", Issue: 1, Stage: "worker", Role: "engineer", PR: 10, CreatedAt: now.Add(-3 * time.Hour)},
+	}}
+	oc := outControl{o: map[string]controller.TickOutcome{
+		"merger": {At: now, Queue: []controller.QueueItem{{Number: 10, Position: 2}}},
+	}}
+	snap := taker(Sources{Mirror: cache, State: st, Control: oc}).Take(context.Background())
+	if snap.Open[0].QueuePos != 2 || snap.Open[1].QueuePos != 0 {
+		t.Errorf("QueuePos = %d and %d, want 2 and 0", snap.Open[0].QueuePos, snap.Open[1].QueuePos)
 	}
 }

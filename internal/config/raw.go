@@ -27,8 +27,10 @@ type rawConfig struct {
 	intervals              rawIntervals
 	limits                 rawLimits
 	intake                 rawIntake
-	protectedPaths         []string // merge.protected_paths
-	maxUpdatesPerTick      *int     // merge.max_updates_per_tick
+	protectedPaths         []string  // merge.protected_paths
+	maxUpdatesPerTick      *int      // merge.max_updates_per_tick (deprecated alias of queue_depth)
+	queueDepth             *int      // merge.queue_depth
+	headTimeout            *Duration // merge.head_timeout
 	haveMerge              bool
 	stale                  rawStale
 	prWatchPendingTimeout  *Duration // pr_watch.pending_timeout
@@ -235,8 +237,22 @@ func (raw *rawConfig) parseMerge(n *yaml.Node, file string) Errors {
 				raw.maxUpdatesPerTick = n // nil on a decode error: reported once
 			}
 			errs = append(errs, decErrs...)
+		case "queue_depth":
+			var n *int
+			decErrs := decodeValue(value, file, "merge.queue_depth", &n)
+			if len(decErrs) == 0 {
+				raw.queueDepth = n
+			}
+			errs = append(errs, decErrs...)
+		case "head_timeout":
+			var d *Duration
+			decErrs := decodeValue(value, file, "merge.head_timeout", &d)
+			if len(decErrs) == 0 {
+				raw.headTimeout = d
+			}
+			errs = append(errs, decErrs...)
 		default:
-			errs = append(errs, &Error{File: file, Key: "merge." + key.Value, Msg: "unknown key (want protected_paths or max_updates_per_tick)"})
+			errs = append(errs, &Error{File: file, Key: "merge." + key.Value, Msg: "unknown key (want protected_paths, queue_depth, head_timeout or max_updates_per_tick)"})
 		}
 	}
 	return errs

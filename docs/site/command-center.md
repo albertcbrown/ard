@@ -107,3 +107,7 @@ Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is
 `c` opens the config screen, a read-only summary of this `ard serve`: the repository, ard's version, dry-run, the executor (with a warning, and what a host job can reach, when jobs run on the host without a container), which model credential is in use (names only, never values), the pool size and pause file state, loop intervals and scanners, usage-limit thresholds and latest readings, the roles with their agent and model, and the host volumes and thresholds behind the header meters. `j`/`k` scroll, `esc` or `c` closes it.
 
 `?` opens help for the current screen, and `?` or `esc` closes it. `q` asks before quitting and `ctrl+c` quits at once; stopping the command center stops `ard serve`.
+
+## Merge queue position
+
+The merger merges PRs in a serial queue. In the issue detail, the status line of an issue whose pull request is queued ends with `merge queue #N`; `#1 (head)` is the PR that is updated and merged next. A PR that is not queued shows nothing.
