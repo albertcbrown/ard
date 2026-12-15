@@ -362,16 +362,16 @@ func (rf RoleFile) check(j Job) error {
 	if len(rf.Fetched) > 0 && j.Stage != StageWorker {
 		return malformed("fetched is allowed only on a worker")
 	}
-	if len(rf.Inputs) > 0 && !(j.Stage == StageTriage && j.Role == "engineer") {
+	if len(rf.Inputs) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("inputs is allowed only for triage:engineer")
 	}
-	if len(rf.BlockedBy) > 0 && !(j.Stage == StageTriage && j.Role == "engineer") {
+	if len(rf.BlockedBy) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("blocked_by is allowed only for triage:engineer")
 	}
 	if rf.Status == StatusNeedsNetwork && j.Stage != StageWorker {
 		return malformed("needs-network is allowed only on a worker")
 	}
-	if rf.Worker != "" && !(j.Stage == StageTriage && j.Role == "lead") {
+	if rf.Worker != "" && (j.Stage != StageTriage || j.Role != "lead") {
 		return malformed("worker is allowed only for triage:lead")
 	}
 	return nil
@@ -517,7 +517,7 @@ func networkOf(raw []rawNetwork) ([]NetworkNeed, error) {
 			return nil, malformed("network %d: url %v", n, err)
 		}
 		for _, f := range []struct{ name, val string }{{"what", v.What}, {"why", v.Why}, {"verify", v.Verify}} {
-			if f.val == "" && !(f.name == "verify" && r.Verify == nil) {
+			if f.val == "" && (f.name != "verify" || r.Verify != nil) {
 				return nil, malformed("network %d: empty %s", n, f.name)
 			}
 			if utf8.RuneCountInString(f.val) > MaxNetworkText {
@@ -617,7 +617,7 @@ func isSHA256(s string) bool {
 		return false
 	}
 	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
