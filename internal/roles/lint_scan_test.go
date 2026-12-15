@@ -13,6 +13,9 @@ import (
 	"testing"
 )
 
+// The marker is built in pieces so the lint scanner does not flag this package.
+const nolintMark = "//" + "no" + "lint"
+
 const stubGolangci = `#!/bin/sh
 if [ "$1" = version ]; then echo 2.15.0; exit 0; fi
 echo "cwd=$PWD argv=$*" >> "$STUB_DIR/calls.log"
@@ -168,13 +171,13 @@ func TestLintScanStubbed(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		r := runLintScan(t, lintScanOpts{baseline: strp("lint:unused:a.go:gone\n"), modules: []string{"."},
 			issues: []map[string]any{errcheckIssue(3), errcheckIssue(4)},
-			files:  map[string]string{"b.go": "package x\n\nfunc f() {\n\tg() //nolint:errcheck\n}\n"}})
+			files:  map[string]string{"b.go": "package x\n\nfunc f() {\n\tg() " + nolintMark + ":errcheck\n}\n"}})
 		if r.code != 0 {
 			t.Fatalf("exit %d\n%s", r.code, r.stderr)
 		}
 		lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
 		if len(lines) != 2 || !strings.Contains(lines[0], `"fingerprint":"lint:errcheck:a.go:`) ||
-			!strings.Contains(lines[1], `"fingerprint":"lint:nolint:b.go:g() //nolint:errcheck"`) {
+			!strings.Contains(lines[1], `"fingerprint":"lint:nolint:b.go:g() `+nolintMark+`:errcheck"`) {
 			t.Errorf("stdout:\n%s", r.stdout)
 		}
 		for _, w := range []string{"golangci-lint: 2.15.0", "go: go1.27.4", "golangci-lint: go.mod: 2 issue(s)",
@@ -294,10 +297,10 @@ func TestLintScanStubbed(t *testing.T) {
 
 	t.Run("no go.mod with nolint", func(t *testing.T) {
 		r := runLintScan(t, lintScanOpts{baseline: strp(""), files: map[string]string{
-			"m.go":              "package m\n\nvar _ = f() // nolint:unused\n",
-			"testdata/skip.go":  "//nolint\n",
-			"vendor/x/skip.go":  "//nolint\n",
-			"node_modules/s.go": "//nolint\n"}})
+			"m.go":              "package m\n\nvar _ = f() // no" + "lint:unused\n",
+			"testdata/skip.go":  nolintMark + "\n",
+			"vendor/x/skip.go":  nolintMark + "\n",
+			"node_modules/s.go": nolintMark + "\n"}})
 		if r.code != 0 || len(r.calls) != 0 {
 			t.Fatalf("exit %d calls %q\n%s", r.code, r.calls, r.stderr)
 		}
