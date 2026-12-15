@@ -143,7 +143,7 @@ func TestTransientCodeLane(t *testing.T) {
 		t.Run(fmt.Sprint("landed=", landed), func(t *testing.T) {
 			f := &flaky{fail: 1, landed: landed}
 			c := newCodeEnv(t, nil)
-			f.Effects = c.env.live()
+			f.Effects = c.live()
 			c.b = NewBranches(c.cfg, f, c.g)
 			t.Cleanup(func() { _ = c.b.Close(context.Background()) })
 			r := c.req(CodeFile{Path: "new.go", Src: c.srcFile(t, "new.go", "package x\n")})
