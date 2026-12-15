@@ -141,7 +141,10 @@ func blockerRow(b snapshot.Blocker) RelatedRow {
 		if i > 0 {
 			r.Repo = b.Name[:i]
 		}
-		fmt.Sscanf(b.Name[i:], "#%d", &r.Number)
+		// A name that does not parse leaves Number at zero; "#12abc" still parses as 12.
+		if _, err := fmt.Sscanf(b.Name[i:], "#%d", &r.Number); err != nil {
+			r.Number = 0
+		}
 	}
 	return r
 }
