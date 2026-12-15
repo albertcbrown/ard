@@ -146,17 +146,17 @@ func TestResolveNext(t *testing.T) {
 			for _, r := range def {
 				gd = append(gd, r.String())
 			}
-			if !reflect.DeepEqual(gn, tc.now) && !(len(gn) == 0 && len(tc.now) == 0) {
+			if !reflect.DeepEqual(gn, tc.now) && (len(gn) != 0 || len(tc.now) != 0) {
 				t.Errorf("now = %v, want %v", gn, tc.now)
 			}
-			if !reflect.DeepEqual(gd, tc.deferred) && !(len(gd) == 0 && len(tc.deferred) == 0) {
+			if !reflect.DeepEqual(gd, tc.deferred) && (len(gd) != 0 || len(tc.deferred) != 0) {
 				t.Errorf("deferred = %v, want %v", gd, tc.deferred)
 			}
 			got := map[string]string{}
 			for _, s := range skipped {
 				got[s.Entry] = s.Why
 			}
-			if !reflect.DeepEqual(got, tc.skipped) && !(len(got) == 0 && len(tc.skipped) == 0) {
+			if !reflect.DeepEqual(got, tc.skipped) && (len(got) != 0 || len(tc.skipped) != 0) {
 				t.Errorf("skipped = %v, want %v", got, tc.skipped)
 			}
 		})
