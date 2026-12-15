@@ -40,7 +40,7 @@ func (l *Loop) facts(ctx context.Context, issue int, wt, base, mainSHA, stage st
 	if err != nil {
 		return nil, 0, fmt.Errorf("snapshot: %w", err)
 	}
-	defer snap.Close()
+	defer func() { _ = snap.Close() }()
 	chs, err := snap.Changed(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list changes: %w", err)
@@ -70,7 +70,7 @@ func (l *Loop) facts(ctx context.Context, issue int, wt, base, mainSHA, stage st
 	if err != nil {
 		return nil, 0, fmt.Errorf("open worktree: %w", err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	secrets := l.d.Secrets()
 	for _, ch := range chs {
 		if excluded(issue, ch.Path) {
@@ -120,7 +120,7 @@ func (l *Loop) fileFacts(ctx context.Context, root *os.Root, c *Change, secrets 
 		c.ScanFailed = true
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
 	if err != nil || len(data) > MaxFileSize {
 		c.ScanFailed = true
