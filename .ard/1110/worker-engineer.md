@@ -1,21 +1,11 @@
 ---
 role: engineer
-status: done
+status: needs-human
 attempt: 1
 ---
-Partial implementation of the plan: the triage default interval becomes 1m, and a watchdog logs `loop.overrun` for any loop whose tick runs past its deadline plus a grace period and shows it in the command center. The mirror-only tick refactor is not done (see Open issues).
-
-## Changes
-- Config: `intervals.triage` default 15m to 1m (`defaults.go`, `types.go` comment), the triage loop's fallback interval, config test and golden file.
-- Scheduler: a `time.AfterFunc` watchdog per tick (`overrunGrace` 30s) logs `loop.overrun` once with loop, tick and elapsed; the controller records it in `TickInfo.Overrun`, cleared when the tick ends.
-- Snapshot and UI: `TickView.Overrun`; the loop row shows `overrun` instead of `running`.
-- Docs: `docs/proposal.md`, `docs/site/configuration.md` (default), `docs/site/command-center.md` (stuck loops).
-
-## Testing
-Ran `go test` for config, controller, triage, ui, snapshot and servecmd; all pass. Added `TestWatchdogLogsOverrunOnce` (one log line, status shows overrun, another loop keeps ticking). Updated the default-interval assertions and the resolved-config golden.
+The review asks for the full mirror-only tick (plan steps 3 to 10) or a split of the issue. That is a large concurrency refactor of the triage loop, estimated at 1,500 to 2,500 changed lines, and it does not fit this job's budget. I changed nothing this round rather than leave a half-converted tick on the entry of the pipeline.
 
 ## Open issues
-- Not implemented, because the plan is a large concurrency refactor that did not fit this run: cached identity, mirror-only candidates, sweep, fan-in and blockers, the live re-read and admission checks moved into the claimed job, the repo-lock audit, `Item.CreatedAt`/`Issue()`, and the matching tests (no-Reader-call tick, mirror-disagrees, lock-held). The issue needs a follow-up for those plan steps (3 to 10).
-- `TickTimeout` stays at 5m for the same reason.
-- `.ard/config.yaml` line 20 still says 15m; a maintainer must change that comment by hand.
-- I did not run the full `make lint test`, only the affected packages.
+- Recommended split: keep this PR as the 1m default plus the overrun watchdog (plan steps 1, 11, 12) and drop its claim to resolve the issue. File a follow-up for the mirror-only tick.
+- Suggested order for the follow-up: (a) `mirror.Item.CreatedAt` and `Item.Issue()`, cached identity, and the unloaded-mirror guard in `Tick`; (b) candidates decided from the mirror and the live re-read in the claimed job; (c) sweep and fan-in moved off the tick, TickTimeout cut to 30s, and the repo-lock audit.
+- The `.ard/config.yaml` comment still says 15m. A maintainer needs to change it by hand.
