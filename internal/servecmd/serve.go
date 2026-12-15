@@ -180,7 +180,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return &cli.ExitError{Code: 1, Err: fmt.Errorf("ard serve: %w", err)}
 	}
-	defer leader.Release()
+	defer func() { _ = leader.Release() }()
 
 	// The command center draws on the terminal, so while it runs every log
 	// line goes to serve.log instead (#414).
@@ -208,13 +208,13 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		if err != nil {
 			return fmt.Errorf("ard serve: open serve log: %w", err)
 		}
-		defer lf.Close()
+		defer func() { _ = lf.Close() }()
 		fl, err := cli.NewLogger(e.Globals.LogLevel, lf)
 		if err != nil {
 			return err
 		}
 		baseLog, errOut, logPath = fl.Handler(), lf, path
-		defer func() { fmt.Fprintln(e.Stderr, "logs:", path) }()
+		defer func() { _, _ = fmt.Fprintln(e.Stderr, "logs:", path) }()
 	}
 
 	// The ring keeps the newest log records for the command center; the tee
@@ -244,9 +244,9 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 	if err != nil {
 		return fmt.Errorf("ard serve: %w", err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	scanners := scannerdb.NewRegistry(stateDir, scannerdb.Options{})
-	defer scanners.Close()
+	defer func() { _ = scanners.Close() }()
 
 	// build sees an Env whose logger and stderr are the serve ones, so nothing
 	// it builds writes over the UI.
@@ -257,7 +257,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		return err
 	}
 	if d.Close != nil {
-		defer d.Close()
+		defer func() { _ = d.Close() }()
 	}
 
 	// The controller's own bare clone: every config fetch, committer lane and

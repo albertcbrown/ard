@@ -85,7 +85,7 @@ func openScannerDB(t *testing.T, name string) *scannerdb.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
@@ -161,7 +161,7 @@ func TestRebuildStateRefusesWhileServeRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer leader.Release()
+	defer func() { _ = leader.Release() }()
 	err = rebuildState(context.Background(), rebuildEnv(t, cfg, false, &bytes.Buffer{}), "cve", readerFor(fake.New()))
 	var ee *cli.ExitError
 	if !errors.Is(err, controller.ErrLeaderHeld) || !errors.As(err, &ee) || ee.Code != 1 || !strings.Contains(err.Error(), "stop ard serve first") {
@@ -191,7 +191,7 @@ func TestDefaultLoopsIncludeTheScannersLoop(t *testing.T) {
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Repo: github.Repo{Owner: "o", Name: "r"},
 		Root: t.TempDir(), Home: home, Scanners: scannerdb.NewRegistry(t.TempDir(), scannerdb.Options{}),
 	}
-	defer w.Scanners.Close()
+	defer func() { _ = w.Scanners.Close() }()
 	loops := registerLoops(w)
 	if len(loops) != 17 || loops[0].Name() != "scanners" || loops[1].Name() != "stale" || loops[2].Name() != "triage" || loops[3].Name() != "workers" || loops[4].Name() != "reviewers" || loops[5].Name() != "reviewfix" || loops[6].Name() != "merger" || loops[7].Name() != "prwatch" || loops[8].Name() != "janitor" || loops[9].Name() != "reaper" || loops[10].Name() != "costs" || loops[11].Name() != "budget" || loops[12].Name() != "disk" || loops[12].Claims() || loops[13].Name() != "limits" || loops[13].Claims() || loops[14].Name() != "digest" || loops[15].Name() != "approvals" || loops[15].Claims() || loops[16].Name() != "mirror" || loops[16].Claims() ||
 		!loops[0].Claims() || !loops[1].Claims() || !loops[2].Claims() || !loops[3].Claims() || !loops[4].Claims() || !loops[5].Claims() || !loops[6].Claims() || !loops[7].Claims() || !loops[8].Claims() || loops[9].Claims() || loops[10].Claims() {
