@@ -2198,7 +2198,9 @@ func TestLtsScanComposer(t *testing.T) {
 	t.Run("without lockfile", func(t *testing.T) {
 		e := newLtsEnv(t, false)
 		for _, n := range []string{"composer", "php"} {
-			os.Remove(filepath.Join(e.bin, n))
+			if err := os.Remove(filepath.Join(e.bin, n)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		log := filepath.Join(t.TempDir(), "curl.log")
 		got, _ := scan(t, e, map[string]string{"composer.json": manifest}, "CURL_LOG="+log)
@@ -2274,7 +2276,9 @@ func TestLtsScanComposer(t *testing.T) {
 	})
 	t.Run("missing composer", func(t *testing.T) {
 		e := newLtsEnv(t, false)
-		os.Remove(filepath.Join(e.bin, "composer"))
+		if err := os.Remove(filepath.Join(e.bin, "composer")); err != nil {
+			t.Fatal(err)
+		}
 		out, _, code := e.run(t, map[string]string{"composer.json": manifest, "composer.lock": "{}"})
 		if code != 2 || out != "" {
 			t.Errorf("code %d, stdout %q", code, out)

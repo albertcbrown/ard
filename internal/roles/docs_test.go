@@ -315,7 +315,7 @@ func TestDocsScanOnThisRepo(t *testing.T) {
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if docscanDir != "" {
-		os.RemoveAll(docscanDir)
+		_ = os.RemoveAll(docscanDir)
 	}
 	os.Exit(code)
 }
