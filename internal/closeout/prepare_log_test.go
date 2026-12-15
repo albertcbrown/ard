@@ -2,9 +2,14 @@ package closeout
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/albertcbrown/ard/internal/redact"
 )
 
 const (
@@ -167,5 +172,130 @@ func TestPrepareExtraLogWritesBothFiles(t *testing.T) {
 	}
 	if !strings.Contains(staged(t, rec.Plan, ".ard/7/logs/worker-engineer-20260102T030300Z.log"), "Bash(go test") {
 		t.Error("extra .log not rendered")
+	}
+}
+
+// prepareFailed stages a job that exited 3 with the given host log.
+func prepareFailed(t *testing.T, stream string) Record {
+	t.Helper()
+	e := newEnv(t)
+	j := e.claim(StageTriage, "lead")
+	e.write(".ard/7/triage-lead.md", roleFile("lead", "done"))
+	if err := os.WriteFile(j.LogPath, []byte(stream), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j.ExitCode = 3
+	rec, err := Prepare(context.Background(), j, e.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+func assertNoRawJSON(t *testing.T, tail string) {
+	t.Helper()
+	for _, l := range strings.Split(tail, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "{") || strings.Contains(l, `"type"`) || strings.Contains(l, `"role"`) {
+			t.Errorf("tail holds raw JSON: %q", l)
+		}
+	}
+}
+
+func TestPrepareLogTail(t *testing.T) {
+	for _, tc := range []struct{ name, stream, want string }{
+		{"claude", claudeStream, "Bash(go test ./...)"},
+		{"kimi", kimiStream, "done"},
+		{"legacy jsonl only", claudeStream, "ok pkg1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := prepareFailed(t, tc.stream)
+			if rec.Plan.TailWithheld || !strings.Contains(rec.Plan.Tail, tc.want) {
+				t.Errorf("tail (withheld %v) lacks %q:\n%s", rec.Plan.TailWithheld, tc.want, rec.Plan.Tail)
+			}
+			assertNoRawJSON(t, rec.Plan.Tail)
+		})
+	}
+}
+
+func TestPrepareLogTailUnparsedLineVerbatim(t *testing.T) {
+	rec := prepareFailed(t, claudeStream+"{not json\n")
+	if !strings.Contains(rec.Plan.Tail, "{not json") {
+		t.Errorf("tail dropped the unparsed line:\n%s", rec.Plan.Tail)
+	}
+}
+
+func manyTools(n int) string {
+	var sb strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&sb, `{"type":"assistant","timestamp":"2026-01-01T23:30:06Z","message":{"content":[{"type":"tool_use","id":"t%d","name":"Bash","input":{"command":"step %d"}}]}}`+"\n", i, i)
+		fmt.Fprintf(&sb, `{"type":"user","timestamp":"2026-01-01T23:30:07Z","message":{"content":[{"type":"tool_result","tool_use_id":"t%d","content":"out %d"}]}}`+"\n", i, i)
+	}
+	return sb.String()
+}
+
+func TestTailWholeBlocks(t *testing.T) {
+	_, blocks := buildBlocks([]byte(manyTools(40)), time.UTC)
+	tail := tailText(blocks)
+	ls := strings.Split(tail, "\n")
+	if len(ls) > tailLines {
+		t.Errorf("tail has %d lines", len(ls))
+	}
+	if !strings.HasPrefix(ls[0], "[") && !strings.HasPrefix(ls[0], "●") {
+		t.Errorf("tail starts mid-block: %q", ls[0])
+	}
+	if !strings.Contains(tail, "step 39") || !strings.Contains(tail, "out 39") {
+		t.Errorf("tail lacks the last call and result:\n%s", tail)
+	}
+	if strings.Count(tail, "Bash(step") != strings.Count(tail, "out ") {
+		t.Errorf("a call and its result were split:\n%s", tail)
+	}
+}
+
+func TestTailSingleLongBlock(t *testing.T) {
+	var text []string
+	for i := 0; i < 100; i++ {
+		text = append(text, fmt.Sprintf("row %d", i))
+	}
+	stream := `{"type":"assistant","timestamp":"2026-01-01T23:30:06Z","message":{"content":[{"type":"text","text":"` + strings.Join(text, `\n`) + `"}]}}` + "\n"
+	_, blocks := buildBlocks([]byte(stream), time.UTC)
+	tail := tailText(blocks)
+	ls := strings.Split(tail, "\n")
+	if ls[0] != "…" || !strings.Contains(tail, "row 99") || strings.Contains(tail, "row 50") {
+		t.Errorf("tail:\n%s", tail)
+	}
+	if len(ls) != tailLines+1 {
+		t.Errorf("tail has %d lines", len(ls))
+	}
+}
+
+func TestTailBytesCap(t *testing.T) {
+	stream := `{"type":"assistant","message":{"content":[{"type":"text","text":"` + strings.Repeat("x", 20000) + `"}]}}` + "\n"
+	_, blocks := buildBlocks([]byte(stream), time.UTC)
+	if n := len(tailText(blocks)); n > tailMaxBytes || n == 0 {
+		t.Errorf("tail is %d bytes", n)
+	}
+	if tailText(nil) != "" {
+		t.Error("empty log has a tail")
+	}
+}
+
+type flagTextRedactor struct{ err error }
+
+func (flagTextRedactor) Log(context.Context, string, string) (redact.LogResult, error) {
+	return redact.LogResult{}, nil
+}
+func (f flagTextRedactor) Text(context.Context, []byte) (redact.TextResult, error) {
+	if f.err != nil {
+		return redact.TextResult{}, f.err
+	}
+	return redact.TextResult{Flagged: true}, nil
+}
+
+func TestTailScanFailsClosed(t *testing.T) {
+	_, blocks := buildBlocks([]byte(claudeStream), time.UTC)
+	for _, r := range []Redactor{flagTextRedactor{}, flagTextRedactor{err: errors.New("down")}} {
+		if got := cleanTail(context.Background(), r, blocks); got != "" {
+			t.Errorf("tail = %q, want withheld", got)
+		}
 	}
 }
