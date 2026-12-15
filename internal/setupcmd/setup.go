@@ -66,7 +66,7 @@ func Run(ctx context.Context, d Deps, o Opts, out io.Writer) (Report, error) {
 			w = "could not compare ./.ard/ with origin/main"
 		}
 		if w != "" {
-			fmt.Fprintf(out, "warning: %s\n", w)
+			_, _ = fmt.Fprintf(out, "warning: %s\n", w)
 		}
 	}
 	perm := Row{Name: permName, Status: StatusOK}

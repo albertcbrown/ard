@@ -30,7 +30,7 @@ func (s *Store) DirtyCostTables(ctx context.Context, limit int) ([]CostTable, er
 	if err != nil {
 		return nil, fmt.Errorf("dirty cost tables: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []CostTable
 	for rows.Next() {
 		var c CostTable
@@ -73,7 +73,7 @@ func (s *Store) ClosedJobsOf(ctx context.Context, issue int) ([]Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("closed jobs of %d: %w", issue, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Job
 	for rows.Next() {
 		j, err := scanJob(rows)

@@ -103,7 +103,7 @@ func TestUsageSurvivesReopen(t *testing.T) {
 	if _, err := s.RecordStepUsage(ctx, j.ID, j.ID, StepUsage{Models: []string{"m1"}, Tokens: &Tokens{1, 2, 3, 4}, CostUSD: fp(0.1)}); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s2, _ := newStoreClock(t, dir)
 	u, err := s2.JobUsage(ctx, j.ID)
 	if err != nil || u.Steps != 1 || *u.Tokens != (Tokens{1, 2, 3, 4}) || *u.CostUSD != 0.1 || u.Models[0] != "m1" {
@@ -155,12 +155,12 @@ func TestSpendSinceSurvivesReopen(t *testing.T) {
 	if _, err := s.RecordStepUsage(ctx, j.ID, "a", StepUsage{CostUSD: fp(4)}); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s, err = Open(ctx, dir, Options{Now: c.now})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	_, repo, err := s.SpendSince(ctx, t0.Truncate(24*time.Hour))
 	if err != nil || repo.USD != 4 {
 		t.Fatalf("repo = %+v, err = %v", repo, err)
@@ -237,12 +237,12 @@ func TestRoleTokensSurviveReopen(t *testing.T) {
 	if _, err := s.RecordStepUsage(ctx, j.ID, "a", StepUsage{Tokens: &Tokens{5, 6, 7, 8}}); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s, err = Open(ctx, dir, Options{Now: c.now})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	got, err := s.RoleTokens(ctx, t0.Truncate(24*time.Hour))
 	if err != nil || got[RoleKey{"worker", "engineer"}] != 18 {
 		t.Fatalf("tokens = %v, %v", got, err)
