@@ -276,6 +276,7 @@ func renderDetail(m Model, bodyH int) []string {
 	case oi != nil:
 		status = "open · not blocked · " + clockText(s, true)
 	}
+	status += queueText(oi)
 	head := []string{l1, withMeters(m, status, w)}
 
 	jl := detailJobList(m)
@@ -789,4 +790,16 @@ func hasLinked(rows []RelatedRow) bool {
 		}
 	}
 	return false
+}
+
+// queueText is the merge queue position of the issue's PR, from fixed
+// strings and a number only; empty when the PR is not queued.
+func queueText(oi *snapshot.OpenIssue) string {
+	switch {
+	case oi == nil || oi.QueuePos < 1:
+		return ""
+	case oi.QueuePos == 1:
+		return " · merge queue #1 (head)"
+	}
+	return fmt.Sprintf(" · merge queue #%d", oi.QueuePos)
 }

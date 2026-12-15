@@ -193,28 +193,51 @@ func TestLoadIntake(t *testing.T) {
 	}
 }
 
-func TestLoadMaxUpdatesPerTick(t *testing.T) {
+func TestLoadQueueDepth(t *testing.T) {
 	tests := []struct {
-		name string
-		yaml string
-		want int
+		name       string
+		yaml       string
+		want       int
+		deprecated bool
 	}{
-		{"absent", "paused: false\n", 15},
-		{"null merge", "merge:\n", 15},
-		{"protected paths only", "merge: {protected_paths: [infra/]}\n", 15},
-		{"null value", "merge: {max_updates_per_tick: }\n", 15},
-		{"one", "merge: {max_updates_per_tick: 1}\n", 1},
-		{"forty", "merge: {max_updates_per_tick: 40}\n", 40},
+		{"absent", "paused: false\n", 1, false},
+		{"null merge", "merge:\n", 1, false},
+		{"protected paths only", "merge: {protected_paths: [infra/]}\n", 1, false},
+		{"null value", "merge: {queue_depth: }\n", 1, false},
+		{"two", "merge: {queue_depth: 2}\n", 2, false},
+		{"alias only", "merge: {max_updates_per_tick: 7}\n", 7, true},
+		{"both", "merge: {queue_depth: 3, max_updates_per_tick: 7}\n", 3, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := mustLoad(t, withConfig(t, tt.yaml)).Merge.MaxUpdatesPerTick; got != tt.want {
-				t.Errorf("MaxUpdatesPerTick = %d, want %d", got, tt.want)
+			got := mustLoad(t, withConfig(t, tt.yaml)).Merge
+			if got.QueueDepth != tt.want || got.DeprecatedQueueKey != tt.deprecated {
+				t.Errorf("QueueDepth = %d (deprecated %v), want %d (%v)", got.QueueDepth, got.DeprecatedQueueKey, tt.want, tt.deprecated)
 			}
 		})
 	}
-	if DefaultMaxUpdatesPerTick != 15 {
-		t.Errorf("DefaultMaxUpdatesPerTick = %d, want 15", DefaultMaxUpdatesPerTick)
+	if DefaultQueueDepth != 1 {
+		t.Errorf("DefaultQueueDepth = %d, want 1", DefaultQueueDepth)
+	}
+}
+
+func TestLoadHeadTimeout(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want time.Duration
+	}{
+		{"absent", "paused: false\n", 30 * time.Minute},
+		{"null value", "merge: {head_timeout: }\n", 30 * time.Minute},
+		{"five minutes", "merge: {head_timeout: 5m}\n", 5 * time.Minute},
+		{"two hours", "merge: {head_timeout: 2h}\n", 2 * time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := time.Duration(mustLoad(t, withConfig(t, tt.yaml)).Merge.HeadTimeout); got != tt.want {
+				t.Errorf("HeadTimeout = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -615,6 +638,31 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", "merge.max_updates_per_tick", "must be at least 1, got 0"}},
 		},
 		{
+			name: "queue depth zero",
+			yaml: "merge: {queue_depth: 0}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.queue_depth", "must be at least 1, got 0"}},
+		},
+		{
+			name: "queue depth wrong type",
+			yaml: "merge: {queue_depth: lots}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.queue_depth", "cannot unmarshal"}},
+		},
+		{
+			name: "head timeout too short",
+			yaml: "merge: {head_timeout: 4m}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.head_timeout", "must be at least 5m"}},
+		},
+		{
+			name: "head timeout zero",
+			yaml: "merge: {head_timeout: 0}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.head_timeout", ""}},
+		},
+		{
+			name: "head timeout wrong type",
+			yaml: "merge: {head_timeout: [1]}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.head_timeout", ""}},
+		},
+		{
 			name: "max updates per tick negative",
 			yaml: "merge: {max_updates_per_tick: -3}\n",
 			want: []wantErr{{".ard/config.yaml", "merge.max_updates_per_tick", "must be at least 1, got -3"}},
@@ -627,7 +675,7 @@ func TestLoadErrors(t *testing.T) {
 		{
 			name: "unknown merge key",
 			yaml: "merge: {max_updates: 3}\n",
-			want: []wantErr{{".ard/config.yaml", "merge.max_updates", "want protected_paths or max_updates_per_tick"}},
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates", "want protected_paths, queue_depth, head_timeout or max_updates_per_tick"}},
 		},
 		{
 			name: "protected path has leading whitespace",

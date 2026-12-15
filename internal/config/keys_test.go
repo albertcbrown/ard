@@ -38,7 +38,7 @@ func TestKeysCoverRenderedConfig(t *testing.T) {
 		if skip[p] {
 			continue
 		}
-		if p == "protected_paths" || p == "max_updates_per_tick" {
+		if p == "protected_paths" || p == "queue_depth" || p == "head_timeout" {
 			p = "merge." + p
 		}
 		if !have[p] {

@@ -120,6 +120,21 @@ type Loop struct {
 	ticks uint64
 	heads map[int]headSeen
 	apps  map[string]int64 // App slug -> id, per process
+
+	// Merge queue state, kept between ticks.
+	seq       uint64            // last queue sequence number handed out
+	readySeq  map[int]uint64    // PR -> place in the queue (lower is earlier)
+	active    map[int]bool      // heads whose CI is running; not pre-empted by priority
+	headSince map[int]headClock // the head's wait clock
+	positions map[int]int       // PR -> queue position logged last tick
+	lastHead  int               // head logged last tick
+	warnedKey bool              // deprecated-key warning logged
+}
+
+// headClock is when PR's current head SHA started waiting as the queue head.
+type headClock struct {
+	sha   string
+	since time.Time
 }
 
 var _ controller.Loop = (*Loop)(nil)
@@ -135,7 +150,8 @@ func New(d Deps) *Loop {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Loop{d: d, heads: map[int]headSeen{}, apps: map[string]int64{}}
+	return &Loop{d: d, heads: map[int]headSeen{}, apps: map[string]int64{},
+		readySeq: map[int]uint64{}, active: map[int]bool{}, headSince: map[int]headClock{}, positions: map[int]int{}}
 }
 
 // Name implements controller.Loop.
@@ -168,17 +184,129 @@ type tick struct {
 	required []github.RequiredCheck // empty: no rules apply
 	mainTip  string
 	busy     map[int]bool // issues with a running worker or review job
-	updates  int          // branch updates this tick, capped by maxUpdates
 	errs     []error
+
+	merged    int          // PR merged this tick: the PRs behind it only queue
+	queue     []int        // ready PRs in queue order, head first
+	activeNow map[int]bool // heads whose CI is running this tick
 }
 
-// maxUpdates is how many branches one tick may update: merge.max_updates_per_tick,
-// or its default when the config does not set it.
-func (t *tick) maxUpdates() int {
-	if t.cfg == nil || t.cfg.Merge.MaxUpdatesPerTick < 1 {
-		return config.DefaultMaxUpdatesPerTick
+// queueDepth is how many PRs at the front of the queue may be updated and run
+// CI together: merge.queue_depth, or its default when the config does not set it.
+func (t *tick) queueDepth() int {
+	if t.cfg == nil || t.cfg.Merge.QueueDepth < 1 {
+		return config.DefaultQueueDepth
 	}
-	return t.cfg.Merge.MaxUpdatesPerTick
+	return t.cfg.Merge.QueueDepth
+}
+
+// headTimeout is merge.head_timeout, or its default.
+func (t *tick) headTimeout() time.Duration {
+	if t.cfg == nil || t.cfg.Merge.HeadTimeout <= 0 {
+		return time.Duration(config.DefaultHeadTimeout)
+	}
+	return time.Duration(t.cfg.Merge.HeadTimeout)
+}
+
+// enqueue puts PR n in the queue behind the PRs already ready and returns its
+// 0-based position. A PR keeps its place across ticks.
+func (t *tick) enqueue(n int) int {
+	l := t.l
+	l.mu.Lock()
+	if _, ok := l.readySeq[n]; !ok {
+		l.seq++
+		l.readySeq[n] = l.seq
+	}
+	l.mu.Unlock()
+	t.queue = append(t.queue, n)
+	return len(t.queue) - 1
+}
+
+// leaveQueue removes PR n, the last one enqueued, when it cannot merge until
+// a person or a fix round acts. It rejoins at the back once it is ready again.
+func (t *tick) leaveQueue(n int) {
+	for i, q := range t.queue {
+		if q == n {
+			t.queue = append(t.queue[:i], t.queue[i+1:]...)
+			break
+		}
+	}
+	t.l.mu.Lock()
+	delete(t.l.readySeq, n)
+	delete(t.l.headSince, n)
+	t.l.mu.Unlock()
+}
+
+// finishQueue ends a tick that went through every candidate: PRs that were
+// not ready lose their place, and changed positions are logged and recorded.
+func (t *tick) finishQueue(merged bool) {
+	l := t.l
+	if merged {
+		t.leaveQueue(t.merged)
+	}
+	items := make([]controller.QueueItem, len(t.queue))
+	for i, n := range t.queue {
+		items[i] = controller.QueueItem{Number: n, Position: i + 1}
+	}
+	l.out.SetQueue(items)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	in := map[int]bool{}
+	for _, n := range t.queue {
+		in[n] = true
+	}
+	for n := range l.readySeq {
+		if !in[n] {
+			delete(l.readySeq, n)
+		}
+	}
+	for n := range l.headSince {
+		if len(t.queue) == 0 || t.queue[0] != n {
+			delete(l.headSince, n)
+		}
+	}
+	l.active = t.activeNow
+	head := 0
+	if len(t.queue) > 0 {
+		head = t.queue[0]
+	}
+	next := map[int]int{}
+	for i, n := range t.queue {
+		next[n] = i + 1
+		if l.positions[n] != i+1 || l.lastHead != head {
+			t.log.Info("merge.queued", "pr", n, "position", i+1, "head", head)
+		}
+	}
+	l.positions = next
+	l.lastHead = head
+}
+
+// headWaited records that PR n is the head at sha and reports how long it has
+// waited at that SHA. A new SHA restarts the clock.
+func (t *tick) headWaited(n int, sha string) time.Duration {
+	l := t.l
+	now := l.d.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	c, ok := l.headSince[n]
+	if !ok || c.sha != sha {
+		l.headSince[n] = headClock{sha: sha, since: now}
+		return 0
+	}
+	return now.Sub(c.since)
+}
+
+// timeoutHead sends the head to the back of its priority level. Its place is
+// dropped, so it is enqueued again behind the PRs that are ready.
+func (t *tick) timeoutHead(n int, sha string, waited time.Duration) {
+	t.log.Warn("merge.head_timeout", "pr", n, "head", sha, "waited", waited)
+	t.l.out.Skip(n, "head_timeout")
+	t.leaveQueue(n)
+	t.l.mu.Lock()
+	t.l.seq++
+	t.l.readySeq[n] = t.l.seq
+	t.l.mu.Unlock()
+	delete(t.activeNow, n)
 }
 
 // Tick implements controller.Loop.
@@ -200,7 +328,16 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 	l.ticks++
 	n := l.ticks
 	l.mu.Unlock()
-	t := &tick{l: l, cfg: env.Cfg, log: log, self: id.Login, dry: d.Effects.DryRun(), n: n, stopping: env.Stopping}
+	t := &tick{l: l, cfg: env.Cfg, log: log, self: id.Login, dry: d.Effects.DryRun(), n: n, stopping: env.Stopping, activeNow: map[int]bool{}}
+	if env.Cfg.Merge.DeprecatedQueueKey {
+		l.mu.Lock()
+		warned := l.warnedKey
+		l.warnedKey = true
+		l.mu.Unlock()
+		if !warned {
+			log.Warn("merge.deprecated_key", "key", "merge.max_updates_per_tick", "use", "merge.queue_depth")
+		}
+	}
 
 	prs, err := t.candidates(ctx)
 	if err != nil {
@@ -214,13 +351,24 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 	if err := t.prepare(ctx); err != nil {
 		return err
 	}
+	complete, merged := true, false
 	for _, pr := range prs {
 		if ctx.Err() != nil || t.isStopping() {
+			complete = false
 			break
 		}
-		if t.consider(ctx, pr) {
-			break // merged: main moved
+		if t.merged != 0 {
+			// main moved: the rest only take their place in the queue.
+			t.consider(ctx, pr)
+			continue
 		}
+		if t.consider(ctx, pr) {
+			merged = true
+			t.merged = pr.Number
+		}
+	}
+	if complete {
+		t.finishQueue(merged)
 	}
 	return errors.Join(t.errs...)
 }
@@ -269,10 +417,26 @@ func (t *tick) sortByPriority(ctx context.Context, prs []github.PullRequest) {
 		}
 		prio[pr.Number] = p
 	}
+	// A head whose CI runs keeps its place whatever the priority; then
+	// priority; then the order PRs became ready in; PRs not yet ready last.
+	l := t.l
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	sort.Slice(prs, func(i, j int) bool {
 		a, b := prs[i].Number, prs[j].Number
+		if l.active[a] != l.active[b] {
+			return l.active[a]
+		}
 		if prio[a] != prio[b] {
 			return prio[a] < prio[b]
+		}
+		sa, oka := l.readySeq[a]
+		sb, okb := l.readySeq[b]
+		if oka != okb {
+			return oka
+		}
+		if oka && sa != sb {
+			return sa < sb
 		}
 		return a < b
 	})
@@ -289,6 +453,11 @@ func (l *Loop) forget(prs []github.PullRequest) {
 	for n := range l.heads {
 		if !live[n] {
 			delete(l.heads, n)
+		}
+	}
+	for n := range l.readySeq {
+		if !live[n] {
+			delete(l.readySeq, n)
 		}
 	}
 }

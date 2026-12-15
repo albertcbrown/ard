@@ -23,7 +23,9 @@ const (
 	defaultGlobalMaxOpen   = 30
 	defaultIntakeMode      = IntakeLabel
 
-	defaultMaxUpdatesPerTick = 15 // exported as DefaultMaxUpdatesPerTick
+	defaultQueueDepth  = 1                          // exported as DefaultQueueDepth
+	defaultHeadTimeout = Duration(30 * time.Minute) // exported as DefaultHeadTimeout
+	minHeadTimeout     = Duration(5 * time.Minute)
 
 	defaultIntervalScanners  = Duration(4 * time.Hour)
 	defaultIntervalTriage    = Duration(15 * time.Minute)
@@ -73,7 +75,7 @@ func newResolved(repoRoot string) *Resolved {
 		BudgetUSDPerDay: defaultBudgetUSDPerDay,
 		MaxBudgetUSD:    defaultMaxBudgetUSD,
 		GlobalMaxOpen:   defaultGlobalMaxOpen,
-		Merge:           Merge{MaxUpdatesPerTick: defaultMaxUpdatesPerTick},
+		Merge:           Merge{QueueDepth: defaultQueueDepth, HeadTimeout: defaultHeadTimeout},
 		Intervals: Intervals{
 			Scanners:  defaultIntervalScanners,
 			Triage:    defaultIntervalTriage,
@@ -217,11 +219,23 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 			res.ProtectedPaths = append(res.ProtectedPaths, norm)
 		}
 	}
-	if raw.maxUpdatesPerTick != nil {
-		res.Merge.MaxUpdatesPerTick = *raw.maxUpdatesPerTick
+	depthKey := "merge.queue_depth"
+	switch {
+	case raw.queueDepth != nil:
+		res.Merge.QueueDepth = *raw.queueDepth
+	case raw.maxUpdatesPerTick != nil:
+		res.Merge.QueueDepth = *raw.maxUpdatesPerTick
+		res.Merge.DeprecatedQueueKey = true
+		depthKey = "merge.max_updates_per_tick"
 	}
-	if res.Merge.MaxUpdatesPerTick < 1 {
-		errs = append(errs, &Error{File: cfgPath, Key: "merge.max_updates_per_tick", Msg: fmt.Sprintf("must be at least 1, got %d", res.Merge.MaxUpdatesPerTick)})
+	if res.Merge.QueueDepth < 1 {
+		errs = append(errs, &Error{File: cfgPath, Key: depthKey, Msg: fmt.Sprintf("must be at least 1, got %d", res.Merge.QueueDepth)})
+	}
+	if raw.headTimeout != nil {
+		res.Merge.HeadTimeout = *raw.headTimeout
+	}
+	if res.Merge.HeadTimeout < minHeadTimeout {
+		errs = append(errs, &Error{File: cfgPath, Key: "merge.head_timeout", Msg: fmt.Sprintf("must be at least 5m, got %s", res.Merge.HeadTimeout)})
 	}
 
 	if raw.stale.inactiveFor != nil {
@@ -355,5 +369,8 @@ func normaliseRelPath(p string) (string, error) {
 // DefaultMaxPods is the job slot count when no config has loaded yet.
 const DefaultMaxPods = defaultMaxPods
 
-// DefaultMaxUpdatesPerTick is merge.max_updates_per_tick when unset.
-const DefaultMaxUpdatesPerTick = defaultMaxUpdatesPerTick
+// DefaultQueueDepth is merge.queue_depth when unset.
+const DefaultQueueDepth = defaultQueueDepth
+
+// DefaultHeadTimeout is merge.head_timeout when unset.
+const DefaultHeadTimeout = defaultHeadTimeout

@@ -34,7 +34,8 @@ type resolvedYAML struct {
 	Limits          limitsYAML             `yaml:"limits"`
 	Intake          intakeYAML             `yaml:"intake"`
 	ProtectedPaths  []string               `yaml:"protected_paths,omitempty"`
-	MaxUpdates      int                    `yaml:"max_updates_per_tick"`
+	QueueDepth      int                    `yaml:"queue_depth"`
+	HeadTimeout     Duration               `yaml:"head_timeout"`
 	Stale           staleYAML              `yaml:"stale"`
 	PRWatch         prWatchYAML            `yaml:"pr_watch"`
 	Display         displayYAML            `yaml:"display"`
@@ -169,7 +170,8 @@ func (r *Resolved) render() resolvedYAML {
 			WeeklyStopWorkersPctByDay: r.Limits.WeeklyStopWorkersPctByDay, WeeklyStopAllPct: r.Limits.WeeklyStopAllPct},
 		Intake:         intakeYAML{Mode: r.Intake.Mode, Label: r.Intake.Label},
 		ProtectedPaths: r.ProtectedPaths,
-		MaxUpdates:     r.Merge.MaxUpdatesPerTick,
+		QueueDepth:     r.Merge.QueueDepth,
+		HeadTimeout:    r.Merge.HeadTimeout,
 		Stale: staleYAML{
 			InactiveFor: r.Stale.InactiveFor,
 			SuppressFor: r.Stale.SuppressFor,
