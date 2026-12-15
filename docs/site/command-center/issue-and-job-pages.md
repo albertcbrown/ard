@@ -86,6 +86,10 @@ Opening the `log` of a running job tails its output live, parsed into thinking, 
 
 Scrolling up stops the follow; `G` resumes it. `waiting for output` shows until the agent has written something.
 
+## Failing scanners
+
+When a scanner's runs end in `outcome=error`, its page adds three lines to the facts: `State` (`error · N consecutive failures`), `Last ok` (when it last succeeded, or `never succeeded` if no success is recorded) and `Error` (the first line of the last error). Other outcomes do not change the count. The lines disappear when the scanner next succeeds.
+
 ## Scanner run logs
 
 A scanner's page (`enter` on a scanner row in the dashboard) has its own run log, with different notes. `withheld: not redacted` means the log exists but has not been marked redacted, and `log expired (7-day retention)` means the host-local copy is past its seven days. A withheld log is a redaction hold, not a fault. These notes belong to scanner runs, not to job pages.

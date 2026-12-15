@@ -204,6 +204,24 @@ type ScannerView struct {
 	Every   time.Duration
 	LastRun time.Time
 	NextDue time.Time
+
+	// Failure state: consecutive failed runs (outcome=error), the last
+	// successful run (zero: none recorded) and the first line of the last
+	// error. All zero when no health source is wired. Strings are untrusted.
+	Failing   int
+	LastOK    time.Time
+	LastError string
+}
+
+// FailingThreshold is the number of consecutive failed runs at which a scanner
+// is shown as failing (keep equal to scanner.FailingThreshold).
+const FailingThreshold = 2
+
+// ScannerHealth is one scanner's stored failure state.
+type ScannerHealth struct {
+	Failing   int
+	LastOK    time.Time
+	LastError string
 }
 
 // LimitsView holds the usage-limit readings and active blocks.
@@ -394,7 +412,9 @@ type Sources struct {
 	Title func(issue int) string
 	// ScannerLast returns when a scanner last started a run (optional).
 	ScannerLast func(ctx context.Context, name string) (time.Time, bool)
-	Now         func() time.Time
+	// ScannerHealth returns a scanner's failure state (optional).
+	ScannerHealth func(ctx context.Context, name string) (ScannerHealth, bool)
+	Now           func() time.Time
 	// Host supplies host CPU, memory and disk readings (optional).
 	Host HostSource
 	// Disk reports the low-disk pool gate (optional).
@@ -476,6 +496,11 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 			if t.s.ScannerLast != nil {
 				if last, ok := t.s.ScannerLast(ctx, r.Name); ok {
 					v.LastRun, v.NextDue = last, last.Add(r.Every)
+				}
+			}
+			if t.s.ScannerHealth != nil {
+				if h, ok := t.s.ScannerHealth(ctx, r.Name); ok {
+					v.Failing, v.LastOK, v.LastError = h.Failing, h.LastOK, h.LastError
 				}
 			}
 			snap.Scanners = append(snap.Scanners, v)

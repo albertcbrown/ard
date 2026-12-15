@@ -71,7 +71,7 @@ func (d *DB) queryFindings(ctx context.Context, where string, args ...any) ([]Fi
 	if err != nil {
 		return nil, fmt.Errorf("scanner %s list findings: %w", d.name, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Finding
 	for rows.Next() {
 		f, err := scanFinding(rows)
@@ -124,7 +124,7 @@ func (d *DB) Suppressions(ctx context.Context) ([]Suppression, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scanner %s list suppressions: %w", d.name, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Suppression
 	for rows.Next() {
 		s, err := scanSuppression(rows)
