@@ -89,7 +89,7 @@ func TestLogReplaceAttr(t *testing.T) {
 	var buf bytes.Buffer
 	l := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{ReplaceAttr: LogReplaceAttr(z)}))
 	l.Info("x")
-	if !strings.Contains(buf.String(), "time=") || !(strings.Contains(buf.String(), "-08:00") || strings.Contains(buf.String(), "-07:00")) {
+	if !strings.Contains(buf.String(), "time=") || (!strings.Contains(buf.String(), "-08:00") && !strings.Contains(buf.String(), "-07:00")) {
 		t.Fatalf("got %q", buf.String())
 	}
 }
