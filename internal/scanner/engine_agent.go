@@ -164,7 +164,7 @@ func (x *AgentEngine) parse(ctx context.Context, log *slog.Logger, role config.R
 		log.Warn("scanner.agent_parse_failed", "job", h.JobID, "error", err)
 		return agent.Result{}
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	res, err := a.Parse(rc, st.ExitCode)
 	if err != nil && !errors.Is(err, agent.ErrNoResult) {
 		log.Warn("scanner.agent_parse_failed", "job", h.JobID, "error", "unparsable agent output")
@@ -247,7 +247,7 @@ func readFindings(dir string) ([]Finding, error) {
 	if err != nil {
 		return nil, errors.New("cannot open the output dir")
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	fi, err := root.Lstat(agentjob.ScannerFindingsFile)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -261,7 +261,7 @@ func readFindings(dir string) ([]Finding, error) {
 	if err != nil {
 		return nil, errors.New("cannot open the findings file")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	// Stat the open file too: the file checked above may have been swapped.
 	fi, err = f.Stat()
 	switch {
@@ -292,7 +292,7 @@ func existsIn(worktree string) func(string) bool {
 		if err != nil {
 			return false
 		}
-		defer root.Close()
+		defer func() { _ = root.Close() }()
 		_, err = root.Lstat(p)
 		return err == nil
 	}
