@@ -151,7 +151,7 @@ func markersLeft(root *os.Root, conflicted map[string]bool) []string {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
-		f.Close()
+		_ = f.Close()
 		if err != nil {
 			continue
 		}
@@ -193,6 +193,6 @@ func (jb *job) markersLeft(h executor.Handle) []string {
 	if err != nil {
 		return nil
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	return markersLeft(root, jb.conflicted)
 }
