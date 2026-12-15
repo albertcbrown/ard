@@ -21,8 +21,8 @@ func TestUIWanted(t *testing.T) {
 	env := func(term string) func(string) string { return func(string) string { return term } }
 	var buf bytes.Buffer
 	pr, pw, _ := os.Pipe()
-	defer pr.Close()
-	defer pw.Close()
+	defer func() { _ = pr.Close() }()
+	defer func() { _ = pw.Close() }()
 	for _, c := range []struct {
 		name    string
 		mode    string
@@ -51,7 +51,7 @@ func TestServeLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lf.Close()
+	defer func() { _ = lf.Close() }()
 	if want := filepath.Join(home, ".ard", "logs", "o", "r", "serve.log"); path != want {
 		t.Errorf("path = %s, want %s", path, want)
 	}
