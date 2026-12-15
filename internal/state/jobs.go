@@ -174,7 +174,7 @@ func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
 	if err != nil {
 		return Job{}, fmt.Errorf("create job: begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	var pr any
 	if n.PR != 0 {
 		pr = n.PR
@@ -393,7 +393,7 @@ func (s *Store) SetCloseout(ctx context.Context, id, phase string, plan json.Raw
 	if err != nil {
 		return fmt.Errorf("set closeout %s: begin: %w", id, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	now := s.now().Unix()
 	res, err := tx.ExecContext(ctx, `UPDATE jobs SET closeout_phase = ?, closeout_plan = COALESCE(?, closeout_plan), updated_at = ? WHERE id = ?`, phase, v, now, id)
 	if err != nil {
@@ -487,7 +487,7 @@ func (s *Store) StartAttempt(ctx context.Context, id string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("start attempt %s: begin: %w", id, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	now := s.now().Unix()
 	var n int
 	err = tx.QueryRowContext(ctx, `UPDATE jobs SET attempt = attempt + 1, updated_at = ?
@@ -588,7 +588,7 @@ func (s *Store) finish(ctx context.Context, op, id string, to Status, kind, reas
 	if err != nil {
 		return fmt.Errorf("%s %s: begin: %w", op, id, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	j, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%s %s: %w", op, id, ErrNotFound)
@@ -672,7 +672,7 @@ func (s *Store) SetKillReason(ctx context.Context, id, reason string) error {
 	if err != nil {
 		return fmt.Errorf("set kill reason %s: begin: %w", id, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	j, err := scanJob(tx.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("set kill reason %s: %w", id, ErrNotFound)
