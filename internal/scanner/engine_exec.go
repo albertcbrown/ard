@@ -132,7 +132,7 @@ func (x *ExecEngine) Scan(ctx context.Context, cfg *config.Resolved, role config
 			if err != nil {
 				return ScanResult{SHA: sha}, fmt.Errorf("read scan output: %w", err)
 			}
-			defer rc.Close()
+			defer func() { _ = rc.Close() }()
 			fs, err := DecodeFindings(rc)
 			var de DecodeErrors
 			switch {
