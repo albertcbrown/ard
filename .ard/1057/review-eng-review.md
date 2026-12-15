@@ -4,9 +4,12 @@ status: done
 attempt: 1
 verdict: approve
 ---
-The change checks previously ignored errors in test code under internal/roles, matching the issue. The behaviour is unchanged and the affected tests pass. Approved.
+The change checks every ignored error that the issue lists, in test code only, and behaviour is otherwise unchanged. The full package test run passes and the linter reports no issues. Approved.
 
 ## Checks
-- Lint: `make lint` did not finish within the 2-minute limit, so I skipped it. `go vet ./internal/roles/` is clean.
-- Tests: `go test ./internal/roles/ -run 'TestLtsScanComposer|TestLtsProductsJSON|TestTrufflehogFailsClosed|TestErrCodesJQGlob'` passes. The other changed tests were not run.
+- Lint: `golangci-lint run ./internal/roles/...` reports 0 issues. `go vet ./internal/roles/` is clean. `make lint` was not run.
+- Tests: `go test ./internal/roles/` passes in full.
 - Diff coverage: skipped. The change only adds error checks to test code.
+
+## Previous findings
+- The previous round reported no findings. It skipped `make lint` and ran only a subset of the tests. Both are now covered by the checks above.
