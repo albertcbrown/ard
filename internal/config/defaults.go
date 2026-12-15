@@ -26,7 +26,7 @@ const (
 	defaultMaxUpdatesPerTick = 15 // exported as DefaultMaxUpdatesPerTick
 
 	defaultIntervalScanners  = Duration(4 * time.Hour)
-	defaultIntervalTriage    = Duration(15 * time.Minute)
+	defaultIntervalTriage    = Duration(1 * time.Minute)
 	defaultIntervalWorkers   = Duration(5 * time.Minute)
 	defaultIntervalReviewers = Duration(5 * time.Minute)
 	defaultIntervalMerger    = Duration(5 * time.Minute)

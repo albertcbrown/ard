@@ -331,9 +331,10 @@ type TickInfo struct {
 	End   time.Time // last tick end; zero while the first is running
 	Err   string    // last tick's error; "" when it succeeded
 
-	NextAt  time.Time // deadline of the armed timer; zero while a tick runs or before the first schedule
-	Backoff bool      // NextAt comes from the error backoff
-	Active  bool      // a tick is running its work now
+	NextAt  time.Time     // deadline of the armed timer; zero while a tick runs or before the first schedule
+	Backoff bool          // NextAt comes from the error backoff
+	Active  bool          // a tick is running its work now
+	Overrun time.Duration // elapsed time once the running tick passed its deadline plus grace; zero otherwise
 }
 
 func (c *Controller) recordNext(loop string, at time.Time, backoff bool) {
@@ -359,10 +360,21 @@ func (c *Controller) recordTickStart(loop string, n int, at time.Time) {
 	c.mu.Unlock()
 }
 
+// recordOverrun marks the running tick of loop as past its deadline.
+func (c *Controller) recordOverrun(loop string, n int, elapsed time.Duration) {
+	c.mu.Lock()
+	t := c.ticks[loop]
+	if t.Count == n && c.active[loop] {
+		t.Loop, t.Overrun = loop, elapsed
+		c.ticks[loop] = t
+	}
+	c.mu.Unlock()
+}
+
 func (c *Controller) recordTickEnd(loop string, at time.Time, err error) {
 	c.mu.Lock()
 	t := c.ticks[loop]
-	t.Loop, t.End, t.Err = loop, at, ""
+	t.Loop, t.End, t.Err, t.Overrun = loop, at, "", 0
 	if err != nil {
 		t.Err = err.Error()
 	}

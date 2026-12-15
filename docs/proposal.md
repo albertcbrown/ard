@@ -494,7 +494,7 @@ budget_usd_per_day: 50       # whole repo (the command center can override it fo
 max_budget_usd: 5            # per job; provisional, same recalibration
 global_max_open: 30          # open scanner issues across all scanners
 paused: false
-intervals: { scanners: 4h, triage: 15m, workers: 5m, reviewers: 5m, merger: 5m, prwatch: 5m, approvals: 1m, mirror: 30s, issues: 5m }
+intervals: { scanners: 4h, triage: 1m, workers: 5m, reviewers: 5m, merger: 5m, prwatch: 5m, approvals: 1m, mirror: 30s, issues: 5m }
 limits:                            # subscription limits, agent: claude roles only (#63)
   stop_workers_pct: 75               # 5h window; at most one agent job above it
   stop_all_pct: 90

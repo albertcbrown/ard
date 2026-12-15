@@ -9,7 +9,7 @@ global_max_open: 30
 paused: false
 intervals:
   scanners: 6h
-  triage: 15m
+  triage: 1m
   workers: 5m
   reviewers: 5m
   merger: 5m

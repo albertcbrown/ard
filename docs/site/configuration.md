@@ -75,7 +75,7 @@ Keys that cannot be remapped, the key-name syntax, the error formats and every a
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `intervals.scanners` | `4h` | How often scanners run |
-| `intervals.triage` | `15m` | Triage loop poll |
+| `intervals.triage` | `1m` | Triage loop poll |
 | `intervals.workers` | `5m` | Worker loop poll |
 | `intervals.reviewers` | `5m` | Reviewer loop poll |
 | `intervals.merger` | `5m` | Merger loop poll |

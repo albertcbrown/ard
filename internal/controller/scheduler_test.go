@@ -552,3 +552,33 @@ func TestStalePausesClaims(t *testing.T) {
 		}
 	})
 }
+
+func TestWatchdogLogsOverrunOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, buf := newLog()
+		block := make(chan struct{})
+		stuck := &testLoop{name: "stuck", interval: func(*config.Resolved) time.Duration { return iv },
+			tick: func(context.Context, Env) error { <-block; return nil }}
+		other := &testLoop{name: "other", interval: func(*config.Resolved) time.Duration { return iv }}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, stuck, other)
+		stop := start(t, c)
+		time.Sleep(iv + overrunGrace + 10*iv)
+		var overrun time.Duration
+		for _, ti := range c.Ticks() {
+			if ti.Loop == "stuck" {
+				overrun = ti.Overrun
+			}
+		}
+		if n := buf.count("loop.overrun"); n != 1 {
+			t.Errorf("loop.overrun logged %d times, want 1:\n%s", n, buf.String())
+		}
+		if overrun <= 0 {
+			t.Errorf("status overrun = %v, want > 0", overrun)
+		}
+		if other.ticks() < 3 {
+			t.Errorf("other loop ticks = %d, want >= 3", other.ticks())
+		}
+		close(block)
+		_ = stop()
+	})
+}

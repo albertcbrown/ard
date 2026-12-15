@@ -45,7 +45,7 @@ var kindOrder = []Kind{KindScanner, KindTriage, KindWorker, KindReviewer}
 // configurable.
 type Intervals struct {
 	Scanners  Duration // default 4h
-	Triage    Duration // default 15m
+	Triage    Duration // default 1m
 	Workers   Duration // default 5m
 	Reviewers Duration // default 5m
 	Merger    Duration // default 5m
