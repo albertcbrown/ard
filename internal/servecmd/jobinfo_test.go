@@ -220,6 +220,11 @@ func TestJobInfoCommittedLog(t *testing.T) {
 		wantErr bool
 	}{
 		{"log committed", j.ID, map[string]string{".ard/5/logs/" + logName(j, time.Second): "redacted log"}, "redacted log", true, false},
+		{"jsonl sibling preferred", j.ID, map[string]string{
+			".ard/5/logs/" + logName(j, time.Second):                                        "readable",
+			".ard/5/logs/" + strings.TrimSuffix(logName(j, time.Second), ".log") + ".jsonl": "raw"}, "raw", true, false},
+		{"jsonl alone is not a log", j.ID, map[string]string{".ard/5/logs/" + strings.TrimSuffix(logName(j, time.Second), ".log") + ".jsonl": "raw"}, "", false, false},
+		{"old jsonl-only .log", j.ID, map[string]string{".ard/5/logs/" + logName(j, time.Second): `{"type":"x"}`}, `{"type":"x"}`, true, false},
 		{"no log committed", j.ID, map[string]string{".ard/5/worker-engineer.md": "x"}, "", false, false},
 		{"log outside window", j.ID, map[string]string{".ard/5/logs/" + logName(j, -time.Hour): "old"}, "", false, false},
 		{"unknown job", "nope", map[string]string{".ard/5/worker-engineer.md": "x"}, "", false, true},
@@ -319,5 +324,19 @@ func TestJobInfoPrompt(t *testing.T) {
 	}
 	if promptPath(state.Job{Stage: "scanner", Role: "x"}) != "" || promptPath(state.Job{Stage: "worker", Role: "../x", Issue: 1}) != "" {
 		t.Error("scanner and bad roles have no prompt")
+	}
+}
+
+func TestCommittedPathREAcceptsJSONL(t *testing.T) {
+	for p, want := range map[string]bool{
+		".ard/5/logs/worker-engineer-20260102T030405Z.jsonl": true,
+		".ard/5/logs/worker-engineer-20260102T030405Z.log":   true,
+		".ard/5/logs/worker-engineer-20260102T030405Z.txt":   false,
+		".ard/5/logs/../x.jsonl":                             false,
+		".ard/5/logs/A/b.jsonl":                              false,
+	} {
+		if got := committedPathRE.MatchString(p); got != want {
+			t.Errorf("committedPathRE(%q) = %v, want %v", p, got, want)
+		}
 	}
 }

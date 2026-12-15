@@ -21,7 +21,8 @@ type committedLogs interface {
 	CommittedLog(ctx context.Context, jobID string) (content string, ok bool, err error)
 }
 
-// CommittedLog implements committedLogs on the job page's source.
+// CommittedLog implements committedLogs on the job page's source. It returns
+// the raw .jsonl when one is committed, so transcript, parsed and raw modes work.
 func (s *jobInfoSource) CommittedLog(ctx context.Context, jobID string) (string, bool, error) {
 	_, files, err := s.Job(ctx, jobID)
 	if err != nil {
@@ -29,6 +30,13 @@ func (s *jobInfoSource) CommittedLog(ctx context.Context, jobID string) (string,
 	}
 	for _, f := range files {
 		if f.Label == "log" && f.Present {
+			// A job closed out since #1042 has the raw stream beside its
+			// readable .log. An older job has only a JSONL .log, which the
+			// parser reads as it is; a readable .log without a .jsonl shows
+			// as plain text.
+			if raw, ok, err := s.rawSibling(ctx, f.Path); err != nil || ok {
+				return raw, ok, err
+			}
 			return s.File(ctx, jobID, f.Path)
 		}
 	}

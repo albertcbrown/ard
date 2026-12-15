@@ -96,12 +96,12 @@ func (h *harness) checkEvidence(sj state.Job, wantReason string) {
 	for _, f := range last.Files {
 		switch {
 		case strings.HasPrefix(f.Path, ".ard/"+itoa(sj.Issue)+"/logs/"):
-			logs++
+			logs++ // the readable .log and its raw .jsonl
 		case strings.HasPrefix(f.Path, ".ard/"+itoa(sj.Issue)+"/costs/"):
 			costs++
 		}
 	}
-	if logs != 1 || costs != 1 || len(last.Files) != 2 {
+	if logs != 2 || costs != 1 || len(last.Files) != 3 {
 		t.Errorf("commit files = %+v, want the log under .ard/%d/logs/ and the usage record", last.Files, sj.Issue)
 	}
 	for _, c := range h.ex.cleanupsOf(sj.ID) {
