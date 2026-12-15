@@ -46,12 +46,12 @@ func (c *capFile) open() error {
 		return err
 	}
 	if err := f.Chmod(0o600); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	st, err := f.Stat()
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	c.f, c.size = f, st.Size()
@@ -66,7 +66,7 @@ func (c *capFile) Write(p []byte) (int, error) {
 		return 0, os.ErrClosed
 	}
 	if c.size > 0 && c.size+int64(len(p)) > c.cap {
-		c.f.Close()
+		_ = c.f.Close()
 		if err := os.Rename(c.path, c.path+".1"); err != nil {
 			return 0, fmt.Errorf("rotate serve.log: %w", err)
 		}
@@ -107,13 +107,13 @@ func redirectStderr(w io.Writer) (func(), error) {
 	go func() {
 		defer close(done)
 		_, _ = io.Copy(w, r)
-		r.Close()
+		_ = r.Close()
 	}()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			os.Stderr = old
-			pw.Close()
+			_ = pw.Close()
 			<-done
 		})
 	}, nil
