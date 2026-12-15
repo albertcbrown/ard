@@ -86,7 +86,7 @@ func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS, now time.Time) (int, e
 		var v int
 		var n string
 		if err := rows.Scan(&v, &n); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return 0, fmt.Errorf("scan schema_version: %w", err)
 		}
 		applied[v] = n
@@ -95,10 +95,12 @@ func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS, now time.Time) (int, e
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return 0, fmt.Errorf("read schema_version: %w", err)
 	}
-	rows.Close()
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("close schema_version rows: %w", err)
+	}
 	if cur > len(ms) {
 		return cur, fmt.Errorf("%w: database at %d, binary at %d", ErrSchemaTooNew, cur, len(ms))
 	}
