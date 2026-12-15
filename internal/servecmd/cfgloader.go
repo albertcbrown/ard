@@ -91,7 +91,7 @@ func (c *cfgLoader) warnHost(res *config.Resolved) {
 		c.warned[key] = true
 		local.WarnHostRole(c.log, string(r.Kind), r.Name)
 		if c.stderr != nil {
-			fmt.Fprint(c.stderr, local.HostRoleText(string(r.Kind), r.Name))
+			_, _ = fmt.Fprint(c.stderr, local.HostRoleText(string(r.Kind), r.Name))
 		}
 	}
 }
