@@ -354,7 +354,9 @@ func TestErrCodesJQGlob(t *testing.T) {
 				t.Fatal(err)
 			}
 			sp := filepath.Join(dir, "s.json")
-			os.WriteFile(sp, st, 0o644)
+			if err := os.WriteFile(sp, st, 0o644); err != nil {
+				t.Fatal(err)
+			}
 			cmd := exec.Command("jq", "-R", "-r", "--arg", "mode", "classify", "--arg", "class", "r", "--slurpfile", "s", sp, "-f", prog)
 			cmd.Stdin = strings.NewReader("./" + c.path + "\n")
 			out, err := cmd.Output()
