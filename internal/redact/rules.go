@@ -135,7 +135,7 @@ func codeLike(v []byte) bool {
 		return false
 	}
 	for i, s := range segs {
-		if len(s) < 3 && !(i == 0 && len(s) == 1) {
+		if len(s) < 3 && (i != 0 || len(s) != 1) {
 			return false
 		}
 		for _, c := range s {

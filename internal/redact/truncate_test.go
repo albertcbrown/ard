@@ -49,7 +49,7 @@ func TestCapReader(t *testing.T) {
 			}
 			i := bytes.Index(out, []byte("[ard: log truncated:"))
 			hd := out[:i]
-			if !strings.HasPrefix(in, string(hd)) && !(i > 0 && hd[i-1] == '\n' && strings.HasPrefix(in, string(hd[:i-1]))) {
+			if !strings.HasPrefix(in, string(hd)) && (i <= 0 || hd[i-1] != '\n' || !strings.HasPrefix(in, string(hd[:i-1]))) {
 				t.Errorf("head is not a prefix of the input")
 			}
 			if i > head+1 {
