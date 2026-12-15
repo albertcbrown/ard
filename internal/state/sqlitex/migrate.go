@@ -123,7 +123,7 @@ func apply(ctx context.Context, db *sql.DB, m migration, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("begin migration %s: %w", m.name, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	// Another process may have applied this version since we read it; the
 	// immediate transaction serialises this check.
 	var cur int
