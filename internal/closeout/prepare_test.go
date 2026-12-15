@@ -19,7 +19,8 @@ import (
 func paths(p Plan) []string {
 	var out []string
 	for _, f := range p.Files {
-		if strings.Contains(f.Path, "/costs/") {
+		// The raw .jsonl beside each .log is checked by TestPrepareLog*.
+		if strings.Contains(f.Path, "/costs/") || strings.HasSuffix(f.Path, ".jsonl") {
 			continue
 		}
 		s := f.Path

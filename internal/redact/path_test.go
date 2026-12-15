@@ -23,6 +23,8 @@ func TestCommitPath(t *testing.T) {
 		{1, "/x/..", "", true},
 		{1, "/x/Worker-1.log", "", true},
 		{1, "/x/a.txt", "", true},
+		{12, "/x/worker-engineer-20261121T101500Z.jsonl", ".ard/12/logs/worker-engineer-20261121T101500Z.jsonl", false},
+		{1, "/x/Worker-1.jsonl", "", true},
 		{1, "/x/a..b.log", "", true},
 		{1, "/x/-a.log", "", true},
 	}
@@ -36,6 +38,18 @@ func TestCommitPath(t *testing.T) {
 		}
 		if err != nil || got != tc.want {
 			t.Errorf("CommitPath(%d,%q) = %q, %v", tc.issue, tc.log, got, err)
+		}
+	}
+}
+
+func TestCommitPaths(t *testing.T) {
+	l, j, err := CommitPaths(12, "/x/worker-engineer-20261121T101500Z.log")
+	if err != nil || l != ".ard/12/logs/worker-engineer-20261121T101500Z.log" || j != ".ard/12/logs/worker-engineer-20261121T101500Z.jsonl" {
+		t.Errorf("CommitPaths = %q, %q, %v", l, j, err)
+	}
+	for _, bad := range []string{"/x/a.jsonl", "/x/a.txt", "/x/A.log", ""} {
+		if _, _, err := CommitPaths(1, bad); !errors.Is(err, ErrBadPath) {
+			t.Errorf("CommitPaths(%q) err = %v", bad, err)
 		}
 	}
 }
