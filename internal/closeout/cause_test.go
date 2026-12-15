@@ -46,7 +46,7 @@ func TestCauseFailedWithTail(t *testing.T) {
 		t.Fatalf("comments = %d", len(cs))
 	}
 	body := cs[0].Body
-	for _, want := range []string{"heartbeat_quiet: no output since 10:04 UTC", "Last 50 log lines:", "Kept until", "ard:keep", "[REDACTED:"} {
+	for _, want := range []string{"heartbeat_quiet: no output since 10:04 UTC", "Last log lines:", "Kept until", "ard:keep", "[REDACTED:"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("comment lacks %q:\n%s", want, body)
 		}
@@ -62,7 +62,7 @@ func TestCauseFailedWithTail(t *testing.T) {
 	if !strings.Contains(body, "step 79") {
 		t.Errorf("tail lacks the last line:\n%s", body)
 	}
-	if got := strings.Count(body[strings.Index(body, "Last 50"):], "\n"); got > 50+6 {
+	if got := strings.Count(body[strings.Index(body, "Last log"):], "\n"); got > 30+6 {
 		t.Errorf("tail has %d lines", got)
 	}
 	sj := e.sjob(j.ID)
