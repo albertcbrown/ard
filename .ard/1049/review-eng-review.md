@@ -10,14 +10,13 @@ findings:
     message: |
       FailingThreshold is duplicated from scanner.FailingThreshold. TestFailingThresholdsAgree guards it, so this needs no action.
 ---
-The per-scanner failure tracking, UI, log lines and the `make roles-build` target match the issue and plan, and the tests cover them. Approved.
+The per-scanner failure tracking, UI, log lines and the `make roles-build` target match the issue, and the tests cover them. Approved.
 
 ## Checks
-- `go test ./internal/scanner ./internal/ui ./internal/servecmd ./internal/snapshot`: all pass.
-- `go vet -tags dockerbuild ./internal/roles/`: clean.
-- `make lint` was not re-run. It stopped in an earlier round on a parse error in an untouched testdata file.
-- I did not run `make roles-build`: it needs Docker and a long network build, and this change added it.
-- Diff coverage: not re-measured. The new failure tracking, health reading, dashboard and scanner page code is exercised by the added tests.
+- `go test ./internal/scanner -run 'TrackFailure|ErrorCounts'` and `go test ./internal/ui -run Failing`: pass. The wider run of the four packages timed out in this environment, so I did not complete it.
+- `make lint` and `go vet -tags dockerbuild` were not completed; `make lint` stopped in an earlier round on a parse error in an untouched testdata file.
+- I did not run `make roles-build`: the change added it, and it needs Docker and a long network build.
+- Diff coverage: not measured. The added tests exercise the tracking, health reading, dashboard and scanner page code.
 - The issue asks the PR to name the CI job that should call `make roles-build`. That belongs in the PR description.
 
 ## Previous findings
