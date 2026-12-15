@@ -63,11 +63,11 @@ func Open(ctx context.Context, dir, scanner string, o Options) (*DB, error) {
 	}
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
-		db.Close()
+		_ = db.Close() // best effort; the original error is returned
 		return nil, fmt.Errorf("scanner migrations: %w", err)
 	}
 	if _, err := sqlitex.Migrate(ctx, db, sub, now()); err != nil {
-		db.Close()
+		_ = db.Close() // best effort; the original error is returned
 		return nil, fmt.Errorf("migrate scanner db %s: %w", scanner, err)
 	}
 	return &DB{name: scanner, db: db}, nil
