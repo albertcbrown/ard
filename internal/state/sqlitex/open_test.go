@@ -21,7 +21,7 @@ func TestOpenPragmasAndMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	st := mustStat(t, path)
 	if st != 0o600 {
 		t.Errorf("mode = %o, want 600", st)

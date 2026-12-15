@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "job": "01M9VK5006N11W9R0EFNN8202D",
+  "issue": 1098,
+  "stage": "triage",
+  "role": "lead",
+  "attempt": 1,
+  "outcome": "retry",
+  "cause": "controller_restart",
+  "models": [],
+  "tokens": null,
+  "cost_usd": null,
+  "steps": 0,
+  "started_at": "2026-12-15T00:55:28Z",
+  "ended_at": "2026-12-15T00:56:16Z"
+}

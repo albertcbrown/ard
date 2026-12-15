@@ -18,7 +18,11 @@ func open(t *testing.T) (context.Context, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close db: %v", err)
+		}
+	})
 	return ctx, db
 }
 
@@ -132,7 +136,7 @@ func TestConcurrentOpenMigrate(t *testing.T) {
 				errs <- err
 				return
 			}
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			if _, err := Migrate(ctx, db, files, time.Unix(1, 0)); err != nil {
 				errs <- err
 			}
