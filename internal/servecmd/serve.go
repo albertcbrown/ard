@@ -209,7 +209,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 			return fmt.Errorf("ard serve: open serve log: %w", err)
 		}
 		defer func() { _ = lf.Close() }()
-		fl, err := cli.NewLogger(e.Globals.LogLevel, lf)
+		fl, err := cli.NewLogger(e.LogLevel, lf)
 		if err != nil {
 			return err
 		}
