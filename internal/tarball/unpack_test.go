@@ -195,7 +195,9 @@ func TestUnpackGzipBomb(t *testing.T) {
 func TestUnpackDest(t *testing.T) {
 	data := buildTar(t, []ent{{name: "f", body: "x"}})
 	_, dest, _ := setup(t)
-	os.WriteFile(filepath.Join(dest, "old"), nil, 0o644)
+	if err := os.WriteFile(filepath.Join(dest, "old"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Unpack(bytes.NewReader(data), dest, smallLimits()); !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("non-empty dest: %v", err)
 	}
@@ -204,7 +206,9 @@ func TestUnpackDest(t *testing.T) {
 		t.Fatal("missing dest accepted")
 	}
 	file := filepath.Join(dir, "file")
-	os.WriteFile(file, nil, 0o644)
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Unpack(bytes.NewReader(data), file, smallLimits()); err == nil {
 		t.Fatal("file dest accepted")
 	}
@@ -262,8 +266,12 @@ func FuzzUnpack(f *testing.F) {
 		// Also exercise the tar layer when the fuzzer's bytes are not gzip.
 		var buf bytes.Buffer
 		gz := gzip.NewWriter(&buf)
-		gz.Write(data)
-		gz.Close()
+		if _, err := gz.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
 		_, dest2, _ := setup(t)
 		_, _ = Unpack(&buf, dest2, smallLimits())
 		_ = dest2
