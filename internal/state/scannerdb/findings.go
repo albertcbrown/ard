@@ -226,7 +226,7 @@ func (d *DB) tx(ctx context.Context, op string, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return fmt.Errorf("scanner %s %s: begin: %w", d.name, op, err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer func() { _ = tx.Rollback() }()
 	if err := fn(tx); err != nil {
 		return fmt.Errorf("scanner %s %s: %w", d.name, op, err)
 	}
