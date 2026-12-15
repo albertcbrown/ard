@@ -307,6 +307,9 @@ func TestBlockerRow(t *testing.T) {
 		{snapshot.Blocker{Name: "#741", State: "open"}, RelatedRow{Kind: RelBlockedBy, Name: "#741", Number: 741, State: "open"}},
 		{snapshot.Blocker{Name: "acme/lib#4", State: "closed", Reason: "completed"}, RelatedRow{Kind: RelBlockedBy, Name: "acme/lib#4", Repo: "acme/lib", Number: 4, State: "closed", Reason: "completed"}},
 		{snapshot.Blocker{Name: "nohash"}, RelatedRow{Kind: RelBlockedBy, Name: "nohash"}},
+		{snapshot.Blocker{Name: "#abc"}, RelatedRow{Kind: RelBlockedBy, Name: "#abc"}},
+		{snapshot.Blocker{Name: "acme/lib#"}, RelatedRow{Kind: RelBlockedBy, Name: "acme/lib#", Repo: "acme/lib"}},
+		{snapshot.Blocker{Name: "#12abc"}, RelatedRow{Kind: RelBlockedBy, Name: "#12abc", Number: 12}},
 	}
 	for _, tc := range tests {
 		if got := blockerRow(tc.in); got != tc.want {
