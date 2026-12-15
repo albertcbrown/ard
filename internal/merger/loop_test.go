@@ -153,7 +153,7 @@ func TestNoMerge(t *testing.T) {
 			if tc.post != nil {
 				tc.post(h, p)
 			}
-			h.tick() //nolint:errcheck // the first tick only records the head
+			_, _ = h.tick() // the first tick only records the head; wantErr cases may fail here, only the second tick's error is asserted
 			h.now = h.now.Add(3 * time.Minute)
 			_, err := h.tick()
 			if (err != nil) != tc.wantErr {
