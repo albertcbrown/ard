@@ -65,7 +65,7 @@ func newLoopFixture(t *testing.T, roles []config.Role, builtins ...Builtin) *loo
 	t.Helper()
 	f := &loopFixture{t: t, ctx: tctx(t), eng: &namedEngine{}, clock: time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)}
 	f.reg = scannerdb.NewRegistry(t.TempDir(), scannerdb.Options{})
-	t.Cleanup(func() { f.reg.Close() })
+	t.Cleanup(func() { _ = f.reg.Close() })
 	gh := fake.New()
 	f.cfg = &config.Resolved{GlobalMaxOpen: 30, Roles: roles, Stale: config.Stale{SuppressFor: config.Duration(24 * time.Hour)}}
 	p := &Pipeline{
