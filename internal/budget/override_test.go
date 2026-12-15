@@ -1,6 +1,8 @@
 package budget
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +122,39 @@ func TestOverrideMidnightNonUTC(t *testing.T) {
 	}
 	if got, on := o.Active(50, now.Add(2*time.Hour)); on || got != 50 {
 		t.Errorf("local midnight must clear: %v %v", got, on)
+	}
+}
+
+func TestCeiling(t *testing.T) {
+	for _, c := range []struct{ in, want float64 }{{50, 100}, {0, 0}, {4, 8}, {12.5, 25}} {
+		if got := Ceiling(c.in); got != c.want {
+			t.Errorf("Ceiling(%v) = %v, want %v", c.in, got, c.want)
+		}
+		if Floor(c.in) > Ceiling(c.in) {
+			t.Errorf("Floor(%v) above Ceiling", c.in)
+		}
+	}
+}
+
+func TestOverrideSetLog(t *testing.T) {
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	var buf bytes.Buffer
+	o := NewOverride(nil)
+	o.SetLog(slog.New(slog.NewTextHandler(&buf, nil)))
+	if _, ok := o.Step(10, 50, now); !ok {
+		t.Fatal("step did not change the cap")
+	}
+	for _, want := range []string{"budget.override", "reason=key", "from=50", "to=60"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log %q lacks %q", buf.String(), want)
+		}
+	}
+
+	var buf2 bytes.Buffer
+	o2 := NewOverride(slog.New(slog.NewTextHandler(&buf2, nil)))
+	o2.SetLog(nil)
+	o2.Step(10, 50, now)
+	if buf2.Len() != 0 {
+		t.Errorf("nil logger wrote %q", buf2.String())
 	}
 }
