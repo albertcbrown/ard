@@ -217,8 +217,8 @@ func TestTriageEndToEndDone(t *testing.T) {
 			gotCosts = true
 		case f == ".ard/"+itoa(n)+"/plan.md":
 			t.Errorf("the lead's plan.md was committed")
-		case strings.HasPrefix(f, ".ard/"+itoa(n)+"/logs/triage-lead-") && strings.HasSuffix(f, ".log"):
-			gotLog = true
+		case strings.HasPrefix(f, ".ard/"+itoa(n)+"/logs/triage-lead-") && (strings.HasSuffix(f, ".log") || strings.HasSuffix(f, ".jsonl")):
+			gotLog = gotLog || strings.HasSuffix(f, ".log")
 			if b := gittest.Run(t, e.bare, "show", "main:"+f); strings.Contains(b, e2eToken) || !strings.Contains(b, "using token") {
 				t.Errorf("the committed log must hold the redacted line, not the token:\n%s", b)
 			}

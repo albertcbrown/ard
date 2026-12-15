@@ -11,9 +11,14 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
+	"github.com/albertcbrown/ard/internal/agent/claude"
+	"github.com/albertcbrown/ard/internal/agent/kimi"
+	"github.com/albertcbrown/ard/internal/agent/transcript"
 	"github.com/albertcbrown/ard/internal/redact"
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 const (
@@ -190,17 +195,17 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 
 	// 3. The log.
 	logWithheld, logReason := false, ""
-	var logRef *FileRef
+	var logRef, jsonlRef *FileRef
 	var tail string
 	if j.LogPath != "" {
-		logRef, tail, logReason, err = prepareLog(ctx, red, j, n, stage)
+		logRef, jsonlRef, tail, logReason, err = prepareLog(ctx, red, j, n, stage)
 		if err != nil {
 			return Record{}, err
 		}
 		logWithheld = logRef == nil
 	}
 	if logRef != nil {
-		files = append(files, *logRef)
+		files = append(files, *jsonlRef, *logRef)
 	}
 	// The earlier agent steps' logs of a worker job.
 	var extraPaths []string
@@ -211,7 +216,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 	for _, extra := range j.ExtraLogs {
 		ej := j
 		ej.LogPath = extra
-		ref, _, why, perr := prepareLog(ctx, red, ej, n, stage)
+		ref, jref, _, why, perr := prepareLog(ctx, red, ej, n, stage)
 		if perr != nil {
 			return Record{}, perr
 		}
@@ -227,7 +232,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 			continue
 		}
 		taken[ref.Path] = true
-		files = append(files, *ref)
+		files = append(files, *jref, *ref)
 		extraPaths = append(extraPaths, ref.Path)
 	}
 
@@ -454,28 +459,79 @@ func collect(ctx context.Context, j Job, d Deps, dir string) ([]candidate, strin
 	return out, "", nil
 }
 
-// prepareLog redacts the host log. It returns nil (and a reason) when the log
-// must stay host-local. The second result is the comment tail: the last lines
-// of the redacted log, or "" when it is withheld or fails a second scan.
-func prepareLog(ctx context.Context, red Redactor, j Job, issue int, stage string) (*FileRef, string, string, error) {
-	cp, err := redact.CommitPath(issue, j.LogPath)
-	if err != nil {
-		return nil, "", "log name is not committable", nil
+// prepareLog commits a job's log as two files. The raw stream is redacted,
+// scanned and capped by the redactor and staged as <base>.jsonl. The readable
+// <base>.log is rendered only from those clean bytes and scanned again; it
+// fails closed. If either step fails, both files are withheld: the refs are nil
+// and the third result says why. The comment tail comes from the rendered log,
+// or is "" when withheld.
+func prepareLog(ctx context.Context, red Redactor, j Job, issue int, stage string) (logRef, jsonlRef *FileRef, tail, reason string, err error) {
+	cp, jp, perr := redact.CommitPaths(issue, j.LogPath)
+	if perr != nil {
+		return nil, nil, "", "log name is not committable", nil
 	}
 	dst := filepath.Join(stage, ".redacted.log")
-	res, err := red.Log(ctx, j.LogPath, dst)
+	res, rerr := red.Log(ctx, j.LogPath, dst)
 	_ = os.Remove(dst) // the capped Clean bytes are what get committed
 	switch {
-	case err != nil:
-		return nil, "", "redaction could not complete", nil
+	case rerr != nil:
+		return nil, nil, "", "redaction could not complete", nil
 	case res.Flagged:
-		return nil, "", "secret scan flagged it (rules: " + ruleList(res.Findings) + ")", nil
+		return nil, nil, "", "secret scan flagged it (rules: " + ruleList(res.Findings) + ")", nil
 	}
-	ref, err := stageFile(stage, cp, res.Clean)
+	// The readable log comes from the clean bytes, never from the host log.
+	rendered := renderLog(res.Clean, j, timefmt.Current().Loc)
+	tr, terr := red.Text(ctx, []byte(rendered))
+	switch {
+	case terr != nil:
+		return nil, nil, "", "redaction of the readable log could not complete", nil
+	case tr.Flagged:
+		return nil, nil, "", "secret scan flagged the readable log (rules: " + ruleList(tr.Findings) + ")", nil
+	}
+	jref, err := stageFile(stage, jp, res.Clean)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("closeout job %s: %w", j.ID, err)
+		return nil, nil, "", "", fmt.Errorf("closeout job %s: %w", j.ID, err)
 	}
-	return &ref, cleanTail(ctx, red, res.Clean), "", nil
+	lref, err := stageFile(stage, cp, tr.Clean)
+	if err != nil {
+		return nil, nil, "", "", fmt.Errorf("closeout job %s: %w", j.ID, err)
+	}
+	return &lref, &jref, cleanTail(ctx, red, tr.Clean), "", nil
+}
+
+// renderLog renders the clean stream-json bytes as a transcript under a header.
+// A line that does not parse is kept as it is.
+func renderLog(clean []byte, j Job, loc *time.Location) string {
+	var raw []string
+	for _, l := range strings.Split(strings.ReplaceAll(string(clean), "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(l) != "" {
+			raw = append(raw, l)
+		}
+	}
+	name := "claude"
+	var d agent.Displayer = claude.New(claude.Options{})
+	if len(raw) > 0 && strings.HasPrefix(strings.TrimSpace(raw[0]), `{"role"`) {
+		name, d = "kimi", kimi.New(kimi.Options{})
+	}
+	entries := make([]transcript.Entry, 0, len(raw))
+	for i, l := range raw {
+		entries = append(entries, transcript.Entry{Seq: uint64(i + 1), Raw: l, Lines: d.Display([]byte(l))})
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "ard agent log\nissue:   #%d\nstage:   %s/%s (attempt %d)\nagent:   %s\n", j.Issue, j.Stage, j.Role, j.Attempt, name)
+	if len(j.Usage.Models) > 0 {
+		fmt.Fprintf(&sb, "model:   %s\n", strings.Join(j.Usage.Models, ", "))
+	}
+	fmt.Fprintf(&sb, "job:     %s\n", j.ID)
+	if !j.StartedAt.IsZero() {
+		fmt.Fprintf(&sb, "started: %s\n", j.StartedAt.In(loc).Format("2006-01-02 15:04:05 -07:00 MST"))
+	}
+	sb.WriteString("\n")
+	sb.WriteString(transcript.Render(transcript.Build(entries, transcript.Options{Loc: loc})))
+	return sb.String()
 }
 
 const (
