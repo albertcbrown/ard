@@ -14,8 +14,8 @@ type Error struct {
 
 // Error implements the error interface. It returns "File: Msg", or "File: Key: Msg" when Key is set.
 func (e *Error) Error() string {
-	switch {
-	case e.Key == "":
+	switch e.Key {
+	case "":
 		return e.File + ": " + e.Msg
 	default:
 		return e.File + ": " + e.Key + ": " + e.Msg
