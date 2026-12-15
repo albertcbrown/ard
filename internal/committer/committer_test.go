@@ -193,7 +193,7 @@ func TestRetryAndConflict(t *testing.T) {
 			r := &racer{Effects: e.live(), e: e, t: t, k: tc.k, path: tc.path}
 			c := e.main(t, r)
 			res, err := c.Commit(context.Background(), req(12, "issue.md", "mine"))
-			if !errors.Is(err, tc.wantErr) && !(tc.wantErr == effects.ErrStaleLease && errors.Is(err, effects.ErrNonFastForward)) {
+			if !errors.Is(err, tc.wantErr) && (tc.wantErr != effects.ErrStaleLease || !errors.Is(err, effects.ErrNonFastForward)) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
 			if got := r.pushes.Load(); got != tc.pushes {
