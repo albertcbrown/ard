@@ -3,7 +3,7 @@ role: engineer
 status: done
 attempt: 1
 ---
-Plans six small boolean rewrites applying De Morgan's law in internal/ui (three production files, three tests), with no behaviour change. Size S, risk low.
+Refreshed against main: all six findings are still at the same lines, and the existing plan of six local De Morgan rewrites in internal/ui still applies unchanged. Size S, risk low.
 
 ## Open issues
 None.
