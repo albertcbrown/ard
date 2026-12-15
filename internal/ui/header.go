@@ -177,7 +177,7 @@ func meterSegment(ms []meter, leftW, w int) string {
 	}
 	for f := first; f <= 4; f++ {
 		for _, ard := range []bool{true, false} {
-			if ard && !(f == 0 && w >= hdrArdMin) {
+			if ard && (f != 0 || w < hdrArdMin) {
 				continue
 			}
 			seg := renderMeters(ms, f, f == 0 && w >= hdrSparkMin, ard)

@@ -111,7 +111,7 @@ func TestDetailJobsOldestFirst(t *testing.T) {
 	m := layoutModel("open", 120, 40)
 	out := ansi.Strip(Render(m))
 	i1, i2, i3 := strings.Index(out, "triage:lead"), strings.Index(out, "worker:engineer"), strings.LastIndex(out, "worker:engineer")
-	if !(i1 > 0 && i1 < i2 && i2 < i3) {
+	if i1 <= 0 || i1 >= i2 || i2 >= i3 {
 		t.Fatalf("not oldest first:\n%s", out)
 	}
 }

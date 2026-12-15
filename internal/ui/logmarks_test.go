@@ -61,7 +61,7 @@ func TestMarkSurvivesTailMerge(t *testing.T) {
 	}
 	out := plain(m)
 	i, j, k := strings.Index(out, "file004"), strings.Index(out, "mark"), strings.Index(out, "later")
-	if !(i < j && j < k) {
+	if i >= j || j >= k {
 		t.Errorf("mark not between file004 and later:\n%s", out)
 	}
 	m, _ = send(m, "m")

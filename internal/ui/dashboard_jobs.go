@@ -55,7 +55,7 @@ func jobsTable(m Model) []jobsRow {
 	}
 	for _, r := range sp.Roles {
 		ps := [4]snapshot.SpendPeriod{r.Session, r.Last24h, r.Last7d, r.Last30d}
-		if !(ps[0].Any || ps[1].Any || ps[2].Any || ps[3].Any) {
+		if !ps[0].Any && !ps[1].Any && !ps[2].Any && !ps[3].Any {
 			continue
 		}
 		get(r.Stage, r.Role).periods = ps

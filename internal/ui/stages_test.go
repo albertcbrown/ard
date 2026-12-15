@@ -632,7 +632,7 @@ func TestColumnOrder(t *testing.T) {
 	for _, w := range []int{160, 120} {
 		out := ansi.Strip(Render(stagesModel(w, 40, intakeSnap())))
 		y, s, tr := strings.Index(out, "Waiting on you"), strings.Index(out, "Scanners (2)"), strings.Index(out, "Triage (2)")
-		if y < 0 || s < 0 || tr < 0 || !(y < s && s < tr) {
+		if y < 0 || s < 0 || tr < 0 || y >= s || s >= tr {
 			t.Errorf("w=%d: order You %d Scanners %d Triage %d\n%s", w, y, s, tr, out)
 		}
 	}

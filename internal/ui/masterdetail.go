@@ -72,7 +72,7 @@ func asciiFromEnv() bool {
 	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
 		if v := os.Getenv(k); v != "" {
 			v = strings.ToUpper(v)
-			return !(strings.Contains(v, "UTF-8") || strings.Contains(v, "UTF8"))
+			return !strings.Contains(v, "UTF-8") && !strings.Contains(v, "UTF8")
 		}
 	}
 	return true
