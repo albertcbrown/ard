@@ -12,6 +12,7 @@ import (
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/local"
 	"github.com/albertcbrown/ard/internal/hoststat"
+	"github.com/albertcbrown/ard/internal/scanner"
 	"github.com/albertcbrown/ard/internal/snapshot"
 	"github.com/albertcbrown/ard/internal/triage"
 )
@@ -68,6 +69,17 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 				return time.Time{}, false
 			}
 			return last.StartedAt, true
+		},
+		ScannerHealth: func(ctx context.Context, name string) (snapshot.ScannerHealth, bool) {
+			if w.Scanners == nil {
+				return snapshot.ScannerHealth{}, false
+			}
+			db, err := w.Scanners.Get(ctx, name)
+			if err != nil {
+				return snapshot.ScannerHealth{}, false
+			}
+			h := scanner.ReadHealth(ctx, db)
+			return snapshot.ScannerHealth{Failing: h.Failing, LastOK: h.LastOK, LastError: h.LastError}, true
 		},
 		SessionStart: time.Now(),
 		Host:         hostSource(w.host),
