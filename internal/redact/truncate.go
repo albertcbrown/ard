@@ -13,7 +13,7 @@ const markerReserve = 160
 func capReader(f io.ReaderAt, size, maxBytes, headBytes int64) ([]byte, bool, error) {
 	if size <= maxBytes {
 		out := make([]byte, size)
-		if _, err := f.ReadAt(out, 0); err != nil && !(err == io.EOF && size == 0) {
+		if _, err := f.ReadAt(out, 0); err != nil && (err != io.EOF || size != 0) {
 			if err != io.EOF {
 				return nil, false, fmt.Errorf("cap: read: %w", err)
 			}
