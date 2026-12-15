@@ -197,7 +197,9 @@ func TestTrufflehogHistoryRealBinary(t *testing.T) {
 	id := "AK" + "IA" + strings.Repeat("QYLPMN5HHHFPZAM", 1) + "7"
 	key := strings.Repeat("wJalrXUtnFEMI/K7MDENG/bPxRfiCY", 1) + "EXAMPLEKEY"
 	body := "aws_access_key_id = " + id + "\naws_secret_access_key = " + key + "\n"
-	os.WriteFile(filepath.Join(src, "creds.txt"), []byte(body), 0o644)
+	if err := os.WriteFile(filepath.Join(src, "creds.txt"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	git(src, "add", ".")
 	git(src, "commit", "-q", "-m", "add")
 	git(src, "rm", "-q", "creds.txt")
@@ -208,7 +210,9 @@ func TestTrufflehogHistoryRealBinary(t *testing.T) {
 	git(bare, "symbolic-ref", "HEAD", "refs/ard/nonexistent")
 	work := t.TempDir()
 	tmp := filepath.Join(work, "tmp")
-	os.Mkdir(tmp, 0o755)
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command("sh", filepath.Join(mustAbs(t, thHist), "scan"))
 	cmd.Dir = work
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + tmp, "ARD_HISTORY=" + bare, "HOME=" + work}
