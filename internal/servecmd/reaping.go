@@ -321,7 +321,7 @@ func (w *wiring) parseFunc() reaper.ParseFunc {
 		if err != nil {
 			return agent.Result{}, fmt.Errorf("open stdout log: %w", err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		res, err := a.Parse(f, exitCode)
 		if errors.Is(err, agent.ErrNoResult) {
 			return res, nil // a killed job has no result event: the partial result is the answer

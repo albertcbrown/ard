@@ -36,7 +36,7 @@ func hostCPUWiring(t *testing.T, dockerBin string) (*wiring, *state.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	l, err := local.New(local.Options{Root: t.TempDir(), DockerBin: dockerBin, StatsTimeout: 30 * time.Second})
 	if err != nil {
 		t.Fatal(err)
