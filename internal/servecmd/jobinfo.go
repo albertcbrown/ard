@@ -62,7 +62,7 @@ func newJobInfoSource(store jobStore, git jobGit, clone string) *jobInfoSource {
 var logTimeRE = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(?:\.[0-9]{3})?Z$`)
 
 // committedPathRE is the only shape of path File reads.
-var committedPathRE = regexp.MustCompile(`^\.ard/[0-9]+/(?:[a-z0-9][a-z0-9-]*\.md|logs/[a-z0-9][A-Za-z0-9.-]*\.log|costs/[A-Za-z0-9]+\.json)$`)
+var committedPathRE = regexp.MustCompile(`^\.ard/[0-9]+/(?:[a-z0-9][a-z0-9-]*\.md|logs/[a-z0-9][A-Za-z0-9.-]*\.(?:log|jsonl)|costs/[A-Za-z0-9]+\.json)$`)
 
 func (s *jobInfoSource) Job(ctx context.Context, id string) (ui.JobFacts, []ui.JobFile, error) {
 	j, err := s.store.Job(ctx, id)
@@ -225,6 +225,25 @@ func parseLogTime(ts string) (time.Time, error) {
 		return time.Parse("20060102T150405.000Z", ts)
 	}
 	return time.Parse("20060102T150405Z", ts)
+}
+
+// rawSibling reads the committed raw stream (.jsonl) that sits beside the
+// committed log at logPath. ok is false when there is none.
+func (s *jobInfoSource) rawSibling(ctx context.Context, logPath string) (string, bool, error) {
+	jp := strings.TrimSuffix(logPath, ".log") + ".jsonl"
+	if jp == logPath || !committedPathRE.MatchString(jp) {
+		return "", false, nil
+	}
+	for _, r := range s.refs(ctx) {
+		b, ok, err := s.git.FileAt(ctx, s.clone, r, jp, maxJobFile)
+		if err != nil {
+			return "", false, fmt.Errorf("read %s: %w", jp, err)
+		}
+		if ok {
+			return string(b), true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // File returns the committed content of path, which must be one of the paths
