@@ -8,7 +8,7 @@ import (
 func TestNetworkDefaultAndOverride(t *testing.T) {
 	res := mustLoad(t, withConfig(t, "agent: kimi\noverrides:\n  scanners/cve: {network: false}\n  triage/lead: {network: false}\n  workers/engineer: {network: false}\n"))
 	for _, r := range res.Roles {
-		want := !(r.Kind == KindScanner && r.Name == "cve" || r.Kind == KindTriage && r.Name == "lead" || r.Kind == KindWorker && r.Name == "engineer")
+		want := (r.Kind != KindScanner || r.Name != "cve") && (r.Kind != KindTriage || r.Name != "lead") && (r.Kind != KindWorker || r.Name != "engineer")
 		if r.Network != want {
 			t.Errorf("%s/%s network = %v, want %v", r.Kind, r.Name, r.Network, want)
 		}
