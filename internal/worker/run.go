@@ -664,7 +664,7 @@ func (jb *job) round(ctx context.Context, s step) (head string, noCode, done boo
 			return "", false, true
 		} else if rs != nil {
 			s = *rs
-			rf, perr, ok = jb.peekRole(s.h)
+			rf, _, ok = jb.peekRole(s.h)
 		}
 	}
 	if ok && rf.Status == closeout.StatusDone {
