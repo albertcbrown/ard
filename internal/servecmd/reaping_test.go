@@ -29,7 +29,7 @@ func TestStartupHookOrder(t *testing.T) {
 	}
 	out := buf.String()
 	resume, adopt, status := strings.Index(out, "name=closeout-resume"), strings.Index(out, "name=pool-adopt"), strings.Index(out, "name=status-issue")
-	if resume < 0 || adopt < 0 || status < 0 || !(resume < adopt && adopt < status) {
+	if resume < 0 || adopt < 0 || status < 0 || resume >= adopt || adopt >= status {
 		t.Errorf("hook order: closeout-resume at %d, pool-adopt at %d, status-issue at %d\n%s", resume, adopt, status, out)
 	}
 }
