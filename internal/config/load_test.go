@@ -241,6 +241,26 @@ func TestLoadHeadTimeout(t *testing.T) {
 	}
 }
 
+func TestLoadMergeUpdate(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"absent", "paused: false\n", MergeUpdateOnConflict},
+		{"null value", "merge: {update: }\n", MergeUpdateOnConflict},
+		{"on_conflict", "merge: {update: on_conflict}\n", MergeUpdateOnConflict},
+		{"always", "merge: {update: always}\n", MergeUpdateAlways},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mustLoad(t, withConfig(t, tt.yaml)).Merge.Update; got != tt.want {
+				t.Errorf("Update = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadRedactGitleaks(t *testing.T) {
 	tests := []struct {
 		name string
@@ -658,6 +678,16 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", "merge.head_timeout", ""}},
 		},
 		{
+			name: "merge update unknown value",
+			yaml: "merge: {update: sometimes}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.update", `must be on_conflict or always, got "sometimes"`}},
+		},
+		{
+			name: "merge update wrong type",
+			yaml: "merge: {update: [always]}\n",
+			want: []wantErr{{".ard/config.yaml", "merge.update", ""}},
+		},
+		{
 			name: "head timeout wrong type",
 			yaml: "merge: {head_timeout: [1]}\n",
 			want: []wantErr{{".ard/config.yaml", "merge.head_timeout", ""}},
@@ -675,7 +705,7 @@ func TestLoadErrors(t *testing.T) {
 		{
 			name: "unknown merge key",
 			yaml: "merge: {max_updates: 3}\n",
-			want: []wantErr{{".ard/config.yaml", "merge.max_updates", "want protected_paths, queue_depth, head_timeout or max_updates_per_tick"}},
+			want: []wantErr{{".ard/config.yaml", "merge.max_updates", "want protected_paths, queue_depth, head_timeout, update or max_updates_per_tick"}},
 		},
 		{
 			name: "protected path has leading whitespace",

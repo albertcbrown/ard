@@ -41,6 +41,9 @@ func TestKeysCoverRenderedConfig(t *testing.T) {
 		if p == "protected_paths" || p == "queue_depth" || p == "head_timeout" {
 			p = "merge." + p
 		}
+		if p == "merge_update" {
+			p = "merge.update"
+		}
 		if !have[p] {
 			t.Errorf("config key %q is rendered but missing from Keys()", p)
 		}

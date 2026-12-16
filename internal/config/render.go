@@ -36,6 +36,7 @@ type resolvedYAML struct {
 	ProtectedPaths  []string               `yaml:"protected_paths,omitempty"`
 	QueueDepth      int                    `yaml:"queue_depth"`
 	HeadTimeout     Duration               `yaml:"head_timeout"`
+	MergeUpdate     string                 `yaml:"merge_update"`
 	Stale           staleYAML              `yaml:"stale"`
 	PRWatch         prWatchYAML            `yaml:"pr_watch"`
 	Display         displayYAML            `yaml:"display"`
@@ -172,6 +173,7 @@ func (r *Resolved) render() resolvedYAML {
 		ProtectedPaths: r.ProtectedPaths,
 		QueueDepth:     r.Merge.QueueDepth,
 		HeadTimeout:    r.Merge.HeadTimeout,
+		MergeUpdate:    r.Merge.Update,
 		Stale: staleYAML{
 			InactiveFor: r.Stale.InactiveFor,
 			SuppressFor: r.Stale.SuppressFor,

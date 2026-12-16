@@ -79,7 +79,10 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	h.bare, h.clone = gittest.NewRemote(t)
 	h.cfg = &config.Resolved{Repo: t.TempDir(), SHA: "abc123",
 		ProtectedPaths: []string{".github/", ".claude/", ".ard/config.yaml"},
-		Roles:          []config.Role{{Kind: config.KindReviewer, Name: reviewer}}}
+		// Most queue tests predate merge.update and exercise the update-first
+		// path; on_conflict tests set it themselves.
+		Merge: config.Merge{Update: config.MergeUpdateAlways},
+		Roles: []config.Role{{Kind: config.KindReviewer, Name: reviewer}}}
 	for _, o := range opts {
 		o(h)
 	}
