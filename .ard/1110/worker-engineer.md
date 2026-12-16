@@ -3,7 +3,7 @@ role: engineer
 status: needs-human
 attempt: 1
 ---
-The review asks for the full mirror-only tick (plan steps 3 to 10) or a split of the issue. That is a large concurrency refactor of the triage loop, estimated at 1,500 to 2,500 changed lines, and it does not fit this job's budget. I changed nothing this round rather than leave a half-converted tick on the entry of the pipeline.
+The review asks for the full mirror-only tick (plan steps 3 to 10) or a split of the issue. That is a large concurrency refactor of the triage loop, estimated at 1,500 to 2,500 changed lines. It does not fit this job's budget, and I did not want to leave a half-converted tick at the entry of the pipeline. I changed nothing this round.
 
 ## Open issues
 - Recommended split: keep this PR as the 1m default plus the overrun watchdog (plan steps 1, 11, 12) and drop its claim to resolve the issue. File a follow-up for the mirror-only tick.
