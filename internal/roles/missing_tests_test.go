@@ -424,3 +424,29 @@ func TestMissingTestsScanNestedModule(t *testing.T) {
 		t.Errorf("files %v, want a.go and sub/s.go\n%s", files, out)
 	}
 }
+
+func TestMissingTestsScanSkipsArdAndNestedCheckouts(t *testing.T) {
+	repo := mtModule(t, map[string]string{
+		"a.go":                "package mt\n\nfunc Root() int { return 1 }\n",
+		".ard/x/go.mod":       "module example.com/ardx\n\ngo 1.22\n",
+		".ard/x/x.go":         "package x\n\nfunc InArd() int { return 1 }\n",
+		".worktrees/w/go.mod": "module example.com/w\n\ngo 1.22\n",
+		".worktrees/w/w.go":   "package w\n\nfunc InWorktree() int { return 1 }\n",
+		"sub/.git":            "gitdir: /elsewhere\n",
+		"sub/go.mod":          "module example.com/sub\n\ngo 1.22\n",
+		"sub/s.go":            "package sub\n\nfunc Nested() int { return 1 }\n",
+	})
+	out, se, code := runDocsScript(t, mtScript(t), repo)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, se)
+	}
+	if strings.Contains(out, "InArd") || strings.Contains(out, "InWorktree") || strings.Contains(out, "Nested") {
+		t.Errorf("excluded directory was scanned:\n%s", out)
+	}
+	if !strings.Contains(out, "Root") {
+		t.Errorf("root module not scanned:\n%s", out)
+	}
+	if !strings.Contains(se, "missing-tests: skipping sub (nested checkout)") {
+		t.Errorf("stderr lacks skip line:\n%s", se)
+	}
+}

@@ -9,11 +9,18 @@
 #     discards the run. It never prints partial results.
 #   - Writes nothing outside a mktemp dir that is removed on exit. HOME may be
 #     unwritable. It holds no GitHub token and needs none.
-#   - stderr is the job log: tool versions, one line per Go module, final count.
+#   - stderr is the job log: tool versions, one "cve: skipping <dir> (<why>)"
+#     line per excluded directory, one line per Go module, final count.
 #
 # Tools (pinned in ./Dockerfile): osv-scanner v2 for every ecosystem, govulncheck
 # for Go reachability, jq for merge.jq. Exit codes: 0 success, 1 failure,
 # 2 a required tool is missing.
+#
+# Excluded (both tools): .ard/ (ard's own state), .worktrees/ and
+# .claude/worktrees/ (always, by name) and any other nested git checkout, i.e. a
+# directory below the root that contains a .git file or directory. The root's
+# own .git is never a checkout. Reasons logged: .ard, worktrees, nested checkout.
+# Manifests under testdata/, vendor/ and node_modules/ are skipped as well.
 #
 # Go toolchain: each module is analysed with the image's Go unless its go
 # directive (or a newer "toolchain" line) needs a newer one. Then scan lets Go
@@ -76,10 +83,35 @@ export GOWORK GOFLAGS GOTOOLCHAIN
 
 echo "osv-scanner: $(osv-scanner --version 2>&1 | head -n 1 || true)" >&2
 
+# Excluded directories: ard's own state, worktree homes (always, by name) and
+# any other nested git checkout (a directory below the root holding a .git file
+# or directory), found at run time. excl.txt has one "<dir>" per line, no "./".
+tab=$(printf '\t')
+{
+  printf '.ard\t.ard\n.worktrees\tworktrees\n.claude/worktrees\tworktrees\n'
+  find . \( -path ./.git -o -path ./.ard -o -path ./.worktrees -o -path ./.claude/worktrees \
+    -o -name vendor -o -name node_modules -o -name testdata \) -prune \
+    -o -name .git -print -prune > "$tmp/nested.raw" || die "find failed"
+  LC_ALL=C sort "$tmp/nested.raw" | while IFS= read -r g; do
+    d=${g#./}; printf '%s\tnested checkout\n' "$(dirname -- "$d")"
+  done
+} > "$tmp/excl.raw" || die "find failed"
+LC_ALL=C sort -u "$tmp/excl.raw" > "$tmp/excl.sorted"
+: > "$tmp/excl.txt"
+prev=
+while IFS=$tab read -r d why; do
+  case $d in "$prev"/*) continue ;; esac # inside an already excluded directory
+  prev=$d
+  printf '%s\n' "$d" >> "$tmp/excl.txt"
+  echo "cve: skipping $d ($why)" >&2
+done < "$tmp/excl.sorted"
+
 # 1. osv-scanner. 0 = clean, 1 = vulnerabilities found, 128 = nothing to scan.
 # Its own Go call analysis is off so govulncheck is the one reachability source.
+set --
+while IFS= read -r d; do set -- "$@" --x-exclude "$d"; done < "$tmp/excl.txt"
 rc=0
-osv-scanner scan source --recursive --no-call-analysis=all --format json . \
+osv-scanner scan source --recursive --no-call-analysis=all --format json "$@" . \
   > "$tmp/osv.json" || rc=$?
 case $rc in
   0|1) ;;
@@ -91,8 +123,10 @@ esac
 # 2. govulncheck, once per Go module. Fail closed: a module that cannot be
 # analysed fails the run, because silently degrading would flap severity.
 : > "$tmp/govuln.jsonl"
+set --
+while IFS= read -r d; do set -- "$@" -path "./$d" -prune -o; done < "$tmp/excl.txt"
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
-  -o -name go.mod -type f -print > "$tmp/mods.raw" || die "find failed"
+  -o "$@" -name go.mod -type f -print > "$tmp/mods.raw" || die "find failed"
 LC_ALL=C sort "$tmp/mods.raw" > "$tmp/mods.txt"
 
 if [ -s "$tmp/mods.txt" ]; then
