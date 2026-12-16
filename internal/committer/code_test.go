@@ -53,7 +53,7 @@ func TestCodeMessage(t *testing.T) {
 				t.Errorf("got %q", m)
 			}
 		}},
-		{name: "cf dropped", typ: "fix", title: "a​b", body: "c‮d\x07e", job: "j1", check: func(t *testing.T, m string) {
+		{name: "cf dropped", typ: "fix", title: "a\u200bb", body: "c\u202ed\x07e", job: "j1", check: func(t *testing.T, m string) {
 			if m != "fix: a b (#12)\n\ncde\n\nArd-Job: j1" {
 				t.Errorf("got %q", m)
 			}
