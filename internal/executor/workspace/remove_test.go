@@ -146,3 +146,54 @@ func (nopGit) RevParse(context.Context, string, string) (string, error)   { retu
 func (nopGit) WorktreeAdd(context.Context, string, string, string) error  { return nil }
 func (nopGit) WorktreeRemove(context.Context, string, string, bool) error { return nil }
 func (nopGit) WorktreePrune(context.Context, string) error                { return nil }
+
+func TestChmodReadOnly(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("o"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(t.TempDir(), "tree")
+	t.Cleanup(func() { _ = RemoveAllWritable(root) })
+	sub := filepath.Join(root, "sub")
+	mustMkdir(t, sub)
+	files := map[string]os.FileMode{
+		filepath.Join(root, "a.txt"):  0o644,
+		filepath.Join(root, "run.sh"): 0o755,
+		filepath.Join(sub, "b.txt"):   0o644,
+	}
+	for p, m := range files {
+		if err := os.WriteFile(p, []byte("x"), m); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(sub, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ChmodReadOnly(root); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]os.FileMode{
+		root: 0o555, sub: 0o555,
+		filepath.Join(root, "a.txt"):  0o444,
+		filepath.Join(root, "run.sh"): 0o555,
+		filepath.Join(sub, "b.txt"):   0o444,
+	}
+	for p, m := range want {
+		st, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != m {
+			t.Errorf("%s mode = %o, want %o", p, st.Mode().Perm(), m)
+		}
+	}
+	if st, err := os.Stat(outside); err != nil || st.Mode().Perm() != 0o644 {
+		t.Errorf("symlink target changed: %v %v", st, err)
+	}
+	if err := ChmodReadOnly(filepath.Join(root, "missing")); err == nil {
+		t.Error("missing root: want error")
+	}
+}

@@ -243,3 +243,62 @@ func TestBudgetActionsRemappable(t *testing.T) {
 		t.Errorf("budget_down: %q", n)
 	}
 }
+
+func TestNewKeyMapAll(t *testing.T) {
+	type ov = map[Screen]map[string][]string
+	cases := []struct {
+		name     string
+		ov       ov
+		wantOK   bool
+		wantErrs int      // exact count when > 0
+		want     []string // substrings, each must appear in some error
+	}{
+		{"nil overrides", nil, true, 0, nil},
+		{"valid override", ov{ScreenAgents: {"open": {"enter", "l"}}}, true, 0, nil},
+		{"empty key list", ov{ScreenGlobal: {"quit": {}}}, false, 1, []string{"empty key list", "keyboard.global.quit"}},
+		{"unknown key", ov{ScreenGlobal: {"quit": {"shift+q"}}}, false, 1, nil},
+		{"single validation failure", ov{ScreenAgents: {"why": {"n"}}}, false, 0, []string{"wake", "why"}},
+		{"several validation failures", ov{ScreenAgents: {"why": {"n"}}, ScreenGlobal: {"pause": {"q"}}}, false, 0, []string{"why", "pause"}},
+	}
+	for _, c := range cases {
+		k, errs := NewKeyMapAll(c.ov)
+		_, single := NewKeyMap(c.ov)
+		if c.wantOK {
+			if k == nil || errs != nil {
+				t.Errorf("%s: got map %v, errs %v; want map and no errors", c.name, k, errs)
+			} else if v := k.Validate(); len(v) != 0 {
+				t.Errorf("%s: Validate = %v", c.name, v)
+			}
+			if single != nil {
+				t.Errorf("%s: NewKeyMap failed: %v", c.name, single)
+			}
+			continue
+		}
+		if k != nil {
+			t.Errorf("%s: want nil map", c.name)
+		}
+		if len(errs) == 0 {
+			t.Errorf("%s: want errors", c.name)
+		}
+		if c.wantErrs > 0 && len(errs) != c.wantErrs {
+			t.Errorf("%s: got %d errors, want %d: %v", c.name, len(errs), c.wantErrs, errs)
+		}
+		if single == nil {
+			t.Errorf("%s: NewKeyMap should also fail", c.name)
+		}
+		for _, e := range errs {
+			if !strings.HasPrefix(e.Error(), "keyboard.") {
+				t.Errorf("%s: error %q lacks key path prefix", c.name, e)
+			}
+		}
+		for _, w := range c.want {
+			found := false
+			for _, e := range errs {
+				found = found || strings.Contains(e.Error(), w)
+			}
+			if !found {
+				t.Errorf("%s: no error mentions %q: %v", c.name, w, errs)
+			}
+		}
+	}
+}
