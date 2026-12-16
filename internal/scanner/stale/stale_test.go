@@ -212,7 +212,7 @@ type racer struct {
 }
 
 func (r racer) GetIssue(ctx context.Context, n int) (github.Issue, error) {
-	_ = r.Fake.AddLabels(ctx, n, r.label)
+	_ = r.AddLabels(ctx, n, r.label)
 	return r.Fake.GetIssue(ctx, n)
 }
 

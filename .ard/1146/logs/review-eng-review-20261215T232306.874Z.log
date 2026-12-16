@@ -1,0 +1,81 @@
+ard agent log
+issue:   #1146
+stage:   review/eng-review (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01M9Y08JQ20RQC70Z93BJMXD8X
+started: 2026-12-15 15:23:05 -08:00 PST
+
+[15:23:12] ● Bash(ls -R .ard/1146 .ard-input/1146 | head -50; cat .ard-input/1146/diff.patch | head -400)
+             ⎿  .ard-input/1146:
+                comments.md
+                diff.patch
+                issue.md
+
+                .ard/1146:
+                costs
+                issue.md
+                logs
+                plan.md
+                triage-engineer.md
+                triage-lead.md
+                worker-engineer.md
+
+                .ard/1146/costs:
+                01M9W1EVVZA8132H673611JBEG.json
+                01M9W1GHM6WH4R2JKCST066EAS.json
+                01M9XZT8PS4YBGXFGTT9ECDD1C.json
+
+                .ard/1146/logs:
+                … +27 lines
+
+[15:23:14] ● Bash(go test ./internal/committer/ 2>&1 | tail -5; which staticcheck; git show 8aec595:internal/committer/code_test.go | sed -n 56p | od -c | sed -n 1,12p | grep -c 342)
+             ⎿  go: downloading github.com/bmatcuk/doublestar/v4 v4.10.4
+                go: downloading gopkg.in/yaml.v3 v3.0.1
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-querystring v1.2.0
+                ok  	github.com/albertcbrown/ard/internal/committer	52.208s
+                ~/src/go/bin/staticcheck
+                2
+
+[15:24:15] ● Bash(staticcheck ./internal/committer/ 2>&1 | tail -5)
+             ⎿  -: internal error in importing "internal/byteorder" (cannot decode "internal/byteorder", export data version 5 is greater than maximum supported version 2); please report an issue (compile)
+                -: internal error in importing "internal/cpu" (cannot decode "internal/cpu", export data version 5 is greater than maximum supported version 2); please report an issue (compile)
+                -: internal error in importing "internal/goarch" (cannot decode "internal/goarch", export data version 5 is greater than maximum supported version 2); please report an issue (compile)
+                -: internal error in importing "internal/goos" (cannot decode "internal/goos", export data version 5 is greater than maximum supported version 2); please report an issue (compile)
+                -: internal error in importing "math/bits" (cannot decode "math/bits", export data version 5 is greater than maximum supported version 2); please report an issue (compile)
+
+[15:24:19] ● Bash(cat > .ard/1146/review-eng-review.md <<'E'
+             ---
+             role: eng-review
+             status: done
+             attempt: 1
+             … +9 lines)
+             ⎿  (Bash completed with no output)
+
+[15:24:22] ● Bash(sed -i 's/with `.*` and `.*` escapes/with \\u200b and \\u202e escapes/' .ard/1146/review-eng-review.md; sed -n 6,8p .ard/1146/review-eng-review.md)
+             ⎿  sed: 1: ".ard/1146/review-eng-re ...": invalid command code .
+                ---
+                The change replaces two invisible literal characters (U+200B, U+202E) in one test string with `​` and `‮` escapes. The string value is unchanged, so this fixes the ST1018 finding without changing behaviour. Approved.
+
+[15:24:23] ● Bash(sed -i '' 's/with `.*` and `.*` escapes/with \\u200b and \\u202e escapes/' .ard/1146/review-eng-review.md; sed -n 6,8p .ard/1146/review-eng-review.md)
+             ⎿  ---
+                The change replaces two invisible literal characters (U+200B, U+202E) in one test string with \u200b and \u202e escapes. The string value is unchanged, so this fixes the ST1018 finding without changing behaviour. Approved.
+
+[15:24:25] ● I approved the change in `.ard/1146/review-eng-review.md`.
+
+             The diff replaces two invisible literal characters (U+200B and U+202E) in one test string in `internal/committer/code_test.go` with `\u200b` and `\u202e` escapes. The string value is unchanged, so it fixes the ST1018 finding without changing behaviour.
+
+             - **Tests:** `go test ./internal/committer/` passes.
+             - **Lint:** `staticcheck` could not run here. The installed binary was built with an older Go and failed on export data version errors. I checked by hand that the original line had the literal characters and the new one uses escapes.
+             - **Diff coverage:** skipped, since the change adds no new logic.
+
+[15:24:25] ✻ Done: success · 7 turns · 1m15s
+             tokens: 14 in · 1230 out · 93794 cache · $0.04
+             I approved the change in `.ard/1146/review-eng-review.md`.
+
+             The diff replaces two invisible literal characters (U+200B and U+202E) in one test string in `internal/committer/code_test.go` with `\u200b` and `\u202e` escapes. The string value is unchanged, so it fixes the ST1018 finding without changing behaviour.
+
+             - **Tests:** `go test ./internal/committer/` passes.
+             - **Lint:** `staticcheck` could not run here. The installed binary was built with an older Go and failed on export data version errors. I checked by hand that the original line had the literal characters and the new one uses escapes.
+             - **Diff coverage:** skipped, since the change adds no new logic.
