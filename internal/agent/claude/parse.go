@@ -204,7 +204,7 @@ func (a *limitAcc) rateLimitEvent(e rateLimitEvent) {
 	// strongest signal needs evidence only a usage limit carries. This keeps an
 	// API-key throttle, killed before the CLI's closing text, from looking like
 	// a subscription limit.
-	if i.ErrorCode == "credits_required" || a.resetsAt.IsZero() == false || a.typed.scope != "" {
+	if i.ErrorCode == "credits_required" || !a.resetsAt.IsZero() || a.typed.scope != "" {
 		a.note(agent.SignalRateLimitEvent)
 	} else {
 		a.note(agent.SignalRateLimitError)
