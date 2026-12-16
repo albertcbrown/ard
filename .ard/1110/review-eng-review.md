@@ -9,25 +9,29 @@ findings:
     severity: medium
     blocking: true
     message: |
-      The docs still say triage polls "every 15 minutes by default", which the change made untrue.
-      Plan step 1 names docs/proposal.md:277 and :549 ("triage every 15 min"); only the intervals line (:497) was edited.
-      Update both to 1 minute. The plan also asked for a sentence on the watchdog in the scheduler section of proposal.md; none was added.
+      Docs still say triage polls "every 15 minutes by default", which the change made untrue.
+      Line 549 also still says "triage every 15 min". Only the intervals line (497) was edited.
+      Update both to 1 minute. The plan also asked for a watchdog sentence in the scheduler section of proposal.md; none was added.
   - file: "internal/controller/scheduler_test.go"
     line: 556
     severity: high
     blocking: true
     message: |
-      The plan's test plan lists tests that were not written: TestNoOverrunForFastTick (a fast tick logs no loop.overrun, and the stopped timer never fires), TestDefaultTriageInterval in internal/config, TestCountdownOverrun in internal/ui, and a snapshot test that TickInfo.Overrun reaches TickView.Overrun.
-      The new UI branches (view.go countdown, dashboard.go tickText) and the snapshot copy have no test.
-      Also add a check that Overrun is cleared once the blocked tick is released (close(block) is called, but Overrun is not checked afterwards). The late-timer guard in recordOverrun is untested too.
+      Test plan cases are still not written: TestNoOverrunForFastTick (a fast tick logs no loop.overrun), a UI test for the new "overrun" branches (internal/ui/view.go countdown, dashboard.go tickText), and a snapshot test that TickInfo.Overrun reaches TickView.Overrun.
+      TestWatchdogLogsOverrunOnce also never checks that Overrun is cleared after close(block), and the late-timer guard in recordOverrun is untested.
   - file: "internal/controller/controller.go"
     line: 363
     severity: low
     message: |
-      recordOverrun relies on c.active[loop] rather than the tick's End time to reject a late timer. This is fine, but a short comment would explain why watchdog.Stop() racing with the callback cannot set Overrun after the tick ended.
+      recordOverrun relies on c.active[loop] to reject a late timer. A short comment would explain why watchdog.Stop() racing with the callback cannot set Overrun after the tick ended.
 ---
-The 1m default and the watchdog are implemented and the changed packages' tests pass. The change needs work because several test plan cases were never written and proposal.md still says triage runs every 15 minutes in two places.
+The 1m default and the watchdog are implemented, but the previous round's blocking findings are still present: proposal.md still says 15 minutes in two places, and the UI, snapshot and fast-tick test plan cases are missing. This needs changes.
 
 ## Checks
-- `go test ./internal/controller ./internal/config ./internal/triage ./internal/ui ./internal/snapshot`: all pass.
-- Lint and coverage: not run, to stay in budget. By reading the code, the new UI and snapshot branches are not executed by any test.
+- Lint and coverage: not run, to stay in budget. By reading the diff, the UI and snapshot additions are executed by no test (grep found no Overrun use in the added tests beyond the controller test).
+- Tests were not re-run this round.
+
+## Previous findings
+- docs/proposal.md: still present (lines 277 and 549, and no watchdog sentence).
+- internal/controller/scheduler_test.go: still present. Only TestWatchdogLogsOverrunOnce and the config and triage default updates exist; the other planned tests are missing.
+- internal/controller/controller.go: still present (no comment added).
