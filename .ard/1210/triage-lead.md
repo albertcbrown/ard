@@ -5,12 +5,13 @@ attempt: 1
 next: [triage:engineer]
 worker: engineer
 ---
-The lts scanner reported that the direct dependency github.com/spf13/pflag is one minor release behind. This is a narrow dependency upgrade in go.mod and go.sum with no planned change to behaviour, so only the engineer needs to plan it.
+This is still a narrow bump of pflag from v1.0.9 to v1.1.0 in go.mod and go.sum. The open question that stopped the last three worker runs is now settled: a maintainer has accepted the new help format for bool flags. The engineer should re-plan so the worker expects the new help text instead of stopping on it.
 
 ## Routing
-- triage:engineer: confirm the target version, check the release notes for changes that affect how the CLI parses flags, and set the test run (make lint test).
-- worker engineer: upgrade the dependency, run go mod tidy and fix anything that breaks at compile time.
+- triage:engineer: rewrite the plan to treat the new help format as expected. The plan should leave internal/cli code alone and list the docs and test expectations that quote the old help output and need updating.
+- worker engineer: upgrade the dependency, run go mod tidy, update any quoted help output in docs or tests, and run make lint test.
 
 ## Open issues
-- This is a minor-version bump (v1.0.x to v1.1.0), not just a patch. pflag sits under the command-line flag parsing, so the plan should check that flag behaviour and help output stay the same. If the release changes them in a way users can see, a maintainer should decide whether to take it.
-- Issues 1208, 1209, 1211 and 1212 are separate dependency bumps that also edit go.mod and go.sum, so their pull requests may conflict and need rebasing in turn.
+- The previous plan told the worker to stop when help output changed, which is why the worker returned needs-human three times. The new plan must drop that stop condition for this specific change, or the worker will loop again.
+- Several pages under docs/ mention bool flags such as --dry-run. Most likely only a few of them quote the full help output, and the engineer should confirm which ones do.
+- Issues 1208, 1209, 1211 and 1212 also edit go.mod and go.sum, so their pull requests may need rebasing one after another.
