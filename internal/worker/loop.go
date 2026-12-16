@@ -155,9 +155,8 @@ type Loop struct {
 	out controller.OutcomeRecorder
 	d   Deps
 
-	mu        sync.Mutex
-	noCredOK  bool
-	noWorkers bool
+	mu       sync.Mutex
+	noCredOK bool
 }
 
 var _ controller.Loop = (*Loop)(nil)
