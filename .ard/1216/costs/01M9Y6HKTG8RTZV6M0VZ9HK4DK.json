@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "job": "01M9Y6HKTG8RTZV6M0VZ9HK4DK",
+  "issue": 1216,
+  "stage": "triage",
+  "role": "lead",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "tokens": {
+    "input": 8,
+    "output": 1229,
+    "cache_write": 7287,
+    "cache_read": 46116
+  },
+  "cost_usd": 0.09213120000000001,
+  "steps": 1,
+  "started_at": "2026-12-16T01:12:53Z",
+  "ended_at": "2026-12-16T01:13:17Z"
+}

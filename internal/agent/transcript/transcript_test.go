@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,32 @@ func TestKimiInheritsTime(t *testing.T) {
 	bs := Build(es, Options{})
 	if bs[0].Stamp != "" || bs[1].Stamp != "[10:00:00]" || bs[2].Stamp != "[10:00:00]" {
 		t.Errorf("stamps: %q %q %q", bs[0].Stamp, bs[1].Stamp, bs[2].Stamp)
+	}
+}
+
+func TestNewBuilderMatchesBuild(t *testing.T) {
+	ts := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	es := []Entry{
+		{Seq: 1, Lines: []agent.DisplayLine{{Kind: agent.KindText, Text: "before"}}},
+		{Seq: 2, Lines: []agent.DisplayLine{{Kind: agent.KindText, Text: "known", Time: ts}}},
+		{Seq: 3, Lines: []agent.DisplayLine{{Kind: agent.KindText, Text: "after"}}},
+	}
+	b := NewBuilder(Options{})
+	var got []Block
+	for _, e := range es {
+		got = append(got, b.Add(e)...)
+	}
+	if want := Build(es, Options{}); !reflect.DeepEqual(got, want) {
+		t.Errorf("incremental %+v, want %+v", got, want)
+	}
+	if len(got) != 3 || got[0].Gap || !got[1].Gap || !got[2].Gap {
+		t.Errorf("gaps: %+v", got)
+	}
+	if bs := NewBuilder(Options{}).Add(es[0]); len(bs) != 1 || bs[0].Gap {
+		t.Errorf("fresh builder shares state: %+v", bs)
+	}
+	if bs := NewBuilder(Options{}).Add(Entry{Seq: 9}); len(bs) != 0 {
+		t.Errorf("empty entry: %+v", bs)
 	}
 }
 
