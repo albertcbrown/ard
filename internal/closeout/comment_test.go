@@ -158,7 +158,7 @@ func TestSanitizeExported(t *testing.T) {
 		{"empty", "", ""},
 		{"plain", "hello world", "hello world"},
 		{"marker", "<!-- ard:closeout x -->", "&lt;!-- ard:closeout x -->"},
-		{"mention", "hi @user", "hi @​user"},
+		{"mention", "hi @user", "hi @\u200buser"},
 		{"at end", "mail me @", "mail me @"},
 		{"at space", "a @ b", "a @ b"},
 		{"trailing at", "a@", "a@"},
