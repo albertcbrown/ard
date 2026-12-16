@@ -189,15 +189,6 @@ func (h *harness) all() []github.Issue {
 	return is
 }
 
-func (h *harness) openIssues() []github.Issue {
-	h.t.Helper()
-	is, err := h.gh.ListIssues(h.ctx, github.ListIssuesOpts{State: github.StateOpen})
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	return is
-}
-
 func (h *harness) close(n int, reason github.StateReason) {
 	h.t.Helper()
 	st := github.StateClosed
