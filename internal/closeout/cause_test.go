@@ -28,7 +28,7 @@ func TestCauseFailedWithTail(t *testing.T) {
 	j := e.causeJob(StageTriage, "lead", Cause{Kind: CauseQuiet, Detail: "no output since 10:04 UTC"})
 	var b strings.Builder
 	for i := 0; i < 80; i++ {
-		b.WriteString(fmt.Sprintf("step %02d\n", i))
+		fmt.Fprintf(&b, "step %02d\n", i)
 	}
 	b.WriteString("token=" + secretValue + "\n@alice <!-- ard:closeout job=X attempt=1 -->\n`````\n")
 	if err := os.WriteFile(j.LogPath, []byte(b.String()), 0o600); err != nil {
