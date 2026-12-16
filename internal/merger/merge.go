@@ -118,13 +118,23 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 		return t.needsHuman(ctx, pr, "no_worker_job", "")
 	}
 
-	// g. Conflict. GitHub computes mergeable lazily: unknown means retry.
+	// g. Conflict. GitHub computes mergeable lazily: unknown means retry. A PR
+	// that gets here is in the merge queue; a conflict takes it out again.
+	pos := t.enqueue(n)
+	if t.merged != 0 {
+		return false // main moved this tick: the PR keeps its place
+	}
 	if pr.Mergeable == nil || pr.MergeableState == "unknown" {
 		t.log.Info("merge.mergeable_unknown", "pr", n)
 		return false
 	}
 	if !*pr.Mergeable || pr.MergeableState == "dirty" {
+		t.leaveQueue(n)
 		return t.conflict(ctx, pr, issue, v.Roles)
+	}
+	if pos >= t.queueDepth() {
+		t.skip(n, "queued")
+		return false
 	}
 
 	// h. Behind main.
@@ -134,7 +144,13 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 		return false
 	}
 	if behind(changed) {
-		t.updateBranch(ctx, pr, issue, v.Roles)
+		if pos == 0 {
+			t.headWaited(n, head)
+			t.markActive(n)
+		}
+		if !t.updateBranch(ctx, pr, issue, v.Roles) {
+			t.leaveQueue(n)
+		}
 		return false
 	}
 
@@ -157,9 +173,23 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 	case prgate.ChecksPending:
 		t.log.Info("merge.waiting_checks", "pr", n, "head", head, "checks", strings.Join(names, ","), "grace_over", graceOver)
 		t.l.out.Skip(n, "checks_pending")
+		if pos == 0 {
+			if waited := t.headWaited(n, head); waited >= t.headTimeout() {
+				t.timeoutHead(n, head, waited)
+			} else {
+				t.markActive(n)
+			}
+		}
 		return false
 	case prgate.ChecksRed:
+		t.leaveQueue(n)
 		return t.needsHuman(ctx, pr, "checks_failed", checkList(names))
+	}
+	if pos > 0 {
+		// Green, but a PR ahead of it in the queue has not merged yet.
+		t.log.Info("merge.waiting_queue", "pr", n, "position", pos+1, "head", t.queue[0])
+		t.l.out.Skip(n, "queued")
+		return false
 	}
 
 	// j. Protected paths need a write-access approval of this head.
@@ -176,6 +206,7 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 		}
 		if !ok {
 			t.needApproval(ctx, pr, head, patterns)
+			t.leaveQueue(n)
 			return false
 		}
 	}
@@ -348,19 +379,18 @@ func (t *tick) conflict(ctx context.Context, pr github.PullRequest, issue int, r
 	return false
 }
 
-// updateBranch merges main into the PR branch. A tick updates at most
-// merge.max_updates_per_tick branches; the rest wait for the next tick. The
-// checks run again next tick on the new head.
-func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue int, roles []string) {
+// markActive notes that PR n is the head and its CI is running or about to,
+// so a PR that becomes ready with a better priority does not pre-empt it.
+func (t *tick) markActive(n int) { t.activeNow[n] = true }
+
+// updateBranch merges main into the PR branch. Only PRs inside the queue depth
+// get here. The checks run again next tick on the new head. It reports false
+// when the PR left the queue (a conflict).
+func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue int, roles []string) (stays bool) {
 	d := t.l.d
-	if limit := t.maxUpdates(); t.updates >= limit {
-		t.log.Info("merge.waiting_update", "pr", pr.Number, "reason", "update cap reached this tick", "max_updates_per_tick", limit)
-		return
-	}
 	if !t.stillIdle(ctx, pr.Number, issue) {
-		return
+		return false // a job claimed it: not a queue candidate now
 	}
-	t.updates++
 	err := d.Effects.UpdateBranch(ctx, pr.Number, pr.HeadSHA)
 	switch {
 	case err == nil && t.dry:
@@ -373,11 +403,11 @@ func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue in
 		cur, rerr := d.Reader.GetPR(ctx, pr.Number)
 		if rerr != nil {
 			t.fail(pr.Number, "update_branch_reread", rerr)
-			return
+			return true
 		}
 		if cur.HeadSHA == pr.HeadSHA && cur.Mergeable != nil && (!*cur.Mergeable || cur.MergeableState == "dirty") {
 			t.conflict(ctx, pr, issue, roles)
-			return
+			return false
 		}
 		t.log.Info("merge.update_deferred", "pr", pr.Number, "head", cur.HeadSHA)
 	case errors.Is(err, github.ErrNotMergeable):
@@ -385,6 +415,7 @@ func (t *tick) updateBranch(ctx context.Context, pr github.PullRequest, issue in
 	default:
 		t.fail(pr.Number, "update_branch", err)
 	}
+	return true
 }
 
 // merge squash-merges the PR with the head guard and ends the tick unless

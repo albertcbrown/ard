@@ -111,3 +111,7 @@ Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is
 ## Stuck loops
 
 When a loop's tick runs longer than its deadline plus a 30 second grace period, ard logs `loop.overrun` (a warning, once per tick) with the loop name, tick number and elapsed time, and the loop's row shows `overrun` instead of `running` until the tick ends. Other loops keep ticking.
+
+## Merge queue position
+
+The merger merges PRs in a serial queue. In the issue detail, the status line of an issue whose pull request is queued ends with `merge queue #N`; `#1 (head)` is the PR that is updated and merged next. A PR that is not queued shows nothing.

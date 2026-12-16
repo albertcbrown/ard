@@ -1,0 +1,135 @@
+ard agent log
+issue:   #1160
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01M9Y1K0C8N50HVB6JDJSP8V6K
+started: 2026-12-15 15:46:16 -08:00 PST
+
+[15:46:21] ● Bash(cat .ard/1160/plan.md .ard-input/1160/issue.md .ard-input/1160/comments.md; ls .ard/; cat .ard/TECH_STACK.md)
+             ⎿  # Plan for #1160
+
+                ## Implementation
+
+                ### Steps
+                1. New file `internal/executor/local/coverage_gaps_test.go` (package `local`, `//go:build unix`, matching `hostwarn_test.go`; a separate file avoids conflicts with the #1161 plan, which also tests near docker.go). Tests only, no production change.
+                2. `TestExecGit`: table over bin `""` and `"git"`. Call `ExecGit(bin)`, assert the result is non-nil and that `RevParse(ctx, repo, "HEAD")` on a repo made in `t.TempDir()` (`git init`, one commit via `exec.Command` with identity env set) returns the commit sha. Add a failure case: `RevParse` of an unknown rev returns an error. Skip if git is not on PATH. This calls `ExecGit` by name and runs its bin-defaulting branch. Case `bin: "/custom/git"` asserts `ExecGit(...).(execGit).bin` equals it.
+                3. `TestHostReach`: assert the list is non-empty, contains `~/.config/gh` and the `ARD_GITHUB_PRIVATE_KEY_FILE` entry, and that mutating the returned slice does not change a second call (documented "fresh slice").
+                4. `TestDockerKill`: follow `TestContainerCPUThroughDocker` in `docker_stats_test.go`. Write a fake `docker` shell script into `t.TempDir()` that appends `"$@"` to an args file. Build `New(Options{Root: t.TempDir(), DockerBin: bin})`, call `l.dockerKill("TERM", executor.Handle{Container: "ard-x"})`, and assert the args are exactly `kill --signal TERM ard-x`. Second case: `DockerBin: "/bin/false"` must not panic or return anything (best-effort). dockerKill is synchronous, so no waiting is needed.
+                5. Run `go test ./internal/executor/local/ -run 'TestExecGit|TestHostReach|TestDockerKill' -cover`, then `make lint test`.
+
+                ### Network inputs
+                None.
+
+                ### Test plan
+                - `TestExecGit` (coverage_gaps_test.go): bin "" and "git" -> RevParse HEAD returns the sha; bad rev -> error; custom bin is kept.
+                - `TestHostReach`: non-empty, expected entries, fresh slice on each call.
+                - `TestDockerKill`: fake docker records `kill --signal TERM ard-x`; a failing docker is tolerated.
+                - Command: `make test` (or `go test ./internal/executor/local/...`). Edge: the existing `TestExecGitDisablesAutoGC` in misc_test.go does not call `ExecGit` by name, which is why it is flagged. Do not rely on Docker.
+
+                … +649 lines
+
+[15:46:23] ● Bash(cd internal/executor/local; sed -n 95,150p git.go; cat hostwarn.go | sed -n 1,50p; sed -n 155,190p docker.go; grep -n "RevParse" *.go | head -5; grep -n "TestContainerCPUThroughDocker" -A30 docker_stats_test.go | head -50)
+             ⎿  	args := []string{"worktree", "remove"}
+                	if force {
+                		args = append(args, "--force")
+                	}
+                	return g.admin(ctx, repo, append(args, dir)...)
+                }
+
+                func (g execGit) WorktreePrune(ctx context.Context, repo string) error {
+                	return g.admin(ctx, repo, "worktree", "prune")
+                }
+
+                // ExecGit returns the git runner local executors use for worktrees, for
+                // executors that share the workspace (the Kubernetes executor). bin "" is "git".
+                func ExecGit(bin string) workspace.Git {
+                	if bin == "" {
+                		bin = "git"
+                	}
+                	return execGit{bin: bin}
+                }
+                package local
+                … +117 lines
+
+[15:46:25] ● Bash(cd /work/internal/executor/local; head -3 hostwarn_test.go; sed -n 80,92p git.go)
+             ⎿  //go:build unix
+
+                package local
+                	}
+                	defer unlock()
+                	_, err = g.run(ctx, repo, args...)
+                	return err
+                }
+
+                func (g execGit) RevParse(ctx context.Context, repo, rev string) (string, error) {
+                	return g.run(ctx, repo, "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
+                }
+
+                func (g execGit) WorktreeAdd(ctx context.Context, repo, dir, sha string) error {
+                	return g.admin(ctx, repo, "worktree", "add", "--detach", dir, sha)
+                }
+
+[15:46:34] ● Bash(cd /work/internal/executor/local; cat > coverage_gaps_test.go <<'EOF'
+             //go:build unix
+
+             package local
+
+             … +101 lines)
+             ⎿  go: downloading github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
+                go: downloading golang.org/x/time v0.16.0
+                go: downloading github.com/google/go-github/v88 v88.0.0
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-querystring v1.2.0
+                ok  	github.com/albertcbrown/ard/internal/executor/local	0.537s	coverage: 9.5% of statements
+
+[15:46:48] ● Bash(cd /work; go test ./internal/executor/local/ 2>&1 | tail -5; git -c core.excludesFile=/dev/null status --porcelain --untracked-files=all)
+
+[15:46:50] ● Bash(cd /work; cat > .ard/1160/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +12 lines)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/executor/local	42.251s
+                ?? .ard-input/1160/comments.md
+                ?? .ard-input/1160/issue.md
+                ?? internal/executor/local/coverage_gaps_test.go
+
+[15:47:34] ● (Bash completed with no output)
+
+[15:47:38] ● I added `internal/executor/local/coverage_gaps_test.go` with tests for `ExecGit`, `HostReach` and `Local.dockerKill`. There are no production code changes. I didn't run `make lint test`, only the package checks below.
+
+             `go vet`, `gofmt` and `go test ./internal/executor/local/` all pass, and so do the three new tests on their own with `-cover`. The new tests are:
+             - **`TestExecGit`:**
+               - With bin `""` and `"git"`, `RevParse` of `HEAD` in a temp repo returns the commit sha.
+               - An unknown rev returns an error.
+               - A custom bin like `/custom/git` is kept.
+               - The test skips if git isn't on PATH.
+             - **`TestHostReach`:**
+               - The list is non-empty and contains `~/.config/gh` and the `ARD_GITHUB_PRIVATE_KEY_FILE` entry.
+               - Changing the returned slice doesn't affect a second call.
+             - **`TestDockerKill`:**
+               - A fake `docker` script records exactly `kill --signal TERM ard-x`.
+               - `/bin/false` as docker doesn't panic, since the kill is best-effort.
+
+             The report is in `.ard/1160/worker-engineer.md`.
+
+[15:47:38] ✻ Done: success · 7 turns · 1m18s
+             tokens: 12 in · 2970 out · 119819 cache · $0.09
+             I added `internal/executor/local/coverage_gaps_test.go` with tests for `ExecGit`, `HostReach` and `Local.dockerKill`. There are no production code changes. I didn't run `make lint test`, only the package checks below.
+
+             `go vet`, `gofmt` and `go test ./internal/executor/local/` all pass, and so do the three new tests on their own with `-cover`. The new tests are:
+             - **`TestExecGit`:**
+               - With bin `""` and `"git"`, `RevParse` of `HEAD` in a temp repo returns the commit sha.
+               - An unknown rev returns an error.
+               - A custom bin like `/custom/git` is kept.
+               - The test skips if git isn't on PATH.
+             - **`TestHostReach`:**
+               - The list is non-empty and contains `~/.config/gh` and the `ARD_GITHUB_PRIVATE_KEY_FILE` entry.
+               - Changing the returned slice doesn't affect a second call.
+             - **`TestDockerKill`:**
+               - A fake `docker` script records exactly `kill --signal TERM ard-x`.
+               - `/bin/false` as docker doesn't panic, since the kill is best-effort.
+
+             The report is in `.ard/1160/worker-engineer.md`.

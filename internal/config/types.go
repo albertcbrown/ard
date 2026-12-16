@@ -59,9 +59,17 @@ type Intervals struct {
 
 // Merge configures the merger loop beyond merge.protected_paths.
 type Merge struct {
-	// MaxUpdatesPerTick is how many behind PR branches the merger updates from
-	// main in one tick (merge.max_updates_per_tick); default 15, at least 1.
-	MaxUpdatesPerTick int
+	// QueueDepth is how many PRs at the front of the merge queue the merger
+	// updates and runs CI for together (merge.queue_depth); default 1, at
+	// least 1. PRs still merge strictly in queue order.
+	QueueDepth int
+	// DeprecatedQueueKey is set when QueueDepth came from the deprecated
+	// merge.max_updates_per_tick alias.
+	DeprecatedQueueKey bool
+	// HeadTimeout is how long the head may wait for pending checks before it
+	// goes to the back of its priority level (merge.head_timeout); default
+	// 30m, at least 5m.
+	HeadTimeout Duration
 }
 
 // Display holds presentation settings.

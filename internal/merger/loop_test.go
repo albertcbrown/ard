@@ -361,9 +361,8 @@ func TestUnevaluatedRulesWarn(t *testing.T) {
 	}
 }
 
-func TestBehindUpdatesUpToCapThenMerges(t *testing.T) {
+func TestBehindUpdatesHeadThenMerges(t *testing.T) {
 	h := newHarness(t)
-	h.cfg.Merge.MaxUpdatesPerTick = 1
 	a, b := h.newPR(), h.newPR()
 	h.commit("main", "main_only.go", "package m\n")
 	out := h.mustTick()
@@ -371,7 +370,7 @@ func TestBehindUpdatesUpToCapThenMerges(t *testing.T) {
 	if len(ups) != 1 || ups[0].Args[0] != a.n || ups[0].Args[1] != a.head {
 		t.Fatalf("UpdateBranch calls: %+v", ups)
 	}
-	if !strings.Contains(out, "merge.update_branch") || !strings.Contains(out, "merge.waiting_update") {
+	if !strings.Contains(out, "merge.update_branch") || !strings.Contains(out, "merge.queued") {
 		t.Errorf("log: %s", out)
 	}
 	if len(h.mergeCalls()) != 0 {
@@ -387,24 +386,23 @@ func TestBehindUpdatesUpToCapThenMerges(t *testing.T) {
 	}
 }
 
-// TestBehindUpdatesPerTickCap: one tick updates every behind branch up to
-// merge.max_updates_per_tick, in queue order; the rest wait for the next tick.
-func TestBehindUpdatesPerTickCap(t *testing.T) {
+// TestBehindUpdatesQueueDepth: one tick updates the first queue_depth behind
+// branches, in queue order, and no more.
+func TestBehindUpdatesQueueDepth(t *testing.T) {
 	cases := []struct {
 		name    string
-		max     int // 0: unset, the default applies
+		depth   int // 0: unset, the default of 1 applies
 		prs     int
 		updates int
 	}{
-		{name: "all behind updated in one tick", max: 5, prs: 3, updates: 3},
-		{name: "cap stops further updates", max: 2, prs: 4, updates: 2},
-		{name: "cap of one", max: 1, prs: 2, updates: 1},
-		{name: "unset defaults to 15", max: 0, prs: 16, updates: 15},
+		{name: "unset is a strict queue", depth: 0, prs: 3, updates: 1},
+		{name: "depth of two", depth: 2, prs: 4, updates: 2},
+		{name: "depth above the queue length", depth: 5, prs: 3, updates: 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			h.cfg.Merge.MaxUpdatesPerTick = tc.max
+			h.cfg.Merge.QueueDepth = tc.depth
 			var prs []pr
 			for range tc.prs {
 				prs = append(prs, h.newPR())
@@ -422,13 +420,6 @@ func TestBehindUpdatesPerTickCap(t *testing.T) {
 			}
 			if got := strings.Count(out, "msg=merge.update_branch"); got != tc.updates {
 				t.Errorf("update_branch logs = %d, want %d", got, tc.updates)
-			}
-			waiting := tc.prs - tc.updates
-			if got := strings.Count(out, "msg=merge.waiting_update"); got != waiting {
-				t.Errorf("waiting_update logs = %d, want %d:\n%s", got, waiting, out)
-			}
-			if waiting > 0 && !strings.Contains(out, "max_updates_per_tick="+itoa(tc.updates)) {
-				t.Errorf("waiting_update does not name the cap:\n%s", out)
 			}
 			if len(h.mergeCalls()) != 0 {
 				t.Fatal("merged while behind")
@@ -471,7 +462,6 @@ func TestBehindReviewInProgressNotUpdated(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.cfg.Roles = append(h.cfg.Roles, config.Role{Kind: config.KindReviewer, Name: "security-review"})
-			h.cfg.Merge.MaxUpdatesPerTick = 1
 			var mut []func(*spec)
 			if tc.mut != nil {
 				mut = append(mut, tc.mut)
@@ -523,7 +513,7 @@ func (c *claimStore) RunningJobs(ctx context.Context) ([]state.Job, error) {
 	jobs, err := c.Store.RunningJobs(ctx)
 	c.reads++
 	if c.reads == 1 {
-		if _, cerr := c.Store.CreateJob(ctx, state.NewJob{Stage: "review", Role: reviewer, Issue: c.p.issue, PR: c.p.n, Branch: c.p.branch}); cerr != nil {
+		if _, cerr := c.CreateJob(ctx, state.NewJob{Stage: "review", Role: reviewer, Issue: c.p.issue, PR: c.p.n, Branch: c.p.branch}); cerr != nil {
 			c.t.Fatal(cerr)
 		}
 	}
@@ -826,14 +816,14 @@ func TestDryRun(t *testing.T) {
 		a, b := h.newPR(), h.newPR()
 		h.settle()
 		out := h.mustTick()
-		if strings.Count(out, "merge.would_merge") != 2 {
-			t.Fatalf("both PRs should be would_merge in one dry-run tick:\n%s", out)
+		if strings.Count(out, "merge.would_merge") != 1 {
+			t.Fatalf("only the head should be would_merge in a dry-run tick:\n%s", out)
 		}
 		if w := h.gh.Writes(); len(w) != 0 {
 			t.Fatalf("dry-run wrote to GitHub: %+v", w)
 		}
 		led := readLedger(t, h.ledger)
-		if strings.Count(led, "MergePR") != 2 || strings.Count(led, "DeleteBranch") != 2 {
+		if strings.Count(led, "MergePR") != 1 || strings.Count(led, "DeleteBranch") != 1 {
 			t.Errorf("ledger: %s", led)
 		}
 		if h.merged(a.n) || h.merged(b.n) {

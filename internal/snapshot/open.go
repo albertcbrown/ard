@@ -39,7 +39,10 @@ type OpenIssue struct {
 	Body   string // raw; the UI cleans it
 	Author string // reporter login; raw
 	PR     int    // newest job's pull request; 0 when none
-	Block  *BlockReason
+	// QueuePos is the PR's place in the merge queue (1 is the head); 0 when
+	// the PR is not queued.
+	QueuePos int
+	Block    *BlockReason
 	// Blockers are the native "Blocked by" issues, with their state, when the
 	// issue is waiting on them.
 	Blockers []Blocker
@@ -95,11 +98,16 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	require := cfg != nil && cfg.RequireApproval
 	snap.RequireApproval = require
 
+	queuePos := map[int]int{}
+	for _, it := range outcomes["merger"].Queue {
+		queuePos[it.Number] = it.Position
+	}
 	needsHuman := 0
 	for _, c := range cached {
 		o := OpenIssue{Number: c.Number, Title: c.Title, Labels: c.Labels, Body: c.Body, Author: c.Author}
 		o.Timeline, o.Closeout = Timeline(byIssue[c.Number])
 		o.PR = latestPR(o.Timeline, c.PR)
+		o.QueuePos = queuePos[o.PR]
 		facts := IssueFacts{Labels: c.Labels, Queued: queued[c.Number], RequireApproval: require}
 		for i := len(o.Timeline) - 1; i >= 0; i-- { // latest failure
 			if o.Timeline[i].Status == string(state.StatusFailed) && o.Timeline[i].Cause != "" {

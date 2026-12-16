@@ -5,9 +5,21 @@
 // The merger is the gate, not GitHub. The App bypasses main's whole ruleset
 // (its direct .ard/ commits need that), so GitHub would accept a merge with red
 // or pending checks. Every gate below is therefore checked in code, in this
-// order, and every unreadable fact fails closed. A tick merges at most one PR
-// and updates at most merge.max_updates_per_tick branches (default 15), in
-// queue order.
+// order, and every unreadable fact fails closed. A tick merges at most one PR,
+// and only the head of the merge queue (see below).
+//
+// # Merge queue
+//
+// Ready PRs (past the review and conflict gates) form a serial queue ordered by
+// priority, then by the order they became ready, then PR number. Only the first
+// merge.queue_depth PRs (default 1) are updated and run CI; later ones skip with
+// reason "queued". Only the head merges, even when a later PR is green first.
+// A head that fails CI, conflicts, needs a human or approval, or is claimed by
+// a job leaves the queue and rejoins at the back once ready. A head whose
+// required checks stay pending for merge.head_timeout (default 30m) goes to the
+// back of its priority level and logs merge.head_timeout. A better-priority PR
+// does not pre-empt a head whose CI is running. merge.queued logs position
+// changes. merge.max_updates_per_tick is a deprecated alias of queue_depth.
 //
 // # Candidates
 //
@@ -37,9 +49,8 @@
 //     a 405 "not mergeable" from the merge call, are GitHub still computing and
 //     mean retry next tick: never a label.
 //  4. Up to date: the branch is behind when main changed outside
-//     .ard/<digits>/ since the merge base. The merger calls UpdateBranch (at
-//     most merge.max_updates_per_tick per tick; the rest log
-//     merge.waiting_update) and checks again next tick on the new head. Other
+//     .ard/<digits>/ since the merge base. The merger calls UpdateBranch (for
+//     the first merge.queue_depth PRs of the queue only) and checks again next tick on the new head. Other
 //     issues' .ard/ commits on main do not count, or the committer's close-out
 //     pushes would keep every branch behind forever. GitHub's merge API guards
 //     the head SHA, not the base, so a push to main between the merger's fetch

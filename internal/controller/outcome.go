@@ -17,8 +17,16 @@ type TickOutcome struct {
 	Skips      map[string]int
 	// Items lists (number, reason) of skipped issues or PRs, bounded.
 	Items []SkipItem
+	// Queue lists the merger's merge queue in order (Position 1 is the head).
+	Queue []QueueItem
 	Err   string
 	At    time.Time // when the tick ended
+}
+
+// QueueItem is one PR in a merge queue.
+type QueueItem struct {
+	Number   int
+	Position int // 1 is the head
 }
 
 // SkipItem is one skipped issue or PR and the fixed reason.
@@ -87,6 +95,13 @@ func (r *OutcomeRecorder) Skip(number int, reason string) {
 	r.mu.Unlock()
 }
 
+// SetQueue records the merge queue the tick built, in order.
+func (r *OutcomeRecorder) SetQueue(items []QueueItem) {
+	r.mu.Lock()
+	r.cur.Queue = append([]QueueItem(nil), items...)
+	r.mu.Unlock()
+}
+
 // Outcome returns a copy of the last finished tick's outcome.
 func (r *OutcomeRecorder) Outcome() TickOutcome {
 	r.mu.Lock()
@@ -97,6 +112,7 @@ func (r *OutcomeRecorder) Outcome() TickOutcome {
 		o.Skips[k] = v
 	}
 	o.Items = append([]SkipItem(nil), r.last.Items...)
+	o.Queue = append([]QueueItem(nil), r.last.Queue...)
 	return o
 }
 

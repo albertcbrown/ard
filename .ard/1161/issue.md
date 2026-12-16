@@ -1,0 +1,44 @@
+---
+role: missing-tests
+status: done
+attempt: 1
+---
+# missing-tests: findings in go:github.com/albertcbrown/ard/internal/executor/local
+
+Issue #1161, filed by the `missing-tests` scanner from `4fd5e82b1d0649d001a9c99e41fc76c28d88e398`.
+
+## Findings
+
+<!-- ard:findings -->
+- [ ] internal/executor/local: Local.dockerRunning is never run by tests <!-- ard:fp=missing-tests:go:github.com/albertcbrown/ard/internal/executor/local:Local.dockerRunning sev=low -->
+- [ ] internal/executor/local: bytesReader is never run by tests <!-- ard:fp=missing-tests:go:github.com/albertcbrown/ard/internal/executor/local:bytesReader sev=low -->
+<!-- /ard:findings -->
+
+## Details
+
+<details><summary>internal/executor/local: Local.dockerRunning is never run by tests</summary>
+
+`Local.dockerRunning` in `internal/executor/local/docker.go:174` (package `github.com/albertcbrown/ard/internal/executor/local`, unexported).
+
+- Statements run by the module's tests: 0 of 2
+- Named by a test: no
+
+Fixed when the module's tests execute it. Measured with `go test -coverpkg=./... ./...` in module `.` using go1.27.4.
+
+Files: `internal/executor/local/docker.go`
+
+</details>
+
+<details><summary>internal/executor/local: bytesReader is never run by tests</summary>
+
+`bytesReader` in `internal/executor/local/bytesreader.go:8` (package `github.com/albertcbrown/ard/internal/executor/local`, unexported).
+
+- Statements run by the module's tests: 0 of 1
+- Named by a test: no
+
+Fixed when the module's tests execute it. Measured with `go test -coverpkg=./... ./...` in module `.` using go1.27.4.
+
+Files: `internal/executor/local/bytesreader.go`
+
+</details>
+

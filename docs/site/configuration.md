@@ -103,7 +103,9 @@ The Reaper runs every minute and is not configurable.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `merge.protected_paths` | none | A pull request touching any entry waits for human approval. There is no built-in list: removing an entry removes its gate. An entry ending in `/` is a directory prefix, anything else is a glob |
-| `merge.max_updates_per_tick` | `15` | How many behind pull request branches the merger updates from `main` in one tick (at least 1). The rest wait for the next tick; a merge still ends the tick |
+| `merge.queue_depth` | `1` | How many pull requests at the front of the merge queue the merger updates from `main` and runs CI for together (at least 1). PRs always merge in queue order, so 1 is a strict serial queue |
+| `merge.head_timeout` | `30m` | How long the head of the queue may wait for pending or missing required checks (at least `5m`). The clock starts when the PR becomes the head or is updated, and a new head SHA restarts it. On expiry the PR goes to the back of its priority level, ard logs `merge.head_timeout` (WARN) once, and the next PR becomes the head |
+| `merge.max_updates_per_tick` | | Deprecated alias of `merge.queue_depth`. It is used only when `queue_depth` is not set, and the merger logs `merge.deprecated_key` once. An old value such as `15` now means a queue depth of 15 |
 
 `ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and build and deploy files.
 
