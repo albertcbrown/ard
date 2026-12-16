@@ -1,5 +1,7 @@
 # Plan for #1110
 
+> **Scope narrowed (owner, 2026-12-15).** This issue now covers steps 1, 11 and 12 only: the 1m triage default, the `loop.overrun` watchdog with its command-center indicator, and their docs and tests. Steps 2 to 10 (the mirror-only tick) moved to #1171 (a: steps 2 to 5), #1172 (b: steps 6 and 9) and #1173 (c: steps 7, 8 and 10) and are out of scope here; their tests in the test plan move with them. Step 12's proposal text describes only what this issue ships. Review this issue against steps 1, 11 and 12, `TestWatchdogLogsOverrunOnce` and `TestDefaultTriageInterval`.
+
 ## Implementation
 
 ### Steps
