@@ -105,3 +105,22 @@ func TestOutcomeRace(t *testing.T) {
 type noPause struct{}
 
 func (noPause) Check(context.Context, *config.Resolved) PauseState { return PauseState{} }
+
+func TestOutcomeSetQueue(t *testing.T) {
+	var r OutcomeRecorder
+	in := []QueueItem{{Number: 7, Position: 1}, {Number: 9, Position: 2}}
+	end := r.Begin()
+	r.SetQueue(in)
+	in[0].Number = 99 // the recorder must hold a copy
+	end(nil)
+	got := r.Outcome().Queue
+	if len(got) != 2 || got[0].Number != 7 || got[0].Position != 1 || got[1].Number != 9 || got[1].Position != 2 {
+		t.Fatalf("Queue = %+v", got)
+	}
+	end = r.Begin()
+	r.SetQueue(nil)
+	end(nil)
+	if got := r.Outcome().Queue; len(got) != 0 {
+		t.Fatalf("Queue after nil = %+v, want empty", got)
+	}
+}

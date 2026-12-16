@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/labels"
 )
 
 type wakeRec struct {
@@ -118,5 +120,30 @@ func TestApprovalWatchPausedDoesNothing(t *testing.T) {
 	_ = watchTick(t, w)
 	if rec.call != 0 || read != 0 {
 		t.Errorf("paused watch read %d and woke %v", read, rec.got)
+	}
+}
+
+func TestOwners(t *testing.T) {
+	cases := []struct {
+		name string
+		it   github.Issue
+		want []string
+	}{
+		{"pending", github.Issue{Labels: []string{labels.Pending}}, []string{"triage"}},
+		{"triage request", github.Issue{Labels: []string{labels.Request(labels.StageTriage, "lead")}}, []string{"triage"}},
+		{"worker request", github.Issue{Labels: []string{labels.Request(labels.StageWorker, "engineer")}}, []string{"workers"}},
+		{"review request", github.Issue{Labels: []string{labels.Request(labels.StageReview, "code")}}, []string{"reviewers"}},
+		{"review changes", github.Issue{Labels: []string{labels.Changes("code")}}, []string{"reviewers", "reviewfix"}},
+		{"dedupe", github.Issue{Labels: []string{labels.Pending, labels.Request(labels.StageTriage, "lead")}}, []string{"triage"}},
+		{"no labels issue", github.Issue{}, []string{"triage"}},
+		{"no labels PR", github.Issue{IsPR: true}, []string{"reviewers"}},
+		{"unrelated label", github.Issue{Labels: []string{"bug"}}, []string{"triage"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Owners(c.it); !slices.Equal(got, c.want) {
+				t.Fatalf("Owners = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
