@@ -382,19 +382,19 @@ func TestCheckWarnsWhenEveryReviewerIsGated(t *testing.T) {
 
 func TestCheckAgentImage(t *testing.T) {
 	root := writeRepo(t, "max_pods: 5\n")
-	run := func() (error, string, string) {
+	run := func() (string, string, error) {
 		e, _, stderr := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))
 		var logs bytes.Buffer
 		e.Log = slog.New(slog.NewTextHandler(&logs, nil))
 		err := Check(context.Background(), e, cli.ConfigCheckOpts{})
-		return err, logs.String(), stderr.String()
+		return logs.String(), stderr.String(), err
 	}
 	t.Setenv("ARD_AGENT_IMAGE", "ard-agent:dev")
-	if err, _, _ := run(); err == nil || !errors.Is(err, executor.ErrImageRef) {
+	if _, _, err := run(); err == nil || !errors.Is(err, executor.ErrImageRef) {
 		t.Errorf("tag ref: err = %v, want ErrImageRef", err)
 	}
 	t.Setenv("ARD_AGENT_IMAGE", "sha256:0123456789ab")
-	err, logs, errs := run()
+	logs, errs, err := run()
 	if err != nil {
 		t.Fatalf("valid ref: %v", err)
 	}

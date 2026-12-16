@@ -65,7 +65,7 @@ var _ Engine = (*AgentEngine)(nil)
 
 // NewAgentEngine applies defaults to d.
 func NewAgentEngine(d AgentDeps) *AgentEngine {
-	d.ExecDeps = d.ExecDeps.withDefaults()
+	d.ExecDeps = d.withDefaults()
 	return &AgentEngine{d: d}
 }
 
