@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -156,16 +155,4 @@ func TestParseReal(t *testing.T) {
 			}
 		})
 	}
-}
-
-// countEvents counts stream lines of a type (and subtype when non-empty).
-func countEvents(raw []byte, typ, subtype string) int {
-	n := 0
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var h head
-		if json.Unmarshal(l, &h) == nil && h.Type == typ && (subtype == "" || h.Subtype == subtype) {
-			n++
-		}
-	}
-	return n
 }

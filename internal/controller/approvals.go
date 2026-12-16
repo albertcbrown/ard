@@ -108,15 +108,6 @@ func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
 	return nil
 }
 
-func hasStage(ls []string, s labels.Stage) bool {
-	for _, l := range ls {
-		if p, ok := labels.Parse(l); ok && p.Kind == labels.KindRole && p.Stage == s {
-			return true
-		}
-	}
-	return false
-}
-
 // Owners names the loops that act on an item, from its labels.
 func Owners(it github.Issue) []string {
 	var out []string
