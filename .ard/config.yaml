@@ -17,7 +17,7 @@ global_max_open: 100
 budget_usd_per_day: 100
 
 # Loop poll intervals. Unset loops keep their defaults (scanners 4h, triage
-# 15m, workers 5m, reviewers 5m, prwatch 5m); 1m is the minimum. Hand-offs
+# 1m, workers 5m, reviewers 5m, prwatch 5m); 1m is the minimum. Hand-offs
 # no longer wait for a poll: a close-out wakes the next loop, a freed slot
 # wakes loops with waiting work, and approvals and unblocks are watched every
 # minute (#394, #406). The merger is controller code with no agent or job
