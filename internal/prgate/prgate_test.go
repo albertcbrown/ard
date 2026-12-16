@@ -483,3 +483,73 @@ func TestCoversChainSecondMergeNotMechanical(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
+
+func TestBlocked(t *testing.T) {
+	tests := []struct {
+		name string
+		have []string
+		want bool
+	}{
+		{"needs-human", []string{labels.NeedsHuman}, true},
+		{"hold", []string{labels.Hold}, true},
+		{"tests failed", []string{labels.TestsFailed}, true},
+		{"executor failed", []string{labels.ExecutorFailed}, true},
+		{"upper case", []string{strings.ToUpper(labels.Hold)}, true},
+		{"unrelated", []string{"bug"}, false},
+		{"nil", nil, false},
+		{"empty", []string{}, false},
+		{"among others", []string{"bug", labels.NeedsHuman, "docs"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Blocked(tt.have); got != tt.want {
+				t.Errorf("Blocked(%v) = %v, want %v", tt.have, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHasLabel(t *testing.T) {
+	tests := []struct {
+		name string
+		have []string
+		want string
+		out  bool
+	}{
+		{"exact", []string{"a", "bug"}, "bug", true},
+		{"different case", []string{"Bug"}, "bUG", true},
+		{"missing", []string{"a", "b"}, "bug", false},
+		{"nil have", nil, "bug", false},
+		{"empty want", []string{"a"}, "", false},
+		{"prefix", []string{"bugfix"}, "bug", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := HasLabel(tt.have, tt.want); got != tt.out {
+				t.Errorf("HasLabel(%v, %q) = %v, want %v", tt.have, tt.want, got, tt.out)
+			}
+		})
+	}
+}
+
+func TestHasAny(t *testing.T) {
+	tests := []struct {
+		name string
+		have []string
+		want []string
+		out  bool
+	}{
+		{"one of several", []string{"b"}, []string{"a", "b", "c"}, true},
+		{"none", []string{"x"}, []string{"a", "b"}, false},
+		{"empty want", []string{"a"}, nil, false},
+		{"nil have", nil, []string{"a"}, false},
+		{"case-insensitive", []string{"A"}, []string{"a"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := HasAny(tt.have, tt.want); got != tt.out {
+				t.Errorf("HasAny(%v, %v) = %v, want %v", tt.have, tt.want, got, tt.out)
+			}
+		})
+	}
+}
