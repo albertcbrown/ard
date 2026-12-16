@@ -49,3 +49,20 @@ func TestFetchPinned(t *testing.T) {
 		t.Errorf("missing sha: %v, want ErrRefNotFound", err)
 	}
 }
+
+func TestDefaultSidecarURL(t *testing.T) {
+	const want = "https://github.com/owner/repo.git"
+	if got := defaultSidecarURL("owner/repo"); got != want {
+		t.Errorf("defaultSidecarURL = %q, want %q", got, want)
+	}
+}
+
+func TestNewDefaultsSidecarURL(t *testing.T) {
+	w, err := New(Options{Root: t.TempDir(), Git: nopGit{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.sidecarURL("owner/repo"), "https://github.com/owner/repo.git"; got != want {
+		t.Errorf("sidecarURL = %q, want %q", got, want)
+	}
+}

@@ -2,6 +2,7 @@ package deps
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -273,5 +274,60 @@ func TestStageOf(t *testing.T) {
 		if got := stageOf(tc.ls); got != tc.want {
 			t.Errorf("%v = %d, want %d", tc.ls, got, tc.want)
 		}
+	}
+}
+
+func TestIgnored(t *testing.T) {
+	for p, want := range map[string]bool{
+		".ard/1/plan.md": true, ".ard-input/1/issue.md": true, "docs/proposal.md": true,
+		"docs/layout.md": true, "README.md": true, "CLAUDE.md": true, "AGENTS.md": true,
+		"go.mod": true, "go.sum": true,
+		"internal/deps/deps.go": false, "docs/site/install.md": false, "ard/x.go": false,
+		"sub/README.md": false, "": false,
+	} {
+		if got := Ignored(p); got != want {
+			t.Errorf("Ignored(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+func TestWouldCycle(t *testing.T) {
+	boom := errors.New("boom")
+	chain := map[int][]int{}
+	for n := 100; n < 200; n++ {
+		chain[n] = []int{n + 1}
+	}
+	tests := []struct {
+		name           string
+		blockers       map[int][]int
+		pending        []Edge
+		issue, blocker int
+		want           bool
+		wantErr        error
+	}{
+		{name: "direct", blockers: map[int][]int{2: {1}}, issue: 1, blocker: 2, want: true},
+		{name: "transitive", blockers: map[int][]int{3: {2}, 2: {1}}, issue: 1, blocker: 3, want: true},
+		{name: "none", blockers: map[int][]int{2: {3}}, issue: 1, blocker: 2},
+		{name: "self", issue: 1, blocker: 1, want: true},
+		{name: "pending closes", pending: []Edge{{Issue: 2, Blocker: 1}}, issue: 1, blocker: 2, want: true},
+		{name: "pending unrelated", pending: []Edge{{Issue: 5, Blocker: 6}}, issue: 1, blocker: 2},
+		{name: "diamond", blockers: map[int][]int{2: {3, 4}, 3: {5}, 4: {5}}, issue: 1, blocker: 2},
+		{name: "existing cycle", blockers: map[int][]int{2: {3}, 3: {2}}, issue: 1, blocker: 2},
+		{name: "error", blockers: map[int][]int{2: {3}}, issue: 1, blocker: 9, wantErr: boom},
+		{name: "maxWalk", blockers: chain, issue: 100 + maxWalk + 10, blocker: 100},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fn := func(_ context.Context, n int) ([]int, error) {
+				if tt.wantErr != nil && n == 9 {
+					return nil, boom
+				}
+				return tt.blockers[n], nil
+			}
+			got, err := WouldCycle(context.Background(), fn, tt.pending, tt.issue, tt.blocker)
+			if !errors.Is(err, tt.wantErr) || got != tt.want {
+				t.Errorf("got (%v, %v), want (%v, %v)", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
