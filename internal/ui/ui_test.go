@@ -616,6 +616,7 @@ func TestCountdown(t *testing.T) {
 		want            string
 	}{
 		{"running", snapshot.TickView{NextAt: now.Add(time.Minute)}, true, false, "running"},
+		{"overrun", snapshot.TickView{Overrun: 45 * time.Second}, true, false, "overrun 45s"},
 		{"paused", snapshot.TickView{NextAt: now.Add(time.Minute)}, false, true, "paused"},
 		{"past", snapshot.TickView{NextAt: now.Add(-time.Second)}, false, false, "now"},
 		{"zero", snapshot.TickView{}, false, false, "now"},

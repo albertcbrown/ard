@@ -579,6 +579,45 @@ func TestWatchdogLogsOverrunOnce(t *testing.T) {
 			t.Errorf("other loop ticks = %d, want >= 3", other.ticks())
 		}
 		close(block)
+		time.Sleep(iv)
+		if got := tickOf(c, "stuck").Overrun; got != 0 {
+			t.Errorf("overrun after release = %v, want 0", got)
+		}
 		_ = stop()
 	})
+}
+
+func TestNoOverrunForFastTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, buf := newLog()
+		l := &testLoop{name: "fast", interval: func(*config.Resolved) time.Duration { return iv }}
+		c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, l)
+		stop := start(t, c)
+		time.Sleep(iv + overrunGrace + 10*iv)
+		if n := buf.count("loop.overrun"); n != 0 {
+			t.Errorf("loop.overrun logged %d times, want 0:\n%s", n, buf.String())
+		}
+		if l.ticks() < 3 {
+			t.Errorf("ticks = %d, want >= 3", l.ticks())
+		}
+		if got := tickOf(c, "fast").Overrun; got != 0 {
+			t.Errorf("overrun = %v, want 0", got)
+		}
+		_ = stop()
+	})
+}
+
+func TestRecordOverrunIgnoresEndedTick(t *testing.T) {
+	log, _ := newLog()
+	c := mustNew(t, Deps{Log: log, Rand: fixedRand(0.5)}, &testLoop{name: "n"})
+	c.recordOverrun("n", 1, time.Minute) // never started
+	if got := tickOf(c, "n").Overrun; got != 0 {
+		t.Errorf("overrun on a loop with no tick = %v", got)
+	}
+	c.recordTickStart("n", 1, time.Now())
+	c.recordTickEnd("n", time.Now(), nil)
+	c.recordOverrun("n", 1, time.Minute) // late timer
+	if got := tickOf(c, "n").Overrun; got != 0 {
+		t.Errorf("late timer set overrun = %v", got)
+	}
 }

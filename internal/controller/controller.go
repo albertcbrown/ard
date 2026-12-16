@@ -360,7 +360,10 @@ func (c *Controller) recordTickStart(loop string, n int, at time.Time) {
 	c.mu.Unlock()
 }
 
-// recordOverrun marks the running tick of loop as past its deadline.
+// recordOverrun marks the running tick of loop as past its deadline. The
+// c.active and Count checks, made under c.mu, reject a late timer: if
+// watchdog.Stop races with the callback, a tick that already ended (or was
+// replaced by a newer one) cannot get Overrun set after recordTickEnd cleared it.
 func (c *Controller) recordOverrun(loop string, n int, elapsed time.Duration) {
 	c.mu.Lock()
 	t := c.ticks[loop]

@@ -601,3 +601,11 @@ func TestFinishedViews(t *testing.T) {
 		t.Errorf("DayFrom = %v: budget day must stay the display-zone day", snap.DayFrom)
 	}
 }
+
+func TestTickOverrunReachesView(t *testing.T) {
+	ctl := fakeControl{t: []controller.TickInfo{{Loop: "triage", Count: 2, Active: true, Overrun: 45 * time.Second}}}
+	snap := taker(Sources{Control: ctl}).Take(context.Background())
+	if len(snap.Ticks) != 1 || snap.Ticks[0].Overrun != 45*time.Second {
+		t.Errorf("ticks = %+v", snap.Ticks)
+	}
+}
