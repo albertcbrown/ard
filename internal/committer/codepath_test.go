@@ -46,3 +46,24 @@ func TestCheckCodePathLocalConfig(t *testing.T) {
 		t.Error("CheckInitPath accepted the local config")
 	}
 }
+
+func TestSecretShaped(t *testing.T) {
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{".env", true}, {".ENV", true}, {".env.local", true},
+		{".env.example", false}, {".env.sample", false}, {".env.template", false},
+		{"id_rsa", true}, {"id_ed25519.pub", true},
+		{"service-account-prod.json", true}, {"service-account.txt", false},
+		{"a/b/server.pem", true}, {"keys/x.p12", true},
+		{"home/.aws/credentials", true}, {".docker/config.json", true},
+		{"docker/config.json", false}, {"credentials.json", true},
+		{"main.go", false}, {"README.md", false}, {"environment.go", false},
+	}
+	for _, tt := range tests {
+		if got := SecretShaped(tt.path); got != tt.want {
+			t.Errorf("SecretShaped(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
