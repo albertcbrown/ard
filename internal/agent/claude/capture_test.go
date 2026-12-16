@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -267,4 +268,14 @@ func fixtureName(name string, clean []byte, exit int) (string, error) {
 		scope = "unknown"
 	}
 	return "usage_limit_" + scope, nil
+}
+
+// currentScrubEnv fills the machine-specific parts for a capture run.
+func currentScrubEnv(work, home, configDir, prompt string, secrets ...string) scrubEnv {
+	env := scrubEnv{Work: work, Home: home, ConfigDir: configDir, TmpDir: os.TempDir(), PromptPath: prompt, Secrets: secrets}
+	env.UserHome, _ = os.UserHomeDir()
+	if u, err := user.Current(); err == nil {
+		env.User = u.Username
+	}
+	return env
 }

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -155,16 +153,6 @@ func postCheck(line []byte, env scrubEnv) error {
 		return fmt.Errorf("the user name survived")
 	}
 	return nil
-}
-
-// currentScrubEnv fills the machine-specific parts for a capture run.
-func currentScrubEnv(work, home, configDir, prompt string, secrets ...string) scrubEnv {
-	env := scrubEnv{Work: work, Home: home, ConfigDir: configDir, TmpDir: os.TempDir(), PromptPath: prompt, Secrets: secrets}
-	env.UserHome, _ = os.UserHomeDir()
-	if u, err := user.Current(); err == nil {
-		env.User = u.Username
-	}
-	return env
 }
 
 func TestScrubTranscript(t *testing.T) {
