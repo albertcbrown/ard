@@ -718,3 +718,43 @@ func TestRecoverStaleWorktree(t *testing.T) {
 		}
 	})
 }
+
+func TestResetHard(t *testing.T) {
+	ctx := context.Background()
+	g := New("")
+	_, clone := gittest.NewRemote(t)
+	first := commitFiles(t, clone, map[string]fileSpec{"f.txt": {"one\n", 0o644}})
+	second := commitFiles(t, clone, map[string]fileSpec{"f.txt": {"two\n", 0o644}})
+
+	t.Run("discards worktree and index changes", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(clone, "f.txt"), []byte("dirty\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		stage(t, clone, "new.txt", "staged\n")
+		if err := g.ResetHard(ctx, clone, "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(clone, "f.txt"))
+		if err != nil || string(b) != "two\n" {
+			t.Errorf("f.txt = %q, %v; want restored content", b, err)
+		}
+		if st := gittest.Run(t, clone, "status", "--porcelain"); strings.TrimSpace(st) != "" {
+			t.Errorf("status not clean: %q", st)
+		}
+	})
+	t.Run("moves HEAD to an earlier commit", func(t *testing.T) {
+		if err := g.ResetHard(ctx, clone, first); err != nil {
+			t.Fatal(err)
+		}
+		head, err := g.RevParse(ctx, clone, "HEAD")
+		if err != nil || head != first {
+			t.Errorf("HEAD = %q, %v; want %q (second was %q)", head, err, first, second)
+		}
+	})
+	t.Run("unknown ref", func(t *testing.T) {
+		err := g.ResetHard(ctx, clone, "no-such-ref")
+		if err == nil || !strings.Contains(err.Error(), "no-such-ref") {
+			t.Errorf("err = %v; want error naming the ref", err)
+		}
+	})
+}

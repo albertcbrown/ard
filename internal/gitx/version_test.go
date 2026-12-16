@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/albertcbrown/ard/internal/gitx/gittest"
 )
 
 func TestParseVersion(t *testing.T) {
@@ -75,6 +77,27 @@ func TestCheckVersion(t *testing.T) {
 		t.Error("junk: want error")
 	}
 	if err := New(filepath.Join(t.TempDir(), "nope")).CheckVersion(ctx); err == nil {
+		t.Error("missing binary: want error")
+	}
+}
+
+func TestFullVersion(t *testing.T) {
+	ctx := context.Background()
+	got, err := New("").FullVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Major < 2 {
+		t.Errorf("FullVersion = %v; want major >= 2", got)
+	}
+	want, err := ParseVersion(gittest.Run(t, "", "--version"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("FullVersion = %v, want %v", got, want)
+	}
+	if _, err := New(filepath.Join(t.TempDir(), "nope")).FullVersion(ctx); err == nil {
 		t.Error("missing binary: want error")
 	}
 }

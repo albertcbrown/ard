@@ -259,3 +259,23 @@ func TestTokenAndDollarNoticesIndependent(t *testing.T) {
 }
 
 var _ = controller.Env{}
+
+func TestTokenCapBlocked(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		cap  TokenCap
+		want bool
+	}{
+		{"unused", TokenCap{Used: 0, Cap: 100, Worst: 0}, false},
+		{"room for worst", TokenCap{Used: 50, Cap: 100, Worst: 40}, false},
+		{"worst exceeds remaining", TokenCap{Used: 50, Cap: 100, Worst: 60}, true},
+		{"used equals cap", TokenCap{Used: 100, Cap: 100}, true},
+		{"used over cap", TokenCap{Used: 150, Cap: 100}, true},
+		{"worst over cap, fresh day", TokenCap{Used: 0, Cap: 100, Worst: 500}, false},
+		{"worst over cap, some used", TokenCap{Used: 10, Cap: 100, Worst: 500}, true},
+	} {
+		if got := c.cap.Blocked(); got != c.want {
+			t.Errorf("%s: Blocked() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
