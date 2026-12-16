@@ -12,15 +12,6 @@ import (
 
 func parseBranch(ref string) (string, int, bool) { return prgate.ParseWorkerBranch(ref) }
 
-// facts are what the gates read about one PR after the cheap checks passed.
-type facts struct {
-	pr      github.PullRequest
-	issue   int
-	jobIDs  []string
-	reviews prgate.Verdict
-	base    string
-}
-
 // recheck re-reads PR pr and its issue and applies the cheap gates: still
 // open, ready, ours, not blocked, issue open and not blocked, no running
 // worker or review job. ok is false when the PR is not mergeable this tick.
