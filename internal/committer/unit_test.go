@@ -218,3 +218,45 @@ func TestSquashMessage(t *testing.T) {
 		t.Errorf("long title %q (%d runes) %v", title, utf8.RuneCountInString(title), err)
 	}
 }
+
+func TestReadSrcGuardReason(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "f.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	big := filepath.Join(dir, "big.bin")
+	if err := os.WriteFile(big, make([]byte, MaxFileBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, src, msg string // msg "" means no guardReason
+		wantErr        bool
+	}{
+		{"symlink", link, "src path involves a symlink", true},
+		{"directory", dir, "src is not a regular file", true},
+		{"oversize", big, "larger than 1 MiB", true},
+		{"regular", file, "", false},
+		{"missing", filepath.Join(dir, "nope"), "", true},
+	}
+	for _, tt := range tests {
+		_, err := readSrc(tt.src)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: err = %v", tt.name, err)
+			continue
+		}
+		var gr *guardReason
+		if errors.As(err, &gr) != (tt.msg != "") {
+			t.Errorf("%s: guardReason = %v, err %v", tt.name, gr != nil, err)
+		} else if gr != nil && err.Error() != tt.msg {
+			t.Errorf("%s: message %q, want %q", tt.name, err.Error(), tt.msg)
+		}
+	}
+}
