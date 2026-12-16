@@ -291,3 +291,49 @@ func TestListTree(t *testing.T) {
 		}
 	}
 }
+
+func TestEntryAt(t *testing.T) {
+	ctx := context.Background()
+	g := New("")
+	_, clone := gittest.NewRemote(t)
+	if err := os.Symlink("a.md", filepath.Join(clone, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	sha := commitFiles(t, clone, map[string]fileSpec{
+		".ard/7/plan.md": {"## Design\nx\n", 0o644},
+		"run.sh":         {"#!/bin/sh\n", 0o755},
+		"a*b.md":         {"glob\n", 0o644},
+		"axb.md":         {"other\n", 0o644},
+		"big.md":         {"0123456789", 0o644},
+	})
+	tests := []struct {
+		name    string
+		rev     string
+		path    string
+		want    TreeEntry
+		ok      bool
+		wantErr bool
+	}{
+		{name: "regular file", rev: sha, path: ".ard/7/plan.md", want: TreeEntry{"100644", "blob", 12}, ok: true},
+		{name: "executable", rev: sha, path: "run.sh", want: TreeEntry{"100755", "blob", 10}, ok: true},
+		{name: "symlink", rev: sha, path: "link.md", want: TreeEntry{"120000", "blob", 4}, ok: true},
+		{name: "directory", rev: sha, path: ".ard/7", want: TreeEntry{"040000", "tree", 0}, ok: true},
+		{name: "missing", rev: sha, path: ".ard/7/none.md"},
+		{name: "glob characters are literal", rev: sha, path: "a*b.md", want: TreeEntry{"100644", "blob", 5}, ok: true},
+		{name: "empty path", rev: sha, path: "", wantErr: true},
+		{name: "absolute path", rev: sha, path: "/run.sh", wantErr: true},
+		{name: "parent path", rev: sha, path: "../x", wantErr: true},
+		{name: "unknown rev", rev: "no-such-rev", path: "run.sh", wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok, err := g.EntryAt(ctx, clone, tc.rev, tc.path)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if err == nil && (ok != tc.ok || got != tc.want) {
+				t.Errorf("got (%+v, %v), want (%+v, %v)", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}

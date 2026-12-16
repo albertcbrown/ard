@@ -1,0 +1,138 @@
+ard agent log
+issue:   #1162
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01M9Y213EXMSV0ZX0152RZ5D3E
+started: 2026-12-15 15:53:57 -08:00 PST
+
+[15:54:03] ● Bash(cat .ard/1162/plan.md; cat .ard-input/1162/issue.md | head -50)
+             ⎿  # Plan for #1162
+
+                ## Implementation
+
+                ### Steps
+                1. `internal/executor/workspace/remove_test.go` (existing, `//go:build unix`; has `mustMkdir`, `roTree`): add `TestChmodReadOnly`. Build a temp tree with a regular file (0644), an executable (0755), a subdirectory with a file and a symlink to a file outside the tree. Call `ChmodReadOnly(root)`, then assert no `0o222` bits remain on the root, files and dirs (exec bit kept), the symlink target outside the tree is unchanged, and `ChmodReadOnly` on a missing root returns an error. Register `t.Cleanup(func(){ _ = RemoveAllWritable(root) })` so `t.TempDir` cleanup works. Reason: the function is named by no test.
+                2. `internal/executor/workspace/populate_test.go` (existing, package `workspace`): add `TestMakeHome` with subtests: (a) success: `MakeHome(t.TempDir())` returns `filepath.Join(home, ConfigDirName)`, and both `home/tmp` and the config dir are directories with perm 0o700 (set `syscall.Umask`-free check; 0700 survives any normal umask); (b) config dir already exists: pre-create `home/.claude`, expect an error containing "create config dir"; (c) `home` is a regular file: expect an error containing "create home". Reason: covers all 8 statements.
+                3. `internal/executor/workspace/sidecar_test.go` (existing, package `workspace`): add `TestDefaultSidecarURL`: `defaultSidecarURL("owner/repo")` equals `https://github.com/owner/repo.git`. Also add `TestNewDefaultsSidecarURL`: `New(Options{Root: t.TempDir(), Git: nopGit{}})` (nopGit is in remove_test.go; check its build tag matches, otherwise use `recGit`), then assert `w.sidecarURL("o/r")` is the same URL. This runs the function via the real default path.
+                4. Run `go test ./internal/executor/workspace/ -cover`, then `make lint test`. No production code changes.
+
+                ### Network inputs
+                None.
+
+                ### Test plan
+                - `TestChmodReadOnly` (remove_test.go): tree with file/exec/subdir/symlink; expect write bits cleared, exec bits kept, symlink target untouched; missing root gives an error.
+                - `TestMakeHome` (populate_test.go): success, existing config dir, home is a file.
+                - `TestDefaultSidecarURL` and `TestNewDefaultsSidecarURL` (sidecar_test.go): expected URL `https://github.com/owner/repo.git`.
+                - Command: `go test ./internal/executor/workspace/`, then `make lint test`. Tests are table-driven where natural and use no network. Running as root would bypass permission checks only for writes, not for mode assertions, so mode assertions are safe.
+
+                ### Risk
+                … +54 lines
+
+[15:54:05] ● Bash(cd internal/executor/workspace; cat fs.go; sed -n 60,110p populate.go; head -40 remove_test.go; head -25 populate_test.go sidecar_test.go; grep -n "defaultSidecarURL\|func (w \*.*) sidecarURL" -r . | head; grep -n "type nopGit\|type recGit" *.go)
+             ⎿  package workspace
+
+                import (
+                	"io/fs"
+                	"os"
+                	"path/filepath"
+                )
+
+                // ChmodReadOnly removes write permission recursively (host mode ReadOnly).
+                func ChmodReadOnly(root string) error {
+                	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+                		if err != nil || d.Type()&fs.ModeSymlink != 0 {
+                			return err
+                		}
+                		st, err := d.Info()
+                		if err != nil {
+                			return err
+                		}
+                		return os.Chmod(p, st.Mode().Perm()&^0o222)
+                	})
+                … +182 lines
+
+[15:54:07] ● Bash(cd /work/internal/executor/workspace; sed -n 140,160p remove_test.go; sed -n 60,100p workspace.go; grep -n "SidecarURL" *.go | head; head -3 prepare_test.go populate_test.go)
+             ⎿  	}
+                }
+
+                type nopGit struct{}
+
+                func (nopGit) RevParse(context.Context, string, string) (string, error)   { return "", nil }
+                func (nopGit) WorktreeAdd(context.Context, string, string, string) error  { return nil }
+                func (nopGit) WorktreeRemove(context.Context, string, string, bool) error { return nil }
+                func (nopGit) WorktreePrune(context.Context, string) error                { return nil }
+                // New returns a Workspace with defaults applied.
+                func New(o Options) (*Workspace, error) {
+                	if !filepath.IsAbs(o.Root) {
+                		return nil, fmt.Errorf("root %q is not absolute", o.Root)
+                	}
+                	if o.Git == nil {
+                		return nil, fmt.Errorf("workspace: no git runner")
+                	}
+                	if o.Now == nil {
+                		o.Now = time.Now
+                	}
+                … +39 lines
+
+[15:54:08] ● Populate_test has no build tag but uses syscall; fine.
+
+[15:54:17] ● Bash(cd /work/internal/executor/workspace
+             cat >> remove_test.go <<'EOF'
+
+             func TestChmodReadOnly(t *testing.T) {
+             	outside := filepath.Join(t.TempDir(), "outside.txt")
+             … +113 lines)
+             ⎿  go: downloading github.com/google/go-github/v88 v88.0.0
+                go: downloading golang.org/x/time v0.16.0
+                go: downloading github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-querystring v1.2.0
+                ok  	github.com/albertcbrown/ard/internal/executor/workspace	0.598s	coverage: 55.5% of statements
+                 M internal/executor/workspace/populate_test.go
+                 M internal/executor/workspace/remove_test.go
+                 M internal/executor/workspace/sidecar_test.go
+                ?? .ard-input/
+
+[15:54:25] ● Bash(make lint test 2>&1 | tail -15)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/scanner	13.894s
+                ok  	github.com/albertcbrown/ard/internal/scanner/stale	0.915s
+                ok  	github.com/albertcbrown/ard/internal/servecmd	78.761s
+                ok  	github.com/albertcbrown/ard/internal/setupcmd	5.410s
+                ok  	github.com/albertcbrown/ard/internal/snapshot	1.670s
+                ok  	github.com/albertcbrown/ard/internal/state	3.026s
+                ok  	github.com/albertcbrown/ard/internal/state/scannerdb	1.509s
+                ok  	github.com/albertcbrown/ard/internal/state/sqlitex	0.557s
+                ok  	github.com/albertcbrown/ard/internal/tarball	0.980s
+                ok  	github.com/albertcbrown/ard/internal/timefmt	1.457s
+                ok  	github.com/albertcbrown/ard/internal/triage	4.006s
+                ok  	github.com/albertcbrown/ard/internal/ui	3.685s
+                ok  	github.com/albertcbrown/ard/internal/versioncheck	32.368s
+                ok  	github.com/albertcbrown/ard/internal/worker	65.414s
+                ok  	github.com/albertcbrown/ard/internal/wtlock	1.487s
+
+[15:58:47] ● Bash(cat > .ard/1162/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +14 lines)
+             ⎿  (Bash completed with no output)
+
+[15:58:50] ● I added tests for all three findings in the workspace package and made no production code changes. `go test ./internal/executor/workspace/ -cover` and `make lint test` both pass.
+
+             - **`ChmodReadOnly`:** `TestChmodReadOnly` builds a small tree and checks that write bits are cleared and the exec bit is kept. It also checks that a symlink's target outside the tree is untouched and that a missing root returns an error.
+             - **`MakeHome`:** `TestMakeHome` covers the success case, an existing config dir, and a home path that is a regular file.
+             - **`defaultSidecarURL`:** `TestDefaultSidecarURL` checks the URL directly. `TestNewDefaultsSidecarURL` checks that `New` falls back to it.
+
+             The tests are in `remove_test.go`, `populate_test.go` and `sidecar_test.go`. The report is at `.ard/1162/worker-engineer.md`.
+
+[15:58:50] ✻ Done: success · 7 turns · 4m48s
+             tokens: 14 in · 3136 out · 125309 cache · $0.09
+             I added tests for all three findings in the workspace package and made no production code changes. `go test ./internal/executor/workspace/ -cover` and `make lint test` both pass.
+
+             - **`ChmodReadOnly`:** `TestChmodReadOnly` builds a small tree and checks that write bits are cleared and the exec bit is kept. It also checks that a symlink's target outside the tree is untouched and that a missing root returns an error.
+             - **`MakeHome`:** `TestMakeHome` covers the success case, an existing config dir, and a home path that is a regular file.
+             - **`defaultSidecarURL`:** `TestDefaultSidecarURL` checks the URL directly. `TestNewDefaultsSidecarURL` checks that `New` falls back to it.
+
+             The tests are in `remove_test.go`, `populate_test.go` and `sidecar_test.go`. The report is at `.ard/1162/worker-engineer.md`.
