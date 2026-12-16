@@ -69,7 +69,7 @@ func TestLifecycle(t *testing.T) {
 	e.fake.SetLogs(ns, jobpod.PodName(h.JobID), "agent", []string{"line one", "line two"})
 	e.serve(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+e.key(h) || r.URL.Path != jobpod.ResultPath {
-			http.Error(w, "no", 401)
+			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}
 		_, _ = w.Write(okResult(t))
