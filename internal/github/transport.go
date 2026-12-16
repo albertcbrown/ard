@@ -230,7 +230,7 @@ func (t *retryTransport) roundTrip(req *http.Request) (*http.Response, error) {
 	idempotent := req.Method == http.MethodGet || req.Method == http.MethodHead
 	rewindable := req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
 	secondaryWaits := 0
-	var serverBackoff time.Duration = time.Second
+	serverBackoff := time.Second
 
 	for attempt := 1; ; attempt++ {
 		r := req
