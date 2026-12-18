@@ -576,6 +576,8 @@ func idleTail(i snapshot.Idle) string {
 // output is stable.
 func countdown(t snapshot.TickView, running, paused bool, now time.Time) string {
 	switch {
+	case running && t.Overrun > 0:
+		return "overrun " + t.Overrun.String()
 	case running:
 		return "running"
 	case paused:

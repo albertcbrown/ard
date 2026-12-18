@@ -81,7 +81,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	wantIntervals := Intervals{
 		Scanners:  Duration(4 * time.Hour),
-		Triage:    Duration(15 * time.Minute),
+		Triage:    Duration(1 * time.Minute),
 		Workers:   Duration(5 * time.Minute),
 		Reviewers: Duration(5 * time.Minute),
 		Merger:    Duration(5 * time.Minute),

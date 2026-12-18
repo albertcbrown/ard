@@ -192,9 +192,10 @@ type TickView struct {
 	Count      int
 	Start, End time.Time
 	Err        string
-	NextAt     time.Time // timer deadline; zero while a tick runs
-	Backoff    bool      // the wait is an error backoff
-	Active     bool      // a tick is running
+	NextAt     time.Time     // timer deadline; zero while a tick runs
+	Backoff    bool          // the wait is an error backoff
+	Active     bool          // a tick is running
+	Overrun    time.Duration // the running tick passed its deadline plus grace; zero otherwise
 }
 
 // ScannerView is one scanner role's schedule. LastRun and NextDue are zero
@@ -487,7 +488,7 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	if t.s.Control != nil {
 		snap.Pause = pauseViews(t.s.Control.PauseStates())
 		for _, k := range t.s.Control.Ticks() {
-			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err, NextAt: k.NextAt, Backoff: k.Backoff, Active: k.Active})
+			snap.Ticks = append(snap.Ticks, TickView{Loop: k.Loop, Count: k.Count, Start: k.Start, End: k.End, Err: k.Err, NextAt: k.NextAt, Backoff: k.Backoff, Active: k.Active, Overrun: k.Overrun})
 		}
 	}
 	if cfg != nil {

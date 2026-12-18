@@ -278,6 +278,8 @@ func dashBar(frac float64, w int, full, empty string) string {
 
 func tickText(t snapshot.TickView, paused bool, now time.Time) string {
 	switch {
+	case t.Active && t.Overrun > 0:
+		return yellowStyle.Render("overrun")
 	case t.Active:
 		return "running"
 	case paused:
