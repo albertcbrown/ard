@@ -269,7 +269,6 @@ type jobSpec struct {
 
 func noHandle(s *jobSpec)                  { s.handle = false }
 func withStatus(st executor.Status) jobOpt { return func(s *jobSpec) { s.status = st } }
-func asRole(stage, role string) jobOpt     { return func(s *jobSpec) { s.stage, s.role = stage, role } }
 func withDeadline(d time.Duration) jobOpt  { return func(s *jobSpec) { s.deadline = d } }
 
 // startJob claims a worker job on a fresh issue, starts its attempt and stores
