@@ -14,7 +14,6 @@ import (
 
 // recGit is a fake worktree runner: WorktreeAdd makes the directory.
 type recGit struct {
-	nopGit
 	pruned, removed int
 }
 
