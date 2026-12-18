@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "job": "01M9Y7QMQF05VD0J10M35BDKQQ",
+  "issue": 1221,
+  "pr": 1225,
+  "stage": "review",
+  "role": "eng-review",
+  "attempt": 1,
+  "outcome": "retry",
+  "cause": "controller_restart",
+  "models": [],
+  "tokens": null,
+  "cost_usd": null,
+  "steps": 0,
+  "started_at": "2026-12-16T01:33:39Z",
+  "ended_at": "2026-12-16T01:34:04Z"
+}
