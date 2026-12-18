@@ -3,8 +3,8 @@
 ## Implementation
 
 ### Steps
-1. `internal/config/render.go` line 185: replace `sidecarYAML{Repo: sc.Repo, Ref: sc.Ref}` with `sidecarYAML(sc)`. Fixes staticcheck S1016. Conversion is legal because the field names and types match (struct tags are ignored in conversions).
-2. `internal/config/render.go` line 188: replace `&sidecarYAML{Repo: r.RolesRepo.Repo, Ref: r.RolesRepo.Ref}` with `y := sidecarYAML(*r.RolesRepo); out.RolesRepo = &y`, for consistency (same pattern; S1016 may flag it too).
+1. `internal/config/render.go` line 187: replace `sidecarYAML{Repo: sc.Repo, Ref: sc.Ref}` with `sidecarYAML(sc)`. Fixes staticcheck S1016. Conversion is legal because the field names and types match (struct tags are ignored in conversions).
+2. `internal/config/render.go` line 190: replace `&sidecarYAML{Repo: r.RolesRepo.Repo, Ref: r.RolesRepo.Ref}` with `y := sidecarYAML(*r.RolesRepo); out.RolesRepo = &y`, for consistency (same pattern; S1016 may flag it too).
 3. Add a short comment above `type sidecarYAML` (line 95) saying its fields must stay identical to `Sidecar` in `internal/config/types.go`, because render.go converts between them. If the sets diverge, the compiler fails, which is the intended guard.
 
 ### Network inputs
