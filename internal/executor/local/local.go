@@ -244,6 +244,16 @@ func (l *Local) Logs(ctx context.Context, h executor.Handle, o executor.LogsOpti
 	return io.NopCloser(bytesReader(b)), nil
 }
 
+// WorkEntries lists the entries of the shared work directories.
+func (l *Local) WorkEntries(ctx context.Context) ([]executor.WorkEntry, error) {
+	return l.ws.WorkEntries(ctx)
+}
+
+// RemoveWorkEntry removes one entry returned by WorkEntries.
+func (l *Local) RemoveWorkEntry(ctx context.Context, e executor.WorkEntry) error {
+	return l.ws.RemoveWorkEntry(ctx, e)
+}
+
 // Prune deletes host log files older than olderThan, then empty dirs.
 func (l *Local) Prune(ctx context.Context, olderThan time.Duration) error {
 	return l.ws.Prune(ctx, olderThan)

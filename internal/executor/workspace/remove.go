@@ -37,7 +37,7 @@ func (w *Workspace) Remove(ctx context.Context, h executor.Handle) error {
 	if err := RemoveAllWritable(h.Home); err != nil {
 		errs = append(errs, err)
 	}
-	if !foreign {
+	if !foreign && h.RepoDir != "" {
 		if err := w.git.WorktreePrune(context.WithoutCancel(ctx), h.RepoDir); err != nil {
 			errs = append(errs, err)
 		}

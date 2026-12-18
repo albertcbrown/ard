@@ -57,18 +57,23 @@ func (r *Reaper) retainOne(ctx context.Context, sj state.Job) error {
 		}
 	}
 	h, ok := decodeHandle(sj.Handle)
-	if ok {
-		if err := r.d.Executor.Cleanup(ctx, h, executor.CleanupOptions{KeepWorktree: false}); err != nil {
-			return fmt.Errorf("reap job %s: cleanup: %w", sj.ID, err)
-		}
-		if sj.Status == state.StatusFailed {
-			for _, p := range []string{h.LogPath, h.StdoutPath, h.LogPath + ".unredacted", h.StdoutPath + ".unredacted"} {
-				if p == "" || p == ".unredacted" {
-					continue
-				}
-				if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-					return fmt.Errorf("reap job %s: remove %s: %w", sj.ID, p, err)
-				}
+	if !ok {
+		// No usable handle (a job killed before SetHandle, or a damaged one):
+		// the executor still removes what the job id names.
+		h = executor.Handle{JobID: sj.ID}
+	}
+	if err := r.d.Executor.Cleanup(ctx, h, executor.CleanupOptions{WithSteps: true}); err != nil {
+		// cleaned_at stays NULL, so the next tick retries.
+		r.log().Error("executor.cleanup_failed", "job", sj.ID, "worktree", h.Worktree, "home", h.Home, "error", err)
+		return fmt.Errorf("reap job %s: cleanup: %w", sj.ID, err)
+	}
+	if ok && sj.Status == state.StatusFailed {
+		for _, p := range []string{h.LogPath, h.StdoutPath, h.LogPath + ".unredacted", h.StdoutPath + ".unredacted"} {
+			if p == "" || p == ".unredacted" {
+				continue
+			}
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("reap job %s: remove %s: %w", sj.ID, p, err)
 			}
 		}
 	}

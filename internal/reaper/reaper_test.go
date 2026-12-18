@@ -698,8 +698,32 @@ func TestRetentionNoHandle(t *testing.T) {
 	}
 	h.clk.add(time.Hour)
 	h.mustTick()
-	if h.job(sj.ID).CleanedAt.IsZero() || len(h.ex.cleanups) != 0 {
-		t.Error("a job with no handle only gets marked cleaned")
+	if h.job(sj.ID).CleanedAt.IsZero() {
+		t.Error("job with no handle not marked cleaned")
+	}
+	if c := h.ex.cleanupsOf(sj.ID); len(c) != 1 || c[0].Keep {
+		t.Errorf("a job with no handle is still cleaned up by id: %+v", c)
+	}
+}
+
+func TestRetentionCleanupFailureRetries(t *testing.T) {
+	h := newHarness(t)
+	sj, _ := h.startJob(105)
+	if err := h.store.Complete(context.Background(), sj.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.clk.add(24 * time.Hour)
+	h.ex.err = errBoom
+	if err := h.tick(); err == nil {
+		t.Fatal("tick hid the cleanup failure")
+	}
+	if !h.job(sj.ID).CleanedAt.IsZero() {
+		t.Fatal("marked cleaned although removal failed")
+	}
+	h.ex.err = nil
+	h.mustTick()
+	if h.job(sj.ID).CleanedAt.IsZero() {
+		t.Error("not retried and marked cleaned on the next tick")
 	}
 }
 
