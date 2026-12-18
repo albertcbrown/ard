@@ -831,3 +831,23 @@ func TestPrepareRequireContainerWithImage(t *testing.T) {
 		t.Errorf("kind = %q, want docker", h.Kind)
 	}
 }
+
+func TestCleanupRemovesStepEntriesWithoutHandlePaths(t *testing.T) {
+	f := newFixture(t)
+	const id = "01M83ZSXRK7C28932RRA96PGNE"
+	dir := filepath.Join(f.root, "work", "o", "r")
+	names := []string{id, id + ".home", id + "t1", id + "t1.home", id + "f2.home"}
+	for _, n := range names {
+		mustOK(t, os.MkdirAll(filepath.Join(dir, n, "mod"), 0o755))
+		mustOK(t, os.Chmod(filepath.Join(dir, n, "mod"), 0o555))
+	}
+	// A handle restored with no Worktree or Home still cleans by id.
+	if err := f.l.Cleanup(context.Background(), executor.Handle{JobID: id, Kind: "host"}, executor.CleanupOptions{WithSteps: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
+			t.Errorf("%s remains", n)
+		}
+	}
+}

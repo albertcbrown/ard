@@ -303,6 +303,12 @@ func (l *Local) Cleanup(ctx context.Context, h executor.Handle, o executor.Clean
 		if err := l.ws.Remove(ctx, h); err != nil {
 			errs = append(errs, err)
 		}
+		// Step jobs (<id>t<n>, <id>f<n>) and their homes go with the job.
+		if o.WithSteps {
+			if err := l.ws.RemoveJobEntries(ctx, h.JobID); err != nil {
+				errs = append(errs, err)
+			}
+		}
 	}
 	if tr := l.track(h.JobID); tr != nil {
 		select {

@@ -26,6 +26,8 @@ const (
 	keepFor      = 24 * time.Hour
 	// retentionBatch bounds the jobs cleaned in one tick.
 	retentionBatch = 50
+	// sweepEvery is in ticks; the sweep also runs on the first tick.
+	sweepEvery = 10
 )
 
 // Store is the part of state.Store the Reaper uses.
@@ -250,6 +252,9 @@ func (r *Reaper) Tick(ctx context.Context, env controller.Env) error {
 	errs = append(errs, r.resumeOpen(ctx)...)
 	errs = append(errs, r.reapRunning(ctx, env.Cfg)...)
 	errs = append(errs, r.retain(ctx)...)
+	if r.ticks == 1 || r.ticks%sweepEvery == 0 {
+		errs = append(errs, r.sweepOrphans(ctx)...)
+	}
 	if r.ticks%pruneEvery == 0 {
 		if err := r.d.Executor.Prune(ctx, LogRetention); err != nil {
 			errs = append(errs, fmt.Errorf("reaper: prune host logs: %w", err))

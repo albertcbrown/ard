@@ -4,26 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
+	"github.com/albertcbrown/ard/internal/executor/workspace"
 )
 
-const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz"
-
-// isULID reports whether s is a 26-character Crockford base32 job ID.
-func isULID(s string) bool {
-	if len(s) != 26 {
-		return false
-	}
-	for _, r := range s {
-		if !strings.ContainsRune(crockford, r) {
-			return false
-		}
-	}
-	return true
-}
+func isULID(s string) bool { return workspace.IsULID(s) }
 
 // isJobEntry reports whether name is something the executor itself puts in
 // the shared work directory: <ulid>, <ulid>.home, <ulid>t<n>, <ulid>f<n> or
@@ -41,32 +28,10 @@ func isJobEntry(name string) bool {
 	return jobSuffix(name[26:])
 }
 
-// jobSuffix reports whether rest is ".home", t<n> / f<n>, or t<n>.home /
-// f<n>.home: a worker's test and fix steps run as jobs <id>t<n> and <id>f<n>,
-// each with its own home directory.
-func jobSuffix(rest string) bool {
-	if rest == ".home" {
-		return true
-	}
-	rest = strings.TrimSuffix(rest, ".home")
-	if len(rest) > 1 && (rest[0] == 't' || rest[0] == 'f') {
-		for _, r := range rest[1:] {
-			if r < '0' || r > '9' {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
+func jobSuffix(rest string) bool { return workspace.JobSuffix(rest) }
 
-// ownEntry reports whether name belongs to job id (covers non-ULID test IDs).
-func ownEntry(name, id string) bool {
-	if id == "" || !strings.HasPrefix(name, id) {
-		return false
-	}
-	return name == id || jobSuffix(name[len(id):])
-}
+// ownEntry reports whether name belongs to job id.
+func ownEntry(name, id string) bool { return workspace.OwnEntry(name, id) }
 
 // strayNames lists the entries of dir that no job owns.
 func strayNames(dir, jobID string) map[string]struct{} {

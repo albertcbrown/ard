@@ -153,6 +153,12 @@ type Handle struct {
 	Scrubbed []string
 }
 
+// WorkEntry is one entry of an executor's shared work directory.
+type WorkEntry struct {
+	Name, Path string
+	ModTime    time.Time
+}
+
 // State is the lifecycle state of a job.
 type State string
 
@@ -218,7 +224,13 @@ type LogsOptions struct {
 }
 
 // CleanupOptions tunes Cleanup.
-type CleanupOptions struct{ KeepWorktree bool }
+type CleanupOptions struct {
+	KeepWorktree bool
+	// WithSteps also removes the job's step entries (<id>t<n>, <id>f<n> and
+	// their homes), found by name. Only retention sets it: a worker's own
+	// mid-run cleanups must not touch steps that are still in use.
+	WithSteps bool
+}
 
 // WaitFor polls Status until the state is terminal or ctx ends.
 func WaitFor(ctx context.Context, ex Executor, h Handle, every time.Duration) (Status, error) {
