@@ -983,3 +983,58 @@ func TestVerLe(t *testing.T) {
 		})
 	}
 }
+
+func TestScanExcludesArdAndNestedCheckouts(t *testing.T) {
+	e := setup(t)
+	e.bothToolsRepo(t)
+	for _, p := range []string{".ard/x/go.mod", ".worktrees/w/go.mod", ".claude/worktrees/w/go.mod", "sub/go.mod", "dirsub/go.mod", "my sub/go.mod"} {
+		e.write(t, p, "module example.com/other\n")
+	}
+	e.write(t, "sub/.git", "gitdir: /elsewhere\n")
+	e.write(t, "dirsub/.git/HEAD", "ref: refs/heads/main\n")
+	e.write(t, "my sub/.git", "gitdir: /elsewhere\n")
+	e.write(t, "sub/inner/.git", "gitdir: /elsewhere\n")
+	_, stderr, code := e.run(t, "OSV_FIXTURE="+filepath.Join(mustAbs(t, "testdata/cve/both_tools"), "osv.json"))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	c := e.calls(t)
+	if n := strings.Count(c, "govulncheck "); n != 1 {
+		t.Fatalf("want exactly one govulncheck call, got %d:\n%s", n, c)
+	}
+	for _, d := range []string{".ard", ".worktrees", ".claude/worktrees", "sub", "dirsub", "my sub"} {
+		if !strings.Contains(c, "--x-exclude "+d+" ") && !strings.Contains(c, "--x-exclude "+d+"\n") {
+			t.Errorf("osv-scanner call lacks --x-exclude %q:\n%s", d, c)
+		}
+	}
+	for _, l := range []string{
+		"cve: skipping .ard (.ard)",
+		"cve: skipping .worktrees (worktrees)",
+		"cve: skipping .claude/worktrees (worktrees)",
+		"cve: skipping sub (nested checkout)",
+		"cve: skipping dirsub (nested checkout)",
+		"cve: skipping my sub (nested checkout)",
+	} {
+		if !strings.Contains(stderr, l+"\n") {
+			t.Errorf("stderr lacks %q:\n%s", l, stderr)
+		}
+	}
+	if strings.Contains(stderr, "sub/inner") || strings.Contains(stderr, "skipping .git") {
+		t.Errorf("unexpected skip line:\n%s", stderr)
+	}
+}
+
+func TestScanExclusionsPlainRepo(t *testing.T) {
+	e := setup(t)
+	e.bothToolsRepo(t)
+	_, stderr, code := e.run(t, "OSV_FIXTURE="+filepath.Join(mustAbs(t, "testdata/cve/both_tools"), "osv.json"))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := strings.Count(stderr, "cve: skipping "); n != 3 {
+		t.Fatalf("want 3 skip lines, got %d:\n%s", n, stderr)
+	}
+	if !strings.Contains(e.calls(t), "--x-exclude .ard") {
+		t.Fatalf("osv-scanner not given exclusions:\n%s", e.calls(t))
+	}
+}

@@ -108,9 +108,37 @@ case $today in
   *) die "LTS_TODAY must be YYYY-MM-DD" ;;
 esac
 
+# Excluded directories: ard's own state, worktree homes (always, by name) and
+# any other nested git checkout (a directory below the root holding a .git file
+# or directory), found at run time. excl.txt has one "<dir>" per line, no "./".
+# Same block as the cve scanner.
+tab=$(printf '\t')
+{
+  printf '.ard\t.ard\n.worktrees\tworktrees\n.claude/worktrees\tworktrees\n'
+  find . \( -path ./.git -o -path ./.ard -o -path ./.worktrees -o -path ./.claude/worktrees \
+    -o -name vendor -o -name node_modules -o -name testdata \) -prune \
+    -o -name .git -print -prune > "$tmp/nested.raw" || die "find failed"
+  LC_ALL=C sort "$tmp/nested.raw" | while IFS= read -r g; do
+    d=${g#./}; printf '%s\tnested checkout\n' "$(dirname -- "$d")"
+  done
+} > "$tmp/excl.raw" || die "find failed"
+LC_ALL=C sort -u "$tmp/excl.raw" > "$tmp/excl.sorted"
+: > "$tmp/excl.txt"
+prev=
+while IFS=$tab read -r d why; do
+  case $d in "$prev"/*) continue ;; esac # inside an already excluded directory
+  prev=$d
+  printf '%s\n' "$d" >> "$tmp/excl.txt"
+  echo "lts: skipping $d ($why)" >&2
+done < "$tmp/excl.sorted"
+
+# Prune expression for find: -path "./<dir>" -prune -o per excluded directory.
+set --
+while IFS= read -r d; do set -- "$@" -path "./$d" -prune -o; done < "$tmp/excl.txt"
+
 # 1. Manifests. Symlinks are not followed.
 find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
-  -o -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
+  -o "$@" -type f \( -name go.mod -o -name package.json -o -name 'Dockerfile' -o -name 'Dockerfile.*' \
   -o -name '*.Dockerfile' -o -name Containerfile -o -name Chart.yaml \
   -o -name Gemfile -o -name Gemfile.lock \
   -o -name 'requirements*.txt' -o -name pyproject.toml -o -name Pipfile \

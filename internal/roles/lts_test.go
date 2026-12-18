@@ -456,6 +456,25 @@ func TestLtsScanHermetic(t *testing.T) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
+	t.Run("excluded dirs", func(t *testing.T) {
+		old := "FROM python:2.7\n"
+		out, se, code := newLtsEnv(t, false).run(t, map[string]string{
+			".ard/x/Dockerfile":              old,
+			".worktrees/w/Dockerfile":        old,
+			".claude/worktrees/w/Dockerfile": old,
+			"sub/Dockerfile":                 old,
+			"sub/.git":                       "gitdir: /elsewhere\n",
+		})
+		if code != 0 || out != "" {
+			t.Errorf("code %d out %q", code, out)
+		}
+		for _, l := range []string{"lts: skipping .ard (.ard)", "lts: skipping .worktrees (worktrees)",
+			"lts: skipping .claude/worktrees (worktrees)", "lts: skipping sub (nested checkout)"} {
+			if !strings.Contains(se, l+"\n") {
+				t.Errorf("stderr lacks %q:\n%s", l, se)
+			}
+		}
+	})
 	t.Run("helm values", func(t *testing.T) {
 		out, _, code := newLtsEnv(t, true).run(t, map[string]string{
 			"chart/Chart.yaml":  "name: c\nversion: 1.0.0\n",

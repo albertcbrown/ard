@@ -316,3 +316,28 @@ func TestLintScanIsPosixSh(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+func TestLintScanSkipsExcludedDirs(t *testing.T) {
+	files := map[string]string{}
+	for _, d := range []string{".ard/x", ".worktrees/w", ".claude/worktrees/w", "sub"} {
+		files[d+"/go.mod"] = "module y\n\ngo 1.21\n"
+		files[d+"/n.go"] = "package y\n\nfunc f() {\n\tg() " + nolintMark + ":errcheck\n}\n"
+	}
+	files["sub/.git"] = "gitdir: /elsewhere\n"
+	r := runLintScan(t, lintScanOpts{baseline: strp(""), modules: []string{"."}, files: files})
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s", r.code, r.stderr)
+	}
+	if len(r.calls) != 1 || !strings.Contains(r.calls[0], "cwd="+r.repo+" ") {
+		t.Errorf("want only the root module linted, calls %q", r.calls)
+	}
+	if r.stdout != "" {
+		t.Errorf("nolint in excluded dirs reported:\n%s", r.stdout)
+	}
+	for _, l := range []string{"lint: skipping .ard (.ard)", "lint: skipping .worktrees (worktrees)",
+		"lint: skipping .claude/worktrees (worktrees)", "lint: skipping sub (nested checkout)"} {
+		if !strings.Contains(r.stderr, l+"\n") {
+			t.Errorf("stderr lacks %q:\n%s", l, r.stderr)
+		}
+	}
+}
