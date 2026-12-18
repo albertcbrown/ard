@@ -3,7 +3,7 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds three small unit tests in the existing mirror test files, covering Mirror.Drop, Staleness.LastPoll and StaleAfter by name. No production code changes. Size S, risk low.
+Refreshed the plan against main: three small unit tests in the existing mirror test files cover Mirror.Drop, Staleness.LastPoll and StaleAfter by name, with no production code changes. Size S, risk low.
 
 ## Open issues
-- Another open issue plans edits to internal/mirror/mirror.go. If it lands first and changes Drop, the new test may need a small edit.
+None. The earlier blocker on the other mirror issue has closed, and the code the tests target is unchanged on main.
