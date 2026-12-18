@@ -28,7 +28,7 @@ const (
 	minHeadTimeout     = Duration(5 * time.Minute)
 
 	defaultIntervalScanners  = Duration(4 * time.Hour)
-	defaultIntervalTriage    = Duration(15 * time.Minute)
+	defaultIntervalTriage    = Duration(1 * time.Minute)
 	defaultIntervalWorkers   = Duration(5 * time.Minute)
 	defaultIntervalReviewers = Duration(5 * time.Minute)
 	defaultIntervalMerger    = Duration(5 * time.Minute)
@@ -75,7 +75,7 @@ func newResolved(repoRoot string) *Resolved {
 		BudgetUSDPerDay: defaultBudgetUSDPerDay,
 		MaxBudgetUSD:    defaultMaxBudgetUSD,
 		GlobalMaxOpen:   defaultGlobalMaxOpen,
-		Merge:           Merge{QueueDepth: defaultQueueDepth, HeadTimeout: defaultHeadTimeout},
+		Merge:           Merge{QueueDepth: defaultQueueDepth, HeadTimeout: defaultHeadTimeout, Update: MergeUpdateOnConflict},
 		Intervals: Intervals{
 			Scanners:  defaultIntervalScanners,
 			Triage:    defaultIntervalTriage,
@@ -236,6 +236,14 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 	}
 	if res.Merge.HeadTimeout < minHeadTimeout {
 		errs = append(errs, &Error{File: cfgPath, Key: "merge.head_timeout", Msg: fmt.Sprintf("must be at least 5m, got %s", res.Merge.HeadTimeout)})
+	}
+	if raw.mergeUpdate != nil {
+		switch *raw.mergeUpdate {
+		case MergeUpdateOnConflict, MergeUpdateAlways:
+			res.Merge.Update = *raw.mergeUpdate
+		default:
+			errs = append(errs, &Error{File: cfgPath, Key: "merge.update", Msg: fmt.Sprintf("must be %s or %s, got %q", MergeUpdateOnConflict, MergeUpdateAlways, *raw.mergeUpdate)})
+		}
 	}
 
 	if raw.stale.inactiveFor != nil {

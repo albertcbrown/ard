@@ -9,7 +9,7 @@ global_max_open: 30
 paused: false
 intervals:
   scanners: 6h
-  triage: 15m
+  triage: 1m
   workers: 5m
   reviewers: 5m
   merger: 5m
@@ -34,6 +34,7 @@ protected_paths:
   - infra/
 queue_depth: 1
 head_timeout: 30m
+merge_update: on_conflict
 stale:
   inactive_for: 30d
   suppress_for: 90d

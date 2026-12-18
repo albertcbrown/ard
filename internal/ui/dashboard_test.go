@@ -260,6 +260,9 @@ func TestTickText(t *testing.T) {
 		t.Errorf("paused: %q", got)
 	}
 	tv.Active = true
+	if got := tickText(snapshot.TickView{Active: true, Overrun: time.Minute}, false, t0); !strings.Contains(got, "overrun") {
+		t.Errorf("overrun: %q", got)
+	}
 	if got := tickText(tv, false, t0); got != "running" {
 		t.Errorf("running: %q", got)
 	}

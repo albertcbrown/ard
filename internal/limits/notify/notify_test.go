@@ -16,6 +16,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/state"
+	"github.com/albertcbrown/ard/internal/timefmt"
 )
 
 type fakeGate struct {
@@ -336,5 +337,85 @@ func TestReasonChangeInsideEpisodeIsEscalation(t *testing.T) {
 	tick(t, l)
 	if len(e.th.cs) != 1 || !strings.Contains(e.log.String(), "limits.escalated") {
 		t.Fatalf("comments = %q log = %s", e.th.cs, e.log.String())
+	}
+}
+
+func TestRenderPause(t *testing.T) {
+	reset := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		sum     limits.Summary
+		want    []string
+		notWant []string
+	}{
+		{
+			name: "five_hour_with_reset",
+			sum:  limits.Summary{Window: limits.WindowFiveHour, Percent: 91.4, ResetsAt: reset},
+			want: []string{
+				"usage limit pause",
+				"five-hour window at 91%",
+				"The window resets at " + timefmt.Current().DateTime(reset),
+				".ard/config.yaml",
+			},
+		},
+		{
+			name:    "unknown_reset",
+			sum:     limits.Summary{Window: limits.WindowFiveHour, Percent: 50},
+			notWant: []string{"resets at"},
+		},
+		{
+			name:    "hostile_window",
+			sum:     limits.Summary{Window: "x@evil", Percent: 10},
+			want:    []string{"(? window at"},
+			notWant: []string{"@"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := RenderPause(tt.sum)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in %q", w, got)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(got, w) {
+					t.Errorf("unexpected %q in %q", w, got)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderResume(t *testing.T) {
+	tests := []struct {
+		name   string
+		window string
+		want   []string
+	}{
+		{"seven_day", limits.WindowSevenDay, []string{"pause over", "seven-day window", "New jobs start"}},
+		{"hostile_window", "A B", []string{"? window"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := RenderResume(noticeData{Window: tt.window})
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in %q", w, got)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderNoSignal(t *testing.T) {
+	got := RenderNoSignal(5)
+	for _, w := range []string{"no usage signal", "last 5 subscription agent steps", "posted once"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in %q", w, got)
+		}
+	}
+	if strings.Contains(got, "@") {
+		t.Errorf("unexpected @ in %q", got)
 	}
 }

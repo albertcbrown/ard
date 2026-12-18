@@ -1051,3 +1051,77 @@ func TestMergesByPriorityThenNumber(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeUpdateOnConflict: under merge.update: on_conflict a behind PR is
+// not updated while its checks are green (it merges as it is) or pending; it
+// is updated, not sent to a human, when they are red; and a red PR that is
+// up to date still needs a human.
+func TestMergeUpdateOnConflict(t *testing.T) {
+	ci := github.RequiredCheck{Context: "ci"}
+	ok := github.CheckRun{ID: 2, Name: "ci", Status: "completed", Conclusion: "success", CompletedAt: t0}
+	bad := github.CheckRun{ID: 2, Name: "ci", Status: "completed", Conclusion: "failure", CompletedAt: t0}
+	running := github.CheckRun{ID: 2, Name: "ci", Status: "in_progress"}
+	cases := []struct {
+		name        string
+		behind      bool
+		run         github.CheckRun
+		wantMerge   bool
+		wantUpdate  bool
+		wantHuman   bool
+		wantLogPart string
+	}{
+		{name: "behind and green merges without an update", behind: true, run: ok, wantMerge: true, wantLogPart: "merge.stale_green"},
+		{name: "behind and pending waits without an update", behind: true, run: running},
+		{name: "behind and red is updated, not sent to a human", behind: true, run: bad, wantUpdate: true, wantLogPart: "merge.update_red"},
+		{name: "up to date and red needs a human", run: bad, wantHuman: true},
+		{name: "up to date and green merges", run: ok, wantMerge: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.cfg.Merge.Update = config.MergeUpdateOnConflict
+			h.gh.SetRequiredChecks("main", ci)
+			p := h.newPR()
+			h.gh.SetCheckRuns(p.head, tc.run)
+			if tc.behind {
+				h.commit("main", "main_only.go", "package m\n")
+			}
+			out := h.mustTick() // settle: the first tick may already act
+			h.now = h.now.Add(3 * time.Minute)
+			out += h.mustTick()
+			if h.merged(p.n) != tc.wantMerge {
+				t.Fatalf("merged = %v, want %v\n%s", h.merged(p.n), tc.wantMerge, out)
+			}
+			ups := h.calls("UpdateBranch")
+			if (len(ups) > 0) != tc.wantUpdate {
+				t.Fatalf("UpdateBranch calls = %+v, want update %v\n%s", ups, tc.wantUpdate, out)
+			}
+			if h.has(p.n, labels.NeedsHuman) != tc.wantHuman {
+				t.Fatalf("needs-human = %v, want %v", h.has(p.n, labels.NeedsHuman), tc.wantHuman)
+			}
+			if tc.wantLogPart != "" && !strings.Contains(out, tc.wantLogPart) {
+				t.Errorf("log lacks %s:\n%s", tc.wantLogPart, out)
+			}
+		})
+	}
+}
+
+// TestMergeUpdateAlwaysUpdatesGreenBehind: merge.update: always keeps the
+// update-first rule even when the old head's checks are green.
+func TestMergeUpdateAlwaysUpdatesGreenBehind(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Merge.Update = config.MergeUpdateAlways
+	ci := github.RequiredCheck{Context: "ci"}
+	h.gh.SetRequiredChecks("main", ci)
+	p := h.newPR()
+	h.gh.SetCheckRuns(p.head, github.CheckRun{ID: 2, Name: "ci", Status: "completed", Conclusion: "success", CompletedAt: t0})
+	h.commit("main", "main_only.go", "package m\n")
+	h.settle()
+	h.mustTick()
+	if h.merged(p.n) {
+		t.Fatal("merged while behind under always")
+	}
+	if ups := h.calls("UpdateBranch"); len(ups) != 1 {
+		t.Fatalf("UpdateBranch calls = %+v, want 1", ups)
+	}
+}

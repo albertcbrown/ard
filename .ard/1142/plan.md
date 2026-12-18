@@ -16,7 +16,7 @@ None.
 - No new cases or failure cases: the change doesn't alter behaviour.
 
 ### Risk
-Low. Test-only, with no public interface, migration, security or concurrency change. Not a protected path. Issue #1110 also edits this test file, so a merge conflict is possible, but these lines are unlikely to overlap.
+Low. Test-only, with no public interface, migration, security or concurrency change. Not a protected path. The earlier overlap with #1110 is gone now that it has closed.
 
 ### Size
 S (about 2 changed lines). Files touched: `internal/controller/scheduler_test.go`.

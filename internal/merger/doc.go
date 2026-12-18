@@ -49,8 +49,12 @@
 //     a 405 "not mergeable" from the merge call, are GitHub still computing and
 //     mean retry next tick: never a label.
 //  4. Up to date: the branch is behind when main changed outside
-//     .ard/<digits>/ since the merge base. The merger calls UpdateBranch (for
-//     the first merge.queue_depth PRs of the queue only) and checks again next tick on the new head. Other
+//     .ard/<digits>/ since the merge base. Under merge.update: always the
+//     merger calls UpdateBranch (for the first merge.queue_depth PRs of the
+//     queue only) and checks again next tick on the new head. Under
+//     on_conflict (the default) a behind PR is updated only when its checks
+//     are red (merge.update_red); green checks merge it as it is
+//     (merge.stale_green), and pending checks wait. Other
 //     issues' .ard/ commits on main do not count, or the committer's close-out
 //     pushes would keep every branch behind forever. GitHub's merge API guards
 //     the head SHA, not the base, so a push to main between the merger's fetch

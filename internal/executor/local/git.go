@@ -18,9 +18,6 @@ import (
 // under the shared lock, so one hung git cannot stall every other job.
 const worktreeAdminTimeout = 30 * time.Second
 
-// gitRunner is the git slice the executor needs for worktrees.
-type gitRunner = workspace.Git
-
 type execGit struct{ bin string }
 
 func (g execGit) command(ctx context.Context, repo string, args ...string) *exec.Cmd {

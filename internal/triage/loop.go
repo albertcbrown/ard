@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	defaultInterval = 15 * time.Minute
+	defaultInterval = 1 * time.Minute
 	defaultPoll     = 2 * time.Second
 	stageTriage     = "triage"
 	leadRole        = "lead"

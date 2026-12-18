@@ -1,0 +1,101 @@
+ard agent log
+issue:   #1167
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01M9Y2WFYVGR2VSPSDA6FYS1X2
+started: 2026-12-15 16:08:55 -08:00 PST
+
+[16:09:00] ● Bash(cat .ard/1167/plan.md; cat .ard-input/1167/issue.md | head -50)
+             ⎿  # Plan for #1167
+
+                ## Implementation
+
+                ### Steps
+                1. New file `internal/jobexec/reap_linux_test.go` (new), first line `//go:build linux`, package `jobexec`. No production code changes; `peekChild` in `internal/jobexec/reap_linux.go` stays as is.
+                2. Add `TestPeekChild` in it (no `t.Parallel`, since waitid(P_ALL) sees every child of the test process; the package's tests do not use `t.Parallel` today):
+                   - Case "no exited child": with no live children of the test process the call returns 0. Start a long-lived child (`exec.Command("sleep", "60")`), assert `peekChild() == 0` while it runs, with `t.Cleanup` that kills and `Wait`s it.
+                   - Case "exited child": start `exec.Command("true")` (or `sh -c 'exit 0'`) with `Start`. Poll `peekChild()` up to about 5 s (10 ms sleeps) until it equals `cmd.Process.Pid`. Assert that equality.
+                   - Case "not reaped": call `peekChild()` again and assert the same pid is still returned (WNOWAIT left the zombie). Then `cmd.Wait()` must succeed with no error, which proves the status was not taken, and a following `peekChild()` returns 0.
+                   Run the sub-cases sequentially inside one test so the child sets do not overlap. Take care that the "no exited child" check runs before any exited child exists.
+                3. Optionally cover `reapOrphans` early returns: when `os.Getpid() != 1` it returns immediately (call `reapOrphans(0)` and check an exited child is still peekable, then `Wait` it). Not required for the finding.
+
+                ### Network inputs
+                None.
+
+                ### Test plan
+                - `TestPeekChild/no_exited_child`: live `sleep` child, expect 0, file `internal/jobexec/reap_linux_test.go`.
+                - `TestPeekChild/exited_child`: `true` child, expect its pid.
+                - `TestPeekChild/not_reaped`: repeat peek returns same pid; `cmd.Wait()` returns nil; then peek returns 0.
+                … +43 lines
+
+[16:09:01] ● Bash(cat internal/jobexec/reap_linux.go)
+             ⎿  package jobexec
+
+                import (
+                	"encoding/binary"
+                	"os"
+                	"syscall"
+                	"unsafe"
+                )
+
+                const (
+                	pAll    = 0 // P_ALL
+                	wNoWait = 0x01000000
+                )
+
+                // peekChild returns the pid of an exited child without reaping it, or 0.
+                func peekChild() int {
+                	var info [128]byte // siginfo_t
+                	_, _, errno := syscall.Syscall6(syscall.SYS_WAITID, pAll, 0, uintptr(unsafe.Pointer(&info[0])),
+                		syscall.WEXITED|syscall.WNOHANG|wNoWait, 0, 0)
+                	if errno != 0 || binary.NativeEndian.Uint32(info[0:4]) == 0 { // si_signo
+                … +41 lines
+
+[16:09:05] ● Bash(cat > internal/jobexec/reap_linux_test.go <<'EOF'
+             //go:build linux
+
+             package jobexec
+
+             … +52 lines)
+             ⎿  go: downloading golang.org/x/time v0.16.0
+                go: downloading github.com/google/go-github/v88 v88.0.0
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-querystring v1.2.0
+                ok  	github.com/albertcbrown/ard/internal/jobexec	2.101s
+
+[16:09:24] ● Bash(cat > .ard/1167/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +15 lines)
+             ⎿  (Bash completed with no output)
+
+[16:09:27] ● I added `TestPeekChild` in `internal/jobexec/reap_linux_test.go`, but it hasn't run on Linux yet. I'm on macOS, where the build tag excludes the file. CI will be its first real run.
+
+             On macOS, `go test ./internal/jobexec/ -count=1` passes. `GOOS=linux go vet ./internal/jobexec/` is clean and gofmt reports nothing. I didn't run `make lint test`.
+
+             The test covers these cases in order:
+             - **No exited child:** `peekChild()` returns 0 while the only child is a live `sleep`.
+             - **Exited child:** after starting `true`, it polls for up to 5 s until `peekChild()` returns that child's pid.
+             - **Not reaped:** a second peek returns the same pid, `cmd.Wait()` succeeds, and a final peek returns 0.
+
+             There are no production code changes. I skipped the plan's optional `reapOrphans` early-return case.
+
+             The report is at `.ard/1167/worker-engineer.md`.
+
+[16:09:27] ✻ Done: success · 5 turns · 27s
+             tokens: 10 in · 1691 out · 71963 cache · $0.04
+             I added `TestPeekChild` in `internal/jobexec/reap_linux_test.go`, but it hasn't run on Linux yet. I'm on macOS, where the build tag excludes the file. CI will be its first real run.
+
+             On macOS, `go test ./internal/jobexec/ -count=1` passes. `GOOS=linux go vet ./internal/jobexec/` is clean and gofmt reports nothing. I didn't run `make lint test`.
+
+             The test covers these cases in order:
+             - **No exited child:** `peekChild()` returns 0 while the only child is a live `sleep`.
+             - **Exited child:** after starting `true`, it polls for up to 5 s until `peekChild()` returns that child's pid.
+             - **Not reaped:** a second peek returns the same pid, `cmd.Wait()` succeeds, and a final peek returns 0.
+
+             There are no production code changes. I skipped the plan's optional `reapOrphans` early-return case.
+
+             The report is at `.ard/1167/worker-engineer.md`.

@@ -20,6 +20,10 @@ const (
 	configTimeout = 2 * time.Minute
 )
 
+// overrunGrace is how long past its deadline a tick may run before the
+// watchdog logs loop.overrun. A variable so tests can shorten it.
+var overrunGrace = 30 * time.Second
+
 // runner drives one Loop. Ticks of one loop never overlap and a slow tick
 // never queues a second one; different loops run concurrently.
 type runner struct {
@@ -133,7 +137,14 @@ func (r *runner) tick(workCtx context.Context, stopping <-chan struct{}) time.Du
 
 	r.c.setActive(r.loop.Name(), true)
 	start := time.Now()
+	name, n := r.loop.Name(), r.n
+	watchdog := time.AfterFunc(timeout+overrunGrace, func() {
+		elapsed := time.Since(start).Round(time.Second)
+		log.Warn("loop.overrun", "loop", name, "tick", n, "elapsed", elapsed.String())
+		r.c.recordOverrun(name, n, elapsed)
+	})
 	err := r.safeTick(ctx, Env{Log: log, Cfg: r.cfg, Inflight: r.c.inflight, Stopping: stopping})
+	watchdog.Stop()
 	r.c.setActive(r.loop.Name(), false)
 	r.c.recordTickEnd(r.loop.Name(), time.Now(), err)
 	log.Debug("loop.tick", "duration", time.Since(start).String())

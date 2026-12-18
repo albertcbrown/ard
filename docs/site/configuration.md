@@ -75,7 +75,7 @@ Keys that cannot be remapped, the key-name syntax, the error formats and every a
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `intervals.scanners` | `4h` | How often scanners run |
-| `intervals.triage` | `15m` | Triage loop poll |
+| `intervals.triage` | `1m` | Triage loop poll |
 | `intervals.workers` | `5m` | Worker loop poll |
 | `intervals.reviewers` | `5m` | Reviewer loop poll |
 | `intervals.merger` | `5m` | Merger loop poll |
@@ -105,6 +105,7 @@ The Reaper runs every minute and is not configurable.
 | `merge.protected_paths` | none | A pull request touching any entry waits for human approval. There is no built-in list: removing an entry removes its gate. An entry ending in `/` is a directory prefix, anything else is a glob |
 | `merge.queue_depth` | `1` | How many pull requests at the front of the merge queue the merger updates from `main` and runs CI for together (at least 1). PRs always merge in queue order, so 1 is a strict serial queue |
 | `merge.head_timeout` | `30m` | How long the head of the queue may wait for pending or missing required checks (at least `5m`). The clock starts when the PR becomes the head or is updated, and a new head SHA restarts it. On expiry the PR goes to the back of its priority level, ard logs `merge.head_timeout` (WARN) once, and the next PR becomes the head |
+| `merge.update` | `on_conflict` | When the merger merges `main` into a queued PR. `on_conflict`: only when GitHub reports a conflict, or when the PR's required checks are red while it is behind `main` (CI then re-runs on current `main`); a behind PR with green checks merges as it is. `always`: whenever it is behind `main`, then wait for checks on the new head (slower: every queued PR re-runs CI after each merge, but checks always ran on the exact merge result) |
 | `merge.max_updates_per_tick` | | Deprecated alias of `merge.queue_depth`. It is used only when `queue_depth` is not set, and the merger logs `merge.deprecated_key` once. An old value such as `15` now means a queue depth of 15 |
 
 `ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and build and deploy files.

@@ -3,6 +3,7 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -119,6 +120,46 @@ func TestPopulate(t *testing.T) {
 		}
 		if _, err := Populate(PopulateSpec{Tree: tree, Scrub: []string{"d"}}); err == nil {
 			t.Error("want error")
+		}
+	})
+}
+
+func TestMakeHome(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		home := t.TempDir()
+		cfg, err := MakeHome(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(home, ConfigDirName); cfg != want {
+			t.Errorf("config dir = %q, want %q", cfg, want)
+		}
+		for _, d := range []string{filepath.Join(home, "tmp"), cfg} {
+			st, err := os.Stat(d)
+			if err != nil || !st.IsDir() {
+				t.Fatalf("%s: not a directory (%v)", d, err)
+			}
+			if st.Mode().Perm() != 0o700 {
+				t.Errorf("%s mode = %o, want 700", d, st.Mode().Perm())
+			}
+		}
+	})
+	t.Run("config dir exists", func(t *testing.T) {
+		home := t.TempDir()
+		if err := os.Mkdir(filepath.Join(home, ConfigDirName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := MakeHome(home); err == nil || !strings.Contains(err.Error(), "create config dir") {
+			t.Errorf("err = %v, want create config dir", err)
+		}
+	})
+	t.Run("home is a file", func(t *testing.T) {
+		home := filepath.Join(t.TempDir(), "f")
+		if err := os.WriteFile(home, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := MakeHome(home); err == nil || !strings.Contains(err.Error(), "create home") {
+			t.Errorf("err = %v, want create home", err)
 		}
 	})
 }

@@ -299,3 +299,47 @@ func TestTokensUnreportedRow(t *testing.T) {
 		t.Error("unflagged row marked")
 	}
 }
+
+func TestLocate(t *testing.T) {
+	for _, c := range []struct {
+		name                 string
+		body                 string
+		sepStart, start, end int
+		ok                   bool
+	}{
+		{"no markers", "plain", 0, 0, 0, false},
+		{"end only", "x" + End, 0, 0, 0, false},
+		{"begin only", "x" + Begin, 0, 0, 0, false},
+		{"end before begin", End + "x" + Begin, 0, 0, 0, false},
+		{"blank line", "text\n\n" + Begin + "x" + End, 4, 6, 6 + len(Begin) + 1 + len(End), true},
+		{"crlf", "text\r\n\r\n" + Begin + End, 4, 8, 8 + len(Begin) + len(End), true},
+		{"single newline", "text\n" + Begin + End, 5, 5, 5 + len(Begin) + len(End), true},
+		{"begin at zero", Begin + End, 0, 0, len(Begin) + len(End), true},
+		{"two regions", Begin + End + "mid" + Begin + End, len(Begin) + len(End) + 3, len(Begin) + len(End) + 3, 2*(len(Begin)+len(End)) + 3, true},
+		{"trailing text", Begin + End + "tail", 0, 0, len(Begin) + len(End), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sep, start, end, ok := Locate(c.body)
+			if sep != c.sepStart || start != c.start || end != c.end || ok != c.ok {
+				t.Errorf("Locate = (%d, %d, %d, %v), want (%d, %d, %d, %v)", sep, start, end, ok, c.sepStart, c.start, c.end, c.ok)
+			}
+		})
+	}
+}
+
+func TestValidRow(t *testing.T) {
+	for _, c := range []struct {
+		stage, role string
+		want        bool
+	}{
+		{"triage", "engineer", true}, {"worker", "engineer", true}, {"review", "engineer", true},
+		{"worker", "a", true}, {"worker", strings.Repeat("a", 31), true}, {"worker", strings.Repeat("a", 32), false},
+		{"", "engineer", false}, {"deploy", "engineer", false}, {"Triage", "engineer", false},
+		{"worker", "", false}, {"worker", "Engineer", false}, {"worker", "-x", false},
+		{"worker", "a b", false}, {"worker", "a|b", false}, {"worker", "a\nb", false},
+	} {
+		if got := ValidRow(Row{Stage: c.stage, Role: c.role}); got != c.want {
+			t.Errorf("ValidRow(%q, %q) = %v, want %v", c.stage, c.role, got, c.want)
+		}
+	}
+}
