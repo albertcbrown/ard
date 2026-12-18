@@ -1,12 +1,16 @@
 ---
 role: eng-review
 status: done
-attempt: 1
+attempt: 2
 verdict: approve
 ---
-The change bumps pflag from v1.0.9 to v1.1.0 in go.mod and go.sum only. The go.sum entries are consistent, the module builds, and the tests pass. Approved.
+The change bumps pflag from v1.0.9 to v1.1.0 in `go.mod` and `go.sum` only, as plan.md describes. The build and the `internal/cli` tests pass. Approved.
 
 ## Checks
-- `go build ./...` compiled cleanly. `go mod verify` reported all modules verified. `go list -m` resolves pflag to v1.1.0.
-- `go test ./cmd/...` passed.
-- Lint (`make lint`) was not run. Diff coverage was skipped because the change adds no code lines.
+- `go build ./...` compiled cleanly, and `go mod verify` reported all modules verified.
+- `make lint` ran `go vet`, which printed `internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')', found 'EOF'`. That file is a testdata fixture the change did not touch, so I ignored it. No problems were reported in the changed files.
+- `go test ./internal/cli/...` passed.
+- Diff coverage was skipped because the change adds no code lines.
+
+## Previous findings
+- The previous round had no findings (it approved), so none carry over.
