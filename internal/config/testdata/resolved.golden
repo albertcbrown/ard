@@ -34,6 +34,7 @@ protected_paths:
   - infra/
 queue_depth: 1
 head_timeout: 30m
+merge_update: on_conflict
 stale:
   inactive_for: 30d
   suppress_for: 90d

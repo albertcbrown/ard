@@ -70,7 +70,18 @@ type Merge struct {
 	// goes to the back of its priority level (merge.head_timeout); default
 	// 30m, at least 5m.
 	HeadTimeout Duration
+	// Update is when the merger merges main into a queued PR
+	// (merge.update): MergeUpdateOnConflict (default) only on a conflict or
+	// when its checks are red while it is behind main; MergeUpdateAlways
+	// whenever it is behind main.
+	Update string
 }
+
+// merge.update values.
+const (
+	MergeUpdateOnConflict = "on_conflict"
+	MergeUpdateAlways     = "always"
+)
 
 // Display holds presentation settings.
 type Display struct {

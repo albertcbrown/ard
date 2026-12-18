@@ -15,7 +15,7 @@ func Keys() []string {
 		"limits.weekly_stop_workers_pct_by_day", "limits.weekly_stop_all_pct",
 		"pr_watch.pending_timeout", "display.timezone", "roles_repo",
 		"intake.mode", "intake.label",
-		"merge.protected_paths", "merge.queue_depth", "merge.head_timeout", "merge.max_updates_per_tick",
+		"merge.protected_paths", "merge.queue_depth", "merge.head_timeout", "merge.update", "merge.max_updates_per_tick",
 		"stale.inactive_for", "stale.suppress_for",
 		"redact.gitleaks.enabled", "redact.gitleaks.path",
 		"redact.gitleaks.block_autoclose_when_missing",

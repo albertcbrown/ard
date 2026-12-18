@@ -137,13 +137,17 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 		return false
 	}
 
-	// h. Behind main.
+	// h. Behind main. Under merge.update: always the head is updated before
+	// its checks count. Under on_conflict (the default) a behind PR is only
+	// updated when its checks are red (step i); green checks on the old base
+	// merge it as it is.
 	changed, err := d.Git.CodeChanged(ctx, d.RepoDir, base, t.mainTip)
 	if err != nil {
 		t.fail(n, "behind", err)
 		return false
 	}
-	if behind(changed) {
+	isBehind := behind(changed)
+	if isBehind && t.updateAlways() {
 		if pos == 0 {
 			t.headWaited(n, head)
 			t.markActive(n)
@@ -182,8 +186,24 @@ func (t *tick) consider(ctx context.Context, listed github.PullRequest) (merged 
 		}
 		return false
 	case prgate.ChecksRed:
+		if isBehind && !t.updateAlways() {
+			// Red on an old base: re-run CI against current main before
+			// asking a human.
+			t.log.Info("merge.update_red", "pr", n, "issue", issue, "head", head, "checks", strings.Join(names, ","))
+			if pos == 0 {
+				t.headWaited(n, head)
+				t.markActive(n)
+			}
+			if !t.updateBranch(ctx, pr, issue, v.Roles) {
+				t.leaveQueue(n)
+			}
+			return false
+		}
 		t.leaveQueue(n)
 		return t.needsHuman(ctx, pr, "checks_failed", checkList(names))
+	}
+	if isBehind && pos == 0 {
+		t.log.Info("merge.stale_green", "pr", n, "issue", issue, "head", head, "main", t.mainTip)
 	}
 	if pos > 0 {
 		// Green, but a PR ahead of it in the queue has not merged yet.

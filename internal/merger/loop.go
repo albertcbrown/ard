@@ -208,6 +208,12 @@ func (t *tick) headTimeout() time.Duration {
 	return time.Duration(t.cfg.Merge.HeadTimeout)
 }
 
+// updateAlways reports merge.update: always. Unset (and on_conflict) means a
+// behind PR is updated only on a conflict or red checks.
+func (t *tick) updateAlways() bool {
+	return t.cfg != nil && t.cfg.Merge.Update == config.MergeUpdateAlways
+}
+
 // enqueue puts PR n in the queue behind the PRs already ready and returns its
 // 0-based position. A PR keeps its place across ticks.
 func (t *tick) enqueue(n int) int {
