@@ -3,7 +3,7 @@ role: engineer
 status: done
 attempt: 1
 ---
-Rewrites the two untagged switches flagged by staticcheck in internal/ui (keys.go and view.go) as tagged switches, with no behaviour change. The plan has three steps, verified by make lint test. Size S, risk low.
+Refreshed against main: both flagged untagged switches (internal/ui/keys.go and internal/ui/view.go) are still present, and the existing plan still applies. It rewrites each as a tagged switch with no behaviour change, checked by make lint test. Size S, risk low.
 
 ## Open issues
 None.
