@@ -362,10 +362,10 @@ func renderHelp(m Model) []string {
 			text = text0[i]
 		}
 		inner := w - 4
-		switch {
-		case i == 0:
+		switch i {
+		case 0:
 			text = joinEnds(text, brand, inner)
-		case i == 1:
+		case 1:
 			text = joinEnds(text, ver, inner)
 		}
 		rows = append(rows, "║ "+fit(text, inner)+" ║")

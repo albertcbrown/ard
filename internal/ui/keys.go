@@ -353,8 +353,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.tab = (m.tab + 1) % len(detailTabs)
 		}
 	case "open":
-		switch {
-		case m.view == 5:
+		switch m.view {
+		case 5:
 			m.calmOpen = !m.calmOpen
 		default:
 			m.openDetail(m.sel())
