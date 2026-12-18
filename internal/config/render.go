@@ -93,6 +93,8 @@ type gitleaksYAML struct {
 	BlockAutocloseWhenMissing bool `yaml:"block_autoclose_when_missing"`
 }
 
+// sidecarYAML's fields must stay identical to Sidecar in types.go, because
+// render converts between them.
 type sidecarYAML struct {
 	Repo string `yaml:"repo"`
 	Ref  string `yaml:"ref"`
@@ -184,10 +186,11 @@ func (r *Resolved) render() resolvedYAML {
 		Sidecars: map[string]sidecarYAML{},
 	}
 	for name, sc := range r.Sidecars {
-		out.Sidecars[name] = sidecarYAML{Repo: sc.Repo, Ref: sc.Ref}
+		out.Sidecars[name] = sidecarYAML(sc)
 	}
 	if r.RolesRepo != nil {
-		out.RolesRepo = &sidecarYAML{Repo: r.RolesRepo.Repo, Ref: r.RolesRepo.Ref}
+		y := sidecarYAML(*r.RolesRepo)
+		out.RolesRepo = &y
 	}
 	for _, role := range r.Roles {
 		ry := roleYAML{
