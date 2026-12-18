@@ -418,12 +418,12 @@ func TestNextAtCountsDown(t *testing.T) {
 		if first.IsZero() || !first.After(time.Now()) {
 			t.Fatalf("NextAt = %v, want a future deadline", first)
 		}
-		remaining := first.Sub(time.Now())
+		remaining := time.Until(first)
 		time.Sleep(time.Second)
 		if got := tickOf(c, "n").NextAt; !got.Equal(first) {
 			t.Errorf("NextAt moved from %v to %v", first, got)
 		}
-		if got := first.Sub(time.Now()); got != remaining-time.Second {
+		if got := time.Until(first); got != remaining-time.Second {
 			t.Errorf("remaining = %v, want %v", got, remaining-time.Second)
 		}
 		_ = stop()
