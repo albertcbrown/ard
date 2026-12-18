@@ -468,7 +468,7 @@ func TestRenderReviewGolden(t *testing.T) {
 		"Two problems; one blocks.\n\n" +
 		"Findings outside the changed lines:\n" +
 		"- **medium · non-blocking** `README.md:1` Docs are stale.\n" +
-		"- **info · blocking** `a.go` Whole file @​bob\n\n" +
+		"- **info · blocking** `a.go` Whole file @\u200bbob\n\n" +
 		"Reviewed commit `0123456789ab`\n" +
 		"Output: [.ard/7/review-eng-review.md](https://github.com/o/r/blob/abc/.ard/7/review-eng-review.md) · job `J1` · attempt 1\n"
 	if got := RenderReview(rec, github.Repo{Owner: "o", Name: "r"}, false, false); got != want {
