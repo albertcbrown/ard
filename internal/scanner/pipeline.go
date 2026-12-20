@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -78,6 +79,11 @@ type RunResult struct {
 	// GuardRule and GuardField are the first guard hit's rule and field, or
 	// "scan-error" and "" when a guard pass failed.
 	GuardRule, GuardField string
+
+	// Exit and LogName describe a failed scan: the exit status and the base
+	// name of its job log (empty after a timeout or with no log).
+	Exit    int
+	LogName string
 }
 
 // routeLabel maps a route to the label its issues are filed with.
@@ -318,7 +324,17 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			return res, errors.Join(errs...)
 		case errors.As(err, &se):
 			res.SHA = se.SHA
-			log.Warn("scanner.scan_failed", "error", se.Error(), "exit", se.Exit, "timed_out", se.TimedOut)
+			attrs := []any{"error", se.Error(), "exit", se.Exit, "timed_out", se.TimedOut, "log", se.LogPath}
+			if len(se.Tail) > 0 {
+				attrs = append(attrs, "tail", strings.Join(se.Tail, " | "))
+			}
+			log.Warn("scanner.scan_failed", attrs...)
+			if !se.TimedOut {
+				res.Exit = se.Exit
+				if se.LogPath != "" {
+					res.LogName = filepath.Base(se.LogPath)
+				}
+			}
 			if se.TimedOut {
 				record(OutcomeTimeout)
 			} else {

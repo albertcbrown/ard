@@ -326,3 +326,51 @@ func TestScannerInfoFillsHeldFacts(t *testing.T) {
 		t.Errorf("held per run = %d, %d", rows[0].Held, rows[1].Held)
 	}
 }
+
+func TestScannerFactsLastFailTail(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	st := &fakeScannerStore{now: now, jobs: map[string]state.Job{}}
+	add := func(id, text string, redacted, unredacted bool) {
+		lp := filepath.Join(dir, "scanner-cve-"+id+".log")
+		h, _ := json.Marshal(executor.Handle{JobID: id, LogPath: lp})
+		st.jobs[id] = state.Job{ID: id, Stage: "scanner", Role: "cve", Status: state.StatusFailed, Handle: h}
+		if text != "" {
+			_ = os.WriteFile(lp, []byte(text), 0o600)
+		}
+		if redacted {
+			_ = os.WriteFile(lp+scanner.RedactedSuffix, nil, 0o600)
+		}
+		if unredacted {
+			_ = os.WriteFile(lp+scanner.UnredactedSuffix, nil, 0o600)
+		}
+	}
+	add("JRED", "a\nb\nc\nd\ne\nf\n", true, false)
+	add("JFLAG", "flagged-text\n", true, true)
+	add("JRAW", "raw-text\n", false, false)
+	add("JGONE", "", false, false)
+	run := func(id string) []scannerdb.Run {
+		return []scannerdb.Run{
+			{ID: 2, StartedAt: now, Outcome: "ok"},
+			{ID: 1, StartedAt: now.Add(-time.Hour), Outcome: "scan_failed", JobID: id},
+		}
+	}
+	for _, c := range []struct {
+		id   string
+		tail string
+		log  string
+	}{
+		{"JRED", "b|c|d|e|f", "scanner-cve-JRED.log"},
+		{"JFLAG", "", "scanner-cve-JFLAG.log"},
+		{"JRAW", "", "scanner-cve-JRAW.log"},
+		{"JGONE", "", "scanner-cve-JGONE.log"},
+	} {
+		f, _, _, err := newTestScannerSource(st, fakeScannerDB{runs: run(c.id)}).Scanner(t.Context(), "cve")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(f.LastFailTail, "|"); got != c.tail || f.LastFailLog != c.log {
+			t.Errorf("%s: log %q tail %q", c.id, f.LastFailLog, got)
+		}
+	}
+}
