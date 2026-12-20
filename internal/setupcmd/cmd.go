@@ -17,6 +17,7 @@ import (
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/labels/labelsync"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 // Command is the handler behind `ard setup`. The config is loaded and
@@ -81,10 +82,30 @@ func Command(ctx context.Context, e *cli.Env, o cli.SetupOpts) error {
 			}
 			return g.FileAt(ctx, root, "origin/main", workflowPath, 1<<20)
 		},
-		DryRun: dry,
-		Log:    e.Log,
+		Starter: func(ctx context.Context) Row { return starterRow(ctx, root, o.Version, res) },
+		DryRun:  dry,
+		Log:     e.Log,
 	}
 	return execute(ctx, e, d, o)
+}
+
+// starterRow reports drift of origin/main's .ard/ from the built-in starters.
+// Drift is not a GitHub policy problem, so the row is info and never changes
+// the exit code.
+func starterRow(ctx context.Context, root, version string, res *config.Resolved) Row {
+	r, err := starterdrift.CheckRef(ctx, root, "origin/main", version, res)
+	if err != nil {
+		return Row{Status: StatusInfo, Detail: "could not check: " + err.Error()}
+	}
+	return starterResultRow(r)
+}
+
+func starterResultRow(r starterdrift.Result) Row {
+	s := r.Summary()
+	if s == "ok" {
+		return Row{Status: StatusOK, Detail: "no drift"}
+	}
+	return Row{Status: StatusInfo, Detail: s + " (does not affect the exit code)"}
 }
 
 // execute runs setup with the given dependencies and maps the report to

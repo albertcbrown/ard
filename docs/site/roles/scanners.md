@@ -17,7 +17,7 @@ A scanner finds problems (CVEs, lint, missing tests, docs gaps, secrets) and fil
 
 ## Starter roles
 
-`architecture` (an LLM scanner), `cve`, `docs`, `error-codes`, `lint`, `lts`, `missing-tests`, `trufflehog`, `trufflehog-history`.
+`architecture` (an LLM scanner), `cve`, `docs`, `error-codes`, `lint`, `lts`, `missing-tests`, `trufflehog`, `trufflehog-history`. Each has a section below. The starter overrides come from `internal/roles/config.yaml`; a scanner you do not override uses the defaults.
 
 ## The lts scanner
 
@@ -46,10 +46,61 @@ make cve-integration
 
 They are not part of `make test`.
 
+## The architecture scanner
+
+`architecture` is an LLM scanner (`prompt.txt`). It reports clear contradictions of recorded decisions: ADRs, `ARCHITECTURE.md`, design docs named by `CLAUDE.md` or `AGENTS.md`, and the files in `$ARD_SIDECAR`. It files at most 10 findings a run, and none when none of these exist.
+
+- **Starter overrides:** `model: claude-sonnet-5-5`, `every: 3d`, `max_open: 3`, `group_size: 1`, `timeout: 20m`, `max_budget_usd: 2` (a run costs at most $2).
+- **Human-owned files:** none.
+
+## The docs scanner
+
+`docs` finds undocumented exported Go identifiers and packages without a package comment. It needs `go` on the host or in its image.
+
+- **Starter overrides:** `every: 3d`, `max_open: 3`, `group_size: 10`, `autoclose: true`.
+- **Human-owned files:** `exclude`, next to `scan`, lists package directories to skip.
+
+## The error-codes scanner
+
+`error-codes` finds duplicate, undocumented or unregistered error codes. It needs `jq` and coreutils. Without a human-owned `codes.json` next to `scan` it does nothing: it logs "not configured" and succeeds.
+
+- **Starter overrides:** `every: 24h`, `group_size: 20`, `autoclose: true`. `max_open` is not set, so the default applies.
+- **Human-owned files:** `codes.json`.
+
+## The lint scanner
+
+`lint` reports golangci-lint v2 findings for each `go.mod`, plus every `//nolint` directive, minus the findings listed in a human-owned `baseline`. It handles Go only.
+
+- **A missing `baseline` fails the run.** Commit an empty file to mean no baseline. `scan --baseline > baseline` writes a baseline of all current findings; the comments in the scanner's `Dockerfile` give the Docker command.
+- **Starter overrides:** `every: 24h`, `max_open: 20`, `group_size: 20`, `autoclose: true`.
+- **Human-owned files:** `baseline` (required) and an optional `golangci.yml` next to `scan`.
+
+## The missing-tests scanner
+
+`missing-tests` finds exported Go functions that no test calls or runs. It runs the repository's own tests with coverage, so it is meant for the container, and it fails if the tests fail.
+
+- **Starter overrides:** `every: 24h`, `max_open: 20`, `group_size: 10`, `autoclose: true`.
+- **Human-owned files:** `ignore` (functions to skip) and `no-coverage` (skip running the tests and use the static rule only).
+
+## The trufflehog scanners
+
+`trufflehog` finds leaked credentials at `HEAD`. It does not verify them, so nothing is sent to providers; only the detector name, file, line and a hash of the secret leave the scan. `trufflehog-history` applies the same rules to the full git history of every ref, through a read-only bare clone at `$ARD_HISTORY`.
+
+Both route findings to `needs-human`, so they are filed without `ard:pending` and no agent triages them. `trufflehog-history` has `autoclose: false` because history never goes away.
+
+- **Starter overrides, `trufflehog`:** `every: 24h`, `max_open: 5`, `group_size: 1`, `autoclose: true`, `route: needs-human`, `timeout: 30m`.
+- **Starter overrides, `trufflehog-history`:** `every: 7d`, `max_open: 5`, `group_size: 1`, `autoclose: false`, `route: needs-human`, `timeout: 60m`.
+- **Human-owned files (both):** `exclude-paths` (path regexes to skip) and `allow` (fingerprints of the form `trufflehog:<16 hex>` to ignore).
+
 ## Checking a role image
 
 If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to build every role image under `internal/roles/` and `.ard/` and catch a Dockerfile that no longer builds before it merges. It is not part of `make test`.
 
 ## Config overrides
 
-Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md)): `every`, `max_open`, `group_size`, `autoclose`, `route`, `exclude` (executable scanners only; replaces the scanner's default skipped directories, passed as `SCAN_EXCLUDE`; only `cve` reads it, the other starter scanners keep their own exclusions), `timeout`. The global `intervals.scanners` and `global_max_open` apply to all scanners.
+Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md#overrides)):
+
+- **Every role:** `agent`, `model`, `timeout`, `sidecar`, `max_budget_usd`, `budget_usd_per_day`, `tokens_per_day`, `network`.
+- **Scanners only:** `every`, `max_open`, `group_size`, `autoclose`, `route`, `exclude` (executable scanners only; replaces the scanner's default skipped directories, passed as `SCAN_EXCLUDE`; only `cve` reads it, the other starter scanners keep their own exclusions).
+
+The global `intervals.scanners` and `global_max_open` apply to all scanners.

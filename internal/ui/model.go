@@ -123,6 +123,13 @@ type Model struct {
 	scLogNote   string
 	scLogLoaded bool
 
+	ctlLog  bool        // the controller log page is open
+	ctlVP   logViewport // scroll state of the controller log
+	ctlText []string
+	ctlSeqs []uint64
+	ctlErr  string
+	readLog func(path string) ([]string, error) // tests inject a fake; nil reads the file
+
 	agentLog   AgentLogSource // Log tab agent output; nil keeps events only
 	logKey     string         // issue/job the held output belongs to
 	logEntries []logEntry     // agent output held, oldest first, capped
@@ -291,6 +298,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.toast = ""
 		}
 		cmds := []tea.Cmd{m.fetch()}
+		m.ctlRefresh()
 		if c := m.scannerRefresh(); c != nil {
 			cmds = append(cmds, c)
 		}

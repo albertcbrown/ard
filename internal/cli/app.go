@@ -82,6 +82,8 @@ type ConfigCheckOpts struct {
 	// Ref is a commit to validate instead of the working tree; "" means the
 	// working tree.
 	Ref string
+	// Version is the ard build version, for the starter drift check.
+	Version string
 }
 
 // ConfigKeysOpts is the parsed flag set of `ard config keys`.
@@ -103,6 +105,7 @@ type SetupOpts struct {
 	KeyFile       string // --key-file
 	Force         bool   // --force: overwrite an existing key file
 	PrintWorkflow bool   // --print-workflow: print the embedded bot-commits workflow and exit
+	Version       string // the ard build version, for the starter drift check
 }
 
 // JobPreOpts is the parsed flag set of `ard job-pre`.

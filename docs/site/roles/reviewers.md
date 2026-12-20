@@ -42,8 +42,20 @@ Reviewers read the optional `.ard/TECH_STACK.md` (`eng-review`, `license-review`
 
 ## Starter roles
 
-`eng-review`, `security-review`, `license-review`, `product-manager-review`.
+- `eng-review`: reviews the code change.
+- `security-review`: reviews for security problems, with an [aid](#the-aid).
+- `license-review`: runs only when a dependency manifest or lockfile changes (`go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`). See [its allowlist](#license-review-allowlist).
+- `product-manager-review`: runs only when the issue had `product-manager` triage. To also run it for some paths, add `paths` to its `when`, for example `when: { triage: [product-manager], paths: ["web/**"] }`.
+
+### license-review allowlist
+
+`allowlist.txt` in the role directory is the license policy. It holds one SPDX identifier per line; blank lines and `#` comments are ignored, and a `WITH` expression is listed verbatim. There are no per-package exceptions. The repository owners edit it (it is under a protected path), and a sidecar's `licenses/allowlist.txt` replaces it.
 
 ## Config overrides
 
-Set these under `overrides` for `reviewers/<name>` (see [Configuration](../configuration.md)): `model`, `timeout`, `sidecar`. Which reviewers run, and how many rounds, is set on the worker with `reviewers` and `max_review_rounds`. `intervals.reviewers` sets the poll interval.
+Set these under `overrides` for `reviewers/<name>` (see [Configuration](../configuration.md#overrides)):
+
+- **Every role:** `agent`, `model`, `timeout`, `sidecar`, `max_budget_usd`, `budget_usd_per_day`, `tokens_per_day`, `network`.
+- **Reviewers only:** `when`, with `when.paths` (globs of changed files) and `when.triage` (triage roles that ran on the issue). The reviewer runs when any path matches or any listed triage role ran; without `when` it runs on every pull request. `when` must set at least one of the two.
+
+Which reviewers run, and how many rounds, is set on the worker with `reviewers` and `max_review_rounds`. `intervals.reviewers` sets the poll interval.

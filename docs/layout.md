@@ -70,6 +70,7 @@ internal/setupcmd/          `ard setup`: checks, then applies (labels, ARD_BOT_L
 internal/gitref/            ref-name checks shared by config and executor; leaf, stdlib only
 internal/repopath/          owner/repo to lowercased, nested local path segments (state, lock, work, logs); leaf, stdlib only
 internal/initcmd/           ard init: proposes the starter .ard/ as a PR on ard-init
+internal/starterdrift/      read-only starter drift check (#1264): lock parsing, per-file states against the embedded starter, version guard, severity; used by serve, setup and config check
 Dockerfile                  the ard image (ghcr.io/albertcbrown/ard): ard plus the cve tools, also the k8s job pods' pre/post image; no RUN on the target platform
 deploy/agent/               the ard-agent image (ghcr.io/albertcbrown/ard/agent): claude, kimi (on node), git, Go and the starter roles' tools; the k8s agent container; no secrets
 deploy/argocd/              ard-root app-of-apps chart (one Application per target repo); deploy/charts/ard-serve/ one ard serve

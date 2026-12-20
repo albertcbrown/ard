@@ -27,6 +27,7 @@ func newSetup(app *App) *cobra.Command {
 				if app.Handlers.Setup == nil {
 					return notImpl(cmd.CommandPath(), "#346")
 				}
+				o.Version = app.Version
 				return app.Handlers.Setup(ctx, e, o)
 			})
 		},

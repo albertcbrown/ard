@@ -177,3 +177,72 @@ func (m Model) handle(k tea.KeyPressMsg) {
 		t.Errorf("action-only source: hits = %v, want none", got)
 	}
 }
+
+// dashBoxHintHits returns a hit for each string literal passed as the title
+// or right-hand hint of a dashBox call that starts with a key name and a
+// colon, such as "l: full log": a hint must come from the effective key.
+func dashBoxHintHits(fset *token.FileSet, f *ast.File) []string {
+	var hits []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "dashBox" || len(call.Args) < 3 {
+			return true
+		}
+		for _, a := range call.Args[1:3] {
+			ast.Inspect(a, func(n ast.Node) bool {
+				bl, ok := n.(*ast.BasicLit)
+				if !ok || bl.Kind != token.STRING {
+					return true
+				}
+				s, err := strconv.Unquote(bl.Value)
+				if err != nil {
+					return true
+				}
+				if i := strings.Index(s, ": "); i > 0 {
+					if _, err := keymap.NormalizeKey(s[:i]); err == nil {
+						hits = append(hits, fmt.Sprintf("%s: dashBox text %q starts with a key literal: build it from m.keyLabel", fset.Position(bl.Pos()), s))
+					}
+				}
+				return true
+			})
+		}
+		return true
+	})
+	return hits
+}
+
+func TestNoKeyLiteralsInBoxTitles(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range dashBoxHintHits(fset, f) {
+			t.Error(h)
+		}
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", `package ui
+func f() { dashBox(g, "Recent events", "l: full log", nil, 1, 1, false) }`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := dashBoxHintHits(fset, f); len(got) != 1 {
+		t.Errorf("planted hint: hits = %v, want 1", got)
+	}
+}

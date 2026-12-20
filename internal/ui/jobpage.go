@@ -281,7 +281,7 @@ func fileRows(h int) int { return max(h-3-2-1, 1) }
 // pageFull says the job page's file view or the scanner's run log is full
 // screen: it drops the two header rows and takes the whole body.
 func (m Model) pageFull() bool {
-	return m.logPrefs.full && (m.jobPage && m.jobView || m.scPage && m.scLog)
+	return m.logPrefs.full && (m.jobPage && m.jobView || m.scPage && m.scLog || m.ctlLog)
 }
 
 // fileRows is how many content rows the open file or run log shows.

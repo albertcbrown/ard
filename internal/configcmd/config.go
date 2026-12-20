@@ -20,6 +20,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 // gitBin is the git binary the version check runs; empty means "git". Tests override it.
@@ -75,6 +76,7 @@ func Check(ctx context.Context, e *cli.Env, o cli.ConfigCheckOpts) error {
 		if allReviewersGated(res) {
 			_, _ = fmt.Fprintln(e.Stderr, "ard config check: warning: every reviewer has a when: rule, so a PR that matches none of them gets no review and stays a draft")
 		}
+		_, _ = fmt.Fprintln(e.Stderr, "ard config check: starter: "+starterSummary(ctx, root, o, res))
 		if yamlErr := res.WriteYAML(e.Stdout); yamlErr != nil {
 			_, _ = fmt.Fprintf(e.Stderr, "ard config check: rendering resolved config: %v\n", yamlErr)
 		}
@@ -146,4 +148,17 @@ func authSummary() string {
 		return "app (acts as the App's bot)"
 	}
 	return "token (ARD_GITHUB_TOKEN; acts as the token's user)"
+}
+
+// starterSummary is the read-only drift summary of .ard/ against the built-in
+// starters, for the working tree or the --ref commit. It never fails the check.
+func starterSummary(ctx context.Context, root string, o cli.ConfigCheckOpts, res *config.Resolved) string {
+	if o.Ref == "" {
+		return starterdrift.CheckFS(os.DirFS(root), o.Version, res).Summary()
+	}
+	r, err := starterdrift.CheckRef(ctx, root, o.Ref, o.Version, res)
+	if err != nil {
+		return "could not check: " + err.Error()
+	}
+	return r.Summary()
 }

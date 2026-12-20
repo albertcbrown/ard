@@ -16,6 +16,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 // countGit wraps gitx.Git and counts exports.
@@ -367,5 +368,21 @@ func TestLoadLocalKeyboard(t *testing.T) {
 	}
 	if _, err := src.Load(context.Background()); err == nil || !strings.Contains(err.Error(), "config.local.yaml") {
 		t.Errorf("invalid local file: err = %v", err)
+	}
+}
+
+// The snapshot carries the starter lock, so a drift check on it (ard serve)
+// sees the same lock as one on the ref.
+func TestSnapshotIncludesStarterLock(t *testing.T) {
+	e := newEnv(t)
+	lock := "{\"version\":\"v0.1.1\",\"files\":{}}\n"
+	e.push(map[string]string{".ard/config.yaml": "max_pods: 2\n", starterdrift.LockPath: lock})
+	res, err := e.source.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(res.Repo, filepath.FromSlash(starterdrift.LockPath)))
+	if err != nil || string(got) != lock {
+		t.Fatalf("lock in snapshot = %q, %v", got, err)
 	}
 }
