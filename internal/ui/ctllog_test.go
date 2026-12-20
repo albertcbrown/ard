@@ -1,6 +1,7 @@
 package ui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"os"
@@ -126,5 +127,78 @@ func TestTailFile(t *testing.T) {
 	}
 	if _, err := tailFile(filepath.Join(dir, "none")); err == nil {
 		t.Error("missing file: no error")
+	}
+}
+
+// The key map cannot unbind an action, so the empty-label branch is tested
+// on the hint builder and on the right title it feeds.
+func TestCtlLogHintUnbound(t *testing.T) {
+	if hintFor("") != "" || hintFor("L") != "L: full log" {
+		t.Errorf("hintFor: %q %q", hintFor(""), hintFor("L"))
+	}
+	for _, w := range []int{100, 120, 160} {
+		m := ctlTestModel(w, 40, nil, nil)
+		m.LogPath = ""
+		if got := m.eventsRight(true); got != "" {
+			t.Errorf("w=%d: title %q without a log path", w, got)
+		}
+		if strings.Contains(ansi.Strip(m.View().Content), "full log") {
+			t.Errorf("w=%d: hint shown", w)
+		}
+	}
+	m := ctlTestModel(160, 40, nil, nil)
+	if got := m.eventsRight(true); !strings.HasPrefix(got, "l: full log  ") {
+		t.Errorf("wide title %q", got)
+	}
+}
+
+func TestCtlLogTickFollowsEnd(t *testing.T) {
+	lines := []string{"first"}
+	for i := 0; i < 60; i++ {
+		lines = append(lines, fmt.Sprintf("old %d", i))
+	}
+	m := pressKey(ctlTestModel(120, 30, lines, nil), "l")
+	cur := append(append([]string{}, lines...), "brand new line")
+	m.readLog = func(string) ([]string, error) { return cur, nil }
+	nm, _ := m.Update(tickMsg{})
+	m = nm.(Model)
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "brand new line") {
+		t.Errorf("new line not shown after tick:\n%s", v)
+	}
+}
+
+func TestCtlLogWrapScrollKeys(t *testing.T) {
+	var lines []string
+	for i := 0; i < 100; i++ {
+		lines = append(lines, fmt.Sprintf("line %d", i))
+	}
+	m := pressKey(ctlTestModel(120, 30, lines, nil), "l")
+	before := m.logPrefs.wrap
+	if m = pressKey(m, "w"); m.logPrefs.wrap == before {
+		t.Error("w did not toggle wrap")
+	}
+	send := func(m Model, k tea.KeyPressMsg) Model {
+		nm, _ := m.handleKey(k)
+		return nm
+	}
+	m = send(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "line 99") {
+		t.Errorf("page up did not scroll:\n%s", v)
+	}
+	m = send(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	m = pressKey(m, "G")
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "line 99") {
+		t.Errorf("G did not return to the end:\n%s", v)
+	}
+	if m = pressKey(m, "m"); m.toast == "" {
+		t.Error("mark gave no toast")
+	}
+	if m = pressKey(m, "?"); !m.help {
+		t.Error("? did not open help")
+	}
+	m = pressKey(m, "esc")
+	m.ctlLog = true
+	if m = pressKey(m, "q"); !m.confirmQuit {
+		t.Error("q did not ask to quit")
 	}
 }

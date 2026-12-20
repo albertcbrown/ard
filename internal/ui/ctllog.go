@@ -60,7 +60,11 @@ func (m Model) logHint() string {
 	if !m.hasLogPath() {
 		return ""
 	}
-	k := m.keyLabel(keymap.ScreenDashboard, "full_log")
+	return hintFor(m.keyLabel(keymap.ScreenDashboard, "full_log"))
+}
+
+// hintFor words the hint for key label k; no label (unbound) means no hint.
+func hintFor(k string) string {
 	if k == "" {
 		return ""
 	}
@@ -119,11 +123,6 @@ func (m Model) ctlLines() ([]string, []uint64) {
 		return m.scFilter([]string{"log is empty"}, seqRange(1))
 	}
 	return m.scFilter(m.ctlText, m.ctlSeqs)
-}
-
-func (m *Model) ctlScrollBy(d int) {
-	_, seqs := m.ctlLines()
-	m.ctlVP.scrollBy(seqs, m.fileRows(), d)
 }
 
 // ctlLogKey handles a key while the controller log page is open.
