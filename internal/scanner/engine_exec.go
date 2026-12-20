@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
@@ -115,7 +116,7 @@ func (x *ExecEngine) Scan(ctx context.Context, cfg *config.Resolved, role config
 		// No model key and no GitHub token reach the scan; it has network
 		// egress for advisory databases and nothing else.
 		build: func(h executor.Handle) (executor.Command, error) {
-			return executor.Command{Path: filepath.Join(h.View.Role, path.Base(role.ScanPath))}, nil
+			return executor.Command{Path: filepath.Join(h.View.Role, path.Base(role.ScanPath)), Fixed: excludeFixed(role)}, nil
 		},
 		finish: func(ctx context.Context, _ state.Job, h executor.Handle, st executor.Status) (ScanResult, error) {
 			switch {
@@ -144,4 +145,15 @@ func (x *ExecEngine) Scan(ctx context.Context, cfg *config.Resolved, role config
 			return ScanResult{SHA: sha, Findings: fs}, nil
 		},
 	})
+}
+
+// excludeFixed passes a scanner's exclude list as SCAN_EXCLUDE, one entry per
+// line. It is absent when the key is unset, so the script uses its defaults;
+// an empty list gives an empty value (exclude nothing). The name avoids the
+// ARD_ prefix, which the executor environment policy refuses.
+func excludeFixed(role config.Role) []string {
+	if role.Exclude == nil {
+		return nil
+	}
+	return []string{"SCAN_EXCLUDE=" + strings.Join(role.Exclude, "\n")}
 }

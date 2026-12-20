@@ -744,7 +744,7 @@ func (w *wiring) newKubeExecutor() (jobExecutor, error) {
 		Resources: res, PreBudget: k.PreBudget, ResultGrace: k.ResultGrace,
 		Policy: executor.EnvPolicy{
 			AllowEnv:   map[string]bool{"ANTHROPIC_API_KEY": true, "CLAUDE_CODE_OAUTH_TOKEN": true},
-			AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "DISABLE_AUTOUPDATER": true, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": true, "KIMI_CODE_HOME": true, "KIMI_LOOP_MAX_STEPS_PER_TURN": true},
+			AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "DISABLE_AUTOUPDATER": true, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": true, "KIMI_CODE_HOME": true, "KIMI_LOOP_MAX_STEPS_PER_TURN": true, "SCAN_EXCLUDE": true},
 		},
 		ConfigDirEnv: "CLAUDE_CONFIG_DIR", Log: w.Log,
 	})

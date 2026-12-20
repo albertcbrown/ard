@@ -41,7 +41,7 @@ func runMerge(t *testing.T, osvJSON, gvJSONL []byte) []byte {
 	if err := os.WriteFile(gvPath, gvJSONL, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("jq", "-c", "-n", "--arg", "root", "/R", "--arg", "lroot", "/L",
+	cmd := exec.Command("jq", "-c", "-n", "--arg", "root", "/R", "--arg", "lroot", "/L", "--argjson", "excl", `["testdata","vendor","node_modules"]`,
 		"--slurpfile", "osv", osvPath, "--slurpfile", "gv", gvPath,
 		"-f", "scanners/cve/merge.jq")
 	var stderr bytes.Buffer
@@ -1060,7 +1060,7 @@ func TestScanStderrSummary(t *testing.T) {
 			"cve: osv go.mod (Go, 3 packages)\n",
 			"cve: osv sub dir/Gemfile.lock (RubyGems, 1 packages)\n",
 			"cve: osv testdata/go.mod (Go, 2 packages)\n",
-			"finding(s) in testdata/vendor/node_modules manifests: sub/node_modules/y/package-lock.json, testdata/go.mod, vendor/x/go.mod\n",
+			"finding(s) in excluded manifests: sub/node_modules/y/package-lock.json, testdata/go.mod, vendor/x/go.mod\n",
 		} {
 			if !strings.Contains(se, want) {
 				t.Errorf("stderr lacks %q:\n%s", want, se)
@@ -1113,4 +1113,151 @@ func excludedPath(files []string) bool {
 		}
 	}
 	return false
+}
+
+// excludeRepo is bothToolsRepo plus empty govulncheck output for the extra
+// module directories the exclude tests create (one per name).
+func (e *env) excludeRepo(t *testing.T, mods ...string) {
+	t.Helper()
+	e.bothToolsRepo(t)
+	for _, m := range mods {
+		e.write(t, m+"/go.mod", "module example.com/"+filepath.Base(m)+"\n")
+		if err := os.WriteFile(filepath.Join(e.gvDir, filepath.Base(m)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func govulnDirs(c string) map[string]bool {
+	got := map[string]bool{}
+	for _, l := range strings.Split(c, "\n") {
+		if f := strings.Fields(l); len(f) > 1 && f[0] == "govulncheck" {
+			got[f[1]] = true
+		}
+	}
+	return got
+}
+
+func TestScanExcludeEnv(t *testing.T) {
+	osvFix := "OSV_FIXTURE=" + filepath.Join(mustAbs(t, "testdata/cve/both_tools"), "osv.json")
+	t.Run("custom list replaces the defaults", func(t *testing.T) {
+		e := setup(t)
+		e.excludeRepo(t, "custom", "testdata/tdmod", "vendor/vmod")
+		_, se, code := e.run(t, osvFix, "SCAN_EXCLUDE=custom")
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		c := e.calls(t)
+		got := govulnDirs(c)
+		if got["custom"] || !got["tdmod"] || !got["vmod"] {
+			t.Errorf("govulncheck dirs %v: custom must be skipped, testdata and vendor scanned\n%s", got, c)
+		}
+		if !strings.Contains(c, "--x-exclude custom") || strings.Contains(c, "--x-exclude testdata") || strings.Contains(c, "--x-exclude vendor") {
+			t.Errorf("osv-scanner call:\n%s", c)
+		}
+		for _, l := range []string{"cve: exclude (configured): custom\n", "cve: skipping custom (configured)\n"} {
+			if !strings.Contains(se, l) {
+				t.Errorf("stderr lacks %q:\n%s", l, se)
+			}
+		}
+	})
+	t.Run("unset keeps the defaults", func(t *testing.T) {
+		e := setup(t)
+		e.excludeRepo(t, "custom", "testdata/tdmod", "vendor/vmod", "a/node_modules/nm")
+		_, se, code := e.run(t, osvFix)
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		got := govulnDirs(e.calls(t))
+		if !got["custom"] || got["tdmod"] || got["vmod"] || got["nm"] {
+			t.Errorf("govulncheck dirs %v", got)
+		}
+		if !strings.Contains(se, "cve: exclude (defaults): .ard,.worktrees,.claude/worktrees,testdata,vendor,node_modules\n") {
+			t.Errorf("stderr:\n%s", se)
+		}
+	})
+	t.Run("empty list excludes nothing but nested checkouts", func(t *testing.T) {
+		e := setup(t)
+		e.excludeRepo(t, "testdata/tdmod", "vendor/vmod", ".ard/ardmod", "nested/nmod")
+		e.write(t, "nested/.git", "gitdir: /elsewhere\n")
+		_, se, code := e.run(t, osvFix, "SCAN_EXCLUDE=")
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		got := govulnDirs(e.calls(t))
+		if !got["tdmod"] || !got["vmod"] || !got["ardmod"] || got["nmod"] {
+			t.Errorf("govulncheck dirs %v", got)
+		}
+		for _, l := range []string{"cve: exclude (configured): (none)\n", "cve: skipping nested (nested checkout)\n"} {
+			if !strings.Contains(se, l) {
+				t.Errorf("stderr lacks %q:\n%s", l, se)
+			}
+		}
+	})
+	t.Run("path entry is root relative, bare name any depth", func(t *testing.T) {
+		e := setup(t)
+		e.excludeRepo(t, "a/b/pathmod", "c/a/b/deepmod", "x/gen/barea", "gen/bareb")
+		_, se, code := e.run(t, osvFix, "SCAN_EXCLUDE=a/b\ngen\n")
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		got := govulnDirs(e.calls(t))
+		if got["pathmod"] || !got["deepmod"] || got["barea"] || got["bareb"] {
+			t.Errorf("govulncheck dirs %v", got)
+		}
+	})
+	t.Run("findings follow the list", func(t *testing.T) {
+		fix := "OSV_FIXTURE=" + filepath.Join(mustAbs(t, "testdata/cve/excluded_manifests"), "osv.json")
+		run := func(extra ...string) string {
+			e := setup(t)
+			e.bothToolsRepo(t)
+			out, se, code := e.run(t, append([]string{fix}, extra...)...)
+			if code != 0 {
+				t.Fatalf("exit %d\n%s", code, se)
+			}
+			return out
+		}
+		def, none := run(), run("SCAN_EXCLUDE=")
+		if len(decode(t, []byte(none))) <= len(decode(t, []byte(def))) {
+			t.Errorf("an empty list must report the testdata/vendor/node_modules findings too:\ndefault:\n%s\nempty:\n%s", def, none)
+		}
+	})
+}
+
+func TestMergeExclArg(t *testing.T) {
+	needTools(t, "jq")
+	osv, err := os.ReadFile("testdata/cve/excluded_manifests/osv.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(excl string) int {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "osv.json")
+		if err := os.WriteFile(p, bytes.ReplaceAll(osv, []byte("@ROOT@"), []byte("/R")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		g := filepath.Join(dir, "gv.jsonl")
+		if err := os.WriteFile(g, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command("jq", "-c", "-n", "--arg", "root", "/R", "--arg", "lroot", "/L", "--argjson", "excl", excl,
+			"--slurpfile", "osv", p, "--slurpfile", "gv", g, "-f", "scanners/cve/merge.jq").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(decode(t, out))
+	}
+	all, none := count(`[]`), count(`["testdata","vendor","node_modules"]`)
+	if all <= none {
+		t.Fatalf("empty list %d findings, default list %d", all, none)
+	}
+	if n := count(`["testdata"]`); n <= none || n >= all {
+		t.Errorf("name testdata only: %d, want between %d and %d", n, none, all)
+	}
+	if n := count(`["vendor/x"]`); n >= all || n <= none {
+		t.Errorf("path vendor/x: %d, want between %d and %d", n, none, all)
+	}
+	if n := count(`["nosuchdir"]`); n != all {
+		t.Errorf("a name that is not a directory segment excluded something: %d vs %d", n, all)
+	}
 }

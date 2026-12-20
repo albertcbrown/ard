@@ -8,7 +8,7 @@ import (
 func TestEnvPolicy(t *testing.T) {
 	p := EnvPolicy{
 		AllowEnv:   map[string]bool{"ANTHROPIC_API_KEY": true},
-		AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "MY_KEY": true},
+		AllowFixed: map[string]bool{"CLAUDE_CONFIG_DIR": true, "MY_KEY": true, "SCAN_EXCLUDE": true},
 	}
 	tests := []struct {
 		name  string
@@ -26,6 +26,8 @@ func TestEnvPolicy(t *testing.T) {
 		{"fixed base name", true, []string{"HOME=/x"}, true},
 		{"fixed not allowed", true, []string{"FOO=1"}, true},
 		{"fixed allowed", true, []string{"CLAUDE_CONFIG_DIR=/cfg"}, false},
+		{"fixed multi-line list", true, []string{"SCAN_EXCLUDE=a\nb"}, false},
+		{"fixed empty list", true, []string{"SCAN_EXCLUDE="}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

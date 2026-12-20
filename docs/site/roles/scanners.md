@@ -101,6 +101,6 @@ If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to buil
 Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md#overrides)):
 
 - **Every role:** `agent`, `model`, `timeout`, `sidecar`, `max_budget_usd`, `budget_usd_per_day`, `tokens_per_day`, `network`.
-- **Scanners only:** `every`, `max_open`, `group_size`, `autoclose`, `route`.
+- **Scanners only:** `every`, `max_open`, `group_size`, `autoclose`, `route`, `exclude` (executable scanners only; replaces the scanner's default skipped directories, passed as `SCAN_EXCLUDE`; only `cve` reads it, the other starter scanners keep their own exclusions).
 
 The global `intervals.scanners` and `global_max_open` apply to all scanners.

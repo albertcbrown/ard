@@ -19,7 +19,7 @@ merge: {protected_paths: [infra/]}
 sidecars:
   vpe-specs: {repo: acme/specs, ref: v1}
 overrides:
-  scanners/cve: {every: 12h, max_open: 10, group_size: 1}
+  scanners/cve: {every: 12h, max_open: 10, group_size: 1, exclude: [vendor, third_party/gen]}
   triage/lead: {sidecar: vpe-specs, after: [architect]}
   workers/engineer: {reviewers: [security-review], diff_warn_lines: 800}
   reviewers/license-review: {when: {paths: [go.mod]}}

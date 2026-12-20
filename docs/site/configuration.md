@@ -146,6 +146,7 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `max_open` | `5` | scanners | Open issues this scanner may have |
 | `group_size` | `10` | scanners | Findings grouped into one issue |
 | `autoclose` | `false` | scanners | Close the issue when the finding disappears (an error on an LLM scanner) |
+| `exclude` | scanner's built-in list (cve: `.ard`, `.worktrees`, `.claude/worktrees`, `testdata`, `vendor`, `node_modules`) | scanners with a `scan` executable | Directories the scanner skips. A list **replaces** the defaults (it is not merged); `[]` excludes nothing. Entries are clean paths relative to the repo root; a bare name matches at any depth. At most 64 entries of 200 bytes, no `..`, leading `/` or glob characters; an error on an LLM scanner. Passed to the script as `SCAN_EXCLUDE` (one entry per line, unset when the key is unset). Only `cve` reads it today; nested git checkouts are always skipped |
 | `route` | `pending` (executable) or `none` (LLM) | scanners | Where filed issues go: `pending` enters triage, `none` files with the scanner label only, `needs-human` files with `ard:needs-human` |
 | `model` | adapter default | agents | Model name passed to the agent |
 | `timeout` | `30m` | all roles | Job deadline |

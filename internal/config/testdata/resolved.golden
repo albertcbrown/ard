@@ -66,6 +66,9 @@ roles:
     group_size: 1
     autoclose: true
     route: pending
+    exclude:
+      - vendor
+      - third_party/gen
   - name: lint
     kind: scanner
     dir: .ard/scanners/lint
