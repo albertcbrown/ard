@@ -1225,6 +1225,7 @@ func TestScanExcludeEnv(t *testing.T) {
 }
 
 func TestMergeExclArg(t *testing.T) {
+	needTools(t, "jq")
 	osv, err := os.ReadFile("testdata/cve/excluded_manifests/osv.json")
 	if err != nil {
 		t.Fatal(err)
