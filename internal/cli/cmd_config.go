@@ -22,6 +22,7 @@ func newConfig(app *App) *cobra.Command {
 				if app.Handlers.ConfigCheck == nil {
 					return notImpl(cmd.CommandPath(), "#11")
 				}
+				opts.Version = app.Version
 				return app.Handlers.ConfigCheck(ctx, e, opts)
 			})
 		},

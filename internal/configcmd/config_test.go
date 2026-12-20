@@ -20,6 +20,8 @@ import (
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/executor/local"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
+	"github.com/albertcbrown/ard/internal/roles"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 func testEnv(t *testing.T, configPath string) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
@@ -421,7 +423,7 @@ func TestCheckNetworkFalseNoNetworkWarning(t *testing.T) {
 func withoutAuthLine(s string) string {
 	var keep []string
 	for _, l := range strings.SplitAfter(s, "\n") {
-		if !strings.HasPrefix(l, "ard config check: github auth:") {
+		if !strings.HasPrefix(l, "ard config check: github auth:") && !strings.HasPrefix(l, "ard config check: starter:") {
 			keep = append(keep, l)
 		}
 	}
@@ -506,5 +508,64 @@ func TestCheckFailsOnBadKeyMap(t *testing.T) {
 	)
 	if code != 1 || !strings.Contains(stderr.String(), ".ard/config.local.yaml: keyboard.global.quit") {
 		t.Fatalf("exit = %d, stderr:\n%s", code, stderr.String())
+	}
+}
+
+// starterRepo writes the whole built-in starter plus a lock, so every file is
+// current. Files in old are written with that content instead and locked at it.
+func starterRepo(t *testing.T, old map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	files, err := starterdrift.StarterFiles(roles.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := starterdrift.Lock{Version: "v1.0.0", Files: map[string]string{}}
+	for _, f := range files {
+		data := f.Data
+		if o, ok := old[f.Path]; ok {
+			data = []byte(o)
+		}
+		mode := os.FileMode(0o644)
+		if f.Exec {
+			mode = 0o755
+		}
+		p := filepath.Join(root, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, mode); err != nil {
+			t.Fatal(err)
+		}
+		lock.Files[f.Path] = starterdrift.HashOf(data)
+	}
+	b, err := lock.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, starterdrift.LockPath), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestCheckStarterSummary(t *testing.T) {
+	t.Setenv("ARD_AGENT_IMAGE", "")
+	for _, tc := range []struct {
+		name string
+		old  map[string]string
+		want string
+	}{
+		{"fresh", nil, "ard config check: starter: ok\n"},
+		{"behind", map[string]string{".ard/scanners/cve/scan": "#!/bin/sh\n# old\n"}, "ard config check: starter: drift: 1 files (1 warnings); run ard init --pr\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := starterRepo(t, tc.old)
+			e, _, stderr := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))
+			_ = Check(context.Background(), e, cli.ConfigCheckOpts{Version: "v1.0.0"})
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tc.want)
+			}
+		})
 	}
 }

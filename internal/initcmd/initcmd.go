@@ -217,7 +217,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	}
 	ops := pl.Ops
 	toWrite := changed(ops)
-	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !nl.sameFiles(lock) {
+	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
 		if len(toWrite) == 0 {
 			_, _ = fmt.Fprintf(e.Stdout, "recording %d unchanged starter files in %s\n", len(nl.Files)-len(lock.Files), LockPath)
 		}
