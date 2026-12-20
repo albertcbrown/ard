@@ -614,7 +614,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(rw, h) },
 		})
 		out = append(out, hjoin(left, right)...)
-		out = append(out, dashBox(g, "Recent events", "l: full log", eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
+		out = append(out, dashBox(g, "Recent events", m.eventsRight(false), eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
 	default:
 		evH := min(max(len(s.Events), 1), 7) + 2
 		evH = min(evH, bodyH/3)
@@ -630,7 +630,7 @@ func renderDashboard(m Model, bodyH int) []string {
 			func(h int) []string { return panels.limits(mw, h) },
 		})
 		out = append(out, hjoin(left, mid, panels.tick(rw, mainH))...)
-		out = append(out, dashBox(g, "Recent events", "l: full log  "+Trunc(m.LogPath, 60), eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
+		out = append(out, dashBox(g, "Recent events", m.eventsRight(true), eventRows(m, evH-2, w-2), w, evH, m.focus == boxEvents)...)
 	}
 	for len(out) < bodyH {
 		out = append(out, "")

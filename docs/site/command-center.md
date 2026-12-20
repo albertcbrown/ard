@@ -14,7 +14,7 @@ This page is an overview. For rebinding keys and the full key table, see [Keys r
 
 `--ui` and `--no-ui` cannot be used together.
 
-While the screen is up, the controller's log lines would garble it, so they go to `~/.ard/logs/<owner>/<repo>/serve.log` instead. The Recent events box on the dashboard shows that path, and ard prints `logs: <path>` when you quit.
+While the screen is up, the controller's log lines would garble it, so they go to `~/.ard/logs/<owner>/<repo>/serve.log` instead. The Recent events box on the dashboard shows that path, and `l` opens the log in the viewer, and ard prints `logs: <path>` when you quit.
 
 ## The header
 
@@ -49,6 +49,7 @@ Everything at once, in boxes: open issues that carry an `ard:` label, a summary 
 - **Next tick.** One line per loop with a live countdown to its next tick (or `due`, `running`, `paused`) and how often it runs. The `scanners` row expands into one row per scanner with its open issues (`open` column, `M/X`: open issues against `max_open`), its last run and next due time. While a scanner is held at `max_open` its `last` cell reads `full` instead of the age, and `cap` when it is held at `global_max_open`; the mark stays until a run with another outcome is recorded. In a narrow box `every` is dropped first, then `open`. `enter` on a scanner row opens its page, with the run log. A scanner whose last runs ended in `outcome=error` shows `fail×N` after its name, and once it has failed twice in a row one warning line (`! scanner <name> failing (N runs)`) heads the box until the scanner next succeeds.
 - **Run now.** Select a row in Next tick and press `n`. On a loop row it wakes that loop at once, with no prompt, because a wake costs nothing; on the `scanners` row it runs only the scanners that are due. On a single scanner it asks `Run scanner <name> now? [y/N]`, because a scanner can cost money, and on `y` forces that scanner on the next tick.
 - **Spend cap.** `]` raises and `[` lowers today's spend cap by $10. (In the Master-detail view the same keys switch tab.)
+- **Full log.** `l` opens `serve.log` in the log viewer (the same scroll, wrap and filter keys as a job log), `esc` returns. It shows the last 1 MiB and follows the end. The hint in the Recent events title shows the key you set under `keyboard:`, and is hidden when there is no log path.
 - **Pool size.** `+` and `-` raise and lower the number of job slots until the next restart. `.ard/config.yaml` is never written, and running jobs are never killed.
 
 ### 2 Agents

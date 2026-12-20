@@ -100,6 +100,7 @@ func buildActionTable() []Action {
 		sc(ScreenDashboard, "run_now", "run the scanner of the selected loop row now", "n"),
 		sc(ScreenDashboard, "budget_up", "raise today's spend cap by $10", "]"),
 		sc(ScreenDashboard, "budget_down", "lower today's spend cap by $10", "["),
+		sc(ScreenDashboard, "full_log", "open the full controller log (serve.log)", "l"),
 
 		sc(ScreenScanner, "run_now", "run this scanner now", "n"),
 		sc(ScreenAgents, "move_left", "go to the previous stage", "left"),
