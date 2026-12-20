@@ -21,6 +21,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/gitref"
 	"github.com/albertcbrown/ard/internal/gitx"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 // DefaultKeep is how long a snapshot of a superseded SHA is kept. It is far
@@ -197,7 +198,7 @@ func (s *Source) publish(ctx context.Context, sha string) (name string, fresh bo
 	// one comment per distinct error). s.mu and the leader lock serialise use.
 	tmp := plain + ".tmp-export"
 	_ = os.RemoveAll(tmp)
-	if err := s.o.Git.ExportPaths(ctx, s.o.RepoDir, sha, tmp, config.SourcePaths()...); err != nil {
+	if err := s.o.Git.ExportPaths(ctx, s.o.RepoDir, sha, tmp, append(config.SourcePaths(), starterdrift.LockPath)...); err != nil {
 		return "", false, "", err
 	}
 	discard := func() { _ = os.RemoveAll(tmp) }
