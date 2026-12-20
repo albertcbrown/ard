@@ -22,7 +22,7 @@ import (
 const metaEnabledAt = "intake.all_enabled_at"
 
 // enabledAt returns the intake.Input.EnabledAt for this tick. In all mode it
-// is taken once from GitHub's timestamps (the newest issue's created or
+// is taken once from the mirror's timestamps (the newest issue's created or
 // updated time), never from the controller clock, which could run behind and
 // admit backlog issues. Leaving all mode resets it, so re-enabling starts a
 // new clock. A zero result fails closed to the label rules.
@@ -45,16 +45,22 @@ func (l *Loop) enabledAt(ctx context.Context, cfg *config.Resolved) (time.Time, 
 			return time.Unix(sec, 0).UTC(), nil
 		}
 	}
-	res, err := l.d.Reader.SearchIssues(ctx, "is:issue", github.SearchOpts{Sort: "updated", Order: "desc", Max: 1})
-	if err != nil {
-		return time.Time{}, fmt.Errorf("triage: find all-mode start: %w", err)
+	var at time.Time
+	if l.d.Mirror != nil {
+		for _, it := range l.d.Mirror.All() {
+			if it.IsPR {
+				continue
+			}
+			if it.CreatedAt.After(at) {
+				at = it.CreatedAt
+			}
+			if it.UpdatedAt.After(at) {
+				at = it.UpdatedAt
+			}
+		}
 	}
-	if len(res) == 0 {
+	if at.IsZero() {
 		return time.Time{}, nil
-	}
-	at := res[0].CreatedAt
-	if res[0].UpdatedAt.After(at) {
-		at = res[0].UpdatedAt
 	}
 	if err := st.SetMeta(ctx, metaEnabledAt, strconv.FormatInt(at.Unix(), 10)); err != nil {
 		return time.Time{}, fmt.Errorf("triage: store %s: %w", metaEnabledAt, err)

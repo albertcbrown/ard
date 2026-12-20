@@ -42,6 +42,7 @@ type Item struct {
 	StateReason string
 	Labels      []string
 	Assignees   []string
+	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	ClosedAt    time.Time
 	BlockedBy   []Edge
@@ -121,12 +122,29 @@ func fromIssue(is github.Issue) Item {
 		Body: CutBody(is.Body), State: string(is.State), StateReason: string(is.StateReason),
 		Labels:    append([]string(nil), is.Labels...),
 		Assignees: append([]string(nil), is.Assignees...),
+		CreatedAt: is.CreatedAt,
 		UpdatedAt: is.UpdatedAt,
 	}
 	if is.ClosedAt != nil {
 		it.ClosedAt = *is.ClosedAt
 	}
 	return it
+}
+
+// Issue converts the item back to a github.Issue (fields the mirror keeps).
+func (it Item) Issue() github.Issue {
+	is := github.Issue{
+		Number: it.Number, Title: it.Title, Author: it.Author, Body: it.Body,
+		State: github.State(it.State), StateReason: github.StateReason(it.StateReason),
+		Labels:    append([]string(nil), it.Labels...),
+		Assignees: append([]string(nil), it.Assignees...),
+		IsPR:      it.IsPR, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
+	}
+	if !it.ClosedAt.IsZero() {
+		c := it.ClosedAt
+		is.ClosedAt = &c
+	}
+	return is
 }
 
 func (it Item) clone() Item {
@@ -469,8 +487,7 @@ type Filter struct {
 }
 
 // Candidates returns the open items that match f, highest priority first
-// (labels.Priority), then by number ascending: the mirror has no creation
-// time, and numbers grow with creation. It returns nothing until the first
+// (labels.Priority), then by number ascending. It returns nothing until the first
 // full listing completed.
 func (m *Mirror) Candidates(f Filter) []Item {
 	m.mu.RLock()
@@ -501,5 +518,20 @@ func (m *Mirror) Candidates(f Filter) []Item {
 		}
 		return out[i].Number < out[j].Number
 	})
+	return out
+}
+
+// All returns copies of every issue (open and closed, not pull requests),
+// sorted by number. Callers check Loaded.
+func (m *Mirror) All() []Item {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []Item
+	for _, it := range m.items {
+		if !it.IsPR {
+			out = append(out, it.clone())
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
 	return out
 }

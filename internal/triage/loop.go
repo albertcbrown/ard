@@ -38,6 +38,7 @@ type Mirror interface {
 	Candidates(mirror.Filter) []mirror.Item
 	Get(n int) (mirror.Item, bool)
 	Loaded() bool
+	All() []mirror.Item
 }
 
 // Reader is the part of github.Reader the loop uses.
@@ -90,6 +91,8 @@ type Offerer interface {
 // ones the Reaper uses: the Reaper asks the same executor, and the Finisher
 // shares the one Closer.
 type Deps struct {
+	// Self is the known GitHub login; empty means it is resolved off-tick.
+	Self     string
 	Mirror   Mirror
 	Reader   Reader
 	Effects  Effects
@@ -134,6 +137,9 @@ type Loop struct {
 	noLead   string // config SHA the no-lead warning was last logged for
 	noCredOK bool   // the no-credential warning was logged
 
+	self            string // cached GitHub login
+	identityPending bool   // an off-tick identity lookup is running
+
 	mainCacheSHA string // the SHA mainCache is for; older SHAs are dropped
 	mainCache    map[string]cachedEntry
 }
@@ -151,7 +157,7 @@ func New(d Deps) *Loop {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Loop{d: d}
+	return &Loop{d: d, self: d.Self}
 }
 
 // Name implements controller.Loop.
@@ -216,17 +222,21 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 		l.offer(cfg, nil)
 		return nil
 	}
-	id, err := l.d.Reader.Identity(ctx)
-	if err != nil {
+	if l.d.Mirror == nil || !l.d.Mirror.Loaded() {
 		l.offer(cfg, nil)
-		return fmt.Errorf("triage: identify github user: %w", err)
+		return nil
+	}
+	self := l.startIdentity(env, log)
+	if self == "" {
+		l.offer(cfg, nil)
+		return nil
 	}
 	var errs []error
 	enabledAt, err := l.enabledAt(ctx, cfg)
 	if err != nil {
 		errs = append(errs, err)
 	}
-	t := &tick{l: l, cfg: cfg, log: log, self: id.Login, enabledAt: enabledAt, dry: dry}
+	t := &tick{l: l, cfg: cfg, log: log, self: self, enabledAt: enabledAt, dry: dry}
 	errs = append(errs, t.sweep(ctx)...)
 	errs = append(errs, t.fanIn(ctx)...)
 	cands, cerrs := t.candidates(ctx)
@@ -314,3 +324,40 @@ func excluded(role string) []string {
 
 // Outcome implements controller.OutcomeReporter.
 func (l *Loop) Outcome() controller.TickOutcome { return l.out.Outcome() }
+
+// startIdentity returns the cached login. When it is not known it starts one
+// off-tick lookup (deduped) and returns "".
+func (l *Loop) startIdentity(env controller.Env, log *slog.Logger) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.self != "" {
+		return l.self
+	}
+	if l.identityPending {
+		return ""
+	}
+	l.identityPending = true
+	err := env.Inflight.Go("triage:identity", func(wctx context.Context) {
+		ctx, cancel := context.WithTimeout(wctx, 30*time.Second)
+		defer cancel()
+		id, err := l.d.Reader.Identity(ctx)
+		l.mu.Lock()
+		l.identityPending = false
+		if err == nil {
+			l.self = id.Login
+		}
+		l.mu.Unlock()
+		if err != nil {
+			log.Warn("triage.identity_failed", "error", err)
+			return
+		}
+		if l.d.Wake != nil {
+			l.d.Wake("triage identity", l.Name())
+		}
+	})
+	if err != nil {
+		l.identityPending = false
+		log.Warn("triage.identity_failed", "error", err)
+	}
+	return ""
+}

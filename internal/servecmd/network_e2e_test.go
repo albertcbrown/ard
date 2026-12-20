@@ -232,6 +232,7 @@ func newNetworkE2E(t *testing.T) *networkE2E {
 		t.Fatal(err)
 	}
 	e.triage = triage.New(triage.Deps{
+		Self:   "ard[bot]",
 		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Pool:   func() triage.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
