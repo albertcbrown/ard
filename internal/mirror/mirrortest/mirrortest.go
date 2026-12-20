@@ -19,9 +19,11 @@ type Lister interface {
 // are never known.
 type Live struct{ L Lister }
 
-func (l Live) build() *mirror.Mirror {
+func (l Live) build() *mirror.Mirror { return l.buildState(github.StateOpen) }
+
+func (l Live) buildState(st github.State) *mirror.Mirror {
 	m := mirror.New(nil)
-	items, _ := l.L.ListIssues(context.Background(), github.ListIssuesOpts{State: github.StateOpen, IncludePRs: true})
+	items, _ := l.L.ListIssues(context.Background(), github.ListIssuesOpts{State: st, IncludePRs: true})
 	m.Apply(items, time.Now())
 	m.MarkLoaded()
 	return m
@@ -35,3 +37,6 @@ func (l Live) Candidates(f mirror.Filter) []mirror.Item { return l.build().Candi
 
 // Get returns item n from the current state of L.
 func (l Live) Get(n int) (mirror.Item, bool) { return l.build().Get(n) }
+
+// All returns every issue of L, open and closed.
+func (l Live) All() []mirror.Item { return l.buildState(github.StateAll).All() }

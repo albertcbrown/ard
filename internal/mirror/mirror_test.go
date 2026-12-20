@@ -1,6 +1,7 @@
 package mirror
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -203,5 +204,40 @@ func TestDrop(t *testing.T) {
 	m.Drop(99) // absent: no-op
 	if open := m.Open(); len(open) != 1 {
 		t.Fatalf("open after absent drop=%+v", open)
+	}
+}
+
+func TestItemIssueRoundTrip(t *testing.T) {
+	closed := t0.Add(2 * time.Hour)
+	in := github.Issue{
+		Number: 4, Title: "t", Author: "a", Body: "b", State: github.StateClosed,
+		StateReason: github.ReasonCompleted, Labels: []string{"x"}, Assignees: []string{"y"},
+		CreatedAt: t0, UpdatedAt: t0.Add(time.Hour), ClosedAt: &closed,
+	}
+	m := New(nil)
+	m.Apply([]github.Issue{in, issue(5, github.StateOpen, t0)}, t0)
+	it, _ := m.Get(4)
+	if got := it.Issue(); !reflect.DeepEqual(got, in) {
+		t.Errorf("round trip = %+v, want %+v", got, in)
+	}
+	it5, _ := m.Get(5)
+	if it5.Issue().ClosedAt != nil {
+		t.Error("ClosedAt set for an open item")
+	}
+}
+
+func TestAll(t *testing.T) {
+	m := New(nil)
+	m.Apply([]github.Issue{
+		issue(3, github.StateOpen, t0), issue(1, github.StateClosed, t0),
+		{Number: 2, IsPR: true, State: github.StateOpen, UpdatedAt: t0},
+	}, t0)
+	got := m.All()
+	if len(got) != 2 || got[0].Number != 1 || got[1].Number != 3 {
+		t.Fatalf("All = %+v", got)
+	}
+	got[0].Labels[0] = "changed"
+	if it, _ := m.Get(1); it.Labels[0] == "changed" {
+		t.Error("All returned a shared slice")
 	}
 }

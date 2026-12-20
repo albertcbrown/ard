@@ -442,6 +442,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 					return err
 				}
 				gate.SetStatusIssue(n)
+				w.selfLogin.Store(id.Login)
 				w.statusIssue.Store(int64(n))
 				return nil
 			}},
@@ -483,6 +484,8 @@ type wiring struct {
 	scanLoop atomic.Pointer[scanner.Loop]
 	// mirror is the in-memory issue mirror the mirror loop fills; the UI reads it.
 	mirror *mirror.Mirror
+	// selfLogin is the GitHub login once the start-up identity step resolved it.
+	selfLogin atomic.Value // string
 	// AgentImage is the default agent image (ARD_AGENT_IMAGE); "" = host mode for roles without a Dockerfile.
 	AgentImage string
 	// Version, ConfigPath, DryRun and PausePath are shown on the command center's config screen.

@@ -31,7 +31,9 @@ func triageLoop(w *wiring) controller.Loop {
 		return nil
 	}
 	reg := newAgentRegistry()
+	self, _ := w.selfLogin.Load().(string)
 	return triage.New(triage.Deps{
+		Self:   self,
 		Mirror: w.mirror, Reader: w.Reader, Effects: w.Effects, Store: w.Store,
 		Executor: ex, Finisher: fin,
 		Pool: func() triage.Offerer { return w.Pool() },

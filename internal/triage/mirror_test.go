@@ -2,6 +2,8 @@ package triage
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 
 	"github.com/albertcbrown/ard/internal/github"
@@ -153,4 +155,119 @@ func TestUnloadedMirrorSelectsNothing(t *testing.T) {
 	if len(h.ex.prepared) != 0 {
 		t.Error("claimed from a mirror that has not loaded")
 	}
+}
+
+// countReader counts every call on the loop's Reader.
+type countReader struct {
+	Reader
+	mu       sync.Mutex
+	identity int
+	other    int
+	idErr    error
+}
+
+func (c *countReader) Identity(ctx context.Context) (github.Identity, error) {
+	c.mu.Lock()
+	c.identity++
+	err := c.idErr
+	c.mu.Unlock()
+	if err != nil {
+		return github.Identity{}, err
+	}
+	return c.Reader.Identity(ctx)
+}
+
+func (c *countReader) GetIssue(ctx context.Context, n int) (github.Issue, error) {
+	c.mu.Lock()
+	c.other++
+	c.mu.Unlock()
+	return c.Reader.GetIssue(ctx, n)
+}
+
+func (c *countReader) ListIssues(ctx context.Context, o github.ListIssuesOpts) ([]github.Issue, error) {
+	c.mu.Lock()
+	c.other++
+	c.mu.Unlock()
+	return c.Reader.ListIssues(ctx, o)
+}
+
+func (c *countReader) SearchIssues(ctx context.Context, q string, o github.SearchOpts) ([]github.Issue, error) {
+	c.mu.Lock()
+	c.other++
+	c.mu.Unlock()
+	return c.Reader.SearchIssues(ctx, q, o)
+}
+
+func (c *countReader) counts() (id, other int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.identity, c.other
+}
+
+func TestTickStaleOrUnloadedMirror(t *testing.T) {
+	h := gateHarness(t, false)
+	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	cr := &countReader{Reader: h.gh}
+	h.loop.d.Reader = cr
+	h.loop.d.Mirror = mirror.New(nil) // never loaded
+	before := h.pool.offers
+	h.mustTick()
+	if id, other := cr.counts(); id != 0 || other != 0 {
+		t.Errorf("reader called: identity %d, other %d", id, other)
+	}
+	if got := h.pool.offers - before; got != 1 || len(h.pool.last) != 0 {
+		t.Errorf("offers = %d, last = %v; want one empty offer", got, h.pool.last)
+	}
+	if jobs, err := h.store.RunningJobs(context.Background()); err != nil || len(jobs) != 0 {
+		t.Errorf("jobs = %v, err %v", jobs, err)
+	}
+}
+
+func TestIdentityResolvedOnce(t *testing.T) {
+	t.Run("empty Self resolves off the tick, once", func(t *testing.T) {
+		h := gateHarness(t, false)
+		cr := &countReader{Reader: h.gh}
+		h.loop.d.Reader = cr
+		h.loop.self = ""
+		in, err := h.tickAsync()
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-in.Wait()
+		if id, _ := cr.counts(); id != 1 {
+			t.Fatalf("identity calls after first tick = %d, want 1", id)
+		}
+		if h.loop.self != self {
+			t.Fatalf("self = %q", h.loop.self)
+		}
+		for i := 0; i < 10; i++ {
+			h.mustTick()
+		}
+		if id, _ := cr.counts(); id != 1 {
+			t.Errorf("identity calls = %d, want 1", id)
+		}
+	})
+	t.Run("known Self makes no call", func(t *testing.T) {
+		h := gateHarness(t, false)
+		cr := &countReader{Reader: h.gh}
+		h.loop.d.Reader = cr
+		h.mustTick()
+		if id, _ := cr.counts(); id != 0 {
+			t.Errorf("identity calls = %d, want 0", id)
+		}
+	})
+	t.Run("a failure clears the flag and the next tick retries", func(t *testing.T) {
+		h := gateHarness(t, false)
+		cr := &countReader{Reader: h.gh, idErr: errors.New("boom")}
+		h.loop.d.Reader = cr
+		h.loop.self = ""
+		h.mustTick()
+		h.mustTick()
+		if id, _ := cr.counts(); id != 2 {
+			t.Errorf("identity calls = %d, want 2", id)
+		}
+		if h.loop.self != "" {
+			t.Errorf("self cached after failure: %q", h.loop.self)
+		}
+	})
 }
