@@ -9,13 +9,16 @@ findings:
     severity: low
     blocking: false
     message: |
-      plan.md's test plan lists a failure case (a script run where `find` fails still exits non-zero with empty stdout). The new exclude tests do not cover it.
-      Add a case with a stubbed failing `find`, or confirm the existing tests already cover the `die "find failed"` paths that the rewritten exclusion block now uses.
+      plan.md's test plan lists a failure case (a script run where `find` fails still exits non-zero with empty stdout), and it is still not written.
+      Add a case with a stubbed failing `find`, or confirm that existing tests already cover the `die "find failed"` paths in the rewritten exclusion block.
 ---
-The change follows plan.md: the `exclude` key is validated, rendered and passed as `SCAN_EXCLUDE`, and the cve script and `merge.jq` replace their hard-coded lists. The tests for each of these pass. The only gap I found is one plan-listed failure-path test, which is not blocking.
+The change follows plan.md. The `exclude` key is validated, rendered and passed as `SCAN_EXCLUDE`, and the cve script and `merge.jq` use the configured list. The targeted tests pass. The one gap is a plan-listed failure-path test, which does not block.
 
 ## Checks
-- Tests: `go test ./internal/config ./internal/scanner ./internal/executor ./internal/roles` all pass, including the new exclude tests.
-- Lint: `make lint` did not finish inside the time limit (combined with the tests) and I did not rerun it alone, so lint is unverified. `go test` includes vet.
-- Diff coverage: not measured. By reading, every added Go function (`validateExclude`, `excludeFixed`, the render path and the override apply) has a test.
-- Kubernetes, Docker and host paths: `SCAN_EXCLUDE` is allowed in the local default policy and in `serve.go`'s kube policy. The env policy test covers a multi-line value and an empty value.
+- Tests: `go test ./internal/config ./internal/scanner ./internal/executor/... ./internal/roles` all pass.
+- Lint: I did not run `make lint`. It did not finish in the previous round, and `go test` runs vet. Lint is unverified.
+- Diff coverage: not measured. By reading, `validateExclude`, `excludeFixed`, the render path and the override apply each have a test.
+- Env policy: `SCAN_EXCLUDE` is allowed in the local default policy and in `serve.go`'s kube policy.
+
+## Previous findings
+- internal/roles/cve_test.go (failure-path test for a failing `find`): still present. It is low and not blocking.
