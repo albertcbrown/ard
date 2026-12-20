@@ -17,6 +17,25 @@ type Run struct {
 	SHA, Outcome          string
 	JobID                 string // controller job that ran the scan; empty when none
 	Found, Filed, Closed  int
+	// Created is the issues the run opened and Held the findings it found but
+	// could not file for lack of budget. Nil when unknown (old rows, or a run
+	// that never reached grouping).
+	Created, Held *int
+}
+
+func nullInt(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func intPtr(n sql.NullInt64) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int64)
+	return &v
 }
 
 // RecordRun inserts r and returns its id. Outcome must be one the runs table allows (see migration 0002).
@@ -32,8 +51,8 @@ func (d *DB) RecordRun(ctx context.Context, r Run) (int64, error) {
 	if r.JobID != "" {
 		jobID = r.JobID
 	}
-	res, err := d.db.ExecContext(ctx, `INSERT INTO runs(started_at, finished_at, sha, outcome, found, filed, closed, job_id)
-		VALUES(?,?,?,?,?,?,?,?)`, r.StartedAt.Unix(), sqlitex.ToUnix(r.FinishedAt), sha, r.Outcome, r.Found, r.Filed, r.Closed, jobID)
+	res, err := d.db.ExecContext(ctx, `INSERT INTO runs(started_at, finished_at, sha, outcome, found, filed, closed, job_id, created, held)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`, r.StartedAt.Unix(), sqlitex.ToUnix(r.FinishedAt), sha, r.Outcome, r.Found, r.Filed, r.Closed, jobID, nullInt(r.Created), nullInt(r.Held))
 	if err != nil {
 		return 0, fmt.Errorf("scanner %s record run: %w", d.name, err)
 	}
@@ -44,7 +63,7 @@ func (d *DB) RecordRun(ctx context.Context, r Run) (int64, error) {
 	return id, nil
 }
 
-const runCols = `id, started_at, finished_at, sha, outcome, found, filed, closed, job_id`
+const runCols = `id, started_at, finished_at, sha, outcome, found, filed, closed, job_id, created, held`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -53,10 +72,12 @@ func scanRun(sc rowScanner) (Run, error) {
 	var started int64
 	var fin sql.NullInt64
 	var sha, job sql.NullString
-	if err := sc.Scan(&r.ID, &started, &fin, &sha, &r.Outcome, &r.Found, &r.Filed, &r.Closed, &job); err != nil {
+	var created, held sql.NullInt64
+	if err := sc.Scan(&r.ID, &started, &fin, &sha, &r.Outcome, &r.Found, &r.Filed, &r.Closed, &job, &created, &held); err != nil {
 		return Run{}, err
 	}
 	r.StartedAt, r.FinishedAt, r.SHA, r.JobID = time.Unix(started, 0).UTC(), sqlitex.FromUnix(fin), sha.String, job.String
+	r.Created, r.Held = intPtr(created), intPtr(held)
 	return r, nil
 }
 

@@ -34,6 +34,23 @@ type ScannerFacts struct {
 	Failing                     int       // consecutive failed runs (outcome=error)
 	LastOK                      time.Time // last successful run; zero: none recorded
 	LastError                   string    // first line of the last error
+
+	// MaxOpen is max_open and Open the scanner's open issues. GlobalOpen and
+	// GlobalMax are the same across all scanners. OpenFindings counts open
+	// findings on issues that are open now.
+	MaxOpen, Open, OpenFindings int
+	GlobalOpen, GlobalMax       int
+	// Created7d and Created30d are issues the scanner opened in the windows.
+	Created7d, Created30d int
+	// HeldRuns is the streak of newest recorded runs held at max_open (or the
+	// global cap, GlobalCap); HeldSince is the start of the oldest of them.
+	HeldRuns  int
+	HeldSince time.Time
+	GlobalCap bool
+	// Backlog is the findings the newest scan stored as found but not filed
+	// (nil: unknown), and BacklogAt when that scan started.
+	Backlog   *int
+	BacklogAt time.Time
 }
 
 // ScannerRunRow is one run, newest first. Key identifies it for RunLog.
@@ -42,6 +59,7 @@ type ScannerRunRow struct {
 	Start, End           time.Time
 	Outcome, SHA         string // Outcome is "running" while the job runs
 	Found, Filed, Closed int
+	Held                 int // findings found but not filed for lack of budget
 	CostUSD              *float64
 	Running              bool
 }
@@ -417,6 +435,9 @@ func scannerFactLines(m Model, w int) []string {
 		Trunc("Last run  "+last, w),
 		Trunc("Spend     "+scSpend(f), w),
 	}
+	for _, l := range scannerHeldLines(f) {
+		lines = append(lines, Trunc(l, w))
+	}
 	if f.Failing > 0 {
 		ok := "never succeeded"
 		if !f.LastOK.IsZero() {
@@ -430,6 +451,35 @@ func scannerFactLines(m Model, w int) []string {
 		}
 	}
 	return lines
+}
+
+// scannerHeldLines are the Held (only while held), Filed and Backlog facts.
+func scannerHeldLines(f *ScannerFacts) []string {
+	var out []string
+	if f.HeldRuns > 0 {
+		noun := "runs"
+		if f.HeldRuns == 1 {
+			noun = "run"
+		}
+		if f.GlobalCap {
+			out = append(out, fmt.Sprintf("Held      at global_max_open since %s · %d %s skipped · open %d/%d across scanners",
+				tz().DateTime(f.HeldSince), f.HeldRuns, noun, f.GlobalOpen, f.GlobalMax))
+		} else {
+			out = append(out, fmt.Sprintf("Held      at max_open since %s · %d %s skipped · open %d/%d",
+				tz().DateTime(f.HeldSince), f.HeldRuns, noun, f.Open, f.MaxOpen))
+		}
+	}
+	out = append(out, fmt.Sprintf("Filed     created %d issues in 7d, %d in 30d · %d open now (%d open findings)",
+		f.Created7d, f.Created30d, f.Open, f.OpenFindings))
+	switch {
+	case f.Backlog == nil:
+		out = append(out, "Backlog   unknown · no scan recorded since upgrade")
+	case *f.Backlog == 0:
+		out = append(out, "Backlog   none · from scan "+tz().DateTime(f.BacklogAt))
+	default:
+		out = append(out, fmt.Sprintf("Backlog   %d findings found but not filed · from scan %s", *f.Backlog, tz().DateTime(f.BacklogAt)))
+	}
+	return out
 }
 
 func scannerRunLines(m Model, g glyphs, w int) []string {
@@ -447,8 +497,12 @@ func scannerRunLines(m Model, g glyphs, w int) []string {
 		if r.SHA != "" {
 			sha = Trunc(r.SHA, 9)
 		}
-		out = append(out, Trunc(fmt.Sprintf("%s%s  %-20s %-8s found %d filed %d closed %d  %s  %s",
-			pre, scDur(r.Start), Clean(r.Outcome), sha, r.Found, r.Filed, r.Closed, took, usd(r.CostUSD)), w))
+		held := ""
+		if r.Held > 0 {
+			held = fmt.Sprintf(" held %d", r.Held)
+		}
+		out = append(out, Trunc(fmt.Sprintf("%s%s  %-20s %-8s found %d filed %d%s closed %d  %s  %s",
+			pre, scDur(r.Start), Clean(r.Outcome), sha, r.Found, r.Filed, held, r.Closed, took, usd(r.CostUSD)), w))
 	}
 	if len(out) == 0 {
 		out = []string{dimStyle.Render("never run")}

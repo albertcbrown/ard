@@ -56,19 +56,33 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		Ring:      events,
 		Approvals: queueSource{&w.approvals},
 		Mirror:    w.mirror,
-		ScannerLast: func(ctx context.Context, name string) (time.Time, bool) {
+		ScannerLast: func(ctx context.Context, name string) (time.Time, string, bool) {
 			if w.Scanners == nil {
-				return time.Time{}, false
+				return time.Time{}, "", false
 			}
 			db, err := w.Scanners.Get(ctx, name)
 			if err != nil {
-				return time.Time{}, false
+				return time.Time{}, "", false
 			}
 			last, err := db.LastRun(ctx)
 			if err != nil {
-				return time.Time{}, false
+				return time.Time{}, "", false
 			}
-			return last.StartedAt, true
+			return last.StartedAt, last.Outcome, true
+		},
+		ScannerSyntheticOpen: func(ctx context.Context, name string) int {
+			if !w.DryRun || w.Scanners == nil {
+				return 0
+			}
+			db, err := w.Scanners.Get(ctx, name)
+			if err != nil {
+				return 0
+			}
+			n, err := scanner.SyntheticOpen(ctx, db)
+			if err != nil {
+				return 0
+			}
+			return n
 		},
 		ScannerHealth: func(ctx context.Context, name string) (snapshot.ScannerHealth, bool) {
 			if w.Scanners == nil {

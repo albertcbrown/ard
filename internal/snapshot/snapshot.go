@@ -13,6 +13,7 @@ import (
 	"github.com/albertcbrown/ard/internal/timefmt"
 	"math"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/hoststat"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/state"
@@ -205,6 +207,14 @@ type ScannerView struct {
 	Every   time.Duration
 	LastRun time.Time
 	NextDue time.Time
+
+	// LastOutcome is the outcome of the newest recorded run ("" when none or
+	// no source is wired). MaxOpen is the role's max_open and Open the number
+	// of its open issues (mirror issues that are not PRs and carry the
+	// scanner's label, plus synthetic open issues under dry-run).
+	LastOutcome string
+	MaxOpen     int
+	Open        int
 
 	// Failure state: consecutive failed runs (outcome=error), the last
 	// successful run (zero: none recorded) and the first line of the last
@@ -412,7 +422,11 @@ type Sources struct {
 	// Title returns an issue's title, or "" (optional).
 	Title func(issue int) string
 	// ScannerLast returns when a scanner last started a run (optional).
-	ScannerLast func(ctx context.Context, name string) (time.Time, bool)
+	// It also returns the outcome of that run.
+	ScannerLast func(ctx context.Context, name string) (time.Time, string, bool)
+	// ScannerSyntheticOpen returns how many synthetic (dry-run) issues a
+	// scanner has open (optional; nil outside dry-run).
+	ScannerSyntheticOpen func(ctx context.Context, name string) int
 	// ScannerHealth returns a scanner's failure state (optional).
 	ScannerHealth func(ctx context.Context, name string) (ScannerHealth, bool)
 	Now           func() time.Time
@@ -492,11 +506,15 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 		}
 	}
 	if cfg != nil {
+		openCounts := t.scannerOpenCounts()
 		for _, r := range cfg.RolesOf(config.KindScanner) {
-			v := ScannerView{Name: r.Name, Every: r.Every}
+			v := ScannerView{Name: r.Name, Every: r.Every, MaxOpen: r.MaxOpen, Open: openCounts[labels.Scanner(r.Name)]}
+			if t.s.ScannerSyntheticOpen != nil {
+				v.Open += t.s.ScannerSyntheticOpen(ctx, r.Name)
+			}
 			if t.s.ScannerLast != nil {
-				if last, ok := t.s.ScannerLast(ctx, r.Name); ok {
-					v.LastRun, v.NextDue = last, last.Add(r.Every)
+				if last, outcome, ok := t.s.ScannerLast(ctx, r.Name); ok {
+					v.LastRun, v.NextDue, v.LastOutcome = last, last.Add(r.Every), outcome
 				}
 			}
 			if t.s.ScannerHealth != nil {
@@ -1020,6 +1038,26 @@ func queuedViews(waiting []Waiting, ticks []TickView, cfg *config.Resolved, medi
 		v.Median, v.MedianOK = m.d, m.ok
 		v.ETA = QueuedETA(now, v.NextTick, v.Median, v.MedianOK)
 		out = append(out, v)
+	}
+	return out
+}
+
+// scannerOpenCounts counts the mirror's open issues (not PRs) per ard:scanner:
+// label, the same set the scanner's backpressure counts.
+func (t *Taker) scannerOpenCounts() map[string]int {
+	out := map[string]int{}
+	if t.s.Mirror == nil {
+		return out
+	}
+	for _, it := range t.s.Mirror.Open() {
+		if it.IsPR || it.State != "open" {
+			continue
+		}
+		for _, l := range it.Labels {
+			if strings.HasPrefix(l, labels.Prefix+"scanner:") {
+				out[l]++
+			}
+		}
 	}
 	return out
 }

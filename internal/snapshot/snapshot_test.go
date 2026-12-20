@@ -456,12 +456,14 @@ func TestScannerViews(t *testing.T) {
 		{Kind: config.KindScanner, Name: "fresh", Every: time.Hour},
 	}}
 	last := now.Add(-time.Hour)
-	src := func(_ context.Context, name string) (time.Time, bool) { return last, name == "cve" }
+	src := func(_ context.Context, name string) (time.Time, string, bool) {
+		return last, "dropped_backpressure", name == "cve"
+	}
 	snap := taker(Sources{State: &fakeState{}, Config: func() *config.Resolved { return c }, ScannerLast: src}).Take(context.Background())
 	if len(snap.Scanners) != 2 {
 		t.Fatalf("scanners %v", snap.Scanners)
 	}
-	if v := snap.Scanners[0]; v.Name != "cve" || !v.LastRun.Equal(last) || !v.NextDue.Equal(last.Add(6*time.Hour)) {
+	if v := snap.Scanners[0]; v.Name != "cve" || !v.LastRun.Equal(last) || !v.NextDue.Equal(last.Add(6*time.Hour)) || v.LastOutcome != "dropped_backpressure" {
 		t.Errorf("cve %+v", v)
 	}
 	if v := snap.Scanners[1]; !v.LastRun.IsZero() || !v.NextDue.IsZero() {
@@ -607,5 +609,36 @@ func TestTickOverrunReachesView(t *testing.T) {
 	snap := taker(Sources{Control: ctl}).Take(context.Background())
 	if len(snap.Ticks) != 1 || snap.Ticks[0].Overrun != 45*time.Second {
 		t.Errorf("ticks = %+v", snap.Ticks)
+	}
+}
+
+func TestScannerViewOpenCount(t *testing.T) {
+	c := &config.Resolved{Roles: []config.Role{
+		{Kind: config.KindScanner, Name: "cve", Every: time.Hour, MaxOpen: 5},
+		{Kind: config.KindScanner, Name: "lts", Every: time.Hour, MaxOpen: 3},
+	}}
+	ic := NewIssueCache()
+	ic.Add(now,
+		CachedIssue{Number: 1, Title: "a", Labels: []string{"ard:scanner:cve"}},
+		CachedIssue{Number: 2, Title: "b", Labels: []string{"ard:scanner:cve"}},
+		CachedIssue{Number: 3, Title: "c", Labels: []string{"ard:scanner:lts"}},
+		CachedIssue{Number: 4, Title: "d", Labels: []string{"ard:work"}},
+	)
+	ic.ReplaceClosed([]CachedIssue{{Number: 5, Title: "e", Labels: []string{"ard:scanner:cve"}, StateReason: "completed", ClosedAt: now}})
+	synth := func(_ context.Context, name string) int {
+		if name == "lts" {
+			return 2
+		}
+		return 0
+	}
+	snap := taker(Sources{State: &fakeState{}, Mirror: ic, ScannerSyntheticOpen: synth, Config: func() *config.Resolved { return c }}).Take(context.Background())
+	if len(snap.Scanners) != 2 {
+		t.Fatalf("scanners %v", snap.Scanners)
+	}
+	if v := snap.Scanners[0]; v.Open != 2 || v.MaxOpen != 5 {
+		t.Errorf("cve open %d max %d, want 2 of 5 (closed and unlabelled issues do not count)", v.Open, v.MaxOpen)
+	}
+	if v := snap.Scanners[1]; v.Open != 3 || v.MaxOpen != 3 {
+		t.Errorf("lts open %d max %d, want 1 mirror + 2 synthetic of 3", v.Open, v.MaxOpen)
 	}
 }

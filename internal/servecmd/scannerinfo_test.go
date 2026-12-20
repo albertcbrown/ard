@@ -216,3 +216,113 @@ func TestFailingThresholdsAgree(t *testing.T) {
 		t.Fatalf("scanner %d != snapshot %d", scanner.FailingThreshold, snapshot.FailingThreshold)
 	}
 }
+
+func intp(n int) *int { return &n }
+
+func TestHeldStreak(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	run := func(h int, outcome string) scannerdb.Run {
+		return scannerdb.Run{StartedAt: t0.Add(time.Duration(h) * time.Hour), Outcome: outcome}
+	}
+	for _, tt := range []struct {
+		name   string
+		runs   []scannerdb.Run // newest first
+		n      int
+		since  time.Time
+		global bool
+	}{
+		{"no runs", nil, 0, time.Time{}, false},
+		{"one held run", []scannerdb.Run{run(3, "dropped_backpressure"), run(2, "ok")}, 1, t0.Add(3 * time.Hour), false},
+		{"three held after ok", []scannerdb.Run{run(5, "dropped_backpressure"), run(4, "dropped_backpressure"), run(3, "dropped_backpressure"), run(2, "ok"), run(1, "dropped_backpressure")}, 3, t0.Add(3 * time.Hour), false},
+		{"global cap", []scannerdb.Run{run(2, "dropped_global_cap"), run(1, "dropped_backpressure")}, 2, t0.Add(time.Hour), true},
+		{"newest ok clears", []scannerdb.Run{run(2, "ok"), run(1, "dropped_backpressure")}, 0, time.Time{}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			n, since, global := heldStreak(tt.runs)
+			if n != tt.n || !since.Equal(tt.since) || global != tt.global {
+				t.Errorf("heldStreak = %d %v %v, want %d %v %v", n, since, global, tt.n, tt.since, tt.global)
+			}
+		})
+	}
+}
+
+func TestCreatedWindows(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration, c *int) scannerdb.Run {
+		return scannerdb.Run{StartedAt: now.Add(-d), Outcome: "ok", Created: c}
+	}
+	day := 24 * time.Hour
+	for _, tt := range []struct {
+		name    string
+		runs    []scannerdb.Run
+		d7, d30 int
+	}{
+		{"none", nil, 0, 0},
+		{"windows", []scannerdb.Run{ago(day, intp(2)), ago(6*day, intp(2)), ago(8*day, intp(5)), ago(29*day, intp(1)), ago(31*day, intp(9))}, 4, 10},
+		{"NULL counts as 0", []scannerdb.Run{ago(day, nil), ago(2*day, intp(3))}, 3, 3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d7, d30 := createdWindows(tt.runs, now)
+			if d7 != tt.d7 || d30 != tt.d30 {
+				t.Errorf("createdWindows = %d, %d, want %d, %d", d7, d30, tt.d7, tt.d30)
+			}
+		})
+	}
+}
+
+func TestBacklog(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name string
+		runs []scannerdb.Run
+		want *int
+		at   time.Time
+	}{
+		{"none recorded", nil, nil, time.Time{}},
+		{"old rows only", []scannerdb.Run{{StartedAt: t0, Outcome: "ok"}}, nil, time.Time{}},
+		{"scan with nothing held", []scannerdb.Run{{StartedAt: t0, Outcome: "ok", Held: intp(0)}}, intp(0), t0},
+		{"dropped runs are skipped", []scannerdb.Run{
+			{StartedAt: t0.Add(2 * time.Hour), Outcome: "dropped_backpressure"},
+			{StartedAt: t0.Add(time.Hour), Outcome: "ok"}, // NULL held: skipped
+			{StartedAt: t0, Outcome: "error", Held: intp(7)},
+		}, intp(7), t0},
+		{"newest scan wins", []scannerdb.Run{
+			{StartedAt: t0.Add(time.Hour), Outcome: "ok", Held: intp(2)},
+			{StartedAt: t0, Outcome: "ok", Held: intp(7)},
+		}, intp(2), t0.Add(time.Hour)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, at := backlog(tt.runs)
+			if (got == nil) != (tt.want == nil) || got != nil && *got != *tt.want || !at.Equal(tt.at) {
+				t.Errorf("backlog = %v %v, want %v %v", got, at, tt.want, tt.at)
+			}
+		})
+	}
+}
+
+func TestScannerInfoFillsHeldFacts(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	st := &fakeScannerStore{now: now, jobs: map[string]state.Job{}}
+	db := fakeScannerDB{
+		runs: []scannerdb.Run{
+			{ID: 3, StartedAt: now.Add(-time.Hour), Outcome: "dropped_backpressure"},
+			{ID: 2, StartedAt: now.Add(-2 * time.Hour), Outcome: "ok", Created: intp(2), Held: intp(4), Found: 6, Filed: 2},
+		},
+		fnds: []scannerdb.Finding{
+			{Fingerprint: "b", Issue: 7, Status: scannerdb.StatusOpen},
+			{Fingerprint: "c", Issue: 9, Status: scannerdb.StatusOpen}, // issue not open now
+		},
+	}
+	src := newTestScannerSource(st, db)
+	src.scope = func(context.Context, string) scannerScope { return scannerScope{Open: 5, MaxOpen: 5} }
+	f, rows, _, err := src.Scanner(t.Context(), "cve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.HeldRuns != 1 || f.Created7d != 2 || f.Backlog == nil || *f.Backlog != 4 || f.OpenFindings != 1 || f.Open != 5 || f.MaxOpen != 5 {
+		t.Errorf("facts = %+v", f)
+	}
+	if rows[1].Held != 4 || rows[0].Held != 0 {
+		t.Errorf("held per run = %d, %d", rows[0].Held, rows[1].Held)
+	}
+}

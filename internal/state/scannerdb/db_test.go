@@ -437,6 +437,10 @@ func TestUpgradeFromV1KeepsData(t *testing.T) {
 	if err := d.db.QueryRowContext(ctx, `SELECT found, filed, closed FROM runs WHERE outcome = 'dropped'`).Scan(&found, &filed, &closed); err != nil || found != 7 || filed != 2 || closed != 1 {
 		t.Errorf("dropped run = %d %d %d, %v", found, filed, closed, err)
 	}
+	// Rows recorded before migration 0004 read back with NULL counts.
+	if rs, err := d.Runs(ctx, 10); err != nil || len(rs) != 2 || rs[0].Created != nil || rs[0].Held != nil || rs[1].Created != nil || rs[1].Held != nil {
+		t.Errorf("old runs = %+v, %v", rs, err)
+	}
 	// The widened constraints are live, and the index is back.
 	g := fnd("d", 5, t0)
 	g.Status = StatusGone
@@ -477,5 +481,29 @@ func TestRunsListAndJobID(t *testing.T) {
 	last, err := db.LastRun(ctx)
 	if err != nil || last.JobID != "J2" {
 		t.Errorf("last = %+v, %v", last, err)
+	}
+}
+
+func TestRunCountsRoundTrip(t *testing.T) {
+	db := newDB(t)
+	ctx := tctx(t)
+	one, two := 1, 2
+	for _, r := range []Run{
+		{StartedAt: t0, Outcome: "ok", Created: &one, Held: &two},
+		{StartedAt: t0.Add(time.Hour), Outcome: "dropped_backpressure"},
+	} {
+		if _, err := db.RecordRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, err := db.Runs(ctx, 10)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+	if runs[0].Created != nil || runs[0].Held != nil {
+		t.Errorf("dropped run = %+v, want NULL counts", runs[0])
+	}
+	if runs[1].Created == nil || *runs[1].Created != 1 || runs[1].Held == nil || *runs[1].Held != 2 {
+		t.Errorf("ok run = %+v", runs[1])
 	}
 }

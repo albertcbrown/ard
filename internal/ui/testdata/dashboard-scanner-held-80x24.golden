@@ -1,0 +1,24 @@
+Ard  o/r  [1 Dashboard]                                                         
+ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%                    as of 18:28:04
+┌─ Issues · 4 open ─────────────────── j/k  enter ─┐┏━ Next tick ━━━━━━━━━━━━━━┓
+│▸ ! #56   needs-human    kimi agent adapt…   $4.00│┃  loop                next┃
+│  ? #659  not-approved   flaky lock test …   $0.22│┃> scanners             due┃
+│  ~ #643  checks-pending lint: errcheck i…       -│┃               last   next┃
+│  - #538  idle           docs: findings i…   $0.43│┃  cve          full    now┃
+│                                                  │┃  lts            3h     4d┃
+│                                                  │┃  missing-t…    cap     2h┃
+│                                                  │┃  trufflehog    11h    13h┃
+│                                                  │┃                          ┃
+│                                                  │┃                          ┃
+└──────────────────────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Running 0/3 ────────────────────── pool  + / - ─┐┌─ Budget & limits ────────┐
+│○ ○ ○  3 slots free                               ││5h  █░░░░░░░░   9%   reset│
+│nothing running: no issue is approved             ││wk  █░░░░░░░░  11%   8h 0m│
+│queued  none                                      ││sess   $1.03  24h    $4.10│
+│ETA all clear  n/a                                ││7d    $18.20  30d   $61.75│
+│                                                  ││cap ░░░░░░░░░░░░ $1.03/$50│
+│                                                  ││paused                none│
+└──────────────────────────────────────────────────┘└──────────────────────────┘
+18:27:10  approvals 3 issues await ard:approved                                 
+18:26:53  executor.host_untrusted eng-review can read a key file                
+left/right box  j/k move  enter: nothing here  ? all keys                       

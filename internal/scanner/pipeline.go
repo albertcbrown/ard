@@ -182,12 +182,18 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 
 	var res RunResult
 	var jobID string
+	grouped := false // set once the run reaches grouping; only then are created/held known
 	record := func(outcome string, cause ...error) {
 		res.Outcome = outcome
-		_, rerr := store.RecordRun(context.WithoutCancel(ctx), scannerdb.Run{
+		run := scannerdb.Run{
 			StartedAt: start, FinishedAt: p.now(), SHA: res.SHA, Outcome: outcome, JobID: jobID,
 			Found: res.Found, Filed: res.Filed, Closed: res.Closed,
-		})
+		}
+		if grouped {
+			created, held := res.Created, res.OverBudget
+			run.Created, run.Held = &created, &held
+		}
+		_, rerr := store.RecordRun(context.WithoutCancel(ctx), run)
 		if rerr != nil {
 			log.Error("scanner.record_run_failed", "error", rerr)
 		}
@@ -447,6 +453,7 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			log.Info("scanner.near_duplicate", "fingerprint", d.Fingerprint, "issue", d.Issue)
 		}
 	}
+	grouped = true
 	ops, over := PlanGroups(items, ex.joinable(views, synth), role.GroupSize, budget)
 	res.OverBudget = over
 	ex.budget = budget
@@ -672,6 +679,16 @@ func (e *execution) edits(plan Plan, views []IssueView) {
 	for _, n := range nums {
 		e.editIssue(n, by[n])
 	}
+}
+
+// SyntheticOpen returns how many synthetic (dry-run) issues are open for the
+// scanner behind store. They count towards max_open the way real issues do.
+func SyntheticOpen(ctx context.Context, store Store) (int, error) {
+	snap, err := loadSnapshot(ctx, store)
+	if err != nil {
+		return 0, err
+	}
+	return len(snap.syntheticOpen()), nil
 }
 
 func (e *execution) synthRows() map[int][]Row {
