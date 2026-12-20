@@ -56,8 +56,29 @@ func sanitiseClass(s string) string {
 	return b.String()
 }
 
-func streakNotice(scanner, class string) string {
-	return fmt.Sprintf("Scanner `%s` is failing: `%s`. Its runs are not completing normally; see the controller log. One notice is posted per failure streak.", scanner, class)
+// sanitiseLogName keeps [A-Za-z0-9._-]; "" when anything else is present.
+func sanitiseLogName(s string) string {
+	if s == "" || len(s) > 128 {
+		return ""
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		default:
+			return ""
+		}
+	}
+	return s
+}
+
+func streakNotice(scanner, class string, res RunResult) string {
+	detail := ""
+	if class == "scan_failed" && res.Outcome == OutcomeScanFailed {
+		if n := sanitiseLogName(res.LogName); n != "" {
+			detail = fmt.Sprintf(" (exit %d; log `%s` on the ard host)", res.Exit, n)
+		}
+	}
+	return fmt.Sprintf("Scanner `%s` is failing: `%s`%s. Its runs are not completing normally; see the controller log. One notice is posted per failure streak.", scanner, class, detail)
 }
 
 func streakRecovery(scanner string) string {
@@ -96,7 +117,7 @@ func (p *Pipeline) noteRun(ctx context.Context, store Store, role config.Role, r
 	}
 	body, next := streakRecovery(role.Name), ""
 	if failing {
-		body, next = streakNotice(role.Name, class), class
+		body, next = streakNotice(role.Name, class, res), class
 	}
 	if _, err := p.Effects.CreateComment(ctx, n, body); err != nil {
 		log.Error("scanner.streak_post_failed", "error", err)

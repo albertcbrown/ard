@@ -1,8 +1,11 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -241,5 +244,74 @@ func TestStreakOldStateLoads(t *testing.T) {
 	h.mustRun() // ok with no streak: nothing posted
 	if got := comments(t, h, n); len(got) != 0 {
 		t.Fatalf("comments = %q", got)
+	}
+}
+
+func TestStreakNoticeExitAndLog(t *testing.T) {
+	const stderrText = "could not import C: license not accepted"
+	h := newHarness(t, nil)
+	var buf bytes.Buffer
+	h.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	n := withStatus(t, h)
+	dir := t.TempDir()
+	lp := filepath.Join(dir, "scanner-cve-20261220T050920Z.log")
+	h.eng.failNext(&ScanError{SHA: "s", Exit: 1, Err: errors.New("exit status 1"), LogPath: lp, Tail: []string{"old", stderrText}})
+	h.mustRun()
+	got := comments(t, h, n)
+	if len(got) != 1 {
+		t.Fatalf("comments = %q", got)
+	}
+	for _, want := range []string{"exit 1", "`scanner-cve-20261220T050920Z.log` on the ard host"} {
+		if !strings.Contains(got[0], want) {
+			t.Errorf("notice lacks %q: %s", want, got[0])
+		}
+	}
+	if strings.Contains(got[0], stderrText) || strings.Contains(got[0], dir) {
+		t.Errorf("notice leaks job text or path: %s", got[0])
+	}
+	logs := buf.String()
+	if !strings.Contains(logs, "scanner.scan_failed") || !strings.Contains(logs, "log="+lp) || !strings.Contains(logs, "tail=\"old | "+stderrText+"\"") {
+		t.Errorf("scan_failed line: %s", logs)
+	}
+
+	// A timeout has no exit text; a flagged log has no tail attribute.
+	h2 := newHarness(t, nil)
+	buf.Reset()
+	h2.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	n2 := withStatus(t, h2)
+	h2.eng.failNext(&ScanError{SHA: "s", TimedOut: true, LogPath: lp})
+	h2.mustRun()
+	if c := comments(t, h2, n2); len(c) != 1 || strings.Contains(c[0], "exit ") {
+		t.Errorf("timeout notice: %q", c)
+	}
+	if strings.Contains(buf.String(), "tail=") {
+		t.Errorf("tail without lines: %s", buf.String())
+	}
+}
+
+func TestStreakNoticeUnsafeLogName(t *testing.T) {
+	got := streakNotice("cve", "scan_failed", RunResult{Outcome: OutcomeScanFailed, Exit: 2, LogName: "a`b @x.log"})
+	if strings.Contains(got, "exit 2") || strings.Contains(got, "@x") {
+		t.Errorf("unsafe name used: %s", got)
+	}
+}
+
+func TestTrackFailureLogsTail(t *testing.T) {
+	h := newHarness(t, nil)
+	var buf bytes.Buffer
+	h.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	err := &ScanError{Exit: 1, Err: errors.New("x"), LogPath: "/l/a.log", Tail: []string{"one", "two"}}
+	h.p.trackFailure(h.ctx, h.db, "cve", OutcomeError, err)
+	h.p.trackFailure(h.ctx, h.db, "cve", OutcomeError, err)
+	if s := buf.String(); !strings.Contains(s, "log=/l/a.log") || !strings.Contains(s, `tail="one | two"`) {
+		t.Errorf("failing line: %s", s)
+	}
+	h2 := newHarness(t, nil)
+	buf.Reset()
+	h2.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	h2.p.trackFailure(h2.ctx, h2.db, "cve", OutcomeError, errors.New("a"))
+	h2.p.trackFailure(h2.ctx, h2.db, "cve", OutcomeError, errors.New("a"))
+	if s := buf.String(); !strings.Contains(s, "scanner.failing") || strings.Contains(s, "tail=") || strings.Contains(s, "log=") {
+		t.Errorf("failing line: %s", s)
 	}
 }

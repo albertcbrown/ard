@@ -143,3 +143,63 @@ func TestRedactPIIFindings(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactedTail(t *testing.T) {
+	long := strings.Repeat("é", 300)
+	cases := []struct {
+		name            string
+		content         string
+		redacted, unred bool
+		size            int
+		want            []string
+		ok              bool
+	}{
+		{"no marker", "a\nb\n", false, false, 0, nil, false},
+		{"both markers", "a\nb\n", true, true, 0, nil, false},
+		{"unredacted only", "a\nb\n", false, true, 0, nil, false},
+		{"last five non-empty", "1\n2\n\n3\n4\n  \n5\n6\n7\n", true, false, 0, []string{"3", "4", "5", "6", "7"}, true},
+		{"fewer than five", "a\nb\n", true, false, 0, []string{"a", "b"}, true},
+		{"blank only", "\n \n\n", true, false, 0, nil, true},
+		{"control chars", "x\x1b[31mred\x07\n", true, false, 0, []string{"x[31mred"}, true},
+		{"long line", long + "\n", true, false, 0, []string{strings.Repeat("é", 200)}, true},
+		{"oversize", "", true, false, 1<<20 + 1, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "job.log")
+			body := []byte(c.content)
+			if c.size > 0 {
+				body = make([]byte, c.size)
+			}
+			if err := os.WriteFile(p, body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if c.redacted {
+				_ = os.WriteFile(p+RedactedSuffix, nil, 0o600)
+			}
+			if c.unred {
+				_ = os.WriteFile(p+UnredactedSuffix, nil, 0o600)
+			}
+			got, ok := RedactedTail(p, 5)
+			if ok != c.ok || strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("got %q, %v; want %q, %v", got, ok, c.want, c.ok)
+			}
+		})
+	}
+	t.Run("symlink", func(t *testing.T) {
+		d := t.TempDir()
+		target := filepath.Join(d, "real")
+		_ = os.WriteFile(target, []byte("secret\n"), 0o600)
+		p := filepath.Join(d, "job.log")
+		if err := os.Symlink(target, p); err != nil {
+			t.Skip(err)
+		}
+		_ = os.WriteFile(p+RedactedSuffix, nil, 0o600)
+		if got, ok := RedactedTail(p, 5); ok || got != nil {
+			t.Errorf("symlink read: %q", got)
+		}
+	})
+	if _, ok := RedactedTail("", 5); ok {
+		t.Error("empty path")
+	}
+}

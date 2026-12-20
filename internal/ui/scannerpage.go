@@ -51,6 +51,10 @@ type ScannerFacts struct {
 	// (nil: unknown), and BacklogAt when that scan started.
 	Backlog   *int
 	BacklogAt time.Time
+	// LastFailLog is the base name of the newest failed run's job log and
+	// LastFailTail its last redacted lines (empty unless redacted).
+	LastFailLog  string
+	LastFailTail []string
 }
 
 // ScannerRunRow is one run, newest first. Key identifies it for RunLog.
@@ -448,6 +452,12 @@ func scannerFactLines(m Model, w int) []string {
 			Trunc("Last ok   "+ok, w))
 		if e := Clean(f.LastError); e != "" {
 			lines = append(lines, Trunc("Error     "+e, w))
+		}
+	}
+	if f.LastFailLog != "" {
+		lines = append(lines, Trunc("Log       "+Clean(f.LastFailLog), w))
+		for _, t := range f.LastFailTail {
+			lines = append(lines, Trunc("Tail      "+Clean(t), w))
 		}
 	}
 	return lines

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -180,6 +181,7 @@ func (s *scannerInfoSource) Scanner(ctx context.Context, name string) (ui.Scanne
 	if len(runs) > 0 {
 		f.LastRun, f.LastOutcome, f.LastSHA = runs[0].StartedAt, runs[0].Outcome, runs[0].SHA
 	}
+	s.lastFail(ctx, runs, &f)
 	now := s.now()
 	f.HeldRuns, f.HeldSince, f.GlobalCap = heldStreak(runs)
 	f.Created7d, f.Created30d = createdWindows(runs, now)
@@ -251,6 +253,32 @@ func (s *scannerInfoSource) Scanner(ctx context.Context, name string) (ui.Scanne
 		return x.Issue > y.Issue
 	})
 	return f, rows, issues, nil
+}
+
+// lastFail fills the log name and redacted tail of the newest failed run
+// (scan_failed or timeout). Any problem leaves the facts empty.
+func (s *scannerInfoSource) lastFail(ctx context.Context, runs []scannerdb.Run, f *ui.ScannerFacts) {
+	for _, r := range runs {
+		if r.Outcome != scanner.OutcomeScanFailed && r.Outcome != scanner.OutcomeTimeout {
+			continue
+		}
+		if r.JobID == "" {
+			return
+		}
+		j, err := s.store.Job(ctx, r.JobID)
+		if err != nil || j.Status == state.StatusRunning || len(j.Handle) == 0 {
+			return
+		}
+		var h executor.Handle
+		if json.Unmarshal(j.Handle, &h) != nil || h.LogPath == "" {
+			return
+		}
+		f.LastFailLog = filepath.Base(h.LogPath)
+		if tail, ok := scanner.RedactedTail(h.LogPath, 5); ok {
+			f.LastFailTail = tail
+		}
+		return
+	}
 }
 
 func deref(p *int) int {

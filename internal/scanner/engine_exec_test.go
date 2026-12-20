@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/pool"
+	"github.com/albertcbrown/ard/internal/redact"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -300,5 +303,52 @@ func TestExecEngineScanHistory(t *testing.T) {
 	}
 	if !f.ex.job.History {
 		t.Errorf("job = %+v, want History", f.ex.job)
+	}
+}
+
+// logExecutor gives the fake a real job log, written at Prepare.
+type logExecutor struct {
+	*fakeExecutor
+	path, text string
+}
+
+func (e logExecutor) Prepare(ctx context.Context, j executor.Job) (executor.Handle, error) {
+	h, err := e.fakeExecutor.Prepare(ctx, j)
+	h.LogPath = e.path
+	if err == nil {
+		err = os.WriteFile(e.path, []byte(e.text), 0o600)
+	}
+	return h, err
+}
+
+type copyRedactor struct{ flag bool }
+
+func (c copyRedactor) Log(_ context.Context, src, dst string) (redact.LogResult, error) {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return redact.LogResult{}, err
+	}
+	return redact.LogResult{Flagged: c.flag}, os.WriteFile(dst, b, 0o600)
+}
+
+func TestScanErrorCarriesLogAndTail(t *testing.T) {
+	text := "l1\nl2\n\nl3\nl4\nl5\nl6\nl7\n"
+	for _, flag := range []bool{false, true} {
+		f := newEngineFixture()
+		f.ex.statuses = []executor.Status{{State: executor.Exited, ExitCode: 1}}
+		lp := filepath.Join(t.TempDir(), "scanner-cve-x.log")
+		f.eng.d.Executor = logExecutor{f.ex, lp, text}
+		f.eng.d.NewLogRedactor = func(executor.Handle) (LogRedactor, error) { return copyRedactor{flag}, nil }
+		_, err := f.eng.Scan(tctx(t), f.cfg, scannerRole("cve"), time.Unix(500, 0))
+		var se *ScanError
+		if !errors.As(err, &se) || se.LogPath != lp {
+			t.Fatalf("flag=%v err = %v", flag, err)
+		}
+		if flag && len(se.Tail) != 0 {
+			t.Errorf("flagged log leaked a tail: %q", se.Tail)
+		}
+		if !flag && strings.Join(se.Tail, "|") != "l3|l4|l5|l6|l7" {
+			t.Errorf("tail = %q", se.Tail)
+		}
 	}
 }

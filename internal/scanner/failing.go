@@ -106,7 +106,17 @@ func (p *Pipeline) trackFailure(ctx context.Context, store Store, name, outcome 
 	set(MetaFailCount, strconv.Itoa(count))
 	set(MetaLastError, msg)
 	if count >= FailingThreshold && reported == "" {
-		log.Warn("scanner.failing", "consecutive", count, "error", msg)
+		attrs := []any{"consecutive", count, "error", msg}
+		var se *ScanError
+		if errors.As(runErr, &se) {
+			if se.LogPath != "" {
+				attrs = append(attrs, "log", se.LogPath)
+			}
+			if len(se.Tail) > 0 {
+				attrs = append(attrs, "tail", strings.Join(se.Tail, " | "))
+			}
+		}
+		log.Warn("scanner.failing", attrs...)
 		set(MetaFailReported, "1")
 	}
 }
