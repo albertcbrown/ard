@@ -214,3 +214,33 @@ func TestConfirm(t *testing.T) {
 		}
 	})
 }
+
+func TestStarterRowFromRef(t *testing.T) {
+	ctx := context.Background()
+	t.Run("origin/main missing is an info row", func(t *testing.T) {
+		dir := t.TempDir()
+		gittest.Run(t, dir, "init", "--initial-branch=main")
+		gittest.Run(t, dir, "commit", "--allow-empty", "-m", "x")
+		row := starterRow(ctx, dir, "dev", nil)
+		if row.Status != StatusInfo || !strings.HasPrefix(row.Detail, "could not check:") {
+			t.Fatalf("got %+v", row)
+		}
+	})
+	t.Run("drift is info", func(t *testing.T) {
+		_, clone := gittest.NewRemote(t)
+		p := filepath.Join(clone, ".ard", "scanners", "cve", "scan")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("custom\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gittest.Run(t, clone, "add", "-A")
+		gittest.Run(t, clone, "commit", "-m", "x")
+		gittest.Run(t, clone, "push", "origin", "main")
+		row := starterRow(ctx, clone, "dev", nil)
+		if row.Status != StatusInfo || !strings.Contains(row.Detail, "drift:") {
+			t.Fatalf("got %+v", row)
+		}
+	})
+}

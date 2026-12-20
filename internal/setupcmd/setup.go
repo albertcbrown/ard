@@ -44,13 +44,17 @@ type Deps struct {
 	Confirm   func(prompt string) (bool, error)
 	// WorkflowAt reads the bot-commits workflow on origin/main.
 	WorkflowAt func(ctx context.Context) ([]byte, bool, error)
-	DryRun     bool
-	Log        *slog.Logger
+	// Starter reports drift of .ard/ from the built-in starters. It is a
+	// StatusOK or StatusInfo row, so it never changes the exit code. nil = no row.
+	Starter func(ctx context.Context) Row
+	DryRun  bool
+	Log     *slog.Logger
 }
 
 const (
-	permName  = "permissions"
-	labelName = "labels"
+	permName    = "permissions"
+	labelName   = "labels"
+	starterName = "starter"
 
 	rulesetName = "ruleset"
 	appPermName = "app-permissions"
@@ -101,6 +105,11 @@ func Run(ctx context.Context, d Deps, o Opts, out io.Writer) (Report, error) {
 			b.row = applyBotLogin(ctx, d, b)
 		}
 		rep.Rows = append(rep.Rows, b.row)
+	}
+	if d.Starter != nil {
+		row := d.Starter(ctx)
+		row.Name = starterName
+		rep.Rows = append(rep.Rows, row)
 	}
 	have, err := d.Reader.ListLabels(ctx)
 	if err != nil {

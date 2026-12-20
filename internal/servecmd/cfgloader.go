@@ -44,6 +44,8 @@ type cfgLoader struct {
 	// paths replaces the controller host's paths in the error text posted to
 	// the status issue. nil = post a fixed message, never the error.
 	paths *redact.Secrets
+	// drift checks the snapshot against the built-in starters; nil = off.
+	drift *driftWatch
 
 	mu   sync.Mutex
 	last string // the last error text posted
@@ -69,6 +71,7 @@ func (c *cfgLoader) Load(ctx context.Context) (*config.Resolved, error) {
 	c.last = ""
 	c.mu.Unlock()
 	c.warnHost(res)
+	c.drift.Observe(res)
 	c.warnIntake(res)
 	c.warnDeprecated(res)
 	return res, nil

@@ -205,10 +205,10 @@ func TestWithLock(t *testing.T) {
 
 func TestWithLockSameFiles(t *testing.T) {
 	a := Lock{Version: "v1", Files: map[string]string{"a": "1"}}
-	if !a.sameFiles(Lock{Version: "v2", Files: map[string]string{"a": "1"}}) {
+	if !sameFiles(a, Lock{Version: "v2", Files: map[string]string{"a": "1"}}) {
 		t.Error("version difference must not count")
 	}
-	if a.sameFiles(Lock{Files: map[string]string{"a": "1", "b": "2"}}) || a.sameFiles(Lock{Files: map[string]string{"a": "2"}}) {
+	if sameFiles(a, Lock{Files: map[string]string{"a": "1", "b": "2"}}) || sameFiles(a, Lock{Files: map[string]string{"a": "2"}}) {
 		t.Error("different files reported as same")
 	}
 }

@@ -186,7 +186,7 @@ func TestRunHandlers(t *testing.T) {
 		if code := Run(args, &stdout, &stderr, h, "dev"); code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr.String())
 		}
-		if want := (SetupOpts{CreateGHApp: true, AppName: "n", KeyFile: "/k.pem", Force: true}); got != want {
+		if want := (SetupOpts{CreateGHApp: true, AppName: "n", KeyFile: "/k.pem", Force: true, Version: "dev"}); got != want {
 			t.Errorf("got %+v", got)
 		}
 		if code := Run([]string{"setup", "--create-gh-app", "--check"}, &stdout, &stderr, h, "dev"); code == 0 {

@@ -10,12 +10,13 @@ import (
 // Status is the state of one report row.
 type Status string
 
-// The four row states.
+// The row states. StatusInfo is a note that never fails the run.
 const (
 	StatusOK      Status = "ok"
 	StatusChanged Status = "changed"
 	StatusDrift   Status = "drift"
 	StatusManual  Status = "manual"
+	StatusInfo    Status = "info"
 )
 
 // Row is one line of the report. For a manual row Detail is the exact fix.

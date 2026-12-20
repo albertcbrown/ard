@@ -14,6 +14,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github/fake"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/labels/labelsync"
+	"github.com/albertcbrown/ard/internal/starterdrift"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -182,5 +183,50 @@ func TestPrintRows(t *testing.T) {
 	const w = "ok      a\nchanged b: created 1\ndrift   c: 1 to create\nmanual: d: do x\n"
 	if b.String() != w {
 		t.Errorf("got %q want %q", b.String(), w)
+	}
+}
+
+func TestStarterRow(t *testing.T) {
+	driftRow := func(context.Context) Row {
+		return starterResultRow(starterdrift.Result{Files: []starterdrift.FileDrift{
+			{Path: ".ard/scanners/cve/scan", State: starterdrift.StateStarterUpdated, Severity: starterdrift.Warning},
+		}})
+	}
+	okRow := func(context.Context) Row { return starterResultRow(starterdrift.Result{}) }
+	for _, tt := range []struct {
+		name    string
+		starter func(context.Context) Row
+		want    string
+		status  Status
+	}{
+		{"ok", okRow, "ok      starter: no drift\n", StatusOK},
+		{"drift", driftRow, "info    starter: drift: 1 files (1 warnings); run ard init --pr (does not affect the exit code)\n", StatusInfo},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fake.New()
+			d := deps(f)
+			d.Starter = tt.starter
+			// Labels already exist, so only the starter row could differ.
+			if _, err := Run(context.Background(), d, Opts{}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			rep, err := Run(context.Background(), d, Opts{Check: true}, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.HasDrift() || !rep.Green() {
+				t.Fatalf("starter row changed the outcome: %+v", rep)
+			}
+			var out bytes.Buffer
+			Print(&out, rep, false)
+			if !strings.Contains(out.String(), tt.want) {
+				t.Errorf("output %q lacks %q", out.String(), tt.want)
+			}
+			for _, r := range rep.Rows {
+				if r.Name == starterName && r.Status != tt.status {
+					t.Errorf("status = %s", r.Status)
+				}
+			}
+		})
 	}
 }
