@@ -15,7 +15,6 @@ import (
 type sweepExec struct {
 	*fakeExec
 	dir string
-	now func() time.Time
 }
 
 func (s sweepExec) WorkEntries(context.Context) ([]executor.WorkEntry, error) {
