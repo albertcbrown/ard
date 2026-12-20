@@ -1,0 +1,30 @@
+# Plan for #1259
+
+## Implementation
+
+### Steps
+1. `internal/keymap/keymap.go` (`buildActionTable`): add `sc(ScreenDashboard, "full_log", "open the full controller log (serve.log)", "l")` after `budget_down`. Reason: the action registry drives defaults, remapping, conflict checks and `ard config keys`. `l` does not collide on the dashboard (issue_list's `filter_bar` is another screen). Run `keymap_test.go` to confirm no conflict with globals.
+2. `internal/ui/model.go`: new fields `ctlLog bool` (controller log page open), `ctlVP logViewport`, `ctlText []string`, `ctlSeqs []uint64`, `ctlErr string`; new `type logTailFn func(path string) ([]string, error)` field `readLog` (default a new `tailFile` in a new `internal/ui/ctllog.go`: reads the last 1 MiB of `m.LogPath`, splits into lines, drops a partial first line). Add `func (m Model) hasLogPath() bool { return m.LogPath != "" }`. Reuse the existing `logViewport`, `logPrefs`, `logFilter`, `m.logAct`/`wrapAct`, `viewLine`, `indicator`, mirroring how the scanner page run log (`scLog`, `scVP`, `scLogText` in `internal/ui/scannerpage.go`) drives them.
+3. New `internal/ui/ctllog.go` (new): `openCtlLog() Model` (sets `ctlLog`, resets `ctlVP = logViewport{}` so it follows the end, clears the filter via `m.logFilter.clear()`, loads text), `ctlLogKey(key) (Model, tea.Cmd)` (esc/`back` closes unless full screen or a filter is active, like `scannerpage.go:262-266`; other keys go to `m.logAct(key)`/`m.wrapAct`/`ctlVP.handle`), `renderCtlLog(m, bodyH)` (title "Controller log", the path, the shared indicator and footer built with `m.keyLabel`), and a tick refresh that re-reads the tail while the page is open (autoscroll follows). Extend `m.pageFull()` (`jobpage.go:283`) and `logActive`/`logShowing` (`logfilter.go:298`) with `|| m.ctlLog` so full screen and filter work.
+4. `internal/ui/keys.go` `handleKey`: before the view dispatch, route keys to `ctlLogKey` while `m.ctlLog`; where the dashboard actions are handled (near `act == "run_now"`, ~line 291) add `if act == "full_log" && m.view == 1 && m.hasLogPath() { return m.openCtlLog() }`. Pressing the key without a log path is a no-op. `view.go` renders `renderCtlLog` when `m.ctlLog` (same place the job and scanner pages are chosen).
+5. `internal/ui/dashboard.go:617` and `:633`: replace the literal with `m.logHint()` (new, in `ctllog.go`): returns `"" ` when `!hasLogPath()`, else `m.keyLabel(keymap.ScreenDashboard, "full_log") + ": full log"`; also `""` when the action is unbound (empty label). At :633 append `"  "+Trunc(m.LogPath, 60)` after it (keep the existing path text, trimming the leading gap when the hint is empty). Check `dashBox` accepts an empty right title. With `--no-ui` no UI exists, so no change is needed there.
+6. `internal/ui/help.go`: add `{full_log}  Recent events: open the full controller log (esc returns)` to the dashboard section next to the `run_now` line (~207), using the existing `{action}` placeholder mechanism.
+7. Docs: `docs/site/keys.md` add row `| dashboard | `full_log` | `l` | open the full controller log (serve.log) |` after `budget_down` (the docscheck test `internal/docscheck/keys_test.go` compares it with the action table; match the description text exactly). `docs/site/command-center.md` (line 17 and the dashboard section ~46): say `l` opens serve.log in the log viewer with the scroll, wrap and filter keys, esc returns, and the hint follows `keyboard:` remaps and is hidden without a log path. `docs/proposal.md:538`: add `full_log` to the `dashboard:` action list. Expect a merge conflict with #1261 on command-center.md; keep the edit small.
+8. Goldens: `go test ./internal/ui -run Golden -update` (use the repo's existing update flag; check `ui_test.go`) only if wording changes; the box title text stays `l: full log`, so goldens should be unchanged.
+
+### Network inputs
+None.
+
+### Test plan
+Command: `make lint test`.
+- `internal/keymap/keymap_test.go`: default map resolves `l` on dashboard to `full_log`; a `keyboard:` remap to `L` resolves, and `l` becomes unbound.
+- `internal/ui/ctllog_test.go` (new), table-driven with an injected `readLog`: (a) dashboard, `l` opens the page and shows the fake lines, followed to the end; (b) `esc` returns to the dashboard; (c) wrap `w`, filter `/` and `f` work through the shared viewport; (d) no `LogPath`: `l` is a no-op and the box title has no hint; (e) remapped key shows in the box title (all three layouts: narrow, wide, default branch at dashboard.go:617/633) and the old `l` shows nothing; (f) action unbound: hint dropped; (g) read error shows an error line, no panic; (h) a file larger than 1 MiB shows only the tail, with no partial first line.
+- `internal/ui/keyliterals_test.go` (no-key-literals test): extend it to also fail on a key literal in a title/hint string passed to `dashBox` (e.g. scan for `"<key>: "` literals in `dashboard.go`), so the box title is covered. The original hint would have failed it.
+- `internal/docscheck/keys_test.go`: passes with the new keys.md row.
+- Edge cases: tiny terminal heights, `LogPath` longer than 60 characters, a log with no trailing newline, an empty file.
+
+### Risk
+Low. UI-only and additive; no protected paths from `merge.protected_paths` are touched (docs and `internal/` only). The key map is a public config surface: adding an action is backward compatible, but a user who already maps `l` on the dashboard to another action gets a config conflict error. Concurrency: the tail read runs on the tick in the UI goroutine; keep it bounded to 1 MiB, or run it as a `tea.Cmd`. Open issues #1226 and #1220 also edit `internal/ui/dashboard.go`, `help.go` and `logview.go`; expect rebase conflicts.
+
+### Size
+M (about 250 changed lines, with the goldens unchanged). Files: `internal/keymap/keymap.go`, `internal/ui/{model,keys,view,dashboard,help,jobpage,logfilter}.go`, `internal/ui/ctllog.go` (new), `internal/ui/ctllog_test.go` (new), `internal/ui/keyliterals_test.go`, `internal/keymap/keymap_test.go`, `docs/site/keys.md`, `docs/site/command-center.md`, `docs/proposal.md`.
