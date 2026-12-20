@@ -36,8 +36,6 @@ const (
 	ilSortCount
 )
 
-var ilSortNames = [ilSortCount]string{"#", "Title", "Status", "Cost", "Updated"}
-
 // ilStatuses lists the status words in filter and sort order (attention first).
 var ilStatusOrder = []string{
 	snapshot.StatusRunning, snapshot.StatusNeedsYou, snapshot.StatusFailed, snapshot.StatusPending,
