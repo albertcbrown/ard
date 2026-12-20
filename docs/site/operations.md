@@ -2,13 +2,23 @@
 
 ## Running and stopping
 
-`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. The names are `scanners`, `stale`, `triage`, `workers`, `reviewers`, `reviewfix`, `merger`, `prwatch`, `janitor`, `reaper`, `budget`, `limits`, `digest`, `approvals` and `mirror`. `budget` and `limits` post the status-issue notices, `digest` posts the [daily digest](#the-daily-digest), and `mirror` feeds the command center's issue list (read-only). An unknown name exits with code 2 and lists the known ones. The spending gate stays on whatever `--loops` says. A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
+`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. The names are `scanners`, `stale`, `triage`, `workers`, `reviewers`, `reviewfix`, `merger`, `prwatch`, `janitor`, `reaper`, `costs`, `budget`, `disk`, `limits`, `digest`, `approvals` and `mirror`. An unknown name exits with code 2 and lists the known ones. The spending gate stays on whatever `--loops` says, and so do `costs` and `disk`: neither claims work, so naming them has no effect and leaving them out does not turn them off. A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
 
-Three loops are only named above:
+What each loop does:
 
+- `scanners` runs the configured scanners and files their findings as issues.
 - `stale` runs daily. It comments on and closes scanner issues untouched for `stale.inactive_for`; the finding stays suppressed for `stale.suppress_for` (see [Configuration](configuration.md)).
+- `triage`, `workers` and `reviewers` claim approved issues and pull requests and run the triage, worker and reviewer roles.
 - `reviewfix` sends a worker pull request with blocking review findings back to its worker, up to `max_review_rounds`; at the cap the issue gets `ard:needs-human`.
+- `merger` merges pull requests that have passed review.
 - `prwatch` watches ard's own pull requests and notices one closed or changed behind ard's back. It records and notifies; it never merges.
+- `janitor` tidies up after finished work.
+- `reaper` kills and fails jobs that are orphaned or have stopped beating.
+- `costs` writes each issue's cost table.
+- `budget` and `limits` post the status-issue notices, and `disk` posts the low-disk notices.
+- `digest` posts the [daily digest](#the-daily-digest).
+- `approvals` watches for approvals given on GitHub.
+- `mirror` feeds the command center's issue list (read-only).
 
 In a terminal `ard serve` draws [the command center](command-center.md), where you can watch every loop, approve, hold, retry, pause (`p`) and change the [job slots](#job-slots) (`+`/`-`); `--no-ui` keeps plain logs. The page lists every key.
 

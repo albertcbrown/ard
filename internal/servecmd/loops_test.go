@@ -35,10 +35,13 @@ func TestSelectLoops(t *testing.T) {
 		got  []string
 	}{
 		{"empty keeps every loop", nil, knownLoops},
-		{"soak set, in registration order", []string{"reaper", "scanners", "stale"}, []string{"scanners", "stale", "reaper"}},
-		{"spaces trimmed, duplicates once", []string{" stale", "stale"}, []string{"stale"}},
-		{"prwatch is selectable", []string{"prwatch", "merger"}, []string{"merger", "prwatch"}},
-		{"a known loop that is not registered is not an error", []string{"triage"}, []string{"triage"}},
+		{"soak set, in registration order", []string{"reaper", "scanners", "stale"}, []string{"scanners", "stale", "reaper", "costs", "disk"}},
+		{"spaces trimmed, duplicates once", []string{" stale", "stale"}, []string{"stale", "costs", "disk"}},
+		{"prwatch is selectable", []string{"prwatch", "merger"}, []string{"merger", "prwatch", "costs", "disk"}},
+		{"costs and disk survive a filter", []string{"scanners"}, []string{"scanners", "costs", "disk"}},
+		{"costs and disk can be named", []string{"costs", "disk"}, []string{"costs", "disk"}},
+		{"disk kept when unnamed", []string{"reaper", "costs"}, []string{"reaper", "costs", "disk"}},
+		{"a known loop that is not registered is not an error", []string{"triage"}, []string{"triage", "costs", "disk"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +66,7 @@ func TestSelectLoopsUnknownName(t *testing.T) {
 	if !errors.As(err, &ee) || ee.Code != 2 {
 		t.Fatalf("err = %v, want ExitError code 2", err)
 	}
-	for _, s := range []string{`"scaners"`, "scanners, stale, triage, workers, reviewers, reviewfix, merger, prwatch, janitor, reaper, budget"} {
+	for _, s := range []string{`"scaners"`, "scanners, stale, triage, workers, reviewers, reviewfix, merger, prwatch, janitor, reaper, costs, budget, disk"} {
 		if !strings.Contains(err.Error(), s) {
 			t.Errorf("error %q does not name %s", err, s)
 		}
@@ -82,7 +85,7 @@ func TestServeUnknownLoopFailsFirst(t *testing.T) {
 
 // The loop names registerLoops' constructors report are the known names.
 func TestKnownLoopsMatchLoopNames(t *testing.T) {
-	want := []string{"scanners", "stale", "triage", "workers", "reviewers", "reviewfix", "merger", "prwatch", "janitor", "reaper", "budget", "limits", "digest", "approvals", "mirror"}
+	want := []string{"scanners", "stale", "triage", "workers", "reviewers", "reviewfix", "merger", "prwatch", "janitor", "reaper", "costs", "budget", "disk", "limits", "digest", "approvals", "mirror"}
 	if !reflect.DeepEqual(knownLoops, want) {
 		t.Errorf("knownLoops = %v, want %v", knownLoops, want)
 	}

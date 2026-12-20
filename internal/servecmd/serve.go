@@ -112,11 +112,15 @@ func loopNames(loops []controller.Loop) []string {
 
 // knownLoops are the names registerLoops' loops report (Loop.Name), in the
 // order they register. "budget" selects the status-issue notice loop; the
-// claim gate itself is built into the pool whatever --loops says.
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "budget", notify.Name, digest.Name, controller.ApprovalsName, mirrorName}
+// claim gate itself is built into the pool whatever --loops says. "costs" and
+// "disk" claim no work, so they run whenever --loops is given (alwaysOn).
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "costs", "budget", "disk", notify.Name, digest.Name, controller.ApprovalsName, mirrorName}
 
-// selectLoops keeps the loops named in want, in registration order; an empty
-// want keeps every loop. A name that is not a known loop is a usage error
+// alwaysOn are the loops --loops never turns off: neither claims work.
+var alwaysOn = map[string]bool{"costs": true, "disk": true}
+
+// selectLoops keeps the loops named in want and the alwaysOn loops, in
+// registration order; an empty want keeps every loop. A name that is not a known loop is a usage error
 // (exit 2) naming the known ones, so a typo never silently drops a loop.
 func selectLoops(loops []controller.Loop, want []string) ([]controller.Loop, error) {
 	if len(want) == 0 {
@@ -132,7 +136,7 @@ func selectLoops(loops []controller.Loop, want []string) ([]controller.Loop, err
 	}
 	var out []controller.Loop
 	for _, l := range loops {
-		if keep[l.Name()] {
+		if keep[l.Name()] || alwaysOn[l.Name()] {
 			out = append(out, l)
 		}
 	}
