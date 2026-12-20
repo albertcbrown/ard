@@ -2,7 +2,13 @@
 
 ## Running and stopping
 
-`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. The names are `scanners`, `stale`, `triage`, `workers`, `reviewers`, `reviewfix`, `merger`, `prwatch`, `janitor`, `reaper`, `budget`, `limits`, `digest`, `approvals` and `mirror`. `budget` and `limits` post the status-issue notices, `digest` posts the [daily digest](#the-daily-digest), and `mirror` feeds the command center's issue list (read-only). An unknown name exits with code 2 and lists the known ones. The spending gate stays on whatever `--loops` says. (The built-in command help lists fewer names; the list here is the full one.) A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
+`ard serve` runs every loop. `ard serve --loops scanners,triage` runs only the named loops, which is how you keep merging by hand: leave out `merger`. The names are `scanners`, `stale`, `triage`, `workers`, `reviewers`, `reviewfix`, `merger`, `prwatch`, `janitor`, `reaper`, `budget`, `limits`, `digest`, `approvals` and `mirror`. `budget` and `limits` post the status-issue notices, `digest` posts the [daily digest](#the-daily-digest), and `mirror` feeds the command center's issue list (read-only). An unknown name exits with code 2 and lists the known ones. The spending gate stays on whatever `--loops` says. A dry run (`ard serve --dry-run`) logs every side effect to a JSONL ledger instead of performing it.
+
+Three loops are only named above:
+
+- `stale` runs daily. It comments on and closes scanner issues untouched for `stale.inactive_for`; the finding stays suppressed for `stale.suppress_for` (see [Configuration](configuration.md)).
+- `reviewfix` sends a worker pull request with blocking review findings back to its worker, up to `max_review_rounds`; at the cap the issue gets `ard:needs-human`.
+- `prwatch` watches ard's own pull requests and notices one closed or changed behind ard's back. It records and notifies; it never merges.
 
 In a terminal `ard serve` draws [the command center](command-center.md), where you can watch every loop, approve, hold, retry, pause (`p`) and change the [job slots](#job-slots) (`+`/`-`); `--no-ui` keeps plain logs. The page lists every key.
 
@@ -21,7 +27,7 @@ Remove the source to resume. The `p` key in [the command center](command-center.
 
 The switch fails closed: a status issue that cannot be read, a failed fetch of `origin/main` or a config that fails to load all count as paused. If the config cannot load when `ard serve` starts, it starts paused, says so on the status issue and retries every tick.
 
-The costs, Reaper, budget, limits and mirror loops keep running while paused.
+The costs, Reaper, budget, limits, mirror, digest and disk loops keep running while paused. The approvals watch skips its poll while paused.
 
 ## One controller per repository
 
@@ -45,13 +51,13 @@ ard keeps one pinned status issue per repository. It shows what each loop last d
 
 ## Logs and state
 
-- **Logs.** Every agent run's output is committed after redaction as two files under `.ard/<issue#>/logs/`: `<stage>-<role>-<timestamp>.log`, a readable transcript, and `<stage>-<role>-<timestamp>.jsonl`, the raw stream it is rendered from (capped at 1 MiB, and secret-scanned again after rendering; if either file is flagged, both are withheld). With `--no-ui` (or when output is not a terminal) the controller logs to stderr as structured lines; `--log-level debug` shows more. With [the command center](command-center.md), logs go to `~/.ard/logs/<owner>/<repo>/serve.log` instead (rotated to `serve.log.1` at 10 MiB); the path is shown on the config screen and printed when you quit.
+- **Logs.** Every agent run's output is committed after redaction as two files under `.ard/<issue#>/logs/`: `<stage>-<role>-<timestamp>.log`, a readable transcript, and `<stage>-<role>-<timestamp>.jsonl`, the raw stream it is rendered from (capped at 1 MiB, and secret-scanned again after rendering; if either file is flagged, both are withheld). With `--no-ui` (or when output is not a terminal) the controller logs to stderr as structured lines; `--log-level debug` shows more. With [the command center](command-center.md), logs go to `~/.ard/logs/<owner>/<repo>/serve.log` instead (rotated to `serve.log.1` at 10 MiB); the path is shown on the config screen and printed when you quit. The [janitor](#janitor) deletes the committed logs of long-closed issues.
 - **Scanner health.** The controller logs `scanner.failing` (Warn) once when a scanner has failed 2 runs in a row (`outcome=error`) and `scanner.recovered` (Info) when it next succeeds. The count is kept per scanner in its state database, so it survives restarts and works for `every: 1d` scanners.
 - **State directory.** `~/.ard/` on the host holds the config snapshots (`config/`), scanner state (`state/<owner>/<repo>/<scanner>.db`), job worktrees, logs (`logs/`) and the leader locks (`locks/`). It is a cache: GitHub is the truth.
 
 ## The Reaper and failure causes
 
-The Reaper runs every minute. It marks a job that died or ran over time `ard:executor:failed` with a cause, keeps its worktree and log for 24 hours (`ard:keep` extends that) and cleans up. Causes:
+The Reaper runs every minute. It marks a job that died or ran over time `ard:executor:failed` with a cause (except `usage_limit`, which is not a failure), keeps its worktree and log for 24 hours (`ard:keep` extends that) and cleans up. Causes:
 
 | Cause | Meaning |
 | --- | --- |
@@ -61,8 +67,13 @@ The Reaper runs every minute. It marks a job that died or ran over time `ard:exe
 | `no_process` | The job never started or its process vanished |
 | `rate_limit` | The agent reported a transient API error; retried once automatically |
 | `evicted` | The Kubernetes Pod was evicted, deleted or never scheduled; retried once automatically (see [Running on Kubernetes](kubernetes.md)) |
+| `outside_write` | A host job wrote outside its worktree |
 | `clone_failed` | Preparing the worktree failed at git or clone |
-| `usage_limit` | The agent's usage limit is exhausted |
+| `push_transient` | A push or fetch hit a GitHub 5xx or network error that outlasted the retries |
+| `push_protected` | GitHub refused the push (GH006): branch protection blocks the App; never retried |
+| `inputs_too_large` | The job's inputs exceed what a pod manifest carries; never retried |
+| `pr_create_failed` | The branch was pushed but GitHub would not open the pull request; removing the label makes the loop open it |
+| `usage_limit` | Not a failure; retried when the limit resets |
 
 To retry a failed job, remove `ard:executor:failed` from the issue (see [Labels and issue states](labels.md)).
 
@@ -78,13 +89,17 @@ ard writes a cost table into each issue body, between ard-owned markers, from re
 
 The `digest` loop posts one status-issue comment a day, "daily digest for <date> (<zone>)", covering the previous full day in the display time zone: open issues per `ard:` label, jobs run, failures split by role, and spend. A restart does not post it again. Set the zone with `display.timezone` or `ARD_TIMEZONE` ([Configuration](configuration.md)). Leave `digest` out of `--loops` to turn it off.
 
+## Janitor
+
+The `janitor` loop wakes daily and, every 30 days, deletes `.ard/<issue#>/` (plans and committed logs) for issues closed more than 90 days ago. The deletion is a commit through the main committer, which only touches an issue's own directory, so `.ard/config.yaml` and the role directories are never affected. Git history keeps the deleted files.
+
 ## Upgrades
 
 Build the new `ard`, stop `ard serve` and start the new binary. Run `ard config check` first, because a new release may reject a key the old one accepted. Review the release for changes to the starter roles; `ard init` proposes updates as a pull request: it updates starter files you have not edited (judged by `.ard/ard-init.lock`), leaves edited files alone and prints their diff, and never deletes.
 
 ## Backups and rebuilding
 
-Everything that matters is in GitHub (issues, labels, `.ard/`). `~/.ard/state/` can be deleted. To rebuild a scanner's state from its issues, stop `ard serve` and run:
+Everything that matters is in GitHub (issues, labels, `.ard/`; the [janitor](#janitor) prunes old `.ard/<issue#>/` directories, which stay in git history). `~/.ard/state/` can be deleted. To rebuild a scanner's state from its issues, stop `ard serve` and run:
 
 ```sh
 ard rebuild-state cve
