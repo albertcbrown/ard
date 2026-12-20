@@ -73,8 +73,6 @@ func (v *logViewport) scrollX(d, maxW int) {
 	v.hoff = min(max(v.hoff+d, 0), max(maxW, 0))
 }
 
-func (v *logViewport) resetX() { v.hoff = 0 }
-
 // cutPad returns the cells off..off+w of the cleaned text s. A wide rune cut
 // in half at either edge becomes a space so columns stay aligned.
 func cutPad(s string, off, w int) string {
