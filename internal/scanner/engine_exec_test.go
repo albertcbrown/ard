@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -300,5 +301,30 @@ func TestExecEngineScanHistory(t *testing.T) {
 	}
 	if !f.ex.job.History {
 		t.Errorf("job = %+v, want History", f.ex.job)
+	}
+}
+
+func TestExecEngineScanExclude(t *testing.T) {
+	tests := []struct {
+		name    string
+		exclude []string
+		want    []string
+	}{
+		{"unset", nil, nil},
+		{"empty", []string{}, []string{"SCAN_EXCLUDE="}},
+		{"list", []string{"a", "b/c"}, []string{"SCAN_EXCLUDE=a\nb/c"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEngineFixture()
+			role := scannerRole("cve")
+			role.Exclude = tc.exclude
+			if _, err := f.eng.Scan(tctx(t), f.cfg, role, time.Unix(500, 0)); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(f.ex.cmd.Fixed, tc.want) || len(f.ex.cmd.Env) != 0 {
+				t.Errorf("Fixed = %q, Env = %q, want Fixed %q", f.ex.cmd.Fixed, f.ex.cmd.Env, tc.want)
+			}
+		})
 	}
 }

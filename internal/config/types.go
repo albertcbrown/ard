@@ -182,7 +182,10 @@ type Role struct {
 	MaxOpen   int           // default 5; 0 is never valid
 	GroupSize int           // default 10; 0 is never valid
 	Autoclose bool          // default true iff ScanPath != ""
-	Route     Route         // default pending for executable scanners, none for LLM scanners
+	// Exclude lists directories an executable scanner skips (SCAN_EXCLUDE).
+	// nil = unset (the scanner uses its defaults); non-nil empty = exclude nothing.
+	Exclude []string
+	Route   Route // default pending for executable scanners, none for LLM scanners
 
 	// Triage only: hold this role's request until these triage roles, if
 	// requested, are done. Ordering is owned by #15.

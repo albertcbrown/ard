@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,7 +62,7 @@ type rawOverride struct {
 	diffWarnLines, diffMaxLines  *int
 	autoclose, network           *bool
 	route                        *string
-	after, reviewers             *[]string
+	after, reviewers, exclude    *[]string
 	when                         *rawWhen
 	maxBudgetUSD, budgetPerDay   *float64
 	tokensPerDay                 *int64
@@ -79,7 +81,7 @@ var commonOverrideKeys = map[string]bool{
 }
 
 var kindOverrideKeys = map[Kind]map[string]bool{
-	KindScanner:  {"every": true, "max_open": true, "group_size": true, "autoclose": true, "route": true},
+	KindScanner:  {"every": true, "max_open": true, "group_size": true, "autoclose": true, "route": true, "exclude": true},
 	KindTriage:   {"after": true, "plan_section": true},
 	KindWorker:   {"tests": true, "max_test_fixes": true, "max_review_rounds": true, "reviewers": true, "diff_warn_lines": true, "diff_max_lines": true},
 	KindReviewer: {"when": true},
@@ -307,6 +309,16 @@ func parseOverride(ref rawOverrideRef, kind Kind, cfgPath string) (rawOverride, 
 			errs = append(errs, decodeValue(value, cfgPath, fkey, &ov.autoclose)...)
 		case "route":
 			errs = append(errs, decodeValue(value, cfgPath, fkey, &ov.route)...)
+		case "exclude":
+			list, listErrs := decodeStringList(value, cfgPath, fkey)
+			errs = append(errs, listErrs...)
+			if value.Tag == "!!null" {
+				continue
+			}
+			if list == nil {
+				list = []string{}
+			}
+			ov.exclude = &list
 		case "after", "reviewers":
 			list, listErrs := decodeStringList(value, cfgPath, fkey)
 			errs = append(errs, listErrs...)
@@ -433,6 +445,13 @@ func applyOverride(res *Resolved, role *Role, ov rawOverride, keyRef, cfgPath st
 	if ov.groupSize != nil {
 		role.GroupSize = *ov.groupSize
 	}
+	if ov.exclude != nil {
+		if role.LLMScanner() {
+			*errs = append(*errs, &Error{File: cfgPath, Key: keyRef + ".exclude", Msg: "an LLM scanner does not support exclude; it is valid only for a scanner with a scan executable"})
+		}
+		validateExclude(*ov.exclude, cfgPath, keyRef, errs)
+		role.Exclude = *ov.exclude
+	}
 	if ov.network != nil {
 		role.Network = *ov.network
 	}
@@ -515,3 +534,35 @@ func applyOverride(res *Resolved, role *Role, ov rawOverride, keyRef, cfgPath st
 }
 
 func osDirFS(root string) fs.FS { return os.DirFS(root) }
+
+const (
+	maxExcludeEntries = 64
+	maxExcludeBytes   = 200
+)
+
+// validateExclude checks a scanner's exclude list: clean relative paths, no
+// globs, bounded size. Errors name the entry's index.
+func validateExclude(list []string, cfgPath, keyRef string, errs *Errors) {
+	if len(list) > maxExcludeEntries {
+		*errs = append(*errs, &Error{File: cfgPath, Key: keyRef + ".exclude", Msg: fmt.Sprintf("at most %d entries, got %d", maxExcludeEntries, len(list))})
+	}
+	for i, e := range list {
+		bad := func(msg string) {
+			*errs = append(*errs, &Error{File: cfgPath, Key: fmt.Sprintf("%s.exclude[%d]", keyRef, i), Msg: msg})
+		}
+		switch {
+		case e == "" || e == ".":
+			bad("must be a directory name or path, not empty or .")
+		case len(e) > maxExcludeBytes:
+			bad(fmt.Sprintf("at most %d bytes, got %d", maxExcludeBytes, len(e)))
+		case strings.HasPrefix(e, "/"):
+			bad(fmt.Sprintf("%q must be relative to the repository root, not absolute", e))
+		case strings.ContainsAny(e, "*?[]{}\\\x00\n\r"):
+			bad(fmt.Sprintf("%q must not contain glob characters, backslashes or control characters", e))
+		case slices.Contains(strings.Split(e, "/"), ".."):
+			bad(fmt.Sprintf("%q must not contain ..", e))
+		case path.Clean(e) != e:
+			bad(fmt.Sprintf("%q must be a clean path (no ./, trailing / or //); use %q", e, path.Clean(e)))
+		}
+	}
+}

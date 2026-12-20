@@ -52,4 +52,4 @@ If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to buil
 
 ## Config overrides
 
-Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md)): `every`, `max_open`, `group_size`, `autoclose`, `route`, `timeout`. The global `intervals.scanners` and `global_max_open` apply to all scanners.
+Set these under `overrides` for `scanners/<name>` (see [Configuration](../configuration.md)): `every`, `max_open`, `group_size`, `autoclose`, `route`, `exclude` (executable scanners only; replaces the scanner's default skipped directories, passed as `SCAN_EXCLUDE`; only `cve` reads it, the other starter scanners keep their own exclusions), `timeout`. The global `intervals.scanners` and `global_max_open` apply to all scanners.

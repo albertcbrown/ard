@@ -118,11 +118,12 @@ type roleYAML struct {
 	// "false (advisory, host)".
 	Network any `yaml:"network"`
 
-	Every     Duration `yaml:"every,omitempty"`
-	MaxOpen   int      `yaml:"max_open,omitempty"`
-	GroupSize int      `yaml:"group_size,omitempty"`
-	Autoclose bool     `yaml:"autoclose,omitempty"`
-	Route     string   `yaml:"route,omitempty"`
+	Every     Duration  `yaml:"every,omitempty"`
+	MaxOpen   int       `yaml:"max_open,omitempty"`
+	GroupSize int       `yaml:"group_size,omitempty"`
+	Autoclose bool      `yaml:"autoclose,omitempty"`
+	Route     string    `yaml:"route,omitempty"`
+	Exclude   *[]string `yaml:"exclude,omitempty"`
 
 	After       []string `yaml:"after,omitempty"`
 	PlanSection string   `yaml:"plan_section,omitempty"`
@@ -223,6 +224,10 @@ func (r *Resolved) render() resolvedYAML {
 			MaxBudgetUSD:    role.MaxBudgetUSD,
 			BudgetUSDPerDay: role.BudgetUSDPerDay,
 			TokensPerDay:    role.TokensPerDay,
+		}
+		if role.Exclude != nil {
+			ex := role.Exclude
+			ry.Exclude = &ex
 		}
 		if role.When != nil {
 			ry.When = &whenYAML{Paths: role.When.Paths, Triage: role.When.Triage}
