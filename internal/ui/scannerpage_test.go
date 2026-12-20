@@ -459,12 +459,15 @@ func TestScannerPageFailingFacts(t *testing.T) {
 			[]string{"error · 3 consecutive failures", "Last ok", "Error     prepare scan: exit status 1"}},
 		{"never succeeded", ScannerFacts{Failing: 2, LastError: "boom"}, []string{"2 consecutive failures", "never succeeded"}},
 		{"hostile error", ScannerFacts{Failing: 2, LastError: "bad \x1b[31mred\x07\nsecond"}, []string{"Error     bad "}},
+		{"failed log", ScannerFacts{LastFailLog: "scanner-cve-1.log", LastFailTail: []string{"boom \x1b[31mred", "last"}},
+			[]string{"Log       scanner-cve-1.log", "Tail      boom ", "Tail      last"}},
 		{"healthy", ScannerFacts{LastOK: ok}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := baseScanners()
 			f := src.facts
 			f.Failing, f.LastOK, f.LastError = c.facts.Failing, c.facts.LastOK, c.facts.LastError
+			f.LastFailLog, f.LastFailTail = c.facts.LastFailLog, c.facts.LastFailTail
 			src.facts = f
 			out := ansi.Strip(Render(openedScanner(t, src)))
 			for _, w := range c.want {

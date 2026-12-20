@@ -99,6 +99,11 @@ type ScanError struct {
 	TimedOut bool
 	Decode   DecodeErrors
 	Err      error
+
+	// LogPath is the job log and Tail its last redacted lines. The engine
+	// sets them after the run; they are never part of Error().
+	LogPath string
+	Tail    []string
 }
 
 // Error describes why the scan failed: a timeout, decode errors, the wrapped
