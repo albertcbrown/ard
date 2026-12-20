@@ -186,3 +186,22 @@ func TestCandidates(t *testing.T) {
 		t.Errorf("PRs = %v, want [5]", got)
 	}
 }
+
+func TestDrop(t *testing.T) {
+	m := New(nil)
+	m.Apply([]github.Issue{issue(1, github.StateOpen, t0), issue(2, github.StateOpen, t0)}, t0)
+	m.Drop(1)
+	if _, ok := m.Get(1); ok {
+		t.Fatal("dropped item still present")
+	}
+	if _, ok := m.Get(2); !ok {
+		t.Fatal("other item lost")
+	}
+	if open := m.Open(); len(open) != 1 || open[0].Number != 2 {
+		t.Fatalf("open=%+v", open)
+	}
+	m.Drop(99) // absent: no-op
+	if open := m.Open(); len(open) != 1 {
+		t.Fatalf("open after absent drop=%+v", open)
+	}
+}
