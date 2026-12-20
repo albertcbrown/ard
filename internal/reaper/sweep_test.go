@@ -101,7 +101,9 @@ func TestSweepOrphans(t *testing.T) {
 			}
 			t.Cleanup(func() {
 				for _, p := range paths {
-					workspace.RemoveAllWritable(p)
+					if err := workspace.RemoveAllWritable(p); err != nil {
+						t.Errorf("cleanup %s: %v", p, err)
+					}
 				}
 			})
 			// Entries that are not job entries are never touched.
