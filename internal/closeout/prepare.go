@@ -1,6 +1,7 @@
 package closeout
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -90,7 +91,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 	case j.ExitCode != 0:
 		failed = fmt.Sprintf("agent exited %d", j.ExitCode)
 	default:
-		cands, failed, err = collect(ctx, j, d, dir)
+		cands, failed, err = collect(ctx, j, d, dir, rolePath)
 		if err != nil {
 			return Record{}, err
 		}
@@ -419,18 +420,40 @@ func rewritten(j Job, rolePath string, deleted bool) (*candidate, string, error)
 }
 
 // collect lists the changed files under dir and reads them.
-func collect(ctx context.Context, j Job, d Deps, dir string) ([]candidate, string, error) {
+func collect(ctx context.Context, j Job, d Deps, dir, rolePath string) ([]candidate, string, error) {
 	ch, err := d.Changed(ctx, j.Worktree, j.BaseSHA, dir)
 	if err != nil {
 		return nil, "", fmt.Errorf("closeout job %s: list changed files: %w", j.ID, err)
 	}
 	var out []candidate
 	logs := dir + "logs/"
+	// In a conflict round the worktree holds main's changes since the base. A
+	// path equal to its content at the merged main tip is not a worker write.
+	tip := ""
+	if j.Worker != nil && isHexSHA(j.Worker.MainTip) {
+		tip = j.Worker.MainTip
+	}
+	skipped := 0
+	defer func() {
+		if skipped > 0 {
+			d.log().Info("closeout.main_paths_skipped", "job", j.ID, "count", skipped)
+		}
+	}()
 	for _, c := range ch {
 		if !strings.HasPrefix(c.Path, dir) || strings.HasPrefix(c.Path, logs) || strings.Contains(c.Path, "..") {
 			continue
 		}
 		if c.Deleted {
+			if tip != "" && c.Path != rolePath {
+				_, ok, err := d.BaseFile(ctx, j.Worktree, tip, c.Path, maxFileBytes)
+				if err != nil {
+					return nil, "", fmt.Errorf("closeout job %s: read %s at main tip: %w", j.ID, c.Path, err)
+				}
+				if !ok {
+					skipped++
+					continue
+				}
+			}
 			out = append(out, candidate{path: c.Path, delete: true})
 			continue
 		}
@@ -450,6 +473,16 @@ func collect(ctx context.Context, j Job, d Deps, dir string) ([]candidate, strin
 		}
 		if b == nil {
 			b = []byte{}
+		}
+		if tip != "" && c.Path != rolePath {
+			m, ok, err := d.BaseFile(ctx, j.Worktree, tip, c.Path, maxFileBytes)
+			if err != nil {
+				return nil, "", fmt.Errorf("closeout job %s: read %s at main tip: %w", j.ID, c.Path, err)
+			}
+			if ok && bytes.Equal(m, b) {
+				skipped++
+				continue
+			}
 		}
 		out = append(out, candidate{path: c.Path, data: b})
 	}
@@ -628,4 +661,17 @@ func cleanReason(ctx context.Context, red Redactor, s string) string {
 		return "result withheld by the secret scan"
 	}
 	return string(res.Clean)
+}
+
+// isHexSHA reports whether s is a 40-character lowercase hex object id.
+func isHexSHA(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }

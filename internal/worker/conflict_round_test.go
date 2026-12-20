@@ -312,3 +312,19 @@ func TestConflictRoundDiffGuardOwnChanges(t *testing.T) {
 		})
 	}
 }
+
+// TestConflictRoundRecordsMainTip: the worker result carries the fetched main
+// tip, so close-out's write guard can skip paths that only main changed (such
+// as .ard/<n>/plan.md edited on main while the PR was open).
+func TestConflictRoundRecordsMainTip(t *testing.T) {
+	h := newHarness(t)
+	n, _, mainTip := conflictSetup(t, h, []string{"a.txt"}, true)
+	requestConflictRound(t, h, n)
+	// Markers left: the job finishes at once, which is enough to read the result.
+	h.agentWrites(map[string]string{"a.txt": "<<<<<<< HEAD\nbranch\n=======\nmain\n>>>>>>> x\n"}, roleDone, nil)
+	h.mustTick()
+	w := h.only().Opts.Worker
+	if w == nil || w.MainTip != mainTip {
+		t.Errorf("worker result %+v, want MainTip %q", w, mainTip)
+	}
+}

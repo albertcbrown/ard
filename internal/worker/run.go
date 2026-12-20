@@ -1095,6 +1095,7 @@ func (jb *job) finish(ctx context.Context, s step, w *closeout.WorkerResult, cau
 	}
 	if w != nil {
 		w.Pushed = jb.pushed
+		w.MainTip = jb.mainTip
 	}
 	res := s.res
 	// agentStep already recorded this step's readings; recording them again

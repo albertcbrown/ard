@@ -50,6 +50,10 @@ type WorkerResult struct {
 	// earlier job's redacted summary, as the role file's.
 	Reopened bool   `json:",omitempty"`
 	Summary  string `json:",omitempty"`
+	// MainTip is the main tip a conflict round merged ("" in other rounds). It
+	// comes from the controller's own fetch. Close-out's write guard does not
+	// judge a path whose content equals its content at this commit.
+	MainTip string `json:",omitempty"`
 }
 
 // buildWorker maps a done worker role file and the loop's result to a plan.
