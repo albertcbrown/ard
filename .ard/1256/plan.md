@@ -1,0 +1,37 @@
+# Plan for #1256
+
+## Implementation
+
+### Steps
+
+1. `internal/config/defaults.go` (~l.306): delete the `if res.Executor == "k8s"` block that returns "not supported with executor k8s yet". Update the case "roles_repo with executor k8s" in `internal/config/load_test.go` (~l.925) to expect no error.
+2. `internal/config/types.go`: add `Shared bool` to `Role` ("the role directory comes from roles_repo, not this repo"; set by configsrc, never by the loader). Add `func (r *Resolved) RoleOrigin(role Role) (repo, sha string)`: returns `r.RolesRepo.Repo, r.RolesSHA` when `role.Shared && r.RolesRepo != nil && r.RolesSHA != ""`, else `"", r.SHA` (empty repo = the job repo). Check `render.go` / the resolved golden test still pass (Shared is not rendered).
+3. `internal/configsrc/configsrc.go`: in `Load` after `res.RolesSHA = rsha`, and also on the `relocal` path, mark `res.Roles[i].Shared = true` for each role whose `Dir` does not exist in the local commit tree (local wins whole, so absent locally means merged from the shared repo). Use the existing git helper to test the path at `sha` in `o.RepoDir` (new small helper `s.localHas(ctx, sha, dir)`, e.g. via `gitx` ls-tree; add to gitx only if no suitable method exists). Be careful to keep `res` caching semantics (`s.res`) consistent: mark before caching.
+4. `internal/executor/executor.go`: `RoleSource` becomes `struct{ Repo, SHA, Path string }` (`Repo` empty = job repo). Update the three constructors to use `cfg.RoleOrigin(role)`: `internal/agentjob/command.go:135` (ExecJob), `internal/worker/run.go:~392`, `internal/scanner/engine_exec.go:~103`. Keep `RoleDir` as is (local executor still mounts the snapshot dir).
+5. `internal/jobpod/manifest.go`: add `RolesRepo string `json:",omitempty"`` to `Manifest` (the roles repo the pod may fetch the role from; stays manifest version 1). In `validate`: if `RolesRepo != ""` it must pass `validRepo`; `Role.Repo` must equal `Repo` or a non-empty `RolesRepo`, else error `jobpod: role repo %q is neither the job repo nor roles_repo`. Existing `Source.validate` already checks repo/SHA/path.
+6. `internal/executor/kube/kube.go`:
+   - `Prepare`: `rr := j.RoleSource.Repo`; if empty use `j.Repo`; build `Role: jobpod.Source{Repo: rr, SHA: ..., Path: ...}` and set `m.RolesRepo = rr` when `rr != j.Repo`. Store `rolesRepo` in `liveJob` (new field).
+   - Role images: when the role is shared and has a Dockerfile, skip the image build and log `kube.dockerfile_ignored` with reason `shared role`, since `roleImage` reads the SHA from the job-repo clone (`j.RepoDir`). Follow-up issue for roleImages from shared roles.
+   - `githubRepos(repo, h)`: take the extra roles repo and append it (dedupe) so the token lists the roles repo only when the job's role is shared. Still `contents: read` via `MintReadToken`.
+   - `Start`: if `MintReadToken` returns `github.ErrNotInInstallation` and the job has a roles repo, return new `ErrRolesRepoNotInstalled` (exported var in kube, message `roles_repo %s is not covered by the GitHub App installation`) wrapping the cause; this surfaces at claim/start, before any pod. Note `MintReadToken` already requires the same owner as the installation; document that `roles_repo` must be in the same owner/installation.
+7. `internal/jobpre/pre.go`: replace the `m.Role.Repo != m.Repo` refusal with: allowed only if `m.Role.Repo == m.Repo` or (`m.RolesRepo != "" && m.Role.Repo == m.RolesRepo`); else `perm("role repo %q is neither the job repo %q nor roles_repo %q", ...)`. When the role repo differs, `InitBare` a separate `filepath.Join(paths.ctl, "roles.git")`, use `workspace.FetchPinned(ctx, g, dir, urlOf(m.Role.Repo), m.Role.SHA, tok)` (as sidecar does; it verifies the SHA), and export from that dir; keep the existing same-repo path unchanged (including the skip when `Role.SHA == BaseSHA`). Pull the export into a small helper `exportRole(ctx, g, dir, m)`.
+8. Docs: `docs/site/kubernetes.md` (remove the "Not supported yet" `roles_repo` bullet at ~l.95; add a short paragraph: shared roles work, the App installation must cover the roles repo, role Dockerfiles from shared roles are ignored for now); `docs/proposal.md` ("Shared roles" ~l.470: add the Kubernetes behaviour; Kubernetes executor section ~l.343: remove "or the config sets `roles_repo` (not supported with k8s yet)" and describe the manifest `RolesRepo`, the two-repo read token and the claim-time error). Check `docs/site/configuration.md` for any mention of the restriction (`grep -rn "k8s" docs | grep roles_repo`).
+
+### Network inputs
+None.
+
+### Test plan
+Command: `make lint test`.
+- `internal/config/load_test.go` "roles_repo with executor k8s": input `executor: k8s\nroles_repo: {repo: a/b}\n`, expect no errors and `RolesRepo.Repo == "a/b"`. Existing `ard config check` path covered by this.
+- `internal/configsrc/shared_test.go` new `TestSharedRoleMarked`: shared role has `Shared == true`, a role also present locally has `Shared == false`, with and without a moved ref (`relocal` path).
+- `internal/config` new test for `RoleOrigin`: local role -> ("", SHA); shared role -> (roles repo, RolesSHA); shared flag but no RolesSHA -> local.
+- `internal/jobpod/jobpod_test.go`: manifest with Role.Repo == RolesRepo encodes/decodes; Role.Repo other than Repo/RolesRepo is refused; RolesRepo bad format refused; round trip of old manifests (no RolesRepo) still decodes.
+- `internal/jobpre/pre_test.go`: (a) role from the configured roles repo at its SHA succeeds and the role dir holds that tree (add a second fake repo to the existing git fixture); (b) a role repo that is neither job repo nor RolesRepo is refused as permanent with exit `ExitPermanent`; (c) manifest has Role.Repo set but RolesRepo empty -> refused; (d) wrong SHA from roles repo -> permanent error.
+- `internal/executor/kube/kube_test.go` against the fake Tokens: job with shared RoleSource mints a token whose repos are [job repo, roles repo]; job with a local role mints only [job repo] (and sidecar when present); no duplicate when the roles repo equals the sidecar repo; manifest in the Secret carries `RolesRepo`; `MintReadToken` returning `github.ErrNotInInstallation` for a shared-role job makes `Start` return `ErrRolesRepoNotInstalled` and creates no pod (extend `TestStartRollback`/`TestStartRefusals`); shared role with Dockerfile skips the image build.
+- Edge: roles repo equal to job repo (then treated as same repo, no second fetch).
+
+### Risk
+Medium. Security-sensitive: the read token gains a second repository (still `contents: read`, minted only for shared-role jobs) and `jobpre` widens its repo allowlist to exactly the manifest's roles repo; the role stays pinned by SHA and the agent container still gets no token. Public interface: the jobpod manifest (additive optional field, version unchanged) and `executor.RoleSource`. No protected path is touched (`.github/` only is protected in `.ard/config.yaml`), no migrations, no concurrency changes beyond a new `liveJob` field.
+
+### Size
+M to L (roughly 250 to 450 changed lines including tests and docs). Files: internal/config/defaults.go, types.go, load_test.go, a new test; internal/configsrc/configsrc.go, shared_test.go; internal/executor/executor.go; internal/agentjob/command.go; internal/worker/run.go; internal/scanner/engine_exec.go; internal/jobpod/manifest.go, jobpod_test.go; internal/executor/kube/kube.go, kube_test.go; internal/jobpre/pre.go, pre_test.go; docs/proposal.md; docs/site/kubernetes.md.
