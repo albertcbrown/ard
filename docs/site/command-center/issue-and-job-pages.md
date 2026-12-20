@@ -86,6 +86,12 @@ Opening the `log` of a running job tails its output live, parsed into thinking, 
 
 Scrolling up stops the follow; `G` resumes it. `waiting for output` shows until the agent has written something.
 
+## Scanner page
+
+Press `enter` on a scanner row in the dashboard's Next tick box to open its page. It has three boxes: Scanner (the facts: `Name`, `Every`, `Last run` with its outcome and commit, and `Spend`, plus the lines described under [Failing scanners](#failing-scanners) and [Held scanners](#held-scanners)), Runs, and Issues, followed by the scanner's run log (see [Scanner run logs](#scanner-run-logs)).
+
+`n` runs the scanner now. It asks `Run scanner <name> now? [y/N]`, and on `y` forces the scanner to run on the next tick. In the log, `s` toggles autoscroll, `g` or `home` goes to the top, `G` or `end` to the end, and `up`/`down` scroll by line. `esc` returns to the dashboard.
+
 ## Failing scanners
 
 When a scanner's runs end in `outcome=error`, its page adds three lines to the facts: `State` (`error · N consecutive failures`), `Last ok` (when it last succeeded, or `never succeeded` if no success is recorded) and `Error` (the first line of the last error). Other outcomes do not change the count. The lines disappear when the scanner next succeeds.
