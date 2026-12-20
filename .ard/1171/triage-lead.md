@@ -1,13 +1,16 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This is part (a) of a three-part split of the triage tick work. It adds the mirror creation time, a cached identity, an unloaded-mirror guard and a mirror-based `enabledAt`. The issue sets #1110 as its prerequisite, and #1110 has not landed on main: the triage default is still 15m in `internal/config/defaults.go` and there is no `loop.overrun` watchdog in `internal/`. So it waits.
+The block is lifted: the prerequisite, #1110, is now on main. The triage default is 1m in `internal/config/defaults.go`, and the `loop.overrun` watchdog is in `internal/controller/scheduler.go`. This is part (a) of the mirror-only triage tick series. It adds `CreatedAt` and `Item.Issue()` to the mirror, caches the identity off the tick, guards `Tick` on an unloaded mirror and makes `enabledAt` read the mirror. It is an internal Go change, so only the engineer needs to plan it.
 
 ## Routing
-None while blocked. Once #1110 merges, route to triage:engineer, which refreshes steps 2–5 and the tests against the new main, and to worker engineer for the Go changes in `internal/mirror`, `internal/triage` and `internal/servecmd`.
+- triage:engineer: check steps 2–5 and the tests against current main. `Tick` still calls `Reader.Identity` and `mirror.Item` has no `CreatedAt` yet. Keep the plan to part (a) so the work does not overlap #1172 or #1173.
+- worker engineer: Go changes in `internal/mirror`, `internal/triage` and `internal/servecmd`, with unit tests and a scheduler test for the stale mirror.
 
 ## Open issues
-- Waits for #1110 to merge. Its plan on main still lists steps 2–13, including the steps split out into this issue, #1172 and #1173. Trim that plan to the 1m default and the watchdog first, or the #1110 worker may implement this issue's steps too.
-- Technically, steps 2–5 do not depend on the 1m default or the watchdog. A maintainer can lift the block if they want this part to run in parallel with #1110.
+- There is no architect role. The change touches three packages but adds no dependency and no stored data. It only adds an exported mirror helper and a `Deps` field, so the engineer plan is enough.
+- #1172 and #1173 build on this part. They should not start until this one merges.
