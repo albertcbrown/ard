@@ -3,11 +3,11 @@
 ## Implementation
 
 ### Steps
-Checked against current main: `mirror.Item` has no `CreatedAt`; `Tick` (`internal/triage/loop.go`) calls `Reader.Identity` and checks `Mirror.Loaded()` only in `candidates` (`candidates.go`) and `fanin.go`; `enabledAt` (`intake.go`) calls `Reader.SearchIssues`. Keep to part (a); do not touch candidates, sweep or fan-in logic (#1172, #1173).
+Refreshed against main at 1ecd634 (plan still valid): `mirror.Item` has no `CreatedAt`; `Tick` (`internal/triage/loop.go`) calls `Reader.Identity` and checks `Mirror.Loaded()` only in `candidates` (`candidates.go`) and `fanin.go`; `enabledAt` (`intake.go`) calls `Reader.SearchIssues`. Keep to part (a); do not touch candidates, sweep or fan-in logic (#1172, #1173).
 
 1. `internal/mirror/mirror.go`: add `CreatedAt time.Time` to `Item`; set `CreatedAt: is.CreatedAt` in `fromIssue`. Check `upsert` keeps it on update (it replaces from `fromIssue`). Add new `func (it Item) Issue() github.Issue` returning Number, Title, Author, Body, State (`github.State`), StateReason (`github.StateReason`), Labels and Assignees (copies), IsPR, CreatedAt, UpdatedAt, and ClosedAt (`*time.Time`, nil when `it.ClosedAt.IsZero()`). Fix the `Candidates` doc comment that says the mirror has no creation time. Reason: ticks need the creation time without a live read.
 2. `internal/mirror/mirror.go`: add new `func (m *Mirror) All() []Item` (read-lock, clones of every item, issues only, open and closed, sorted by number; empty until loaded is not required, callers check `Loaded`). Reason: `enabledAt` needs the newest issue of any state, like the old `is:issue` search; `Candidates` returns open items only.
-3. `internal/mirror/mirrortest/live.go` (the file defining `Live`): add `func (l Live) All() []mirror.Item` that builds from `ListIssues` with `State: github.StateAll`. Reason: keep `Live` satisfying `triage.Mirror`.
+3. `internal/mirror/mirrortest/mirrortest.go` (defines `Live`): add `func (l Live) All() []mirror.Item` that builds from `ListIssues` with `State: github.StateAll`. Reason: keep `Live` satisfying `triage.Mirror`.
 4. `internal/triage/loop.go`: add `All() []mirror.Item` to the `Mirror` interface. Add `Self string` to `Deps` ("known GitHub login; empty = resolved off-tick"). Add to `Loop`: `self string` and `identityPending bool` guarded by `l.mu`; in `New`, `self: d.Self`.
 5. `internal/triage/loop.go` `Tick`: after the config/lead/credential checks, in this order:
    - `if !l.d.Mirror.Loaded() { l.offer(cfg, nil); return nil }` (nil Mirror counts as unloaded).
@@ -34,4 +34,4 @@ Command: `make lint test` (or `go test ./internal/mirror/... ./internal/triage/.
 Medium. Internal only, no migration, no protected paths, no new dependency. Changes `triage.Mirror` (consumer-side interface, adds `All`) and `triage.Deps` (adds `Self`). The first tick after start now does nothing until identity is cached (one tick delay, softened by the wake); there is a small concurrency surface (`self`, `identityPending` under `l.mu`, one goroutine).
 
 ### Size
-M (about 250 changed lines including tests). Files: `internal/mirror/mirror.go`, `internal/mirror/mirror_test.go`, `internal/mirror/mirrortest/*.go`, `internal/triage/loop.go`, `internal/triage/intake.go`, `internal/triage/harness_test.go`, `internal/triage/intake_test.go`, `internal/triage/mirror_test.go`, `internal/servecmd/triage.go`, `internal/servecmd/serve.go`, `internal/servecmd/*_e2e_test.go`, `internal/controller/scheduler_test.go`.
+M (about 250 changed lines including tests). Files: `internal/mirror/mirror.go`, `internal/mirror/mirror_test.go`, `internal/mirror/mirrortest/mirrortest.go`, `internal/triage/loop.go`, `internal/triage/intake.go`, `internal/triage/harness_test.go`, `internal/triage/intake_test.go`, `internal/triage/mirror_test.go`, `internal/servecmd/triage.go`, `internal/servecmd/serve.go`, `internal/servecmd/*_e2e_test.go`, `internal/controller/scheduler_test.go`.
