@@ -3,26 +3,23 @@ role: engineer
 status: done
 attempt: 1
 ---
-Shows held scanners and filed/unfiled counts in the command center. Each run now stores how many issues it created and how many findings it held back. The Next tick box gains an `open` column and a `full`/`cap` marker, and the scanner page gains Held, Filed and Backlog lines.
+Shows held scanners in the command center: a nullable migration records per-run created/held counts, the pipeline writes them, the snapshot and UI expose `open M/X` with a `full`/`cap` marker, and the scanner page gains Held, Filed and Backlog lines. Docs are updated.
 
 ## Changes
-- scannerdb: migration 0004 adds nullable `runs.created` and `runs.held`. `Run` gains `Created, Held *int`, and `RecordRun`/`scanRun` read and write them.
-- scanner pipeline: `record` stores `res.Created` and `res.OverBudget` once the run reaches grouping, and NULL otherwise (backpressure, global cap, early failures). New exported `SyntheticOpen`.
-- snapshot and servecmd: `ScannerView` gains `LastOutcome, MaxOpen, Open`. The open count comes from the mirror (open, non-PR, `ard:scanner:<name>`) plus synthetic issues under dry-run. `ScannerLast` returns the outcome too, and there is a new optional `ScannerSyntheticOpen` source.
-- servecmd scanner info: fills the new facts through small pure helpers (`heldStreak`, `createdWindows`, `backlog`) and `held` per run row. `newScannerInfoSource` takes a scope function that supplies the open counts.
-- ui: `open` column (dropped after `every`, before the name is shortened), `full`/`cap` in `warnStyle` in the `last` cell, Held/Filed/Backlog lines, `held N` in run rows, one help line.
-- Goldens: four new ones; existing goldens change only by the new column and the scanner page's new always-present Filed/Backlog lines.
-- Docs: proposal, command-center.md, and a "Held scanners" section in issue-and-job-pages.md.
+- scannerdb: migration 0004 adds nullable `created` and `held` columns; `Run` carries them.
+- scanner pipeline: records counts only once grouping was reached (NULL otherwise); `SyntheticOpen` for dry-run.
+- snapshot and servecmd: `LastOutcome`, `MaxOpen` and `Open` on `ScannerView`; held streak, created windows and backlog on the scanner page facts.
+- ui: `open` column, `full`/`cap` marker, scanner page lines, help text, regenerated and new goldens.
+- docs: proposal and command-center pages.
 
 ## Testing
-`make lint test` passes. New tests:
-- Migration NULLs on old rows and a round trip of the counts.
-- Pipeline: created=1/held=1 and created=1/held=2 for a budget of 1, and NULL on backpressure and global-cap drops.
-- Snapshot open count and `LastOutcome`.
-- Table tests for the held streak, 7d/30d created windows and backlog.
-- UI layout width steps and the held marker.
+Ran `go test ./internal/scanner ./internal/ui`; both pass, and gofmt is clean. Earlier rounds covered the other packages.
+
+## Review findings
+- internal/scanner/pipeline_test.go: fixed: added `TestRunFailedBeforeGroupingRecordsNullCounts` (scan_failed, timeout) asserting NULL created/held.
+- internal/ui/scanner_layout_test.go: fixed: removed the duplicate "skipped does not clear" case. Unrecorded skips are invisible to the UI.
+- internal/ui/scannerpage_test.go: fixed: removed the `f.Name` case, which could not fail. Added `TestScannerRunLinesCleanOutcome`, which checks that a drawn field (the run outcome) is cleaned.
+- internal/ui/dashboard.go edge cases: fixed: added `TestScannerRowOpenEdgeCases` for max_open 0, a huge max_open, and open above max_open.
 
 ## Open issues
-- `ScannerFacts` also gains `GlobalOpen, GlobalMax`, beyond the plan, for the `open N/M across scanners` text on a global-cap hold.
-- The scanner page's Held line shows the open count only on the line itself. An open count of `-` appears in the open column when `max_open` is unknown (0).
-- The open count under dry-run is computed per scanner by loading its snapshot on each tick (global open includes synthetic issues for the current scanner only).
+- `make lint` fails in `go vet` on an untouched testdata file (`internal/roles/testdata/docs/skips/src/_x.go`), as the reviewer reported.
