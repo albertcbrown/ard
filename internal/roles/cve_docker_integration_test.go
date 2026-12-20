@@ -151,3 +151,45 @@ func main() { _, _, _ = language.ParseAcceptLanguage("en") }
 		}
 	})
 }
+
+// TestIntegrationDockerEcosystems runs the ecoCase table inside the pinned cve
+// image, so the image's osv-scanner version is covered. No go.mod is written,
+// so no Go toolchain is downloaded. Needs Docker and network.
+func TestIntegrationDockerEcosystems(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker not on PATH")
+	}
+	if _, _, code := dockerOut(t, 30*time.Second, "info"); code != 0 {
+		t.Skip("docker daemon not available")
+	}
+	roleDir, err := filepath.Abs("scanners/cve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := fmt.Sprintf("ard-cve-it-eco:%d", time.Now().UnixNano())
+	buildCVEImage(t, tag)
+	run := func(t *testing.T, files map[string]string) (string, string) {
+		repo := t.TempDir()
+		writeFiles(t, repo, files)
+		out, se, code := dockerOut(t, 20*time.Minute, scanRunArgs(tag, repo, roleDir)...)
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		return out, se
+	}
+	for _, c := range ecoCases {
+		t.Run(c.name, func(t *testing.T) {
+			out, se := run(t, c.files)
+			checkEco(t, c, []byte(out))
+			if want := "cve: osv " + c.manifest + " ("; !strings.Contains(se, want) {
+				t.Errorf("stderr has no %q line:\n%s", want, se)
+			}
+		})
+		for _, d := range excludedDirs {
+			t.Run(c.name+"/"+d, func(t *testing.T) {
+				out, se := run(t, prefixed(c, d))
+				checkExcluded(t, c, d, []byte(out), []byte(se))
+			})
+		}
+	}
+}

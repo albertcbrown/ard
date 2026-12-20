@@ -368,6 +368,7 @@ echo "osv-scanner $*" >> "$SHIM_LOG"
 root=$(pwd -P)
 [ -n "${OSV_LOGICAL:-}" ] && root=$PWD
 [ -n "${OSV_ROOT:-}" ] && root=$OSV_ROOT
+[ -n "${OSV_ERR:-}" ] && printf '%s\n' "$OSV_ERR" | sed "s#@ROOT@#$root#g" >&2
 [ -n "${OSV_FIXTURE:-}" ] && sed "s#@ROOT@#$root#g" "$OSV_FIXTURE"
 exit "${OSV_RC:-0}"
 `
@@ -1037,4 +1038,79 @@ func TestScanExclusionsPlainRepo(t *testing.T) {
 	if !strings.Contains(e.calls(t), "--x-exclude .ard") {
 		t.Fatalf("osv-scanner not given exclusions:\n%s", e.calls(t))
 	}
+}
+
+// The stderr summary: one line per source osv-scanner scanned (package counts
+// come from its own log, the JSON lists only vulnerable packages), and the
+// findings dropped from excluded manifests. Stdout is unchanged.
+func TestScanStderrSummary(t *testing.T) {
+	osvLog := "Scanning dir .\n" +
+		"Scanned @ROOT@/go.mod file and found 3 packages\n" +
+		"Scanned @ROOT@/sub dir/Gemfile.lock file and found 1 package\n" +
+		"Scanned @ROOT@/testdata/go.mod file and found 2 packages"
+	t.Run("excluded", func(t *testing.T) {
+		e := setup(t)
+		e.bothToolsRepo(t)
+		out, se, code := e.run(t, "OSV_ERR="+osvLog,
+			"OSV_FIXTURE="+filepath.Join(mustAbs(t, "testdata/cve/excluded_manifests"), "osv.json"))
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		for _, want := range []string{
+			"cve: osv go.mod (Go, 3 packages)\n",
+			"cve: osv sub dir/Gemfile.lock (RubyGems, 1 packages)\n",
+			"cve: osv testdata/go.mod (Go, 2 packages)\n",
+			"finding(s) in testdata/vendor/node_modules manifests: sub/node_modules/y/package-lock.json, testdata/go.mod, vendor/x/go.mod\n",
+		} {
+			if !strings.Contains(se, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, se)
+			}
+		}
+		if strings.Contains(se, "excluded 0 ") {
+			t.Errorf("excluded count is zero:\n%s", se)
+		}
+		for _, f := range decode(t, []byte(out)) {
+			if excludedPath(f.Files) {
+				t.Errorf("finding from an excluded manifest: %+v", f)
+			}
+		}
+	})
+	t.Run("none excluded", func(t *testing.T) {
+		e := setup(t)
+		e.bothToolsRepo(t)
+		out, se, code := e.run(t, "OSV_ERR="+osvLog,
+			"OSV_FIXTURE="+filepath.Join(mustAbs(t, "testdata/cve/both_tools"), "osv.json"))
+		if code != 0 {
+			t.Fatalf("exit %d\n%s", code, se)
+		}
+		if !strings.Contains(se, "cve: excluded 0 finding(s)\n") || !strings.Contains(se, "cve: osv go.mod (Go, 3 packages)\n") {
+			t.Errorf("unexpected stderr:\n%s", se)
+		}
+		want, _ := os.ReadFile("testdata/cve/both_tools/want.jsonl")
+		if out != string(want) {
+			t.Errorf("stdout changed:\n%s", out)
+		}
+	})
+	t.Run("osv exit 128", func(t *testing.T) {
+		e := setup(t)
+		e.shim(t, "osv-scanner", osvShim)
+		out, se, code := e.run(t, "OSV_RC=128")
+		if code != 0 || out != "" {
+			t.Fatalf("exit %d stdout %q\n%s", code, out, se)
+		}
+		if strings.Contains(se, "cve: osv ") || !strings.Contains(se, "cve: excluded 0 finding(s)") {
+			t.Errorf("unexpected stderr:\n%s", se)
+		}
+	})
+}
+
+func excludedPath(files []string) bool {
+	for _, f := range files {
+		for _, d := range strings.Split(filepath.ToSlash(filepath.Dir(f)), "/") {
+			if d == "testdata" || d == "vendor" || d == "node_modules" {
+				return true
+			}
+		}
+	}
+	return false
 }
