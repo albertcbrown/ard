@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*-*' --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build test test-race lint fmt clean cve-fixtures lts-fixtures lint-scanner-fixtures chart-test image-test agent-image agent-image-test kind-e2e docs-check release-check roles-build
+.PHONY: cve-integration build test test-race lint fmt clean cve-fixtures lts-fixtures lint-scanner-fixtures chart-test image-test agent-image agent-image-test kind-e2e docs-check release-check roles-build
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/ard ./cmd/ard
@@ -48,6 +48,13 @@ agent-image-test:
 # Docker is not available. Needs Docker and network; not part of `make test`.
 roles-build:
 	go test -tags dockerbuild -run TestDockerBuildRoles -count=1 -timeout 60m ./internal/roles/
+
+# Real-tool cve scanner tests: vulnerable fixtures for every ecosystem, the
+# excluded-path cases, and the same in the pinned image. Needs osv-scanner,
+# govulncheck, go, jq and network; Docker tests skip without Docker. Not part
+# of `make test`.
+cve-integration:
+	go test -tags integration ./internal/roles -run 'CVE|Integration' -count=1 -timeout 60m
 
 # Regenerates the real cve scanner fixtures inside the pinned tool image.
 # Needs Docker and network; not part of `make test`.

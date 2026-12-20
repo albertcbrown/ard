@@ -31,6 +31,21 @@ A scanner finds problems (CVEs, lint, missing tests, docs gaps, secrets) and fil
 - **Network:** endoflife.date, `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org`, `rubygems.org`, `pypi.org`, `repo1.maven.org` (Maven Central only), `index.crates.io`, `repo.packagist.org` and `api.nuget.org`. No credentials are sent. The executor must be able to reach these hosts.
 - **No project code runs:** nothing is installed or built, and no lifecycle scripts or plugins run. Manifests are read as data; a Gemfile is never evaluated.
 
+## The cve scanner
+
+`cve` runs osv-scanner over every lockfile and manifest it supports (npm, Python, Ruby, Java, Rust, Go and more) and govulncheck for Go reachability. Stdout is findings only. Stderr is the job log: one `cve: osv <path> (<ecosystem>, <n> packages)` line per source osv-scanner scanned, then `cve: excluded <n> finding(s) in testdata/vendor/node_modules manifests: <paths>` (or `cve: excluded 0 finding(s)`) for findings dropped from those directories. Use these lines to check what a local run saw.
+
+### Running the integration tests locally
+
+The integration tests write one known-vulnerable pinned package per ecosystem into temp dirs (never committed) and check that the scanner reports it, that the same fixtures under `testdata/`, `vendor/` and `node_modules/` produce no finding, and that both hold in the pinned cve image. They need osv-scanner, govulncheck, go, jq and network access; the Docker tests skip without Docker.
+
+```sh
+make cve-integration
+# or: go test -tags integration ./internal/roles -run 'CVE|Integration' -count=1
+```
+
+They are not part of `make test`.
+
 ## Checking a role image
 
 If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to build every role image under `internal/roles/` and `.ard/` and catch a Dockerfile that no longer builds before it merges. It is not part of `make test`.
