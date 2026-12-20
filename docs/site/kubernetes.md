@@ -90,7 +90,7 @@ kubectl get pods -n <jobs namespace> -l ard.albertcbrown/issue=123
 
 ## Not supported yet
 
-Kubernetes support is tracked in #54.
+These limits still hold:
 
 - `roles_repo` in `.ard/config.yaml` is a config error with `executor: k8s`.
 - The `kimi` agent is not supported with `executor: k8s`.

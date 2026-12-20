@@ -2,7 +2,7 @@
 
 ard is configured by convention. A role exists because its directory exists, and `.ard/config.yaml` holds only global settings and overrides. Anything unset takes the default below. Check your file with `ard config check`; `ard serve` reads it from `origin/main`, so a change takes effect once it is merged. `ard config check --ref origin/main` checks the config as it stands at that git ref, which is what `ard serve` will read; a ref that does not resolve is an error. The full design is in the [proposal](https://github.com/albertcbrown/ard/blob/main/docs/proposal.md).
 
-Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`, `s`, `m`, `h`, `d` (24 hours) and `w` (7 days), and they combine (`1h30m`, `30d`). `d` and `w` take whole numbers only. A bare number, zero, a negative value or anything under `1s` is an error. No loop interval may be under `1m`.
+Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`, `s`, `m`, `h`, `d` (24 hours) and `w` (7 days), and they combine (`1h30m`, `30d`). `d` and `w` take whole numbers only. A bare number, zero, a negative value or anything under `1s` is an error. Loop intervals may not be under `1m`, except `intervals.mirror`, which may go down to `5s`.
 
 ## Global keys
 
@@ -108,7 +108,7 @@ The Reaper runs every minute and is not configurable.
 | `merge.update` | `on_conflict` | When the merger merges `main` into a queued PR. `on_conflict`: only when GitHub reports a conflict, or when the PR's required checks are red while it is behind `main` (CI then re-runs on current `main`); a behind PR with green checks merges as it is. `always`: whenever it is behind `main`, then wait for checks on the new head (slower: every queued PR re-runs CI after each merge, but checks always ran on the exact merge result) |
 | `merge.max_updates_per_tick` | | Deprecated alias of `merge.queue_depth`. It is used only when `queue_depth` is not set, and the merger logs `merge.deprecated_key` once. An old value such as `15` now means a queue depth of 15 |
 
-`ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and build and deploy files.
+`ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `.ard/PRODUCT.md`, `.ard/VISION.md`, `.ard/TECH_STACK.md`, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and the `.golangci.*` linter config files.
 
 ## Stale scanner issues
 
@@ -149,7 +149,7 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `route` | `pending` (executable) or `none` (LLM) | scanners | Where filed issues go: `pending` enters triage, `none` files with the scanner label only, `needs-human` files with `ard:needs-human` |
 | `model` | adapter default | agents | Model name passed to the agent |
 | `timeout` | `30m` | all roles | Job deadline |
-| `network` | `false` | all roles | Advisory only: `ard config check` shows it, but ard does not enforce network access |
+| `network` | `true` | all roles | Network access for the job. `false` is enforced for the worker test step under Docker; see [workers](roles/workers.md) and the [security model](security.md) |
 | `sidecar` | none | agents | Name of a `sidecars` entry to mount |
 | `after` | none | triage | Roles whose plan sections must exist first |
 | `plan_section` | none | triage | The `plan.md` heading the role owns |
