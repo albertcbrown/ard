@@ -17,7 +17,7 @@
    Extract the streak and backlog logic into small pure functions so they can be table-tested.
 8. `internal/ui/dashboard.go`: add an `open bool` to `scannerLayout` and an `open` column in `cols`, `scannerRow` and the header row in `tickRows`. It is 5 cells wide, shows `M/X`, and values that do not fit are cut with `…`. Replace the age in `last` with `full`/`cap` in `warnStyle` when `LastOutcome` is `dropped_backpressure`/`dropped_global_cap`. Drop columns in this order when narrow: `every`, then `open`, then shorten the name. `last` and `next` always stay.
 9. `internal/ui/help.go`: add one line on the scanner page help explaining `full`/`cap`.
-10. Regenerate goldens with the repo's update flag (`go test ./internal/ui -update`), after checking the flag name in `calm_test.go`/`dashboard_test.go`. Add `dashboard-scanner-held-80x24`, `dashboard-scanner-held-120x40`, `scanner-page-held-80x24` and `scanner-page-held-120x40`. Review the diff: existing dashboard and runnow goldens may change only by the new `open` column.
+10. Regenerate goldens with the repo's update flag (`go test ./internal/ui -update`), (the flag is `update`, declared in `internal/ui/ui_test.go:21`). Add `dashboard-scanner-held-80x24`, `dashboard-scanner-held-120x40`, `scanner-page-held-80x24` and `scanner-page-held-120x40`. Review the diff: existing dashboard and runnow goldens may change only by the new `open` column.
 11. Docs:
     - `docs/proposal.md`: scanner step 5 (~line 222) says the held count is stored in `runs.held` and `created` in `runs.created`. The scanner page paragraph (~line 602) describes `Held`, `Filed`, `Backlog` and the row marker.
     - `docs/site/command-center.md` (~line 49): describe `open` and `full`/`cap`.
