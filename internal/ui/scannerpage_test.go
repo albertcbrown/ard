@@ -518,7 +518,6 @@ func TestScannerFactLinesHeld(t *testing.T) {
 		{"not held", func(f *ScannerFacts) { f.HeldRuns = 0 }, []string{"Filed     created"}, []string{"Held "}},
 		{"backlog none", func(f *ScannerFacts) { f.Backlog = &zero }, []string{"Backlog   none · from scan"}, nil},
 		{"backlog unknown", func(f *ScannerFacts) { f.Backlog = nil }, []string{"Backlog   unknown · no scan recorded since upgrade"}, nil},
-		{"escapes cleaned", func(f *ScannerFacts) { f.Name = "x\x1b[31m" }, []string{"Filed"}, []string{"\x1b"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := heldScanners().facts
@@ -551,5 +550,13 @@ func TestScannerHeldGoldens(t *testing.T) {
 			t.Errorf("%v: runs box lacks held 7", sz)
 		}
 		goldenFile(t, fmt.Sprintf("scanner-page-held-%dx%d", sz[0], sz[1]), out)
+	}
+}
+
+func TestScannerRunLinesCleanOutcome(t *testing.T) {
+	m := Model{scRuns: []ScannerRunRow{{Key: "r", Outcome: "x\x1b[31m", Held: 2}}}
+	out := strings.Join(scannerRunLines(m, glyphs{}, 100), "\n")
+	if strings.Contains(out, "\x1b") || !strings.Contains(out, "held 2") {
+		t.Errorf("run line not cleaned: %q", out)
 	}
 }

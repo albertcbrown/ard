@@ -811,3 +811,20 @@ func TestRunRecordsCreatedAndHeld(t *testing.T) {
 		t.Errorf("created/held = %v/%v, want 1/2", r.Created, r.Held)
 	}
 }
+
+func TestRunFailedBeforeGroupingRecordsNullCounts(t *testing.T) {
+	for name, err := range map[string]error{
+		"scan_failed": &ScanError{SHA: "s", Exit: 1},
+		"timeout":     &ScanError{SHA: "s", TimedOut: true},
+	} {
+		h := newHarness(t, nil)
+		h.eng.failNext(err)
+		if _, e := h.run(); e != nil {
+			t.Fatalf("%s: %v", name, e)
+		}
+		r := h.lastRun()
+		if r.Outcome != name || r.Created != nil || r.Held != nil {
+			t.Errorf("%s: run = %+v, want NULL created/held", name, r)
+		}
+	}
+}

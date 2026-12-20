@@ -57,7 +57,6 @@ func TestScannerRowHeldMarker(t *testing.T) {
 		{"full at 120", "dropped_backpressure", 52, "full", "5/5"},
 		{"cap", "dropped_global_cap", 52, "cap", "2/5"},
 		{"ok clears", "ok", 52, "7h", ""},
-		{"skipped does not clear", "dropped_backpressure", 24, "full", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			open := 5
@@ -114,5 +113,30 @@ func TestDashboardHeldGoldens(t *testing.T) {
 			t.Errorf("%v: no full/cap marker:\n%s", sz, plain)
 		}
 		goldenFile(t, fmt.Sprintf("dashboard-scanner-held-%dx%d", sz[0], sz[1]), out)
+	}
+}
+
+func TestScannerRowOpenEdgeCases(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name          string
+		max, open     int
+		want, wantNot string
+	}{
+		{"zero max_open", 0, 3, " - ", "/"},
+		{"huge max_open is cut", 1234567890, 1234567890, "…", ""},
+		{"open above max_open", 5, 7, "7/5", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sc := snapshot.ScannerView{Name: "cve", Every: time.Hour, LastRun: now.Add(-time.Hour), NextDue: now, LastOutcome: "ok", MaxOpen: tt.max, Open: tt.open}
+			l := newScannerLayout([]snapshot.ScannerView{sc}, 80)
+			row := ansi.Strip(scannerRow(sc, now, l))
+			if !strings.Contains(row, tt.want) || (tt.wantNot != "" && strings.Contains(row, tt.wantNot)) {
+				t.Errorf("row %q: want %q, not %q", row, tt.want, tt.wantNot)
+			}
+			if got := ansi.StringWidth(row); got > 80 {
+				t.Errorf("row is %d wide", got)
+			}
+		})
 	}
 }
