@@ -302,3 +302,20 @@ func TestNewKeyMapAll(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardFullLog(t *testing.T) {
+	k, _ := NewKeyMap(nil)
+	if n, _ := k.Resolve(ScreenDashboard, "l"); n != "full_log" {
+		t.Errorf("default l: %q", n)
+	}
+	r, err := NewKeyMap(map[Screen]map[string][]string{ScreenDashboard: {"full_log": {"L"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.Resolve(ScreenDashboard, "L"); n != "full_log" {
+		t.Errorf("remapped L: %q", n)
+	}
+	if n, _ := r.Resolve(ScreenDashboard, "l"); n != "" {
+		t.Errorf("old l still bound: %q", n)
+	}
+}

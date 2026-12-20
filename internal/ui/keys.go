@@ -178,6 +178,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return holdDoneMsg{n: n, label: label, release: release, line: line, err: err}
 		}
 	}
+	if m.ctlLog {
+		return m.ctlLogKey(key)
+	}
 	if m.jobPage {
 		return m.jobKey(key)
 	}
@@ -288,6 +291,12 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	act := m.act(m.viewScreen(), key)
+	if act == "full_log" && m.view == 1 {
+		if m.hasLogPath() {
+			return m.openCtlLog(), nil
+		}
+		return m, nil
+	}
 	if act == "run_now" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()
 	}

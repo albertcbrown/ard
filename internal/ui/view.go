@@ -134,6 +134,13 @@ func (m Model) yn(s string) string {
 func (m Model) gk(t string) string { return m.expandRow(keymap.ScreenGlobal, t) }
 
 func (m Model) footer() string {
+	if m.ctlLog {
+		if m.confirmQuit {
+			return m.gk("quit? {confirm}/n")
+		}
+		return m.gk("{back} back") + "  " + m.keyLabel(keymap.ScreenLog, "scroll_page_up") + "/" + m.keyLabel(keymap.ScreenLog, "scroll_page_down") + " scroll  " +
+			m.keyLabel(keymap.ScreenLog, "autoscroll") + " autoscroll  " + m.keyLabel(keymap.ScreenLog, "full_screen") + " full" + m.gk("  ? all keys  {quit} quit")
+	}
 	if m.scPage {
 		footer := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false) + m.gk("  ? all keys  {quit} quit")
 		if m.scLog {
@@ -256,6 +263,16 @@ func Render(m Model) string {
 		rows = renderHelp(m)
 	case m.cfgScreen:
 		rows = renderConfig(m)
+	case m.ctlLog:
+		bodyH := h - 3
+		rows = renderCtlLog(m, bodyH)
+		if len(rows) > bodyH+2 {
+			rows = rows[:bodyH+2]
+		}
+		for len(rows) < h-1 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, dimStyle.Render(m.footer()))
 	case m.scPage:
 		bodyH := h - 3
 		rows = renderScannerPage(m, bodyH)

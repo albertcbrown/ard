@@ -445,6 +445,7 @@ func TestRemapIssueDetailOpenAndPrompt(t *testing.T) {
 	o := map[keymap.Screen]map[string][]string{
 		keymap.ScreenGlobal:    {"open": {"l"}, "confirm": {"Y"}},
 		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+		keymap.ScreenDashboard: {"full_log": {"L"}},
 	}
 	m := remapped(t, pageModel(160, 45, 3, "body").WithJobs(baseJobs()), o)
 	m.hold = func(int, string, bool) (string, error) { return "", nil }
@@ -473,6 +474,7 @@ func TestRemapIssueListOpenAndEnter(t *testing.T) {
 	o := map[keymap.Screen]map[string][]string{
 		keymap.ScreenGlobal:    {"open": {"l"}},
 		keymap.ScreenIssueList: {"filter_bar": {"w"}},
+		keymap.ScreenDashboard: {"full_log": {"L"}},
 	}
 	m := remapped(t, listModel(120, 30), o)
 	if m, _ = send(m, "enter"); m.detail {
