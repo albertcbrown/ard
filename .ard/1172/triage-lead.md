@@ -1,13 +1,17 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This is part (b) of a three-part split of the triage-tick work. It moves candidate selection onto the in-memory mirror and adds a live re-read and admission step inside the claimed job. The issue depends on part (a), #1171, which is still open and has no plan yet, so it cannot start until #1171 lands.
+The block is lifted. Part (a), #1171, is on main: `mirror.Item` now carries `CreatedAt` and an `Issue()` conversion, and `Tick` caches the identity and checks for an unloaded mirror before doing anything else. This is part (b). Candidate selection on the tick moves to the mirror only, and the live re-read plus the admission gate move into the claimed job. The change is internal Go code inside `internal/triage` (candidates.go, deps.go, run.go) and its tests, so only the engineer needs to plan it.
 
 ## Routing
-None. Once #1171 has merged, the issue should go to triage:engineer for the plan and to worker engineer for the change. The change stays inside internal/triage (candidates.go, deps.go, run.go) and its tests.
+- triage:engineer: the plan splits `consider` into a mirror-only check and a job-side `admit`, drops the live `BlockedBy` fallback on the tick, adds the claim re-read with a timeout, and adds the three named tests.
+- worker engineer: Go change in `internal/triage` with unit tests, kept green under `make lint test`.
 
 ## Open issues
-- Waiting on #1171, which adds the mirror data and tick guards that this change reads.
-- The change moves the admission (timeline and permission) gate from the tick into the claimed job. The issue requires the owner to see any plan that touches admission before approving it.
+- The issue requires the owner to see any plan that touches admission (the timeline and permission gate) before approving it. This plan moves that gate from the tick into the claimed job, so it needs that owner review.
+- Part (c), #1173, comes after this one and should wait for this change to land.
+- Open issue #1279 (removed blocked-by links staying in the mirror) also touches how blockers in the mirror are handled. With this change, an issue whose blockers are unknown is held for the tick instead of triggering a live read. The two changes should be checked against each other.
