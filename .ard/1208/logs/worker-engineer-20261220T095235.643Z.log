@@ -1,0 +1,82 @@
+ard agent log
+issue:   #1208
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01MA9DW2HYDFS9SABEX584BB3J
+started: 2026-12-20 10:52:34 +01:00 CET
+
+[10:52:39] ● Bash(cat .ard/1208/plan.md; cat .ard-input/1208/issue.md | head -50; git log --oneline | head -5)
+             ⎿  # Plan for #1208
+
+                ## Implementation
+
+                ### Steps
+                1. `go.mod` (line 8): change `github.com/bmatcuk/doublestar/v4 v4.10.4` to `v4.10.7`, by running `go get github.com/bmatcuk/doublestar/v4@v4.10.7` (network: true for the worker). Reason: the scanner finding.
+                2. `go.sum` (lines 11-12): let `go mod tidy` replace the v4.10.4 hashes with the v4.10.7 `h1:` and `/go.mod h1:` entries. Do not hand-write hashes; they come from the Go checksum database via the go tool.
+                3. Run `make build lint test`. Doublestar is used only in `internal/config/types.go` and `internal/config/protected.go`; a patch release should need no code change. If a behavior change breaks the glob tests, report it rather than patching around it.
+
+                ### Network inputs
+                None. The Go module download is made by `go get` in the worker, which has network, and the Go checksum database verifies it. No file is landed outside go.mod and go.sum.
+
+                ### Test plan
+                - Existing tests in `internal/config` (protected path matching and config loading) must pass unchanged. Command: `make test`, plus `make lint`.
+                - Check that `git diff --stat` shows only go.mod and go.sum.
+                - Check that `go mod verify` succeeds.
+                - Edge case: protected-path globs such as `**/CODEOWNERS` still match as before.
+                - Failure case: if `go get` cannot reach the network or v4.10.7 is missing, stop and report.
+
+                ### Risk
+                … +41 lines
+
+[10:52:41] ● Bash(go get github.com/bmatcuk/doublestar/v4@v4.10.7 && go mod tidy && go mod verify && make build lint test 2>&1 | tail -15; git status --short)
+             ⎿  go: downloading github.com/bmatcuk/doublestar/v4 v4.10.7
+                go: upgraded github.com/bmatcuk/doublestar/v4 v4.10.4 => v4.10.7
+                go: downloading github.com/spf13/cobra v1.10.2
+                go: downloading github.com/spf13/pflag v1.1.0
+                go: downloading gopkg.in/yaml.v3 v3.0.1
+                go: downloading charm.land/bubbletea/v2 v2.3.0
+                go: downloading golang.org/x/tools v0.54.0
+                go: downloading github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
+                go: downloading github.com/google/go-github/v88 v88.0.0
+                go: downloading golang.org/x/time v0.16.0
+                go: downloading github.com/charmbracelet/x/term v0.2.2
+                go: downloading github.com/oklog/ulid/v2 v2.1.2
+                go: downloading modernc.org/sqlite v1.62.0
+                go: downloading github.com/shirou/gopsutil/v4 v4.26.11
+                go: downloading golang.org/x/sys v0.51.0
+                go: downloading charm.land/lipgloss/v2 v2.1.1
+                go: downloading github.com/charmbracelet/x/ansi v0.12.0
+                go: downloading github.com/rivo/uniseg v0.4.7
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-cmp v0.7.0
+                … +69 lines
+
+[10:56:48] ● Bash(git diff --stat; make test 2>&1 | grep -v "^ok" | head; cat > .ard/1208/worker-engineer.md <<'E'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +12 lines)
+             ⎿   go.mod | 2 +-
+                 go.sum | 4 ++--
+                 2 files changed, 3 insertions(+), 3 deletions(-)
+                go test ./...
+                ?   	github.com/albertcbrown/ard/deploy/imagescan	[no test files]
+                ?   	github.com/albertcbrown/ard/internal/github/clienttest	[no test files]
+                ?   	github.com/albertcbrown/ard/internal/gitx/gittest	[no test files]
+                ?   	github.com/albertcbrown/ard/internal/mirror/mirrortest	[no test files]
+
+[10:56:57] ● I bumped `github.com/bmatcuk/doublestar/v4` from v4.10.4 to v4.10.7. The diff touches only `go.mod` and `go.sum`.
+
+             `go mod verify` reports all modules verified. `make build lint test` passes, including the `internal/config` protected-path glob tests. I didn't add or change any tests. No code change was needed.
+
+             The report is at `.ard/1208/worker-engineer.md`. I didn't commit or push anything, as instructed.
+
+[10:56:57] ✻ Done: success · 4 turns · 4m19s
+             tokens: 8 in · 692 out · 59357 cache · $0.04
+             I bumped `github.com/bmatcuk/doublestar/v4` from v4.10.4 to v4.10.7. The diff touches only `go.mod` and `go.sum`.
+
+             `go mod verify` reports all modules verified. `make build lint test` passes, including the `internal/config` protected-path glob tests. I didn't add or change any tests. No code change was needed.
+
+             The report is at `.ard/1208/worker-engineer.md`. I didn't commit or push anything, as instructed.
