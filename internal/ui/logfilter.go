@@ -295,7 +295,7 @@ func (m Model) logShowing() bool {
 	if m.help || m.cfgScreen || m.confirmQuit {
 		return false
 	}
-	return m.logActive() || (m.jobPage && m.jobView) || (m.scPage && m.scLog)
+	return m.logActive() || (m.jobPage && m.jobView) || (m.scPage && m.scLog) || m.ctlLog
 }
 
 // filterBack is the esc step that clears an active filter; it reports whether
