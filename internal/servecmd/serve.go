@@ -465,7 +465,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		if cfg != nil {
 			keys = cfg.Keyboard
 		}
-		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(mir)))
+		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(mir), mirrorScope(mir, func() *config.Resolved { return w.cfg.Load() }, e.DryRun, w.Scanners)))
 		src.relatedSource = newRelatedSource(w.Reader, w.mirror)
 		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), src, keys, repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}

@@ -492,7 +492,7 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 		var lines []string
 		if it.Scanner {
 			if i == 0 || !items[i-1].Scanner {
-				out = append(out, dimStyle.Render(sl.cols("", "last", "next", "every")))
+				out = append(out, dimStyle.Render(sl.cols("", "open", "last", "next", "every")))
 			}
 			lines = []string{scannerRow(it.Sc, now, sl)}
 			if i == len(items)-1 || !items[i+1].Scanner {
@@ -652,13 +652,14 @@ const (
 // scannerLayout is the Next tick table's column plan for one box width.
 type scannerLayout struct {
 	nameW int  // width of the name column
+	open  bool // whether the open column fits
 	every bool // whether the every column fits
 	w     int  // box width
 }
 
 // newScannerLayout fits the columns to w: the longest loop or scanner name
-// (capped), then last and next, then every when there is room. A narrow box
-// drops every first, then shortens the name column.
+// (capped), then last and next, then open and every when there is room. A
+// narrow box drops every first, then open, then shortens the name column.
 func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scannerLayout {
 	n := 4
 	for _, name := range loops {
@@ -668,9 +669,12 @@ func newScannerLayout(scs []snapshot.ScannerView, w int, loops ...string) scanne
 		n = max(n, len([]rune(scannerLabel(sc))))
 	}
 	n = min(n, scannerNameMax)
-	l := scannerLayout{nameW: n, every: true, w: w}
-	if tickGutter+n+3*tickCol > w {
+	l := scannerLayout{nameW: n, open: len(scs) > 0, every: true, w: w}
+	if tickGutter+n+4*tickCol > w || len(scs) == 0 && tickGutter+n+3*tickCol > w {
 		l.every = false
+	}
+	if tickGutter+n+3*tickCol > w {
+		l.open = false
 		l.nameW = max(min(n, w-tickGutter-2*tickCol), 4)
 	}
 	return l
@@ -697,8 +701,12 @@ func (l scannerLayout) withEvery(line, every string) string {
 
 // cols lays out one scanner line: the gutter, the name, then right-aligned
 // last, next and every.
-func (l scannerLayout) cols(name, last, next, every string) string {
-	return l.withEvery(l.name(name)+rightAlign(last, tickCol)+rightAlign(next, tickCol), every)
+func (l scannerLayout) cols(name, open, last, next, every string) string {
+	line := l.name(name)
+	if l.open {
+		line += rightAlign(open, tickCol)
+	}
+	return l.withEvery(line+rightAlign(last, tickCol)+rightAlign(next, tickCol), every)
 }
 
 // loopCols lays out one loop line in the same columns. A loop has no last
@@ -706,7 +714,11 @@ func (l scannerLayout) cols(name, last, next, every string) string {
 // where the scanner next column ends and may be wider than one column
 // ("59m 59s", "running").
 func (l scannerLayout) loopCols(name, next, every string) string {
-	return l.withEvery(l.name(name)+rightAlign(next, 2*tickCol), every)
+	line := l.name(name)
+	if l.open {
+		line += strings.Repeat(" ", tickCol) // loops have no open count
+	}
+	return l.withEvery(line+rightAlign(next, 2*tickCol), every)
 }
 
 // scannerLabel is a scanner's name with its failing marker.
@@ -718,8 +730,8 @@ func scannerLabel(sc snapshot.ScannerView) string {
 	return name
 }
 
-// scannerRow is one scanner under the scanners loop: name, last run, next due
-// and its every, in the columns l lays out.
+// scannerRow is one scanner under the scanners loop: name, open count, last
+// run (full or cap while held), next due and its every, in the columns l lays out.
 func scannerRow(sc snapshot.ScannerView, now time.Time, l scannerLayout) string {
 	last, next := "never", "now"
 	if !sc.LastRun.IsZero() {
@@ -728,7 +740,17 @@ func scannerRow(sc snapshot.ScannerView, now time.Time, l scannerLayout) string 
 			next = durText(d)
 		}
 	}
-	return l.cols(scannerLabel(sc), last, next, durText(sc.Every))
+	switch sc.LastOutcome {
+	case "dropped_backpressure":
+		last = warnStyle.Render("full")
+	case "dropped_global_cap":
+		last = warnStyle.Render("cap")
+	}
+	open := "-"
+	if sc.MaxOpen > 0 {
+		open = Trunc(fmt.Sprintf("%d/%d", sc.Open, sc.MaxOpen), tickValW)
+	}
+	return l.cols(scannerLabel(sc), open, last, next, durText(sc.Every))
 }
 
 // durText is a short duration: 45s, 12m, 3h, 2d.

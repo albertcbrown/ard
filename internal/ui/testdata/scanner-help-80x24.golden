@@ -11,6 +11,8 @@
 ║   enter          read the selected run's log, read-only (needs a run)        ║
 ║                  running: live tail; finished: redacted copy only            ║
 ║   esc            close the log, or leave the page (back to Next tick)        ║
+║   full / cap     in the Next tick box a scanner held at max_open or the glo… ║
+║                  full or cap instead of its last-run age, until a run is re… ║
 ║ Run                                                                          ║
 ║   n              run this scanner on the next scanners tick (asks first)     ║
 ║                  while it runs, queues another run after it ends             ║
@@ -19,6 +21,4 @@
 ║                  a dropped run; no free slot, the usage limit and skipped    ║
 ║                  do not, and the forced mark is used up                      ║
 ║                  while paused, it runs on unpause                            ║
-║ Other                                                                        ║
-║   r  ctrl+l      redraw the screen                                           ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

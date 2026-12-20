@@ -1,0 +1,40 @@
+Ard v0.1.2  o/r  [1 Dashboard]                                                                                          
+ok  18:28 PST  today $1.03/$50  5h 9% · 7d 11%                                                            as of 18:28:04
+┌─ Issues · 4 open ───────────────────────────────── j/k  enter ─┐┏━ Next tick ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│▸ ! #56   needs-human    kimi agent adapter                $4.00│┃  loop                          next  every         ┃
+│  ? #659  not-approved   flaky lock test under -race       $0.22│┃> scanners                       due     1m         ┃
+│  ~ #643  checks-pending lint: errcheck in internal/lim…       -│┃                  open   last   next  every         ┃
+│  - #538  idle           docs: findings in github/query    $0.43│┃  cve              5/5   full    now     6h         ┃
+│                                                                │┃  lts              2/5     3h     4d     7d         ┃
+│                                                                │┃  missing-tests  20/20    cap     2h    24h         ┃
+│                                                                │┃  trufflehog       0/5    11h    13h    24h         ┃
+│                                                                │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                                                                │┌─ Running 0/3 ──────────────────────── pool  + / - ─┐
+│                                                                ││○ ○ ○  3 slots free                                 │
+│                                                                ││nothing running: no issue is approved               │
+│                                                                ││queued  none                                        │
+│                                                                ││ETA all clear  n/a                                  │
+│                                                                │└────────────────────────────────────────────────────┘
+│                                                                │┌─ Jobs · this session ───────────────────── 0 jobs ─┐
+│                                                                ││no jobs or spend yet                                │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                │└────────────────────────────────────────────────────┘
+│                                                                │┌─ Budget & limits ──────────────────────────────────┐
+│                                                                ││LIMIT                                      resets in│
+└────────────────────────────────────────────────────────────────┘│5-hour    ██░░░░░░░░░░░░░░░░░░░   9% ok        reset│
+┌─ #56 kimi agent adapter ───────────────────────── enter: open ─┐│weekly    ██░░░░░░░░░░░░░░░░░░░  11% ok        8h 0m│
+│state    needs-human                                            ││                                                    │
+│why      diff guard hold: the worker diff writes deploy/chart/v…││            session       24h        7d          30d│
+│you do   land the deploy/ change in your own PR                 ││              $1.03     $4.10    $18.20       $61.75│
+│cost     $4.00 lifetime                                         ││                                                    │
+│                                                                ││today     █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ $1.03 / $50│
+│                                                                ││paused                                          none│
+│                                                                ││                                                    │
+└────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────┘
+┌─ Recent events ──────────────────────────────────────────────────────────────────────────────────────── l: full log ─┐
+│18:27:10  approvals 3 issues await ard:approved                                                                       │
+│18:26:53  executor.host_untrusted eng-review can read a key file                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+left/right box  j/k move  enter: nothing here  ? all keys                                                               

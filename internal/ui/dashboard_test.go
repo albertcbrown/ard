@@ -339,19 +339,22 @@ func TestTickLayoutBands(t *testing.T) {
 		{Name: "lint-findings", LastRun: t0.Add(-2 * time.Minute), NextDue: t0.Add(3 * time.Minute), Every: 10 * time.Minute},
 		{Name: "deps"},
 	}
-	// The longest name is 13 wide ("lint-findings"); a full row is 2+13+3*7 = 36.
+	// The longest name is 13 wide ("lint-findings"); a full row is 2+13+4*7 = 43.
 	for _, tt := range []struct {
 		name      string
 		w         int
+		open      bool
 		every     bool
 		shortened bool
 	}{
-		{"wide", 60, true, false},
-		{"exact fit", 36, true, false},
-		{"every dropped", 35, false, false},
-		{"every dropped, full names", 29, false, false},
-		{"names shortened", 24, false, true},
-		{"minimum", 20, false, true},
+		{"wide", 60, true, true, false},
+		{"exact fit", 43, true, true, false},
+		{"every dropped", 42, true, false, false},
+		{"every dropped, open kept", 36, true, false, false},
+		{"open dropped, full names", 35, false, false, false},
+		{"open dropped, full names, narrower", 29, false, false, false},
+		{"names shortened", 24, false, false, true},
+		{"minimum", 20, false, false, true},
 	} {
 		for _, sel := range []int{-1, 0, 3} {
 			m := dashModel(200, 60, s)
@@ -367,14 +370,15 @@ func TestTickLayoutBands(t *testing.T) {
 			want := []struct {
 				nextAt      int
 				next, every string
+				scanner     bool
 			}{
-				{1, "next", "every"}, // loop header
-				{1, "6s", "5m"},      // workers
-				{1, "9s", "1h"},      // scanners loop
-				{1, "next", "every"}, // scanner header
-				{2, "3m", "10m"},     // lint-findings
-				{2, "now", "0s"},     // deps, never run
-				{1, "now", ""},       // x, zero NextAt and no every
+				{1, "next", "every", false}, // loop header
+				{1, "6s", "5m", false},      // workers
+				{1, "9s", "1h", false},      // scanners loop
+				{1, "next", "every", true},  // scanner header
+				{2, "3m", "10m", true},      // lint-findings
+				{2, "now", "0s", true},      // deps, never run
+				{1, "now", "", false},       // x, zero NextAt and no every
 			}
 			var got []string
 			for _, r := range rows {
@@ -396,6 +400,9 @@ func TestTickLayoutBands(t *testing.T) {
 					marked++
 				}
 				wr := want[i]
+				if wr.scanner && tt.open {
+					wr.nextAt++
+				}
 				cols := wr.nextAt + 1
 				if tt.every && wr.every != "" {
 					cols++

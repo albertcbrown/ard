@@ -481,3 +481,82 @@ func TestScannerPageFailingFacts(t *testing.T) {
 		})
 	}
 }
+
+func heldScanners() *fakeScanners {
+	src := baseScanners()
+	t0 := time.Date(2026, 12, 14, 21, 0, 0, 0, time.UTC)
+	src.facts.LastOutcome = "dropped_backpressure"
+	src.facts.MaxOpen, src.facts.Open, src.facts.OpenFindings = 5, 5, 9
+	src.facts.Created7d, src.facts.Created30d = 4, 11
+	src.facts.HeldRuns, src.facts.HeldSince = 3, t0
+	seven := 7
+	src.facts.Backlog, src.facts.BacklogAt = &seven, t0.Add(-6*time.Hour)
+	src.runs = []ScannerRunRow{
+		{Key: "run-9", Start: t0.Add(2 * time.Hour), Outcome: "dropped_backpressure"},
+		{Key: "run-8", Start: t0.Add(time.Hour), Outcome: "dropped_backpressure"},
+		{Key: "run-7", Start: t0, Outcome: "dropped_backpressure"},
+		{Key: "J1", Start: t0.Add(-6 * time.Hour), End: t0.Add(-6*time.Hour + time.Minute), Outcome: "ok", Found: 12, Filed: 5, Held: 7},
+	}
+	return src
+}
+
+func TestScannerFactLinesHeld(t *testing.T) {
+	zero := 0
+	for _, tt := range []struct {
+		name  string
+		mod   func(f *ScannerFacts)
+		want  []string
+		avoid []string
+	}{
+		{"held at max_open", func(f *ScannerFacts) {}, []string{
+			"Held      at max_open since 2026-12-14", "3 runs skipped · open 5/5",
+			"Filed     created 4 issues in 7d, 11 in 30d · 5 open now (9 open findings)",
+			"Backlog   7 findings found but not filed · from scan 2026-12-14"}, nil},
+		{"one run", func(f *ScannerFacts) { f.HeldRuns = 1 }, []string{"1 run skipped"}, []string{"1 runs"}},
+		{"global cap", func(f *ScannerFacts) { f.GlobalCap, f.GlobalOpen, f.GlobalMax = true, 30, 30 },
+			[]string{"at global_max_open since", "open 30/30 across scanners"}, []string{"at max_open"}},
+		{"not held", func(f *ScannerFacts) { f.HeldRuns = 0 }, []string{"Filed     created"}, []string{"Held "}},
+		{"backlog none", func(f *ScannerFacts) { f.Backlog = &zero }, []string{"Backlog   none · from scan"}, nil},
+		{"backlog unknown", func(f *ScannerFacts) { f.Backlog = nil }, []string{"Backlog   unknown · no scan recorded since upgrade"}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := heldScanners().facts
+			tt.mod(&f)
+			var b strings.Builder
+			for _, l := range scannerHeldLines(&f) {
+				b.WriteString(l + "\n")
+			}
+			out := b.String()
+			for _, w := range tt.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("lacks %q:\n%s", w, out)
+				}
+			}
+			for _, w := range tt.avoid {
+				if strings.Contains(out, w) {
+					t.Errorf("has %q:\n%s", w, out)
+				}
+			}
+		})
+	}
+}
+
+func TestScannerHeldGoldens(t *testing.T) {
+	for _, sz := range [][2]int{{120, 40}, {80, 24}} {
+		m := openedScanner(t, heldScanners())
+		m.width, m.height = sz[0], sz[1]
+		out := Render(m)
+		if sz[0] == 120 && !strings.Contains(ansi.Strip(out), "held 7") {
+			t.Errorf("%v: runs box lacks held 7", sz)
+		}
+		goldenFile(t, fmt.Sprintf("scanner-page-held-%dx%d", sz[0], sz[1]), out)
+	}
+}
+
+func TestScannerRunLinesCleanOutcome(t *testing.T) {
+	m := Model{scRuns: []ScannerRunRow{{Key: "r", Outcome: "x\x1b[31m", Held: 2}}}
+	out := strings.Join(scannerRunLines(m, glyphs{}, 100), "\n")
+	if strings.Contains(out, "\x1b") || !strings.Contains(out, "held 2") {
+		t.Errorf("run line not cleaned: %q", out)
+	}
+}

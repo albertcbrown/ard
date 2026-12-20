@@ -420,6 +420,8 @@ func scannerHelp() []helpSection {
 			"  {open:15}read the selected run's log, read-only (needs a run)",
 			"                 running: live tail; finished: redacted copy only",
 			"  esc            close the log, or leave the page (back to Next tick)",
+			"  full / cap     in the Next tick box a scanner held at max_open or the global cap shows",
+			"                 full or cap instead of its last-run age, until a run is recorded",
 		}},
 		{Title: "Run", Rows: []string{
 			"  {run_now:15}run this scanner on the next scanners tick (asks first)",

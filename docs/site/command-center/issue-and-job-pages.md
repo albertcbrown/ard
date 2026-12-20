@@ -90,6 +90,16 @@ Scrolling up stops the follow; `G` resumes it. `waiting for output` shows until 
 
 When a scanner's runs end in `outcome=error`, its page adds three lines to the facts: `State` (`error · N consecutive failures`), `Last ok` (when it last succeeded, or `never succeeded` if no success is recorded) and `Error` (the first line of the last error). Other outcomes do not change the count. The lines disappear when the scanner next succeeds.
 
+## Held scanners
+
+A scanner that is at `max_open` (or the global `global_max_open`) skips its runs: it records a dropped run and does not scan. Its Next tick row shows `full` (or `cap`) in place of the last-run age, and its page adds three lines after `Spend`:
+
+- `Held`: only while held. It gives the start of the current streak of skipped runs, how many runs were skipped, and the open count against the limit.
+- `Filed`: issues the scanner created in the last 7 and 30 days, its open issues now, and the open findings on them. Runs recorded before the upgrade count as 0.
+- `Backlog`: findings the newest scan found but could not file for lack of budget, with the time of that scan. It is never current: a held scanner does not scan, so findings that appeared after the scan are not counted. It reads `unknown` until a scan has recorded a value.
+
+The two figures are shown separately because the backlog can be stale and can overlap the open issues. In the Runs box, a run that held findings back reads `filed 5 held 7`.
+
 ## Scanner run logs
 
 A scanner's page (`enter` on a scanner row in the dashboard) has its own run log, with different notes. `withheld: not redacted` means the log exists but has not been marked redacted, and `log expired (7-day retention)` means the host-local copy is past its seven days. A withheld log is a redaction hold, not a fault. These notes belong to scanner runs, not to job pages.

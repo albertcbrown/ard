@@ -291,13 +291,16 @@ func TestRunBackpressureDropsBeforeScanning(t *testing.T) {
 	if res.Created != 1 || res.OverBudget != 1 {
 		t.Fatalf("res = %+v (max_open 1 files one issue and leaves one for later)", res)
 	}
+	if r := h.lastRun(); r.Created == nil || *r.Created != 1 || r.Held == nil || *r.Held != 1 {
+		t.Errorf("scanning run recorded created/held = %v/%v, want 1/1", r.Created, r.Held)
+	}
 	calls := h.eng.calls
 	res = h.mustRun()
 	if res.Outcome != OutcomeBackpressure || h.eng.calls != calls {
 		t.Fatalf("res = %+v, scans %d -> %d: a dropped run must not start the scanner", res, calls, h.eng.calls)
 	}
-	if h.lastRun().Outcome != OutcomeBackpressure {
-		t.Errorf("run row = %+v", h.lastRun())
+	if r := h.lastRun(); r.Outcome != OutcomeBackpressure || r.Created != nil || r.Held != nil {
+		t.Errorf("run row = %+v (a dropped run records NULL created/held)", r)
 	}
 	// Closing the open issue frees the slot, and the leftover is filed.
 	h.close(1, github.ReasonCompleted)
@@ -321,8 +324,8 @@ func TestRunGlobalCapDrops(t *testing.T) {
 	if res.Outcome != OutcomeGlobalCap || h.eng.calls != 0 {
 		t.Fatalf("res = %+v, scans %d", res, h.eng.calls)
 	}
-	if h.lastRun().Outcome != OutcomeGlobalCap {
-		t.Errorf("run row = %+v", h.lastRun())
+	if r := h.lastRun(); r.Outcome != OutcomeGlobalCap || r.Created != nil || r.Held != nil {
+		t.Errorf("run row = %+v", r)
 	}
 	// Under the cap, the budget is what is left of it.
 	h.cfg.GlobalMaxOpen = 3
@@ -796,5 +799,32 @@ func TestRunRecordsJobID(t *testing.T) {
 	last, err := h.db.LastRun(h.ctx)
 	if err != nil || last.JobID != "01JOB" {
 		t.Errorf("last = %+v, %v", last, err)
+	}
+}
+
+func TestRunRecordsCreatedAndHeld(t *testing.T) {
+	h := newHarness(t, func(r *config.Role) { r.MaxOpen = 1 })
+	h.eng.set(fnd("a", SevHigh), fnd("b", SevHigh), fnd("c", SevHigh))
+	h.mustRun()
+	r := h.lastRun()
+	if r.Created == nil || *r.Created != 1 || r.Held == nil || *r.Held != 2 {
+		t.Errorf("created/held = %v/%v, want 1/2", r.Created, r.Held)
+	}
+}
+
+func TestRunFailedBeforeGroupingRecordsNullCounts(t *testing.T) {
+	for name, err := range map[string]error{
+		"scan_failed": &ScanError{SHA: "s", Exit: 1},
+		"timeout":     &ScanError{SHA: "s", TimedOut: true},
+	} {
+		h := newHarness(t, nil)
+		h.eng.failNext(err)
+		if _, e := h.run(); e != nil {
+			t.Fatalf("%s: %v", name, e)
+		}
+		r := h.lastRun()
+		if r.Outcome != name || r.Created != nil || r.Held != nil {
+			t.Errorf("%s: run = %+v, want NULL created/held", name, r)
+		}
 	}
 }
