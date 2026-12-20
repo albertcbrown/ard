@@ -56,7 +56,7 @@ Rerunning `ard init` after an upgrade updates only files you have not edited, ne
 ard setup
 ```
 
-`ard setup` creates the `ard:` labels (it never deletes one) and checks the App's permissions, the ruleset on `main` and the App's bypass, the App permissions (no `workflows` or administration) and the merge settings. It prints one row per check: `permissions`, `labels`, `ruleset`, `app-permissions` and `merge-settings`, each with the status ok, changed, drift or manual.
+`ard setup` creates the `ard:` labels (it never deletes one) and checks the App's permissions, the ruleset on `main` and the App's bypass, the App permissions (no `workflows` or administration) and the merge settings. It creates the labels only when every policy check is green. It prints one row per check: `permissions`, `labels`, `ruleset`, `app-permissions` and `merge-settings`, then a `workflow` row (the workflow to add by hand) and an `ARD_BOT_LOGIN` row (the bot login to set), each with a status such as ok, changed, drift or manual.
 
 To report without changing anything, run `ard setup --check`. It exits with code 2 when anything has drifted.
 
@@ -94,7 +94,7 @@ When stdin and stdout are a terminal, the [command center](command-center.md) op
 
 ## 7. File and label a first issue
 
-File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (15 minutes by default) the lead writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.
+File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (1 minute by default) the lead writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.
 
 While triage is queued or running, the issue shows in the Intake column of view 2 (Agents) of the [command center](command-center.md#2-agents). If the plan lists open blockers, ard adds `ard:waiting` once the issue is planned and approved. When the blockers close, ard removes `ard:waiting` and re-plans the issue; add `ard:approved` again to let a worker start. See [Labels and issue states](labels.md) and [Blocked by](labels.md#blocked-by).
 

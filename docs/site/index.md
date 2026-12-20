@@ -43,7 +43,7 @@ In a terminal, `ard serve` draws the [command center](command-center.md), where 
 
 ## The `ard:` labels
 
-GitHub labels prefixed `ard:` are the queue and the state machine. Most follow `ard:<stage>:<role>[:<state>]`, for example `ard:triage:lead:requested`. Run `ard setup` to create them. The ones you will touch:
+GitHub labels prefixed `ard:` are the queue and the state machine. Most follow `ard:<stage>:<role>[:<state>]`, for example `ard:triage:lead:running`. A role's request label has no state suffix: the lead's request is `ard:pending`. Run `ard setup` to create them. The ones you will touch:
 
 | Label | Meaning |
 | --- | --- |

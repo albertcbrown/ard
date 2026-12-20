@@ -4,7 +4,7 @@ ard keeps all of its state in GitHub labels. This page lists every label, explai
 
 ## The label catalogue
 
-`ard labels sync` creates all of these in your repository. It never deletes a label.
+`ard labels sync` creates all of these in your repository. It never deletes a label. `ard setup` creates them too. If you set a custom `intake.label`, both commands create it as well.
 
 ### Labels outside the role grammar
 

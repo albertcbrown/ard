@@ -6,7 +6,7 @@ The ruleset on `main` is rejecting ard's commit. Add the GitHub App to the rules
 
 ## ard complains that git is too old
 
-ard needs git 2.47.0 or newer. An older git fails some fetches with "did not send all necessary objects" (#165). Upgrade git and restart.
+ard needs git 2.47.0 or newer. `ard serve` and `ard config check` refuse to start with "git X is too old: ard needs git 2.47.0 or newer". Upgrade git and restart.
 
 ## An issue has `ard:executor:failed`
 
@@ -42,7 +42,7 @@ The issue has an open blocker in GitHub's native Blocked by field. ard adds the 
 
 ## A card says `pending · budget` or `pending · limit`
 
-The work is ready, but the daily budget or a usage limit is holding it. Wait for the window or the budget to reset. The Schedule view shows both, and the header shows `limited`. Or raise the cap in the config. A plain `pending 1st` is only a place in line. See [Command center](command-center.md).
+The work is ready, but the daily budget or a usage limit is holding it. Wait for the window or the budget to reset. The Timeline view (`4`) shows both, and the header shows `limited`. Or raise the cap in the config. A plain `pending 1st` is only a place in line. See [Command center](command-center.md).
 
 ## ard serve started paused
 
