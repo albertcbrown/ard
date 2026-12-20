@@ -38,3 +38,31 @@ func TestStaleness(t *testing.T) {
 		t.Fatal("unknown interval is never stale")
 	}
 }
+
+func TestStaleAfter(t *testing.T) {
+	for _, c := range []struct{ in, want time.Duration }{
+		{30 * time.Second, 90 * time.Second},
+		{10 * time.Second, 30 * time.Second},
+		{0, 0},
+	} {
+		if got := StaleAfter(c.in); got != c.want {
+			t.Errorf("StaleAfter(%v)=%v want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestStalenessLastPoll(t *testing.T) {
+	m := New(nil)
+	s := NewStaleness(m, t0, func() time.Time { return t0 })
+	if got := s.LastPoll(); !got.Equal(t0) {
+		t.Fatalf("no poll: %v", got)
+	}
+	m.MarkPoll(t0.Add(-time.Hour))
+	if got := s.LastPoll(); !got.Equal(t0) {
+		t.Fatalf("poll before start: %v", got)
+	}
+	m.MarkPoll(t0.Add(time.Minute))
+	if got := s.LastPoll(); !got.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("poll after start: %v", got)
+	}
+}
