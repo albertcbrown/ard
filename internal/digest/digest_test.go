@@ -9,14 +9,18 @@ import (
 
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
 type fakeStore struct {
-	events   []state.Event
-	from, to time.Time
-	jobs     map[state.RoleKey]state.JobCounts
-	spend    state.Spend
+	events    []state.Event
+	from, to  time.Time
+	jobs      map[state.RoleKey]state.JobCounts
+	spend     state.Spend
+	prJobs    []state.PRJob
+	costs     map[int]float64
+	costCalls int
 }
 
 func (f *fakeStore) AppendEvent(_ context.Context, e state.Event) error {
@@ -42,6 +46,20 @@ func (f *fakeStore) CountEndedSince(_ context.Context, from, to time.Time) (map[
 func (f *fakeStore) SpendBetween(context.Context, time.Time, time.Time) (map[state.RoleKey]state.Spend, state.Spend, error) {
 	return nil, f.spend, nil
 }
+
+func (f *fakeStore) PRJobsBetween(context.Context, time.Time, time.Time) ([]state.PRJob, error) {
+	return f.prJobs, nil
+}
+
+func (f *fakeStore) IssueCost(_ context.Context, n int) (float64, int, error) {
+	f.costCalls++
+	return f.costs[n], 0, nil
+}
+
+type fakeMirror struct{ open, closed []mirror.Item }
+
+func (m fakeMirror) Open() []mirror.Item   { return m.open }
+func (m fakeMirror) Closed() []mirror.Item { return m.closed }
 
 type fakeReader struct {
 	issues []github.Issue
@@ -224,5 +242,93 @@ func TestWaitingForInputsCounter(t *testing.T) {
 	_ = l2.Tick(context.Background(), controllerEnv())
 	if strings.Contains(fx2.bodies[0], "Waiting for inputs") {
 		t.Errorf("counter shown with nothing waiting: %s", fx2.bodies[0])
+	}
+}
+
+func TestTickSections(t *testing.T) {
+	now := noon
+	l, st, fx, _ := setup(&now)
+	day := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
+	st.events = []state.Event{
+		{At: day, Kind: state.EventMerge, Issue: 10, Data: []byte(`{"pr":11}`)},
+		{At: day, Kind: state.EventMerge, Issue: 20, Data: []byte(`{"pr":21,"actor":"someone"}`)},
+	}
+	st.costs = map[int]float64{10: 1.5, 12: 0.5}
+	st.prJobs = []state.PRJob{
+		{Issue: 10, PR: 11, Opened: day, FirstTriageAt: day.Add(-2 * time.Hour)},
+		{Issue: 10, PR: 11, Opened: day.Add(time.Hour), FirstTriageAt: day.Add(-2 * time.Hour)},
+	}
+	secret := "SECRET-TITLE @someone"
+	l.d.Mirror = fakeMirror{
+		closed: []mirror.Item{
+			{Number: 12, State: "closed", StateReason: "completed", ClosedAt: day, Title: secret, Body: secret},
+			{Number: 13, State: "closed", StateReason: "not_planned", ClosedAt: day},
+		},
+		open: []mirror.Item{
+			{Number: 30, Title: secret, Labels: []string{"ard:needs-human"}, UpdatedAt: now.Add(-3 * time.Hour)},
+			{Number: 31, Labels: []string{"ard:executor:failed"}, UpdatedAt: now.Add(-time.Hour)},
+			{Number: 32, IsPR: true, Labels: []string{"ard:needs-approval"}, UpdatedAt: now.Add(-30 * time.Minute)},
+			{Number: 33, Labels: []string{"ard:pending"}, UpdatedAt: now},
+		},
+	}
+	if err := l.Tick(context.Background(), controllerEnv()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fx.bodies) != 1 {
+		t.Fatalf("bodies = %d", len(fx.bodies))
+	}
+	b := fx.bodies[0]
+	for _, w := range []string{
+		"- #10 · PR #11 · $1.50\n", "- #12 · $0.50\n",
+		"- #30 · ard:needs-human · 3h 0m\n", "- #31 · ard:executor:failed · 1h 0m\n", "- #32 · ard:needs-approval · 30m\n",
+		"Merged PRs: 1", "Cost per merged PR: $1.50", "to PR opened: 2h 0m",
+	} {
+		if !strings.Contains(b, w) {
+			t.Errorf("missing %q in:\n%s", w, b)
+		}
+	}
+	for _, bad := range []string{"SECRET-TITLE", "@", "#20", "#13", "#33"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("unexpected %q in:\n%s", bad, b)
+		}
+	}
+}
+
+func TestRenderSections(t *testing.T) {
+	rows := func(n int) []Row {
+		var r []Row
+		for i := 1; i <= n; i++ {
+			r = append(r, Row{Issue: i, PR: i + 100, CostUSD: 1})
+		}
+		return r
+	}
+	med := int64(3720)
+	tests := []struct {
+		name string
+		d    Data
+		want []string
+		not  []string
+	}{
+		{"empty", Data{Day: "2026-03-04"}, []string{"**Shipped**\n\nnone", "**Waiting on you**\n\nnone", "Cost per merged PR: n/a", "to PR opened: n/a"}, nil},
+		{"one", Data{Day: "2026-03-04", Shipped: rows(1), Waiting: []WaitRow{{Issue: 5, Reason: "ard:needs-human", Waited: 26 * time.Hour}}, Merged: 2, MergedCostUSD: 5, MedianPRSecs: &med},
+			[]string{"- #1 · PR #101 · $1.00", "- #5 · ard:needs-human · 1d 2h", "Cost per merged PR: $2.50", "opened: 1h 2m"}, []string{"and ", "none"}},
+		{"exactly 20", Data{Day: "2026-03-04", Shipped: rows(20)}, []string{"- #20 · PR #120"}, []string{"more"}},
+		{"25", Data{Day: "2026-03-04", Shipped: rows(20), ShippedMore: 5}, []string{"- and 5 more"}, nil},
+		{"unsafe reason", Data{Day: "2026-03-04", Waiting: []WaitRow{{Issue: 5, Reason: "Bad Title @x"}}}, []string{"- #5 · ? · 0m"}, []string{"@x"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Render(tc.d)
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in:\n%s", w, got)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(got, n) {
+					t.Errorf("unexpected %q in:\n%s", n, got)
+				}
+			}
+		})
 	}
 }

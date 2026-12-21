@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/state"
 )
@@ -22,6 +23,49 @@ type Data struct {
 	Jobs        map[state.RoleKey]state.JobCounts
 	Spend       map[state.RoleKey]state.Spend
 	Total       state.Spend
+
+	// Shipped lists the day's merged PRs and issues closed as completed, at
+	// most maxRows; ShippedMore counts the rest.
+	Shipped     []Row
+	ShippedMore int
+	// Waiting lists what waits on a person now, at most maxRows.
+	Waiting     []WaitRow
+	WaitingMore int
+	// Merged counts ard's merged PRs of the day; MergedCostUSD is the total
+	// cost of their issues. MedianPRSecs is nil when no PR opened that day.
+	Merged        int
+	MergedCostUSD float64
+	MedianPRSecs  *int64
+}
+
+// maxRows caps the rows of the Shipped and Waiting on you sections.
+const maxRows = 20
+
+// Row is one shipped item: an issue, its PR (0 for none) and its total cost.
+type Row struct {
+	Issue, PR int
+	CostUSD   float64
+}
+
+// WaitRow is one issue waiting on a person. Reason is a label or state name.
+type WaitRow struct {
+	Issue  int
+	Reason string
+	Waited time.Duration
+}
+
+func fmtWait(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	m := int(d.Minutes())
+	switch {
+	case m >= 24*60:
+		return fmt.Sprintf("%dd %dh", m/(24*60), m%(24*60)/60)
+	case m >= 60:
+		return fmt.Sprintf("%dh %dm", m/60, m%60)
+	}
+	return fmt.Sprintf("%dm", m)
 }
 
 func (d Data) counts() (jobs, failed int) {
@@ -96,6 +140,57 @@ func Render(d Data) string {
 	if d.Total.Unpriced > 0 {
 		fmt.Fprintf(&b, " (%d steps reported no cost and count as $0)", d.Total.Unpriced)
 	}
-	b.WriteString("\n\nOn a subscription the dollar figure is an estimate.\n")
+	b.WriteString("\n\n**Shipped**\n\n")
+	if len(d.Shipped) == 0 {
+		b.WriteString("none\n")
+	}
+	for i, r := range d.Shipped {
+		if i >= maxRows {
+			break
+		}
+		b.WriteString("- ")
+		if r.Issue > 0 {
+			fmt.Fprintf(&b, "#%d", r.Issue)
+		}
+		if r.PR > 0 {
+			if r.Issue > 0 {
+				b.WriteString(" · ")
+			}
+			fmt.Fprintf(&b, "PR #%d", r.PR)
+		}
+		fmt.Fprintf(&b, " · $%.2f\n", r.CostUSD)
+	}
+	if more := d.ShippedMore + max(len(d.Shipped)-maxRows, 0); more > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", more)
+	}
+
+	b.WriteString("\n**Waiting on you**\n\n")
+	if len(d.Waiting) == 0 {
+		b.WriteString("none\n")
+	}
+	for i, r := range d.Waiting {
+		if i >= maxRows {
+			break
+		}
+		fmt.Fprintf(&b, "- #%d · %s · %s\n", r.Issue, safe(r.Reason), fmtWait(r.Waited))
+	}
+	if more := d.WaitingMore + max(len(d.Waiting)-maxRows, 0); more > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", more)
+	}
+
+	b.WriteString("\n**Progress**\n\n")
+	fmt.Fprintf(&b, "- Merged PRs: %d\n", d.Merged)
+	if d.Merged > 0 {
+		fmt.Fprintf(&b, "- Cost per merged PR: $%.2f\n", d.MergedCostUSD/float64(d.Merged))
+	} else {
+		b.WriteString("- Cost per merged PR: n/a\n")
+	}
+	if d.MedianPRSecs != nil {
+		fmt.Fprintf(&b, "- Median time from `ard:pending` to PR opened: %s\n", fmtWait(time.Duration(*d.MedianPRSecs)*time.Second))
+	} else {
+		b.WriteString("- Median time from `ard:pending` to PR opened: n/a\n")
+	}
+
+	b.WriteString("\nOn a subscription the dollar figure is an estimate.\n")
 	return b.String()
 }

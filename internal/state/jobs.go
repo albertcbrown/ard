@@ -915,3 +915,41 @@ func (s *Store) RoleDurations(ctx context.Context, k RoleKey, limit int) ([]time
 	}
 	return out, nil
 }
+
+// PRJob is a non-scanner job that carried a pull request. Opened is the job's
+// end time, the closest recorded moment of "PR opened" (no PR-opened timestamp
+// is stored). FirstTriageAt is the creation time of the issue's first triage
+// job, the closest recorded moment of "entered ard:pending"; zero when the
+// issue has no triage job.
+type PRJob struct {
+	Issue, PR     int
+	Opened        time.Time
+	FirstTriageAt time.Time
+}
+
+// PRJobsBetween returns the non-scanner jobs with a PR that ended in [from, to),
+// oldest first.
+func (s *Store) PRJobsBetween(ctx context.Context, from, to time.Time) ([]PRJob, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT j.issue, j.pr, j.ended_at,
+		COALESCE((SELECT MIN(t.created_at) FROM jobs t WHERE t.issue = j.issue AND t.stage = 'triage'), 0)
+		FROM jobs j WHERE j.stage != 'scanner' AND j.pr > 0 AND j.ended_at >= ? AND j.ended_at < ?
+		ORDER BY j.ended_at, j.id`, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("pr jobs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []PRJob
+	for rows.Next() {
+		var p PRJob
+		var ended, triage int64
+		if err := rows.Scan(&p.Issue, &p.PR, &ended, &triage); err != nil {
+			return nil, fmt.Errorf("pr jobs: %w", err)
+		}
+		p.Opened = time.Unix(ended, 0).UTC()
+		if triage > 0 {
+			p.FirstTriageAt = time.Unix(triage, 0).UTC()
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
