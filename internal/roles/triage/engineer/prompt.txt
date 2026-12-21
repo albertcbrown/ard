@@ -155,6 +155,16 @@ Code checks this file. Any deviation fails the job.
     (prerequisite, overlap, naming or migration) and "why" (one short plain
     sentence, no markdown). Entries ard cannot use are dropped. Example:
     blocked_by: [{issue: 745, kind: prerequisite, why: "needs the issues loop"}]
+  - size: optional. S, M, L or XL: the size of the change you planned.
+  - risk: optional. low, medium or high: how likely the change is to break
+    something or to touch something sensitive.
+  - areas: optional. A YAML list of at most 10 short lowercase words naming
+    the sensitive areas the change touches, such as security or privacy.
+  - paths: optional. A YAML list of at most 50 repo-relative paths the change
+    will edit. List every file, including docs and tests.
+    ard may start a small, low-risk plan without waiting for a human only when
+    it reads these four keys. Never lower them to get a plan through: leave a
+    key out when you are unsure.
 - Never write a worker key or a verdict key.
 - After the closing --- comes the body. It is posted as a comment on the issue:
   - one to three sentences saying what the plan does, with its size and risk

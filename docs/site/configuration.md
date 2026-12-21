@@ -11,12 +11,33 @@ Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`
 | `max_pods` | `3` | Job slots shared by all loops |
 | `executor` | `local` | Where jobs run: `local` or `k8s` ([Running on Kubernetes](kubernetes.md)) |
 | `agent` | `claude` | The agent CLI adapter: `claude` or `kimi`. `kimi` runs only in a container, so a role that uses it needs its own Dockerfile or [`ARD_AGENT_IMAGE`](#environment-variables); it is not supported on executor [`k8s`](kubernetes.md#not-supported-yet) |
-| `require_approval` | `true` | A worker starts only after a human adds `ard:approved` |
+| `require_approval` | `true` | Alias of `approval.mode`: `true` is `manual`, `false` is `off`. Setting it together with `approval.mode` is an error |
+| `approval.mode` | `manual` | `manual`: a worker starts only after a human adds `ard:approved`. `auto`: plans inside the `approval.auto` limits start without it. `off`: no approval. See [Approval policy](#approval-policy) |
+| `approval.auto.max_size` | `M` | `auto` only. Plans larger than this (`S`, `M` or `L`) still need `ard:approved` |
+| `approval.auto.max_risk` | `medium` | `auto` only. Plans riskier than this (`low`, `medium` or `high`) still need `ard:approved` |
+| `approval.auto.hold_areas` | `[security, privacy]` | `auto` only. A plan that flags one of these areas still needs `ard:approved` |
 | `budget_usd_per_day` | `50` | Daily dollar cap for the repository (local day in the display time zone) |
 | `tokens_per_day` | unset | Default daily token cap per role (`40M`, `1.5M`, `500k` or an integer). The cap is enforced when a job is claimed: a role is refused once its tokens used today reach the cap, or when the room left is less than its largest recorded job. Running jobs reserve nothing, and the count clears at local midnight in the display zone. A job that reports no tokens is not counted and is marked on the issue |
 | `max_budget_usd` | `5` | Dollar cap for one job |
 | `global_max_open` | `30` | Cap on open ard-filed issues across all scanners |
 | `paused` | `false` | Kill switch: no new claims while true |
+
+## Approval policy
+
+`approval.mode: auto` starts a worker without `ard:approved` when triage found nothing that needs a human:
+
+```yaml
+approval:
+  mode: auto
+  auto:
+    max_size: M
+    max_risk: medium
+    hold_areas: [security, privacy]
+```
+
+The triage engineer states the plan's `size`, `risk`, `areas` and `paths` in its role file (see [Triage roles](roles/triage.md)). The plan is auto-approved only when every triage role finished `done`, none asked for a human, size and risk are within the limits, no area is held, and no path is under `merge.protected_paths`, `.ard/` or `.github/`. A missing or invalid value counts as "needs a human", so with a triage engineer prompt that does not write these keys, `auto` holds every plan. A network round always needs `ard:approved`. A plan whose blockers closed is judged again by the same rules.
+
+The gate posts one "auto-approved" comment with the size, risk and rule, and records a `gate` event with reason `auto-approved`. Add `ard:hold` to stop it. The App never adds `ard:approved`: the worker accepts the recorded decision instead, and a later triage run replaces it. `approval.auto` keys are an error unless `approval.mode` is `auto`.
 
 ## Display time zone
 

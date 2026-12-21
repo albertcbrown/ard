@@ -30,6 +30,7 @@ type resolvedYAML struct {
 	MaxBudgetUSD    float64                `yaml:"max_budget_usd"`
 	GlobalMaxOpen   int                    `yaml:"global_max_open"`
 	Paused          bool                   `yaml:"paused"`
+	Approval        approvalYAML           `yaml:"approval"`
 	Intervals       intervalsYAML          `yaml:"intervals"`
 	Limits          limitsYAML             `yaml:"limits"`
 	Intake          intakeYAML             `yaml:"intake"`
@@ -44,6 +45,17 @@ type resolvedYAML struct {
 	Sidecars        map[string]sidecarYAML `yaml:"sidecars,omitempty"`
 	RolesRepo       *sidecarYAML           `yaml:"roles_repo,omitempty"`
 	Roles           []roleYAML             `yaml:"roles,omitempty"`
+}
+
+type approvalYAML struct {
+	Mode string           `yaml:"mode"`
+	Auto autoApprovalYAML `yaml:"auto"`
+}
+
+type autoApprovalYAML struct {
+	MaxSize   string   `yaml:"max_size"`
+	MaxRisk   string   `yaml:"max_risk"`
+	HoldAreas []string `yaml:"hold_areas"`
 }
 
 type intervalsYAML struct {
@@ -160,6 +172,8 @@ func (r *Resolved) render() resolvedYAML {
 		MaxBudgetUSD:    r.MaxBudgetUSD,
 		GlobalMaxOpen:   r.GlobalMaxOpen,
 		Paused:          r.Paused,
+		Approval: approvalYAML{Mode: r.Approval.Mode, Auto: autoApprovalYAML{
+			MaxSize: r.Approval.Auto.MaxSize, MaxRisk: r.Approval.Auto.MaxRisk, HoldAreas: r.Approval.Auto.HoldAreas}},
 		Intervals: intervalsYAML{
 			Scanners:  r.Intervals.Scanners,
 			Triage:    r.Intervals.Triage,

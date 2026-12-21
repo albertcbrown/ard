@@ -179,6 +179,35 @@ func InputsOf(ctx context.Context, s closeoutsOf, issue int) ([]Input, bool, err
 	return best.Plan.Inputs, true, nil
 }
 
+// Policy is the approval-policy evidence of a triage plan, from the engineer's
+// role file. Empty fields are unknown.
+type Policy struct {
+	Size, Risk string
+	Areas      []string
+	Paths      []string
+}
+
+// PolicyOf returns the policy keys of the newest triage engineer done
+// close-out of issue. ok is false when there is none.
+func PolicyOf(ctx context.Context, s closeoutsOf, issue int) (Policy, bool, error) {
+	recs, err := triageRecords(ctx, s, issue)
+	if err != nil {
+		return Policy{}, false, err
+	}
+	var best *Record
+	for i := range recs {
+		r := &recs[i]
+		if r.Job.Role == "engineer" && r.Plan.Outcome == OutcomeDone && (best == nil || r.Job.ID > best.Job.ID) {
+			best = r
+		}
+	}
+	if best == nil {
+		return Policy{}, false, nil
+	}
+	p := best.Plan
+	return Policy{Size: p.Size, Risk: p.Risk, Areas: p.Areas, Paths: p.Paths}, true, nil
+}
+
 // NetworkRequest returns the redacted network list of the newest closed worker
 // close-out of issue that was bounced. It reads the record, never the issue
 // body or a committed file. ok is false when there is none.

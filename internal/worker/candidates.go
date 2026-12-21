@@ -2,9 +2,11 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/config"
@@ -13,6 +15,7 @@ import (
 	"github.com/albertcbrown/ard/internal/intake"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/mirror"
+	"github.com/albertcbrown/ard/internal/state"
 )
 
 // candidate is an issue a worker role may claim, with the fresh re-read.
@@ -84,9 +87,17 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 		return candidate{}, false, nil
 	}
 	if t.cfg.RequireApproval && !hasLabel(is.Labels, labels.Approved) {
-		t.log.Info("worker.awaiting_approval", "issue", n, "role", role.Name)
-		l.out.Skip(n, controller.SkipAwaitingApproval)
-		return candidate{}, false, nil
+		auto := false
+		if t.cfg.Approval.Mode == config.ApprovalAuto {
+			if auto, err = t.autoApproved(ctx, n); err != nil {
+				return candidate{}, false, err
+			}
+		}
+		if !auto {
+			t.log.Info("worker.awaiting_approval", "issue", n, "role", role.Name)
+			l.out.Skip(n, controller.SkipAwaitingApproval)
+			return candidate{}, false, nil
+		}
 	}
 	ok, err := t.recheck().Admitted(ctx, is)
 	if err != nil || !ok {
@@ -118,4 +129,39 @@ func hasLabel(have []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// autoApproved reports whether the triage gate recorded an auto-approval for
+// issue n that no later triage close-out has replaced. The App never adds
+// ard:approved; the gate's recorded decision stands in for it.
+func (t *tick) autoApproved(ctx context.Context, n int) (bool, error) {
+	d := t.l.d
+	evs, err := d.Store.Events(ctx, state.EventFilter{Kind: state.EventGate, Issue: n})
+	if err != nil {
+		return false, fmt.Errorf("worker issue %d: gate events: %w", n, err)
+	}
+	var at time.Time
+	found := false
+	for i := len(evs) - 1; i >= 0; i-- {
+		var data struct{ Reason string }
+		if json.Unmarshal(evs[i].Data, &data) != nil {
+			continue
+		}
+		found = data.Reason == "auto-approved"
+		at = evs[i].At
+		break
+	}
+	if !found {
+		return false, nil
+	}
+	jobs, err := d.Store.CloseoutsOf(ctx, n, "triage")
+	if err != nil {
+		return false, fmt.Errorf("worker issue %d: triage close-outs: %w", n, err)
+	}
+	for _, j := range jobs {
+		if j.CreatedAt.After(at) {
+			return false, nil
+		}
+	}
+	return true, nil
 }

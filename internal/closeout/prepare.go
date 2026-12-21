@@ -139,6 +139,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 		networkLost bool      // the redacted network list no longer parses
 		inputsLost  bool      // the redacted inputs list no longer parses
 		inputs      []Input
+		policy      RoleFile // only Size, Risk, Areas, Paths of the redacted copy
 		network     []NetworkNeed
 		unreadable  bool // the redacted role file no longer parses
 		downgraded  bool
@@ -172,6 +173,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 				if crf, perr := Parse(res.Clean); perr == nil {
 					summary, findings, network = crf.Summary, crf.Findings, crf.Network
 					inputs = crf.Inputs
+					policy = crf
 				} else if j.Stage == StageReview {
 					unreadable = true
 				} else if rf.Status == StatusNeedsNetwork {
@@ -283,6 +285,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 			j.Network = &NetworkState{Prior: prior}
 		}
 		rf.Inputs = inputs
+		rf.Size, rf.Risk, rf.Areas, rf.Paths = policy.Size, policy.Risk, policy.Areas, policy.Paths
 		plan = Build(j, rf, d.Roles)
 		if plan.Outcome == OutcomeNeedsNetwork {
 			plan.Network = network

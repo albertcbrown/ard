@@ -7,6 +7,14 @@ budget_usd_per_day: 50
 max_budget_usd: 5
 global_max_open: 30
 paused: false
+approval:
+  mode: manual
+  auto:
+    max_size: M
+    max_risk: medium
+    hold_areas:
+      - security
+      - privacy
 intervals:
   scanners: 6h
   triage: 1m

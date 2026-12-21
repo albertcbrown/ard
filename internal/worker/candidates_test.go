@@ -5,8 +5,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/agentjob"
+	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/state"
@@ -183,5 +185,51 @@ func TestP0BeyondOldest50IsFound(t *testing.T) {
 			t.Errorf("issue %d offered twice", c.Number)
 		}
 		seen[c.Number] = true
+	}
+}
+
+func TestCandidatesAutoApproval(t *testing.T) {
+	gate := func(t *testing.T, h *harness, n int, reason string) {
+		t.Helper()
+		data := `{"verdict":"start","reason":"` + reason + `","worker":"engineer"}`
+		e := state.Event{Kind: state.EventGate, Issue: n, Stage: "triage", Role: "lead", Data: []byte(data), At: t0.Add(-time.Hour)}
+		if err := h.store.AppendEvent(context.Background(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		mode   string
+		reason string // "" records no event
+		replan bool
+		want   bool
+	}{
+		"auto with a recorded decision":    {config.ApprovalAuto, "auto-approved", false, true},
+		"auto without a decision":          {config.ApprovalAuto, "", false, false},
+		"auto, latest gate event is other": {config.ApprovalAuto, "start", false, false},
+		"decision older than a new triage": {config.ApprovalAuto, "auto-approved", true, false},
+		"manual ignores the decision":      {config.ApprovalManual, "auto-approved", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, noTests)
+			h.cfg.Approval.Mode = tc.mode
+			n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{labels.Request(labels.StageWorker, "engineer")}, CreatedAt: t0})
+			if tc.reason != "" {
+				gate(t, h, n, tc.reason)
+			}
+			if tc.replan {
+				j, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "triage", Role: "engineer", Issue: n})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := h.store.SetCloseout(context.Background(), j.ID, "closed", []byte(`{}`)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, nil)
+			h.mustTick()
+			if h.claimed() != tc.want {
+				t.Errorf("claimed = %v, want %v", h.claimed(), tc.want)
+			}
+		})
 	}
 }

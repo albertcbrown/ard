@@ -47,6 +47,7 @@ const (
 	rApprovalNeeded = "approval-needed"
 	rApprovalBad    = "approval-refused"
 	rStart          = "start"
+	rAutoApproved   = "auto-approved"
 	rNoPlan         = "no-plan"
 )
 
@@ -278,6 +279,17 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 	}
 	if t.dry {
 		t.log.Info("triage.would_gate", "issue", n, "verdict", res.Verdict.String(), "reason", res.Reason, "worker", res.Worker)
+		if res.Verdict == fReady && t.cfg.Approval.Mode == config.ApprovalAuto && !hasLabel(is.Labels, labels.Approved) {
+			rounds, err := closeout.NetworkRoundCount(ctx, l.d.Store, n)
+			if err != nil {
+				return fmt.Errorf("triage gate issue %d: network rounds: %w", n, err)
+			}
+			if auto, err := t.autoApprove(ctx, n, rounds); err != nil {
+				return err
+			} else if auto.ok {
+				t.log.Info("triage.would_auto_approve", "issue", n, "size", auto.size, "risk", auto.risk, "rule", auto.rule)
+			}
+		}
 		return nil
 	}
 	if res.Verdict == fReady && l.d.PlanExists != nil {
@@ -364,9 +376,17 @@ func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker str
 			return t.regateAfterTriage(ctx, is, hash, worker)
 		}
 	}
-	// A network round always needs a fresh approval, whatever require_approval
-	// says and even when the engineer removed every network need.
-	if t.cfg.RequireApproval || rounds > 0 {
+	// A network round always needs a fresh approval, whatever the approval
+	// mode says and even when the engineer removed every network need.
+	var auto autoDecision
+	if t.cfg.Approval.Mode == config.ApprovalAuto && rounds == 0 &&
+		!hasLabel(is.Labels, labels.Approved) && !hasLabel(is.Labels, labels.Hold) {
+		var err error
+		if auto, err = t.autoApprove(ctx, n, rounds); err != nil {
+			return err
+		}
+	}
+	if (t.cfg.RequireApproval || rounds > 0) && !auto.ok {
 		ok, err := t.approved(ctx, is, jobID, worker, rounds)
 		if err != nil || !ok {
 			return err
@@ -375,10 +395,20 @@ func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker str
 	if wait, err := t.blockerGate(ctx, is); err != nil || wait {
 		return err
 	}
+	if auto.ok {
+		// The comment, then the event, then the label: the worker reads the
+		// event, so it must exist before the label does.
+		if err := t.postOnce(ctx, n, fmt.Sprintf("<!-- %striage gate=auto-approved job=%s -->", labels.Prefix, jobID), auto.comment(worker)); err != nil {
+			return err
+		}
+		t.gateEvent(ctx, n, "start", rAutoApproved, worker)
+	}
 	if err := l.d.Effects.AddLabels(ctx, n, labels.Request(labels.StageWorker, worker)); err != nil {
 		return fmt.Errorf("triage gate issue %d: add worker label: %w", n, err)
 	}
-	t.gateEvent(ctx, n, "start", rStart, worker)
+	if !auto.ok {
+		t.gateEvent(ctx, n, "start", rStart, worker)
+	}
 	t.log.Info("triage.gate", "issue", n, "verdict", "start", "worker", worker)
 	t.started = true
 	return nil
@@ -502,4 +532,68 @@ func (t *tick) askApproval(ctx context.Context, n int, jobID, worker string, rou
 	text := fmt.Sprintf("**ard · triage · ready for approval**\n\nTriage is complete; the plan is in `.ard/%d/plan.md`. A maintainer adds `%s` to start the `%s` worker. "+
 		"An approval given before triage finished does not count: remove and re-add the label.", n, labels.Approved, worker)
 	return t.postOnce(ctx, n, marker, text)
+}
+
+// autoDecision is the outcome of the auto-approval policy for one plan.
+type autoDecision struct {
+	ok         bool
+	size, risk string
+	rule       string // the limits that let the plan through
+}
+
+// comment is the one "auto-approved" comment.
+func (d autoDecision) comment(worker string) string {
+	return fmt.Sprintf("**ard · triage · auto-approved**\n\nThe plan is size %s, risk %s, and %s, so ard starts the `%s` worker without `%s`. "+
+		"To stop it, add `%s` to this issue.", d.size, d.risk, d.rule, worker, labels.Approved, labels.Hold)
+}
+
+// autoApprove applies approval.auto to the engineer's recorded plan policy.
+// It fails closed: a missing or unknown value, a network round, a held area
+// and any path under merge.protected_paths (or .ard/ or .github/) all send the
+// plan to a human, which is not an error.
+func (t *tick) autoApprove(ctx context.Context, n, rounds int) (autoDecision, error) {
+	var none autoDecision
+	pol := t.cfg.Approval
+	if pol.Mode != config.ApprovalAuto || rounds > 0 {
+		return none, nil
+	}
+	p, found, err := closeout.PolicyOf(ctx, t.l.d.Store, n)
+	if err != nil {
+		return none, fmt.Errorf("triage gate issue %d: plan policy: %w", n, err)
+	}
+	hold := func(why string) (autoDecision, error) {
+		t.log.Info("triage.auto_approve_held", "issue", n, "why", why)
+		return none, nil
+	}
+	if !found {
+		return hold("no engineer record")
+	}
+	size, risk := config.SizeRank(p.Size), config.RiskRank(p.Risk)
+	if size == 0 || risk == 0 {
+		return hold("size or risk missing")
+	}
+	if size > config.SizeRank(pol.Auto.MaxSize) {
+		return hold("size above max_size")
+	}
+	if risk > config.RiskRank(pol.Auto.MaxRisk) {
+		return hold("risk above max_risk")
+	}
+	for _, a := range p.Areas {
+		for _, h := range pol.Auto.HoldAreas {
+			if strings.EqualFold(a, h) {
+				return hold("held area " + h)
+			}
+		}
+	}
+	if len(p.Paths) == 0 {
+		return hold("no paths listed")
+	}
+	for _, path := range p.Paths {
+		low := strings.ToLower(path)
+		if t.cfg.Protected(path) || strings.HasPrefix(low, ".ard/") || strings.HasPrefix(low, ".github/") {
+			return hold("protected path")
+		}
+	}
+	return autoDecision{ok: true, size: p.Size, risk: p.Risk,
+		rule: fmt.Sprintf("within approval.auto (max_size %s, max_risk %s, no held area, no protected path)", pol.Auto.MaxSize, pol.Auto.MaxRisk)}, nil
 }

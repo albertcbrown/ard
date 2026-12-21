@@ -262,10 +262,11 @@ type Resolved struct {
 	localKeys keyOverrides // the local file's keyboard: overrides, for KeySource
 	repoKeys  keyOverrides // the repo's keyboard: overrides, kept for ApplyLocalKeyboard
 
-	MaxPods         int     // job slots shared by every loop; default 3
-	Executor        string  // "local" or "k8s"
-	Agent           string  // default agent CLI
-	RequireApproval bool    // default true
+	MaxPods         int    // job slots shared by every loop; default 3
+	Executor        string // "local" or "k8s"
+	Agent           string // default agent CLI
+	RequireApproval bool   // derived: Approval.Mode != ApprovalOff; require_approval is the alias
+	Approval        ApprovalPolicy
 	BudgetUSDPerDay float64 // whole-repo daily cap; default 50
 	MaxBudgetUSD    float64 // default per-job cap; default 5
 	TokensPerDay    int64   // default per-role daily token cap; 0 = no token cap
@@ -463,4 +464,43 @@ func matchWhen(entry, p string) bool {
 		return false
 	}
 	return m
+}
+
+// Approval modes (approval.mode).
+const (
+	ApprovalManual = "manual" // a human adds ard:approved (the default)
+	ApprovalAuto   = "auto"   // plans inside Auto's limits start without ard:approved
+	ApprovalOff    = "off"    // no approval at all (require_approval: false)
+)
+
+// ApprovalPolicy is the approval: block. Auto is read only in auto mode.
+type ApprovalPolicy struct {
+	Mode string // manual, auto or off
+	Auto AutoApproval
+}
+
+// AutoApproval holds the limits of approval.mode: auto.
+type AutoApproval struct {
+	MaxSize   string   // S, M or L; default M
+	MaxRisk   string   // low, medium or high; default medium
+	HoldAreas []string // plans that flag one of these still need ard:approved
+}
+
+// SizeRank orders plan sizes: S < M < L < XL. An unknown size is 0 (invalid).
+func SizeRank(s string) int {
+	return indexOf([]string{"S", "M", "L", "XL"}, strings.ToUpper(strings.TrimSpace(s)))
+}
+
+// RiskRank orders plan risks: low < medium < high. An unknown risk is 0.
+func RiskRank(s string) int {
+	return indexOf([]string{"low", "medium", "high"}, strings.ToLower(strings.TrimSpace(s)))
+}
+
+func indexOf(order []string, v string) int {
+	for i, o := range order {
+		if o == v {
+			return i + 1
+		}
+	}
+	return 0
 }

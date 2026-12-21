@@ -19,6 +19,7 @@ type rawConfig struct {
 	executor               *string
 	agent                  *string
 	requireApproval        *bool
+	approval               rawApproval
 	budgetUSDPerDay        *float64
 	tokensPerDay           *TokenCount
 	maxBudgetUSD           *float64
@@ -120,6 +121,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, decodeValue(value, cfgPath, name, &raw.agent)...)
 		case "require_approval":
 			errs = append(errs, decodeValue(value, cfgPath, name, &raw.requireApproval)...)
+		case "approval":
+			errs = append(errs, raw.approval.parse(value, cfgPath)...)
 		case "budget_usd_per_day":
 			errs = append(errs, decodeValue(value, cfgPath, name, &raw.budgetUSDPerDay)...)
 		case "tokens_per_day":
@@ -564,4 +567,64 @@ func splitOverrideKey(key string) (dir, name string, ok bool) {
 		return "", "", false
 	}
 	return dir, name, true
+}
+
+// rawApproval is the approval: block; every key stays optional.
+type rawApproval struct {
+	mode      *string
+	haveAuto  bool
+	maxSize   *string
+	maxRisk   *string
+	holdAreas []string
+	haveAreas bool
+}
+
+func (ra *rawApproval) parse(n *yaml.Node, file string) Errors {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "approval", Msg: "must be a mapping"}}
+	}
+	var errs Errors
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		switch key.Value {
+		case "mode":
+			errs = append(errs, decodeValue(value, file, "approval.mode", &ra.mode)...)
+		case "auto":
+			errs = append(errs, ra.parseAuto(value, file)...)
+		default:
+			errs = append(errs, &Error{File: file, Key: "approval." + key.Value, Msg: "unknown key (want mode or auto)"})
+		}
+	}
+	return errs
+}
+
+func (ra *rawApproval) parseAuto(n *yaml.Node, file string) Errors {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "approval.auto", Msg: "must be a mapping"}}
+	}
+	ra.haveAuto = true
+	var errs Errors
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		switch key.Value {
+		case "max_size":
+			errs = append(errs, decodeValue(value, file, "approval.auto.max_size", &ra.maxSize)...)
+		case "max_risk":
+			errs = append(errs, decodeValue(value, file, "approval.auto.max_risk", &ra.maxRisk)...)
+		case "hold_areas":
+			var e Errors
+			ra.holdAreas, e = decodeStringList(value, file, "approval.auto.hold_areas")
+			ra.haveAreas = len(e) == 0
+			errs = append(errs, e...)
+		default:
+			errs = append(errs, &Error{File: file, Key: "approval.auto." + key.Value, Msg: "unknown key (want max_size, max_risk or hold_areas)"})
+		}
+	}
+	return errs
 }

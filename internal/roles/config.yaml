@@ -6,6 +6,18 @@
 # all: every human-filed issue enters.
 intake: { mode: label }
 
+# Approval. manual (the default): a human adds ard:approved before a worker
+# starts. auto: plans within the limits below start without it (the triage
+# engineer states each plan's size, risk, areas and paths); everything else, and
+# every network round, still waits. Add ard:hold to stop an auto-approval.
+# off: no approval. require_approval: true|false is an alias of manual|off.
+# approval:
+#   mode: manual
+#   auto:
+#     max_size: M
+#     max_risk: medium
+#     hold_areas: [security, privacy]
+
 # Time zone for every time ard shows a person (command center, GitHub comments,
 # serve.log) and for the daily budget day. An IANA name such as Europe/Berlin or
 # UTC. Order: ARD_TIMEZONE env var, this key, the system zone, UTC.

@@ -96,7 +96,22 @@ type RoleFile struct {
 	// BlockedBy are the dependencies a triage engineer suggests (validated
 	// by blockedOf; only the triage engineer may have them).
 	BlockedBy []BlockedBy
+	// Size, Risk, Areas and Paths are the plan's own estimate that the
+	// approval policy reads (approval.mode: auto). Only the triage engineer
+	// may have them (check). Empty means unknown.
+	Size  string   // S, M, L or XL
+	Risk  string   // low, medium or high
+	Areas []string // short lowercase words, for example security
+	Paths []string // repo-relative paths the change touches
 }
+
+// Limits of the policy keys of an engineer role file.
+const (
+	MaxAreas    = 10
+	MaxAreaLen  = 40
+	MaxPolPaths = 50
+	MaxPathLen  = 300
+)
 
 // Dependency kinds of a BlockedBy entry.
 const (
@@ -220,6 +235,11 @@ type rawFront struct {
 	Inputs   *[]rawInput   `yaml:"inputs"`
 
 	BlockedBy *[]rawBlocked `yaml:"blocked_by"`
+
+	Size  *string   `yaml:"size"`
+	Risk  *string   `yaml:"risk"`
+	Areas *[]string `yaml:"areas"`
+	Paths *[]string `yaml:"paths"`
 }
 
 // rawBlocked is lenient on purpose: a bad entry is dropped, not fatal.
@@ -321,6 +341,9 @@ func Parse(b []byte) (RoleFile, error) {
 	if raw.BlockedBy != nil {
 		rf.BlockedBy = blockedOf(*raw.BlockedBy)
 	}
+	if err := policyOf(&rf, raw); err != nil {
+		return RoleFile{}, err
+	}
 	switch rf.Status {
 	case StatusDone, StatusBlocked, StatusNeedsHuman, StatusNeedsNetwork:
 	default:
@@ -364,6 +387,9 @@ func (rf RoleFile) check(j Job) error {
 	}
 	if len(rf.Inputs) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("inputs is allowed only for triage:engineer")
+	}
+	if (rf.Size != "" || rf.Risk != "" || len(rf.Areas) > 0 || len(rf.Paths) > 0) && (j.Stage != StageTriage || j.Role != "engineer") {
+		return malformed("size, risk, areas and paths are allowed only for triage:engineer")
 	}
 	if len(rf.BlockedBy) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("blocked_by is allowed only for triage:engineer")
@@ -825,6 +851,53 @@ func checkTypes(front string) error {
 		}
 		if !ok {
 			return malformed("field %s: wrong type", key)
+		}
+	}
+	return nil
+}
+
+// policyOf validates the approval-policy keys and stores them in rf.
+func policyOf(rf *RoleFile, raw rawFront) error {
+	if raw.Size != nil {
+		v := strings.ToUpper(strings.TrimSpace(*raw.Size))
+		switch v {
+		case "S", "M", "L", "XL":
+			rf.Size = v
+		default:
+			return malformed("size %q is not S, M, L or XL", clip(*raw.Size, 40))
+		}
+	}
+	if raw.Risk != nil {
+		v := strings.ToLower(strings.TrimSpace(*raw.Risk))
+		switch v {
+		case "low", "medium", "high":
+			rf.Risk = v
+		default:
+			return malformed("risk %q is not low, medium or high", clip(*raw.Risk, 40))
+		}
+	}
+	if raw.Areas != nil {
+		if len(*raw.Areas) > MaxAreas {
+			return malformed("%d areas, max %d", len(*raw.Areas), MaxAreas)
+		}
+		for _, a := range *raw.Areas {
+			a = strings.ToLower(strings.TrimSpace(a))
+			if a == "" || len(a) > MaxAreaLen || strings.ContainsAny(a, "\n\r`<>@") {
+				return malformed("area %q is not a short plain word", clip(a, 40))
+			}
+			rf.Areas = append(rf.Areas, a)
+		}
+	}
+	if raw.Paths != nil {
+		if len(*raw.Paths) > MaxPolPaths {
+			return malformed("%d paths, max %d", len(*raw.Paths), MaxPolPaths)
+		}
+		for _, p := range *raw.Paths {
+			p = strings.TrimSpace(p)
+			if p == "" || len(p) > MaxPathLen || strings.ContainsAny(p, "\n\r") {
+				return malformed("path %q is not a one-line repo path", clip(p, 40))
+			}
+			rf.Paths = append(rf.Paths, p)
 		}
 	}
 	return nil

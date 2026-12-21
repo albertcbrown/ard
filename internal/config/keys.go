@@ -8,6 +8,7 @@ package config
 func Keys() []string {
 	return []string{
 		"max_pods", "executor", "agent", "require_approval",
+		"approval.mode", "approval.auto.max_size", "approval.auto.max_risk", "approval.auto.hold_areas",
 		"budget_usd_per_day", "tokens_per_day", "max_budget_usd", "global_max_open", "paused",
 		"intervals.scanners", "intervals.triage", "intervals.workers",
 		"intervals.reviewers", "intervals.merger", "intervals.prwatch", "intervals.approvals", "intervals.mirror", "intervals.issues",

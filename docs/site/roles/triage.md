@@ -2,7 +2,7 @@
 
 ## What it does
 
-Triage roles read an issue and write the plan for it. The `lead` routes the issue to the other triage roles it needs, and the `engineer` writes the implementation plan. Their sections together make up `plan.md`. When every requested triage role is done, and a human has added `ard:approved` (unless `require_approval` is off), the issue goes to a worker.
+Triage roles read an issue and write the plan for it. The `lead` routes the issue to the other triage roles it needs, and the `engineer` writes the implementation plan. Their sections together make up `plan.md`. When every requested triage role is done, and a human has added `ard:approved` (unless `approval.mode` is `off`, or is `auto` and the plan is within its limits), the issue goes to a worker.
 
 ## Inputs and outputs
 
@@ -54,4 +54,6 @@ If the change needs files from the network, the engineer lists them in a `### Ne
 
 ## Config overrides
 
-Set these under `overrides` for `triage/<name>` (see [Configuration](../configuration.md)): `after` (roles whose plan sections must exist first), `plan_section` (the `plan.md` heading the role owns), `model`, `timeout`, `sidecar`. `intervals.triage` sets the poll interval and `require_approval` the approval gate.
+Set these under `overrides` for `triage/<name>` (see [Configuration](../configuration.md)): `after` (roles whose plan sections must exist first), `plan_section` (the `plan.md` heading the role owns), `model`, `timeout`, `sidecar`. `intervals.triage` sets the poll interval and `approval.mode` the approval gate.
+
+For `approval.mode: auto` the engineer may also write `size` (`S`, `M`, `L`, `XL`), `risk` (`low`, `medium`, `high`), `areas` (up to 10 short words) and `paths` (up to 50 repo paths) in its role file. Only the engineer may; a missing key holds the plan for a human.

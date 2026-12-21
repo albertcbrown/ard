@@ -72,6 +72,8 @@ func newResolved(repoRoot string) *Resolved {
 		Executor:        defaultExecutor,
 		Agent:           defaultAgent,
 		RequireApproval: defaultRequireApproval,
+		Approval: ApprovalPolicy{Mode: ApprovalManual, Auto: AutoApproval{
+			MaxSize: "M", MaxRisk: "medium", HoldAreas: []string{"security", "privacy"}}},
 		BudgetUSDPerDay: defaultBudgetUSDPerDay,
 		MaxBudgetUSD:    defaultMaxBudgetUSD,
 		GlobalMaxOpen:   defaultGlobalMaxOpen,
@@ -123,9 +125,7 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		errs = append(errs, &Error{File: cfgPath, Key: "agent", Msg: "must not be empty"})
 	}
 
-	if raw.requireApproval != nil {
-		res.RequireApproval = *raw.requireApproval
-	}
+	errs = append(errs, resolveApproval(res, raw, cfgPath)...)
 	if raw.paused != nil {
 		res.Paused = *raw.paused
 	}
@@ -382,3 +382,53 @@ const DefaultQueueDepth = defaultQueueDepth
 
 // DefaultHeadTimeout is merge.head_timeout when unset.
 const DefaultHeadTimeout = defaultHeadTimeout
+
+// resolveApproval merges require_approval (the alias) and approval.* into
+// res.Approval and the derived res.RequireApproval.
+func resolveApproval(res *Resolved, raw rawConfig, cfgPath string) Errors {
+	var errs Errors
+	ra := raw.approval
+	pol := &res.Approval
+	switch {
+	case raw.requireApproval != nil && ra.mode != nil:
+		errs = append(errs, &Error{File: cfgPath, Key: "approval.mode", Msg: "conflicts with require_approval; set only one of require_approval and approval.mode"})
+	case raw.requireApproval != nil:
+		pol.Mode = ApprovalOff
+		if *raw.requireApproval {
+			pol.Mode = ApprovalManual
+		}
+	case ra.mode != nil:
+		pol.Mode = *ra.mode
+	}
+	if pol.Mode != ApprovalManual && pol.Mode != ApprovalAuto && pol.Mode != ApprovalOff {
+		errs = append(errs, &Error{File: cfgPath, Key: "approval.mode", Msg: fmt.Sprintf("must be manual, auto or off, got %q", pol.Mode)})
+		pol.Mode = ApprovalManual
+	}
+	if ra.haveAuto && pol.Mode != ApprovalAuto {
+		errs = append(errs, &Error{File: cfgPath, Key: "approval.auto", Msg: "only valid when approval.mode is auto"})
+	}
+	if ra.maxSize != nil {
+		if SizeRank(*ra.maxSize) < 1 || SizeRank(*ra.maxSize) > 3 {
+			errs = append(errs, &Error{File: cfgPath, Key: "approval.auto.max_size", Msg: fmt.Sprintf("must be S, M or L, got %q", *ra.maxSize)})
+		} else {
+			pol.Auto.MaxSize = strings.ToUpper(strings.TrimSpace(*ra.maxSize))
+		}
+	}
+	if ra.maxRisk != nil {
+		if RiskRank(*ra.maxRisk) == 0 {
+			errs = append(errs, &Error{File: cfgPath, Key: "approval.auto.max_risk", Msg: fmt.Sprintf("must be low, medium or high, got %q", *ra.maxRisk)})
+		} else {
+			pol.Auto.MaxRisk = strings.ToLower(strings.TrimSpace(*ra.maxRisk))
+		}
+	}
+	if ra.haveAreas {
+		pol.Auto.HoldAreas = nil
+		for _, a := range ra.holdAreas {
+			if a = strings.ToLower(strings.TrimSpace(a)); a != "" {
+				pol.Auto.HoldAreas = append(pol.Auto.HoldAreas, a)
+			}
+		}
+	}
+	res.RequireApproval = pol.Mode != ApprovalOff
+	return errs
+}
