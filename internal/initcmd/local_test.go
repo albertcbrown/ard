@@ -223,3 +223,34 @@ func TestLocalRecordsUnchangedFilesWithoutLock(t *testing.T) {
 		t.Errorf("rerun: %q %v", out, err)
 	}
 }
+
+func TestLocalNonGoTree(t *testing.T) {
+	h := newHarness(t)
+	if err := os.Remove(filepath.Join(h.clone, "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.clone, "pytest.ini"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.local(t, true, okPerm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"detected: tests = python -m pytest (from pytest.ini)", "skipped scanners/lint: no go.mod", "dry-run"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in:\n%s", w, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.clone, ".ard")); err == nil {
+		t.Error("dry run wrote .ard")
+	}
+	if _, err := h.local(t, false, okPerm); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h.clone, ".ard/scanners/lint")); err == nil {
+		t.Error("lint role written for a tree without go.mod")
+	}
+	if _, err := os.Stat(filepath.Join(h.clone, ".ard/scanners/cve/scan")); err != nil {
+		t.Error("cve role missing")
+	}
+}

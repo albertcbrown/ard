@@ -10,7 +10,7 @@ import (
 
 // initBody is the PR description. It is fixed text built from the file list
 // and the validated protected paths, with no issue or comment text in it.
-func initBody(pl Result, res *config.Resolved, kind github.AuthKind) string {
+func initBody(pl Result, prep Prepared, res *config.Resolved, kind github.AuthKind) string {
 	var b strings.Builder
 	b.WriteString("This PR adds the starter `.ard/` directory proposed by `ard init`.\n\n")
 	b.WriteString("## Files\n\n")
@@ -28,6 +28,21 @@ func initBody(pl Result, res *config.Resolved, kind github.AuthKind) string {
 	fmt.Fprintf(&b, "- add or update `%s`, the hashes of the starter files written\n", LockPath)
 	if pl.Gitignore {
 		fmt.Fprintf(&b, "- add `%s` to `%s`, so a personal key map is never checked in\n", config.LocalConfigPath, GitignorePath)
+	}
+	if !prep.ConfigExisted {
+		fmt.Fprintf(&b, "\n## Detected\n\n`workers/engineer` runs `%s`", prep.Det.Tests)
+		if prep.Det.Found != "" {
+			fmt.Fprintf(&b, " (from `%s`)", prep.Det.Found)
+		} else {
+			b.WriteString(" (no test command could be detected; set one in `.ard/config.yaml`)")
+		}
+		b.WriteString(".\n")
+	}
+	if len(prep.Skipped) > 0 {
+		b.WriteString("\n## Skipped\n\nNo `go.mod` at the repository root, so these Go-only scanners were not written:\n\n")
+		for _, r := range prep.Skipped {
+			fmt.Fprintf(&b, "- `%s`\n", r)
+		}
 	}
 	var edited []string
 	for _, o := range ops {

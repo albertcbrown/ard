@@ -29,6 +29,13 @@ effect until it is merged, because `ard serve` reads `origin/main`. Use
 `ard init --pr` to have ard open the `ard-init` PR; it works with an App,
 `ARD_GITHUB_TOKEN` or the `gh` fallback, and never writes `.github/`.
 
+Check what init detected before you merge. It prints `detected: tests = ...`
+(or a warning when it found no test command): that is the `tests:` value of
+`workers/engineer` in `.ard/config.yaml`, which the worker runs after every
+change, so fix it if it is wrong. It also prints `skipped scanners/...` for
+each Go-only scanner (`lint`, `missing-tests`, `docs`) it did not write because
+the repository root has no `go.mod`.
+
 ## 3. Run setup
 
 ```sh
