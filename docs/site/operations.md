@@ -53,7 +53,36 @@ The `+` and `-` keys in the command center add or remove one worker slot while `
 
 ## The status issue
 
-ard keeps one pinned status issue per repository. It shows what each loop last did, and it carries `ard:pause`.
+ard keeps one pinned status issue per repository. Its body carries a live summary between `<!-- ard:summary:begin -->` and `<!-- ard:summary:end -->`, and it carries `ard:pause`. The `summary` loop rewrites only that section, and only when it changed, at most once every 5 minutes. Text outside the markers, including the cost table and anything you edit by hand, is left as is. Under `--dry-run` the edit is recorded in the ledger and the body is not changed.
+
+The summary shows:
+
+- whether ard is running, since when, the last refreshed time and the last checkpoint (the newest loop tick);
+- the version and revision, and whether ard is paused and which source is in force (pause file, local `paused`, `ard:pause` label, `paused` on `origin/main`, low disk, budget or usage limit);
+- one row per loop: last tick, outcome (`ok`, `error`, `skipped: paused`) and next tick;
+- scanners on a failure streak, by name and count;
+- job slots in use of the total, and running jobs by stage;
+- issues and PRs closed in the last 24 hours (`N+` when more than 300 items had to be searched, `unknown` when the search failed).
+
+A page that nobody updates cannot mark itself stale, so read the refreshed time: ard refreshes the block about every 5 minutes while it runs, and a refreshed time older than 15 minutes means ard is stopped or stuck. The block holds numbers, names and times only, never agent or issue text or the host name.
+
+```
+**ard is running** since 2026-12-21 07:30 UTC. Last refreshed 2026-12-21 09:30 UTC. Last checkpoint 2026-12-21 09:30 UTC.
+
+Paused: no
+
+| Loop | Last tick | Outcome | Next tick |
+| --- | --- | --- | --- |
+| triage | 2026-12-21 09:30 UTC | ok | 2026-12-21 09:31 UTC |
+
+Scanners failing: none
+
+Job slots: 3/4 in use (triage 1, worker 2)
+
+Closed in the last 24 hours: 5 issues, 2 PRs
+```
+
+The `summary` loop runs only when `--loops` is not given or names it.
 
 ## Labels
 
