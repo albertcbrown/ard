@@ -332,3 +332,26 @@ func TestRenderSections(t *testing.T) {
 		})
 	}
 }
+
+func TestEscalatedCounter(t *testing.T) {
+	gate := func(issue int, reason string) state.Event {
+		return state.Event{Kind: state.EventGate, Issue: issue, At: noon.Add(-time.Hour), Data: []byte(`{"verdict":"human","reason":"` + reason + `"}`)}
+	}
+	hold := []string{"ard:needs-human"}
+	now := noon
+	l, st, fx, rd := setup(&now)
+	rd.issues = []github.Issue{
+		{Number: 2, Labels: hold}, {Number: 3, Labels: hold}, {Number: 4, Labels: hold},
+		{Number: 5},               // released: label gone
+		{Number: 6, Labels: hold}, // escalated, later started: not counted
+		{Number: 7, Labels: hold}, // held for another reason
+	}
+	st.events = []state.Event{
+		gate(2, "size"), gate(3, "size"), gate(4, "area"), gate(5, "risk"),
+		gate(6, "risk"), gate(6, "start"), gate(7, "no-worker"),
+	}
+	_ = l.Tick(context.Background(), controllerEnv())
+	if b := fx.bodies[0]; !strings.Contains(b, "**Held for a human by triage rules:** size 2, area 1") {
+		t.Errorf("body = %s", b)
+	}
+}

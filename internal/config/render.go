@@ -37,6 +37,7 @@ type resolvedYAML struct {
 	QueueDepth      int                    `yaml:"queue_depth"`
 	HeadTimeout     Duration               `yaml:"head_timeout"`
 	MergeUpdate     string                 `yaml:"merge_update"`
+	Triage          triageYAML             `yaml:"triage,omitempty"`
 	Stale           staleYAML              `yaml:"stale"`
 	PRWatch         prWatchYAML            `yaml:"pr_watch"`
 	Display         displayYAML            `yaml:"display"`
@@ -142,6 +143,16 @@ type roleYAML struct {
 	TokensPerDay    int64   `yaml:"tokens_per_day,omitempty"`
 }
 
+type triageYAML struct {
+	NeedsHuman needsHumanYAML `yaml:"needs_human"`
+}
+
+type needsHumanYAML struct {
+	MinSize string   `yaml:"min_size,omitempty"`
+	MinRisk string   `yaml:"min_risk,omitempty"`
+	Areas   []string `yaml:"areas,omitempty"`
+}
+
 type whenYAML struct {
 	Paths  []string `yaml:"paths,omitempty"`
 	Triage []string `yaml:"triage,omitempty"`
@@ -185,6 +196,9 @@ func (r *Resolved) render() resolvedYAML {
 		Display:  displayYAML{Timezone: r.Display.Timezone},
 		Redact:   redactYAML{Gitleaks: gitleaksYAML{Enabled: r.Redact.Gitleaks.Enabled, Path: r.Redact.Gitleaks.Path, BlockAutocloseWhenMissing: r.Redact.Gitleaks.BlockAutocloseWhenMissing}},
 		Sidecars: map[string]sidecarYAML{},
+	}
+	if nh := r.TriageNeedsHuman; nh.Any() {
+		out.Triage = triageYAML{NeedsHuman: needsHumanYAML{MinSize: nh.MinSize, MinRisk: nh.MinRisk, Areas: nh.Areas}}
 	}
 	for name, sc := range r.Sidecars {
 		out.Sidecars[name] = sidecarYAML(sc)

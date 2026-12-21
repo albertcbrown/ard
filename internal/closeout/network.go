@@ -179,6 +179,33 @@ func InputsOf(ctx context.Context, s closeoutsOf, issue int) ([]Input, bool, err
 	return best.Plan.Inputs, true, nil
 }
 
+// Assessment is the triage engineer's size, risk and areas, from the redacted
+// role file. Empty fields mean the engineer left them out.
+type Assessment struct {
+	Size, Risk string
+	Areas      []string
+}
+
+// TriageOf returns the assessment of the newest triage engineer done
+// close-out of issue and that job's ID. ok is false when there is none.
+func TriageOf(ctx context.Context, s closeoutsOf, issue int) (a Assessment, jobID string, ok bool, err error) {
+	recs, err := triageRecords(ctx, s, issue)
+	if err != nil {
+		return Assessment{}, "", false, err
+	}
+	var best *Record
+	for i := range recs {
+		r := &recs[i]
+		if r.Job.Role == "engineer" && r.Plan.Outcome == OutcomeDone && (best == nil || r.Job.ID > best.Job.ID) {
+			best = r
+		}
+	}
+	if best == nil {
+		return Assessment{}, "", false, nil
+	}
+	return Assessment{Size: best.Plan.Size, Risk: best.Plan.Risk, Areas: best.Plan.Areas}, best.Job.ID, true, nil
+}
+
 // NetworkRequest returns the redacted network list of the newest closed worker
 // close-out of issue that was bounced. It reads the record, never the issue
 // body or a committed file. ok is false when there is none.

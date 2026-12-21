@@ -19,6 +19,7 @@ import (
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
+	"github.com/albertcbrown/ard/internal/triagelevel"
 )
 
 // Name is the digest loop's name, as --loops spells it.
@@ -127,10 +128,21 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	if err != nil {
 		return err
 	}
+	held, err := l.heldByRule(ctx)
+	if err != nil {
+		return err
+	}
 	nWaiting, nDeps := 0, 0
+	var escalated map[string]int
 	for _, is := range issues {
 		if is.IsPR {
 			continue
+		}
+		if r := held[is.Number]; r != "" && hasLabel(is.Labels, labels.NeedsHuman) {
+			if escalated == nil {
+				escalated = map[string]int{}
+			}
+			escalated[r]++
 		}
 		if waiting[is.Number] {
 			nWaiting++
@@ -152,7 +164,7 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) error {
 	if err != nil {
 		return fmt.Errorf("digest: read spend: %w", err)
 	}
-	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, WaitingDeps: nDeps, Jobs: jobs, Spend: perSpend, Total: spend}
+	data := Data{Day: day, Queue: queue, WaitingInputs: nWaiting, Escalated: escalated, WaitingDeps: nDeps, Jobs: jobs, Spend: perSpend, Total: spend}
 	if err := l.fillSections(ctx, &data, from, today, env.Cfg != nil && env.Cfg.RequireApproval); err != nil {
 		return err
 	}
@@ -191,6 +203,37 @@ func (l *Loop) waitingInputs(ctx context.Context) (map[int]bool, error) {
 		waiting[e.Issue] = d.Reason == "waiting-for-inputs"
 	}
 	return waiting, nil
+}
+
+// heldByRule returns, per issue, the triage.needs_human reason of its newest
+// escalation gate event ("" when none). The caller counts only issues that
+// still carry ard:needs-human.
+func (l *Loop) heldByRule(ctx context.Context) (map[int]string, error) {
+	es, err := l.d.Store.Events(ctx, state.EventFilter{Kind: state.EventGate})
+	if err != nil {
+		return nil, fmt.Errorf("digest: read gate events: %w", err)
+	}
+	held := map[int]string{}
+	for _, e := range es {
+		var d struct {
+			Reason string `json:"reason"`
+		}
+		_ = json.Unmarshal(e.Data, &d)
+		held[e.Issue] = ""
+		if triagelevel.IsEscalation(d.Reason) {
+			held[e.Issue] = d.Reason
+		}
+	}
+	return held, nil
+}
+
+func hasLabel(ls []string, want string) bool {
+	for _, l := range ls {
+		if l == want {
+			return true
+		}
+	}
+	return false
 }
 
 // fillSections adds the Shipped, Waiting on you and Progress data, built from

@@ -69,6 +69,7 @@ internal/labels/labelsync/  `ard labels sync`: diff catalogue vs repo, create/up
 internal/setupcmd/          `ard setup`: checks, then applies (labels, ARD_BOT_LOGIN) when green; --check, --dry-run, --print-workflow; workflow/ holds the embedded bot-commits.yml copy
 internal/gitref/            ref-name checks shared by config and executor; leaf, stdlib only
 internal/repopath/          owner/repo to lowercased, nested local path segments (state, lock, work, logs); leaf, stdlib only
+internal/triagelevel/       size, risk and areas vocabulary of the triage engineer and its ranking, shared by closeout, config and triage; leaf, stdlib only
 internal/initcmd/           ard init: proposes the starter .ard/ as a PR on ard-init
 internal/starterdrift/      read-only starter drift check (#1264): lock parsing, per-file states against the embedded starter, version guard, severity; used by serve, setup and config check
 Dockerfile                  the ard image (ghcr.io/albertcbrown/ard): ard plus the cve tools, also the k8s job pods' pre/post image; no RUN on the target platform

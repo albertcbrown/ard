@@ -150,6 +150,14 @@ Code checks this file. Any deviation fails the job.
     only. Add one only for a reviewer under .ard/reviewers/ whose when: rule
     in .ard/config.yaml would skip a change that needs that review. Never
     request a triage role. Leave next out otherwise.
+  - size: S, M, L or XL, matching your "### Size" subsection. Required
+    when status is done: the controller escalates plans to a human by it.
+  - risk: low, medium or high, matching your "### Risk" subsection. Required
+    when status is done.
+  - areas: optional. A YAML list (at most 10) of the sensitive areas the
+    change touches, from this fixed vocabulary only: security, privacy,
+    credentials, data-loss, protected-paths. Leave it out when none apply.
+    Any other word makes the file invalid.
   - blocked_by: optional. A YAML list of at most 5 entries, each with
     "issue" (the number of the issue that must go first), "kind"
     (prerequisite, overlap, naming or migration) and "why" (one short plain
@@ -171,6 +179,8 @@ Code checks this file. Any deviation fails the job.
 role: engineer
 status: done
 attempt: 1
+size: M
+risk: low
 ---
 Adds a per-role spending cap to the configuration loader and enforces it in the job pool. The plan has five steps and tests for the limit and the default. Size M, risk low.
 
@@ -183,6 +193,9 @@ None.
 role: engineer
 status: done
 attempt: 1
+size: L
+risk: medium
+areas: [security]
 next: [review:license-review]
 ---
 Copies a third-party YAML parser's source into a new internal/yamlfork/ directory and switches the configuration package to it. Size L, risk medium because every config file is parsed by it. The license reviewer is requested because its paths rule (go.mod, go.sum) would skip vendored source.

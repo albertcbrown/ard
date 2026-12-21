@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -256,6 +257,31 @@ func TestLoadMergeUpdate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := mustLoad(t, withConfig(t, tt.yaml)).Merge.Update; got != tt.want {
 				t.Errorf("Update = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadTriageNeedsHuman(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want NeedsHuman
+	}{
+		{"absent", "paused: false\n", NeedsHuman{}},
+		{"null", "triage:\n", NeedsHuman{}},
+		{"full", "triage:\n  needs_human:\n    min_size: L\n    min_risk: high\n    areas: [security, privacy, security]\n",
+			NeedsHuman{MinSize: "L", MinRisk: "high", Areas: []string{"security", "privacy"}}},
+		{"one rule", "triage: {needs_human: {min_risk: medium}}\n", NeedsHuman{MinRisk: "medium"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := mustLoad(t, withConfig(t, tt.yaml)).TriageNeedsHuman
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("TriageNeedsHuman = %+v, want %+v", got, tt.want)
+			}
+			if got.Any() != (tt.name != "absent" && tt.name != "null") {
+				t.Errorf("Any() = %v", got.Any())
 			}
 		})
 	}
@@ -681,6 +707,31 @@ func TestLoadErrors(t *testing.T) {
 			name: "merge update unknown value",
 			yaml: "merge: {update: sometimes}\n",
 			want: []wantErr{{".ard/config.yaml", "merge.update", `must be on_conflict or always, got "sometimes"`}},
+		},
+		{
+			name: "needs_human unknown key",
+			yaml: "triage: {needs_human: {min_sizes: L}}\n",
+			want: []wantErr{{".ard/config.yaml", "triage.needs_human.min_sizes", "unknown key"}},
+		},
+		{
+			name: "triage unknown key",
+			yaml: "triage: {other: 1}\n",
+			want: []wantErr{{".ard/config.yaml", "triage.other", "unknown key"}},
+		},
+		{
+			name: "needs_human unknown size",
+			yaml: "triage: {needs_human: {min_size: XXL}}\n",
+			want: []wantErr{{".ard/config.yaml", "triage.needs_human.min_size", "must be one of S, M, L, XL"}},
+		},
+		{
+			name: "needs_human unknown risk",
+			yaml: "triage: {needs_human: {min_risk: critical}}\n",
+			want: []wantErr{{".ard/config.yaml", "triage.needs_human.min_risk", "must be one of low, medium, high"}},
+		},
+		{
+			name: "needs_human unknown area",
+			yaml: "triage: {needs_human: {areas: [security, speed]}}\n",
+			want: []wantErr{{".ard/config.yaml", "triage.needs_human.areas[1]", "must be one of"}},
 		},
 		{
 			name: "merge update wrong type",
