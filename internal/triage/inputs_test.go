@@ -99,11 +99,12 @@ func TestGateHoldsForHumanInput(t *testing.T) {
 		t.Errorf("waiting comment repeated: %d", c)
 	}
 	if h.shaCalls != 2 {
-		t.Errorf("main SHA read %d times over two ticks, want 1 per tick", h.shaCalls)
+		t.Errorf("main SHA read %d times over two waiting ticks, want 1 per tick", h.shaCalls)
 	}
 	// The file lands: a fresh "ready for approval" is posted, no worker yet.
 	h.mainFiles = map[string]TreeEntry{"data/spec.txt": {Mode: "100644", Type: "blob", Size: 5}}
 	h.mainSHAval = "sha2"
+	h.advance(mainSHATTL + time.Second)
 	h.mustTick()
 	if h.has(n, "ard:worker:engineer") {
 		t.Fatal("a network round started a worker without approval")
@@ -194,6 +195,7 @@ func TestApprovalMarkerPerRound(t *testing.T) {
 		}
 		landSpec(h)
 		h.mainSHAval = "sha2"
+		h.advance(mainSHATTL + time.Second)
 		h.mustTick()
 		if !h.has(n, "ard:worker:engineer") {
 			t.Errorf("not started: labels %v", h.issue(n).Labels)
@@ -266,7 +268,7 @@ func TestGateInputSymlinkSubmodule(t *testing.T) {
 	}
 }
 
-func TestMainReadOncePerTickAndCacheDropsOnNewSHA(t *testing.T) {
+func TestMainSHACachedForTTLAndEntryCacheDropsOnNewSHA(t *testing.T) {
 	h := gateHarness(t, false)
 	for i := 0; i < 3; i++ {
 		n := h.ready("ard:triage:engineer:done")
@@ -279,10 +281,16 @@ func TestMainReadOncePerTickAndCacheDropsOnNewSHA(t *testing.T) {
 		t.Errorf("one tick: sha reads %d, entry reads %d; want 1, 1", h.shaCalls, h.entryCalls)
 	}
 	h.mustTick()
+	if h.shaCalls != 1 || h.entryCalls != 1 {
+		t.Errorf("second tick within the TTL: sha reads %d, entry reads %d; want 1, 1", h.shaCalls, h.entryCalls)
+	}
+	h.advance(mainSHATTL + time.Second)
+	h.mustTick()
 	if h.shaCalls != 2 || h.entryCalls != 1 {
-		t.Errorf("same SHA: sha reads %d, entry reads %d; want 2, 1", h.shaCalls, h.entryCalls)
+		t.Errorf("same SHA after the TTL: sha reads %d, entry reads %d; want 2, 1", h.shaCalls, h.entryCalls)
 	}
 	h.mainSHAval = "sha2"
+	h.advance(mainSHATTL + time.Second)
 	h.mustTick()
 	if h.entryCalls != 2 {
 		t.Errorf("new SHA: entry reads %d, want 2", h.entryCalls)
@@ -301,6 +309,7 @@ func TestStatusEventsWaitingForInputs(t *testing.T) {
 	}
 	landSpec(h)
 	h.mainSHAval = "sha2"
+	h.advance(mainSHATTL + time.Second)
 	h.mustTick()
 	es := h.events(state.EventGate)
 	if len(es) != 2 || !strings.Contains(string(es[1].Data), "inputs-ready") {

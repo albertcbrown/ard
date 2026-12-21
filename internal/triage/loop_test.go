@@ -28,7 +28,7 @@ func TestLoopBasics(t *testing.T) {
 	if l.Name() != "triage" || !l.Claims() {
 		t.Error("the triage loop claims, so it is skipped while paused")
 	}
-	if l.Interval(nil) != time.Minute || l.TickTimeout(nil) != 5*time.Minute {
+	if l.Interval(nil) != time.Minute || l.TickTimeout(nil) != 30*time.Second {
 		t.Error("defaults")
 	}
 	cfg := &config.Resolved{}

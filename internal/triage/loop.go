@@ -28,8 +28,12 @@ import (
 const (
 	defaultInterval = 1 * time.Minute
 	defaultPoll     = 2 * time.Second
-	stageTriage     = "triage"
-	leadRole        = "lead"
+	// offTickTimeout bounds one off-tick intake judgement or fan-in gate.
+	offTickTimeout = 2 * time.Minute
+	// mainSHATTL is how long a resolved main SHA is reused by the gate.
+	mainSHATTL  = 10 * time.Second
+	stageTriage = "triage"
+	leadRole    = "lead"
 )
 
 // Mirror is the mirror's candidate and blocker reads. The tick decides from
@@ -115,16 +119,16 @@ type Deps struct {
 	// name, for the lead's and engineer's open-issues.md input. Optional: nil
 	// leaves the file out.
 	OpenIssues func(ctx context.Context, except int) ([]agentjob.OpenIssue, error)
-	// MainSHA fetches main and returns its SHA. The gate calls it at most once
-	// per tick, and only for a network round. MainEntry reads one path's tree
+	// MainSHA fetches main and returns its SHA. The gate calls it off the tick,
+	// at most once per short TTL, and only for a network round. MainEntry reads one path's tree
 	// entry at that SHA (no content). nil for either holds a network round.
 	MainSHA   func(ctx context.Context) (string, error)
 	MainEntry func(ctx context.Context, sha, path string) (TreeEntry, bool, error)
 	// Approvals, when set, lists the issues waiting for ard:approved so the
 	// command center can offer to approve them. nil = not tracked.
 	Approvals *ApprovalQueue
-	// Wake is the controller's WakeLoops. The gate calls it once per tick after
-	// it adds a worker label. nil does nothing.
+	// Wake is the controller's WakeLoops. A gate goroutine calls it after it
+	// adds a worker label. nil does nothing.
 	Wake func(reason string, names ...string)
 }
 
@@ -142,6 +146,49 @@ type Loop struct {
 
 	mainCacheSHA string // the SHA mainCache is for; older SHAs are dropped
 	mainCache    map[string]cachedEntry
+
+	mainSHACache string    // last resolved main SHA
+	mainSHAAt    time.Time // when it was resolved
+
+	offTick map[string]bool // in-flight off-tick work keys: intake:<n>, gate:<n>
+	// offTimeout bounds one off-tick job; zero means offTickTimeout.
+	offTimeout time.Duration
+}
+
+// goOnce runs fn on env.Inflight under name with its own timeout, unless work
+// for key is already in flight. It reports whether fn was started.
+func (l *Loop) goOnce(env controller.Env, log *slog.Logger, key, name string, fn func(ctx context.Context)) bool {
+	l.mu.Lock()
+	if l.offTick[key] {
+		l.mu.Unlock()
+		return false
+	}
+	if l.offTick == nil {
+		l.offTick = map[string]bool{}
+	}
+	l.offTick[key] = true
+	timeout := l.offTimeout
+	l.mu.Unlock()
+	if timeout <= 0 {
+		timeout = offTickTimeout
+	}
+	free := func() {
+		l.mu.Lock()
+		delete(l.offTick, key)
+		l.mu.Unlock()
+	}
+	err := env.Inflight.Go(name, func(wctx context.Context) {
+		defer free()
+		ctx, cancel := context.WithTimeout(wctx, timeout)
+		defer cancel()
+		fn(ctx)
+	})
+	if err != nil {
+		free()
+		log.Warn("triage.off_tick_not_started", "name", name, "error", err)
+		return false
+	}
+	return true
 }
 
 var _ controller.Loop = (*Loop)(nil)
@@ -172,8 +219,8 @@ func (*Loop) Interval(c *config.Resolved) time.Duration {
 }
 
 // TickTimeout implements controller.TickTimeouter. A tick never waits for a
-// job, so it needs only enough time for the GitHub reads.
-func (*Loop) TickTimeout(*config.Resolved) time.Duration { return 5 * time.Minute }
+// job or GitHub: it makes local reads only.
+func (*Loop) TickTimeout(*config.Resolved) time.Duration { return 30 * time.Second }
 
 // Claims implements controller.Loop: the loop is skipped while paused.
 func (*Loop) Claims() bool { return true }
@@ -237,8 +284,8 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 		errs = append(errs, err)
 	}
 	t := &tick{l: l, cfg: cfg, log: log, self: self, enabledAt: enabledAt, dry: dry}
-	errs = append(errs, t.sweep(ctx)...)
-	errs = append(errs, t.fanIn(ctx)...)
+	errs = append(errs, t.sweep(env)...)
+	errs = append(errs, t.fanIn(ctx, env)...)
 	cands, cerrs := t.candidates(ctx)
 	errs = append(errs, cerrs...)
 	l.out.SetCandidates(len(cands))
@@ -299,11 +346,7 @@ type tick struct {
 	enabledAt time.Time
 	dry       bool
 
-	mainDone bool // MainSHA was called this tick
-	mainSHA  string
-	mainErr  error
-
-	started bool // the gate added a worker label this tick
+	started bool // the gate added a worker label; each gate goroutine has its own tick
 
 	blockers map[int][]github.IssueRef // BlockedBy results cache, per tick
 }
