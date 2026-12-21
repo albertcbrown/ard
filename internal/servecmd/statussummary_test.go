@@ -211,3 +211,17 @@ func TestSummaryFacts(t *testing.T) {
 		t.Error("scanner below threshold listed")
 	}
 }
+
+func TestSummaryNoopWithClosedCounts(t *testing.T) {
+	e := newSummaryEnv(t, "")
+	in := e.now.Add(-time.Hour)
+	e.g.SeedIssue(github.Issue{Title: "a", State: github.StateClosed, ClosedAt: &in})
+	e.tick(t)
+	e.now = e.now.Add(6 * time.Minute)
+	e.tick(t)
+	e.now = e.now.Add(6 * time.Minute)
+	e.tick(t)
+	if e.fx.calls != 1 {
+		t.Errorf("writes = %d, want 1", e.fx.calls)
+	}
+}

@@ -93,8 +93,7 @@ func (l *summaryLoop) Tick(ctx context.Context, _ controller.Env) error {
 	if !l.lastWrite.IsZero() && now.Sub(l.lastWrite) < summaryEvery {
 		return nil // the change stays pending
 	}
-	l.closed(ctx, &f, now)
-	cmp = statussummary.Render(f)
+	l.closed(ctx, &f, now) // cmp stays the render without closed counts, as compared above
 	f.Refreshed = now
 	section := statussummary.Render(f)
 
