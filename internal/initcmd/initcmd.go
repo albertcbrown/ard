@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,70 +176,18 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
-	// 5. Fetch main; refuse while ard-init exists.
-	in, err := committer.NewInit(ctx, committer.Config{
-		RepoDir: root, WorkDir: filepath.Join(tmp, "work"), RemoteURL: d.RemoteURL,
-		Bot: id, Token: d.Token, Log: e.Log,
-	}, d.Effects, nil)
-	if err != nil {
-		return fmt.Errorf("ard init: %w", err)
-	}
-	base, err := in.Base(ctx)
-	switch {
-	case errors.Is(err, committer.ErrInitExists):
+	// 5-6. Fetch main (refusing while ard-init exists), plan against it and
+	// validate the result.
+	pp, err := prepare(ctx, d, prepIn{Root: root, Tmp: tmp, Version: o.Version, Log: e.Log, Bot: id,
+		Warn: func(w string) { _, _ = fmt.Fprintln(e.Stderr, "warning: "+w) },
+		Note: func(s string) { _, _ = fmt.Fprintln(e.Stdout, s) }})
+	if errors.Is(err, committer.ErrInitExists) {
 		return initExistsErr(ctx, d)
-	case errors.Is(err, committer.ErrBranchGone):
-		return fmt.Errorf("ard init: %s has no main branch; push an initial commit first", d.Repo)
-	case err != nil:
-		return fmt.Errorf("ard init: fetch main: %w", err)
 	}
-
-	// 6. Plan against main, then validate the result.
-	files, err := starter()
 	if err != nil {
-		return fmt.Errorf("ard init: %w", err)
+		return err
 	}
-	snap := filepath.Join(tmp, "main")
-	if err := gitx.New("").ExportPaths(ctx, root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath, GitignorePath)...); err != nil {
-		return fmt.Errorf("ard init: read main's .ard/: %w", err)
-	}
-	existing := os.DirFS(snap)
-	var lock Lock
-	if data, err := os.ReadFile(filepath.Join(snap, filepath.FromSlash(LockPath))); err == nil {
-		var warns []string
-		lock, warns = ParseLock(data)
-		for _, w := range warns {
-			_, _ = fmt.Fprintln(e.Stderr, "warning: "+w)
-		}
-	}
-	pl, err := plan(existing, files, lock)
-	if err != nil {
-		return fmt.Errorf("ard init: %w", err)
-	}
-	ops := pl.Ops
-	toWrite := changed(ops)
-	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
-		if len(toWrite) == 0 {
-			_, _ = fmt.Fprintf(e.Stdout, "recording %d unchanged starter files in %s\n", len(nl.Files)-len(lock.Files), LockPath)
-		}
-		data, err := nl.Marshal()
-		if err != nil {
-			return fmt.Errorf("ard init: %w", err)
-		}
-		toWrite = append(toWrite, committer.InitFile{Path: LockPath, Data: data})
-	}
-	if gi, ok := gitignoreFile(existing); ok {
-		toWrite = append(toWrite, gi)
-		pl.Gitignore = true
-	}
-	merged, err := overlay(existing, toWrite)
-	if err != nil {
-		return fmt.Errorf("ard init: %w", err)
-	}
-	res, err := config.LoadFS(merged, root)
-	if err != nil {
-		return fmt.Errorf("ard init: the resulting configuration is invalid, nothing was written:\n%w", err)
-	}
+	in, base, pl, ops, toWrite, res := pp.in, pp.base, pp.pl, pp.pl.Ops, pp.toWrite, pp.res
 
 	// 7. Propose.
 	var pr github.PullRequest
@@ -324,4 +273,91 @@ func initExistsErr(ctx context.Context, d deps) error {
 		msg += fmt.Sprintf(" (open PR #%d)", prs[0].Number)
 	}
 	return errors.New(strings.TrimSpace(msg) + "; merge or close it and delete the branch, then rerun")
+}
+
+// prepIn is what prepare needs beyond deps.
+type prepIn struct {
+	Root, Tmp, Version string
+	Log                *slog.Logger
+	Bot                github.Identity
+	Warn               func(string) // lock parse warnings; may be nil
+	Note               func(string) // progress lines; may be nil
+}
+
+// prepared is a plan against main's current tip, nothing written.
+type prepared struct {
+	in      *committer.Init
+	base    string
+	pl      Result
+	toWrite []committer.InitFile
+	res     *config.Resolved
+}
+
+// prepare is steps 5 and 6 of run, shared with Plan and Propose: fetch main,
+// plan against it and validate the resulting configuration. It returns
+// committer.ErrInitExists unwrapped when ard-init is already on the remote.
+func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
+	in, err := committer.NewInit(ctx, committer.Config{
+		RepoDir: p.Root, WorkDir: filepath.Join(p.Tmp, "work"), RemoteURL: d.RemoteURL,
+		Bot: p.Bot, Token: d.Token, Log: p.Log,
+	}, d.Effects, nil)
+	if err != nil {
+		return prepared{}, fmt.Errorf("ard init: %w", err)
+	}
+	base, err := in.Base(ctx)
+	switch {
+	case errors.Is(err, committer.ErrInitExists):
+		return prepared{}, committer.ErrInitExists
+	case errors.Is(err, committer.ErrBranchGone):
+		return prepared{}, fmt.Errorf("ard init: %s has no main branch; push an initial commit first", d.Repo)
+	case err != nil:
+		return prepared{}, fmt.Errorf("ard init: fetch main: %w", err)
+	}
+	files, err := starter()
+	if err != nil {
+		return prepared{}, fmt.Errorf("ard init: %w", err)
+	}
+	snap := filepath.Join(p.Tmp, "main")
+	if err := gitx.New("").ExportPaths(ctx, p.Root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath, GitignorePath)...); err != nil {
+		return prepared{}, fmt.Errorf("ard init: read main's .ard/: %w", err)
+	}
+	existing := os.DirFS(snap)
+	var lock Lock
+	if data, err := os.ReadFile(filepath.Join(snap, filepath.FromSlash(LockPath))); err == nil {
+		var warns []string
+		lock, warns = ParseLock(data)
+		for _, w := range warns {
+			if p.Warn != nil {
+				p.Warn(w)
+			}
+		}
+	}
+	pl, err := plan(existing, files, lock)
+	if err != nil {
+		return prepared{}, fmt.Errorf("ard init: %w", err)
+	}
+	toWrite := changed(pl.Ops)
+	if nl := withLock(lock, pl.Ops, p.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
+		if len(toWrite) == 0 && p.Note != nil {
+			p.Note(fmt.Sprintf("recording %d unchanged starter files in %s", len(nl.Files)-len(lock.Files), LockPath))
+		}
+		data, err := nl.Marshal()
+		if err != nil {
+			return prepared{}, fmt.Errorf("ard init: %w", err)
+		}
+		toWrite = append(toWrite, committer.InitFile{Path: LockPath, Data: data})
+	}
+	if gi, ok := gitignoreFile(existing); ok {
+		toWrite = append(toWrite, gi)
+		pl.Gitignore = true
+	}
+	merged, err := overlay(existing, toWrite)
+	if err != nil {
+		return prepared{}, fmt.Errorf("ard init: %w", err)
+	}
+	res, err := config.LoadFS(merged, p.Root)
+	if err != nil {
+		return prepared{}, fmt.Errorf("ard init: the resulting configuration is invalid, nothing was written:\n%w", err)
+	}
+	return prepared{in: in, base: base, pl: pl, toWrite: toWrite, res: res}, nil
 }

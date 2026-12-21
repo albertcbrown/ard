@@ -40,6 +40,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return nil
 		},
+		Starter: w.drift.View,
 		State:   w.Store,
 		Control: c,
 		Caps:    w.budgetGate(),

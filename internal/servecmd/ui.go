@@ -41,6 +41,9 @@ func runWithUI(ctx context.Context, run func(context.Context) error, take func(c
 	if rs, ok := jobs.(ui.RelatedSource); ok {
 		model = model.WithRelated(rs)
 	}
+	if st, ok := jobs.(ui.StarterSource); ok {
+		model = model.WithStarterUpdate(st)
+	}
 	if al, ok := jobs.(ui.AgentLogSource); ok {
 		model = model.WithAgentLog(al)
 	}

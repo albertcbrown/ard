@@ -29,16 +29,16 @@ func initBody(pl Result, res *config.Resolved, kind github.AuthKind) string {
 	if pl.Gitignore {
 		fmt.Fprintf(&b, "- add `%s` to `%s`, so a personal key map is never checked in\n", config.LocalConfigPath, GitignorePath)
 	}
-	var edited []string
+	var edited []op
 	for _, o := range ops {
 		if o.Act == actEdited {
-			edited = append(edited, o.File.Path)
+			edited = append(edited, o)
 		}
 	}
 	if len(edited) > 0 {
-		b.WriteString("\n## Edited files left alone\n\nThese differ from both the starter and the last `ard init`, so they are not changed. Run `ard init` locally to see the diffs.\n\n")
-		for _, p := range edited {
-			fmt.Fprintf(&b, "- `%s`\n", p)
+		b.WriteString("\n## Edited files left alone\n\nThese differ from both the starter and the last `ard init`, so they are not changed. Each diff (main against the starter) is collapsed below.\n\n")
+		for _, o := range edited {
+			fmt.Fprintf(&b, "<details><summary><code>%s</code></summary>\n\n%s\n\n</details>\n\n", o.File.Path, fence(o.Diff))
 		}
 	}
 	if len(pl.Dropped) > 0 {
@@ -77,4 +77,19 @@ func initBody(pl Result, res *config.Resolved, kind github.AuthKind) string {
 	b.WriteString("2. " + step2 + "\n")
 	b.WriteString("3. Optionally set the repository variable `ARD_BOT_CHECK_SINCE`.\n")
 	return b.String()
+}
+
+// fence wraps text in a code fence longer than any backtick run inside it.
+func fence(text string) string {
+	n, run := 3, 0
+	for _, r := range text {
+		if r == '`' {
+			run++
+			n = max(n, run+1)
+		} else {
+			run = 0
+		}
+	}
+	f := strings.Repeat("`", n)
+	return f + "diff\n" + strings.TrimSuffix(text, "\n") + "\n" + f
 }

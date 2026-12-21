@@ -206,6 +206,7 @@ func dashHelp() []helpSection {
 		{Title: "Run", Rows: []string{
 			"  {run_now:15}Next tick box only: wake the loop; scanner row: run it",
 			"  {full_log:15}Recent events: open the full controller log (esc returns)",
+			"  {starter_update:15}propose an update of the starter .ard/ files (asks first; needs drift)",
 			"  {budget_down}/{budget_up}  Budget & limits box only: lower / raise today's spend cap by $10",
 		}},
 		{Title: "Other", Rows: []string{
