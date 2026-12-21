@@ -3,7 +3,7 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a `TestWorkEntries` test to the workspace package's existing entries test file. It covers the missing directory, multi-owner listing, skipped non-directories and the error and unreadable-directory branches. Size S, risk low.
+Refreshed the plan against main: add a `TestWorkEntries` test to the workspace package's entries test file covering the missing work directory, multi-owner listing, skipped non-directories, and the error and unreadable-directory branches. Size S, risk low.
 
 ## Open issues
-- Issue 1288 edits the same test file, so the two pull requests may need to land one after the other.
+None. The overlapping issue 1288 has landed, so there is no longer a merge-order concern.
