@@ -1,7 +1,10 @@
 package prgate
 
 import (
+	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +135,58 @@ func TestStatusesOnlyGreenNeverPending(t *testing.T) {
 		if got, names := EvalChecks(required, nil, statuses, grace); got != ChecksGreen || names != nil {
 			t.Fatalf("grace=%v: EvalChecks = %v %v, want green", grace, got, names)
 		}
+	}
+}
+
+func TestResolveApps(t *testing.T) {
+	pin := []github.RequiredCheck{{Context: "ci", IntegrationID: 7}}
+	st := func(ctx, creator string) github.CommitStatus {
+		return github.CommitStatus{Context: ctx, Creator: creator}
+	}
+	errBoom := errors.New("boom")
+	tests := []struct {
+		name      string
+		required  []github.RequiredCheck
+		statuses  []github.CommitStatus
+		failOn    string
+		wantIDs   []int64
+		wantSlugs []string
+		wantErr   bool
+	}{
+		{"no pinned rule", []github.RequiredCheck{{Context: "ci"}}, []github.CommitStatus{st("ci", "ci[bot]")}, "", []int64{0}, nil, false},
+		{"pinned bot", pin, []github.CommitStatus{st("ci", "ci[bot]")}, "", []int64{42}, []string{"ci"}, false},
+		{"user creator", pin, []github.CommitStatus{st("ci", "alice")}, "", []int64{0}, nil, false},
+		{"empty slug", pin, []github.CommitStatus{st("ci", "[bot]")}, "", []int64{0}, nil, false},
+		{"unpinned context", pin, []github.CommitStatus{st("lint", "ci[bot]")}, "", []int64{0}, nil, false},
+		{"lookup error", pin, []github.CommitStatus{st("ci", "ci[bot]")}, "ci", []int64{0}, []string{"ci"}, true},
+		{"mixed", pin, []github.CommitStatus{st("ci", "ci[bot]"), st("ci", "bob"), st("lint", "x[bot]"), st("ci", "other[bot]")}, "", []int64{42, 0, 0, 42}, []string{"ci", "other"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var slugs []string
+			lookup := func(_ context.Context, slug string) (int64, error) {
+				slugs = append(slugs, slug)
+				if slug == tt.failOn {
+					return 0, errBoom
+				}
+				return 42, nil
+			}
+			err := ResolveApps(context.Background(), tt.required, tt.statuses, lookup)
+			if tt.wantErr {
+				if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "resolve app "+tt.failOn) {
+					t.Fatalf("err = %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if !reflect.DeepEqual(slugs, tt.wantSlugs) {
+				t.Errorf("slugs = %v, want %v", slugs, tt.wantSlugs)
+			}
+			for i, s := range tt.statuses {
+				if s.AppID != tt.wantIDs[i] {
+					t.Errorf("status %d AppID = %d, want %d", i, s.AppID, tt.wantIDs[i])
+				}
+			}
+		})
 	}
 }
