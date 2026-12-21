@@ -166,9 +166,11 @@ func names(rs []config.Role) map[string]bool {
 }
 
 // fanIn is the fan-in gate step of a tick. One mirror read per tick finds issues
-// whose lead is done and that no worker has been requested for; each hit is
-// re-read and decided. Errors for one issue are joined, never stop the rest.
-func (t *tick) fanIn(ctx context.Context) []error {
+// whose lead is done and that no worker has been requested for. Each hit is
+// re-read and decided in an off-tick goroutine (the gate reads GitHub and main
+// and writes labels), never doubled for one issue. The tick itself reads only
+// the mirror and the local store.
+func (t *tick) fanIn(ctx context.Context, env controller.Env) []error {
 	l := t.l
 	running, err := l.d.Store.RunningJobs(ctx)
 	if err != nil {
@@ -196,16 +198,20 @@ func (t *tick) fanIn(ctx context.Context) []error {
 		Without: append(states, labels.ExecutorFailed, labels.NeedsHuman, labels.Hold),
 	})
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Number < hits[j].Number })
-	var errs []error
 	for _, hit := range hits {
-		if err := t.gateIssue(ctx, hit.Number, busy[hit.Number]); err != nil {
-			errs = append(errs, err)
-		}
+		n, isBusy := hit.Number, busy[hit.Number]
+		l.goOnce(env, t.log, fmt.Sprintf("gate:%d", n), fmt.Sprintf("triage:gate:%d", n), func(gctx context.Context) {
+			g := *t // own copy: gateReady sets started
+			g.started, g.blockers = false, nil
+			if err := g.gateIssue(gctx, n, isBusy); err != nil {
+				g.log.Warn("triage.gate_failed", "issue", n, "error", err)
+			}
+			if g.started && l.d.Wake != nil {
+				l.d.Wake(controller.WakeStart, "workers")
+			}
+		})
 	}
-	if t.started && l.d.Wake != nil {
-		l.d.Wake(controller.WakeStart, "workers")
-	}
-	return errs
+	return nil
 }
 
 // gateIssue re-reads issue n live (the mirror may be stale) and acts on the

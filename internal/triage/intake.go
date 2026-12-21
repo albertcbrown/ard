@@ -11,9 +11,11 @@ import (
 
 	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/intake"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"github.com/albertcbrown/ard/internal/state"
 )
 
@@ -192,8 +194,11 @@ func hasLabel(have []string, want string) bool {
 
 // sweep admits human-filed issues in all mode or with a custom intake label by
 // adding ard:pending. Default label mode needs no sweep: the intake label is
-// ard:pending itself and the lead's query finds it.
-func (t *tick) sweep(ctx context.Context) []error {
+// ard:pending itself and the lead's query finds it. The tick only selects
+// candidates from the mirror; each judgement (timeline and permission reads,
+// then the label or refusal) runs in an off-tick goroutine that re-reads the
+// issue live first and is never started twice for one issue.
+func (t *tick) sweep(env controller.Env) []error {
 	cfg := t.cfg
 	label := intake.Label(cfg.Intake)
 	custom := !strings.EqualFold(label, labels.Pending)
@@ -201,27 +206,18 @@ func (t *tick) sweep(ctx context.Context) []error {
 	if !all && !custom {
 		return nil
 	}
-	rd := t.l.d.Reader
-	var errs []error
+	mir := t.l.d.Mirror
 	found := map[int]github.Issue{}
 	if all && !t.enabledAt.IsZero() {
-		is, err := rd.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen, Since: t.enabledAt})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("triage: list new issues: %w", err))
-		}
-		for _, i := range is {
-			if i.CreatedAt.After(t.enabledAt) {
-				found[i.Number] = i
+		for _, it := range mir.Candidates(mirror.Filter{}) {
+			if it.CreatedAt.After(t.enabledAt) {
+				found[it.Number] = it.Issue()
 			}
 		}
 	}
 	if custom {
-		is, err := rd.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen, Labels: []string{label}})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("triage: list issues labelled %s: %w", label, err))
-		}
-		for _, i := range is {
-			found[i.Number] = i
+		for _, it := range mir.Candidates(mirror.Filter{Has: []string{label}}) {
+			found[it.Number] = it.Issue()
 		}
 	}
 	nums := make([]int, 0, len(found))
@@ -230,34 +226,64 @@ func (t *tick) sweep(ctx context.Context) []error {
 	}
 	sort.Ints(nums)
 	for _, n := range nums {
-		is := found[n]
-		if is.IsPR || strings.EqualFold(is.Author, t.self) || hasAny(is.Labels, excludedFromSweep()) {
+		if !t.sweepWants(found[n]) {
 			continue
 		}
-		d, err := t.judge(is).decide(ctx, cfg.Intake)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		t.log.Info("triage.intake", "issue", n, "outcome", string(d.Outcome), "reason", string(d.Reason), "actor", d.Actor)
-		switch d.Outcome {
-		case intake.OutcomeAdmit:
-			if t.dry {
-				t.log.Info("triage.would_label", "issue", n, "label", labels.Pending)
-				continue
+		n := n
+		t.l.goOnce(env, t.log, fmt.Sprintf("intake:%d", n), fmt.Sprintf("triage:intake:%d", n), func(ctx context.Context) {
+			s := *t // own copy: no state is shared with the tick
+			s.blockers = nil
+			if err := s.intakeIssue(ctx, n); err != nil {
+				s.log.Warn("triage.intake_failed", "issue", n, "error", err)
 			}
-			if err := t.l.d.Effects.AddLabels(ctx, n, labels.Pending); err != nil {
-				errs = append(errs, fmt.Errorf("triage issue %d: add %s: %w", n, labels.Pending, err))
-				continue
-			}
-			t.event(ctx, n, "label_pending", string(d.Outcome), string(d.Reason), d.Actor)
-		case intake.OutcomeRefuse:
-			if err := t.refuse(ctx, is, d); err != nil {
-				errs = append(errs, err)
-			}
-		}
+		})
 	}
-	return errs
+	return nil
+}
+
+// sweepWants reports whether the sweep may judge is: not a PR, not the App's
+// own, and without a label that keeps it out.
+func (t *tick) sweepWants(is github.Issue) bool {
+	return !is.IsPR && !strings.EqualFold(is.Author, t.self) && !hasAny(is.Labels, excludedFromSweep())
+}
+
+// intakeIssue re-reads issue n live and, when it still qualifies for the
+// sweep, judges it and acts: ard:pending, or the refusal.
+func (t *tick) intakeIssue(ctx context.Context, n int) error {
+	cfg := t.cfg
+	label := intake.Label(cfg.Intake)
+	custom := !strings.EqualFold(label, labels.Pending)
+	all := cfg.Intake.Mode == config.IntakeAll
+	is, err := t.l.d.Reader.GetIssue(ctx, n)
+	if err != nil {
+		if errors.Is(err, github.ErrNotFound) {
+			return nil
+		}
+		return fmt.Errorf("triage issue %d: re-read: %w", n, err)
+	}
+	matches := (all && !t.enabledAt.IsZero() && is.CreatedAt.After(t.enabledAt)) || (custom && hasLabel(is.Labels, label))
+	if is.State != github.StateOpen || !matches || !t.sweepWants(is) {
+		return nil
+	}
+	d, err := t.judge(is).decide(ctx, cfg.Intake)
+	if err != nil {
+		return err
+	}
+	t.log.Info("triage.intake", "issue", n, "outcome", string(d.Outcome), "reason", string(d.Reason), "actor", d.Actor)
+	switch d.Outcome {
+	case intake.OutcomeAdmit:
+		if t.dry {
+			t.log.Info("triage.would_label", "issue", n, "label", labels.Pending)
+			return nil
+		}
+		if err := t.l.d.Effects.AddLabels(ctx, n, labels.Pending); err != nil {
+			return fmt.Errorf("triage issue %d: add %s: %w", n, labels.Pending, err)
+		}
+		t.event(ctx, n, "label_pending", string(d.Outcome), string(d.Reason), d.Actor)
+	case intake.OutcomeRefuse:
+		return t.refuse(ctx, is, d)
+	}
+	return nil
 }
 
 func (t *tick) postOnce(ctx context.Context, n int, marker, text string) error {

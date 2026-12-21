@@ -106,21 +106,27 @@ func decideInputs(inputs []closeout.Input, worker config.Role, haveWorker bool, 
 	return inputsResult{Verdict: fReady, Reason: rReady}
 }
 
-// mainView is the per-tick view of main: the SHA is resolved once per tick, and
-// entries are cached for that SHA only.
+// mainLookup is the gate's view of main: the SHA is cached on the Loop for
+// mainSHATTL (errors are not cached), and entries are cached for that SHA only.
 func (t *tick) mainLookup(ctx context.Context) (func(string) (TreeEntry, bool, error), error) {
 	l := t.l
 	if l.d.MainSHA == nil || l.d.MainEntry == nil {
 		return nil, errors.New("main is not readable")
 	}
-	if !t.mainDone {
-		t.mainDone = true
-		t.mainSHA, t.mainErr = l.d.MainSHA(ctx)
+	l.mu.Lock()
+	sha := l.mainSHACache
+	fresh := sha != "" && l.d.Now().Sub(l.mainSHAAt) < mainSHATTL
+	l.mu.Unlock()
+	if !fresh {
+		var err error
+		sha, err = l.d.MainSHA(ctx)
+		if err != nil {
+			return nil, err
+		}
+		l.mu.Lock()
+		l.mainSHACache, l.mainSHAAt = sha, l.d.Now()
+		l.mu.Unlock()
 	}
-	if t.mainErr != nil {
-		return nil, t.mainErr
-	}
-	sha := t.mainSHA
 	return func(p string) (TreeEntry, bool, error) {
 		l.mu.Lock()
 		if l.mainCacheSHA != sha {
@@ -167,6 +173,12 @@ func (t *tick) gateInputs(ctx context.Context, n int, jobID, worker string, roun
 	}
 	wr, have := workerRole(t.cfg, worker)
 	res := decideInputs(inputs, wr, have, lookup)
+	if res.Verdict == fWait {
+		// The gate waits for main to change: the next tick must see a fresh SHA.
+		l.mu.Lock()
+		l.mainSHACache = ""
+		l.mu.Unlock()
+	}
 	switch res.Verdict {
 	case fReady:
 		t.inputsLanded(ctx, n, worker)

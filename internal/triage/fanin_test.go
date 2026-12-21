@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -192,16 +191,17 @@ func TestGateStartsWorker(t *testing.T) {
 	}
 }
 
-func TestGateWakesWorkersOncePerTick(t *testing.T) {
+func TestGateWakesWorkersAfterLabel(t *testing.T) {
 	h := gateHarness(t, false)
 	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
 	h.ready("ard:triage:engineer", "ard:triage:engineer:done")
 	h.mustTick()
-	if len(h.wakes) != 1 || h.wakes[0] != "start:workers" {
+	// Each gate goroutine wakes once, after it adds its worker label.
+	if len(h.wakes) != 2 || h.wakes[0] != "start:workers" {
 		t.Fatalf("wakes = %v", h.wakes)
 	}
 	h.mustTick()
-	if len(h.wakes) != 1 {
+	if len(h.wakes) != 2 {
 		t.Errorf("idle tick woke: %v", h.wakes)
 	}
 }
@@ -236,8 +236,8 @@ func TestGateNoPlan(t *testing.T) {
 		h := gateHarness(t, true)
 		h.ready()
 		h.planErr = errors.New("boom")
-		if err := h.tick(); err == nil {
-			t.Error("want a tick error")
+		if err := h.tick(); err != nil || !h.warned("triage.gate_failed") {
+			t.Errorf("want a logged gate failure, tick err %v", err)
 		}
 		if h.writes() != 0 {
 			t.Errorf("wrote %v", h.gh.Writes())
@@ -376,12 +376,12 @@ func TestGateApproval(t *testing.T) {
 			t.Errorf("wrote %v", h.gh.Writes())
 		}
 	})
-	t.Run("permission lookup error is a tick error and a wait", func(t *testing.T) {
+	t.Run("permission lookup error is logged and a wait", func(t *testing.T) {
 		h := gateHarness(t, true)
 		n := seeded(h, "maint", "triage", after)
 		h.gh.FailNext("GetPermission", errors.New("boom"))
-		if err := h.tick(); err == nil {
-			t.Error("want a tick error")
+		if err := h.tick(); err != nil || !h.warned("triage.gate_failed") {
+			t.Errorf("want a logged gate failure, tick err %v", err)
 		}
 		if h.has(n, "ard:worker:engineer") || h.writes() != 0 {
 			t.Errorf("wrote %v", h.gh.Writes())
@@ -617,13 +617,12 @@ func TestGateStalePending(t *testing.T) {
 			t.Errorf("wrote: %v labels %v", h.gh.Writes()[w:], h.issue(n).Labels)
 		}
 	})
-	t.Run("a RemoveLabel failure is returned and no worker is added", func(t *testing.T) {
+	t.Run("a RemoveLabel failure is logged and no worker is added", func(t *testing.T) {
 		h := gateHarness(t, false)
 		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", labels.Pending)
 		h.gh.FailNext("RemoveLabel", errors.New("boom"))
-		err := h.loop.Tick(context.Background(), controller.Env{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop})
-		if err == nil || !strings.Contains(err.Error(), "remove") {
-			t.Fatalf("err = %v", err)
+		if err := h.tick(); err != nil || !h.warned("remove") {
+			t.Fatalf("err = %v, logs %q", err, h.logs.String())
 		}
 		if h.has(n, "ard:worker:engineer") || !h.has(n, labels.Pending) {
 			t.Errorf("labels %v", h.issue(n).Labels)
@@ -652,9 +651,11 @@ func TestGateApprovedSkipLogsReason(t *testing.T) {
 		h := gateHarness(t, false, opts...)
 		h.ready(extra...)
 		log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-		if err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: controller.NewInflight(context.Background(), quiet), Stopping: h.stop}); err != nil {
+		in := controller.NewInflight(context.Background(), quiet)
+		if err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: in, Stopping: h.stop}); err != nil {
 			t.Fatal(err)
 		}
+		<-in.Wait()
 		return buf.String()
 	}
 	if out := run("ard:triage:architect", labels.Approved); !strings.Contains(out, "triage.gate_wait") {

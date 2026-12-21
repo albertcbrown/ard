@@ -81,6 +81,7 @@ func TestAllModeAdmitsNewIssues(t *testing.T) {
 	h.mustTick()
 	n := h.gh.SeedIssue(github.Issue{Title: "new", Body: "b", Author: "alice", CreatedAt: t0.Add(time.Hour)})
 	h.mustTick()
+	h.mustTick() // the sweep admits off-tick; the next tick claims
 	if !h.has(n, lead) {
 		t.Fatal("the new issue got no ard:pending")
 	}
@@ -186,6 +187,7 @@ func TestCustomIntakeLabel(t *testing.T) {
 	tmpl := h.human("template", "b", lead) // ard:pending from an issue template, no intake label
 	status := h.gh.SeedIssue(github.Issue{Title: "status", Author: self, CreatedAt: t0})
 	h.mustTick()
+	h.mustTick() // the sweep admits off-tick; the next tick claims
 	if !h.has(n, lead) {
 		t.Fatal("the authorised intake label did not add ard:pending")
 	}
@@ -297,6 +299,7 @@ func TestRegateInAllModeNeedsAHumanLabel(t *testing.T) {
 	h.mustTick()
 	n := h.gh.SeedIssue(github.Issue{Title: "new", Body: "v1", Author: "alice", CreatedAt: t0.Add(time.Hour)})
 	h.mustTick()
+	h.mustTick() // the sweep admits off-tick; the next tick claims
 	if len(h.ex.prepared) != 1 {
 		t.Fatal("lead not claimed")
 	}
@@ -406,6 +409,7 @@ func TestRearmedLeadReclaimed(t *testing.T) {
 		n := h.human("t", "original", intakeLabel)
 		h.labelledBy(n, intakeLabel, "maint", "maintain", t0.Add(time.Hour))
 		h.mustTick()
+		h.mustTick() // the sweep admits off-tick; the next tick claims
 		if len(h.ex.prepared) != 1 {
 			t.Fatalf("prepared = %+v", h.ex.prepared)
 		}
@@ -424,6 +428,7 @@ func TestRearmedLeadReclaimed(t *testing.T) {
 		n := h.human("t", "original", intakeLabel)
 		h.labelledBy(n, intakeLabel, "maint", "maintain", t0.Add(time.Hour))
 		h.mustTick()
+		h.mustTick() // the sweep admits off-tick; the next tick claims
 		if err := h.store.Complete(context.Background(), h.jobs()[0].ID, nil); err != nil {
 			t.Fatal(err)
 		}

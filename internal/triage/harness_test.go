@@ -190,6 +190,45 @@ type harness struct {
 	entryCalls int
 	// mainErr fails both reads of main.
 	mainErr error
+	// now is the loop's clock; tests advance it. Zero value starts at t0.
+	clk   sync.Mutex
+	cmu   sync.Mutex // guards wakes, shaCalls, entryCalls (written by gate goroutines)
+	nowAt time.Time
+	// logs collects the warnings of ticks run through tickAsync.
+	logs syncBuf
+}
+
+// syncBuf is a goroutine-safe log sink.
+type syncBuf struct {
+	mu sync.Mutex
+	sb strings.Builder
+}
+
+func (b *syncBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.sb.Write(p)
+}
+
+func (b *syncBuf) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.sb.String()
+}
+
+// warned reports whether a Warn-level line containing sub was logged.
+func (h *harness) warned(sub string) bool { return strings.Contains(h.logs.String(), sub) }
+
+func (h *harness) clock() time.Time {
+	h.clk.Lock()
+	defer h.clk.Unlock()
+	return h.nowAt
+}
+
+func (h *harness) advance(d time.Duration) {
+	h.clk.Lock()
+	h.nowAt = h.nowAt.Add(d)
+	h.clk.Unlock()
 }
 
 type option func(*harness)
@@ -203,7 +242,7 @@ func withLabel(l string) option {
 
 func newHarness(t *testing.T, opts ...option) *harness {
 	t.Helper()
-	h := &harness{t: t, ex: &fakeEx{}, fin: &fakeFin{}, stop: make(chan struct{}),
+	h := &harness{t: t, nowAt: time.Now(), ex: &fakeEx{}, fin: &fakeFin{}, stop: make(chan struct{}),
 		gh: fake.New(fake.WithIdentity(github.Identity{Login: self, ID: 7, Kind: github.AuthApp}), fake.WithClock(func() time.Time { return time.Now() }))}
 	role := func(name string) config.Role {
 		return config.Role{Kind: config.KindTriage, Name: name, Dir: ".ard/triage/" + name, Agent: "claude", Timeout: 30 * time.Minute}
@@ -252,12 +291,16 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin,
 		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Wake: func(reason string, names ...string) {
+			h.cmu.Lock()
+			defer h.cmu.Unlock()
 			h.wakes = append(h.wakes, reason+":"+strings.Join(names, ","))
 		},
-		Repo: "o/r", RepoDir: t.TempDir(), Poll: 5 * time.Millisecond, Log: quiet,
+		Repo: "o/r", RepoDir: t.TempDir(), Poll: 5 * time.Millisecond, Log: quiet, Now: h.clock,
 		PlanExists: func(_ context.Context, n int) (bool, error) { return !h.noPlan[n], h.planErr },
 		MainSHA: func(context.Context) (string, error) {
+			h.cmu.Lock()
 			h.shaCalls++
+			h.cmu.Unlock()
 			if h.mainErr != nil {
 				return "", h.mainErr
 			}
@@ -267,7 +310,9 @@ func newHarness(t *testing.T, opts ...option) *harness {
 			return h.mainSHAval, nil
 		},
 		MainEntry: func(_ context.Context, _, p string) (TreeEntry, bool, error) {
+			h.cmu.Lock()
 			h.entryCalls++
+			h.cmu.Unlock()
 			if h.mainErr != nil {
 				return TreeEntry{}, false, h.mainErr
 			}
@@ -280,8 +325,9 @@ func newHarness(t *testing.T, opts ...option) *harness {
 
 // tickAsync runs one Tick and returns the Inflight holding its watchers.
 func (h *harness) tickAsync() (*controller.Inflight, error) {
-	in := controller.NewInflight(context.Background(), quiet)
-	err := h.loop.Tick(context.Background(), controller.Env{Log: quiet, Cfg: h.cfg, Inflight: in, Stopping: h.stop})
+	log := slog.New(slog.NewTextHandler(&h.logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	in := controller.NewInflight(context.Background(), log)
+	err := h.loop.Tick(context.Background(), controller.Env{Log: log, Cfg: h.cfg, Inflight: in, Stopping: h.stop})
 	return in, err
 }
 
