@@ -114,7 +114,7 @@ func loopNames(loops []controller.Loop) []string {
 // order they register. "budget" selects the status-issue notice loop; the
 // claim gate itself is built into the pool whatever --loops says. "costs" and
 // "disk" claim no work, so they run whenever --loops is given (alwaysOn).
-var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "costs", "budget", "disk", notify.Name, digest.Name, controller.ApprovalsName, mirrorName}
+var knownLoops = []string{"scanners", stale.Name, "triage", "workers", "reviewers", "reviewfix", "merger", prwatch.Name, janitor.Name, "reaper", "costs", "budget", "disk", notify.Name, digest.Name, summaryName, controller.ApprovalsName, mirrorName}
 
 // alwaysOn are the loops --loops never turns off: neither claims work.
 var alwaysOn = map[string]bool{"costs": true, "disk": true}
@@ -866,7 +866,7 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	loops = append(loops, costs.New(costs.Deps{Store: w.Store, Reader: w.Reader, Effects: w.Effects,
 		Repo: w.Repo, Locks: &w.bodyLocks, Log: w.Log}))
 	loops = append(loops, budgetLoop(w), diskLoop(w), limitsNotifyLoop(w))
-	loops = append(loops, digestLoop(w))
+	loops = append(loops, digestLoop(w), newSummaryLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{
 		Waiting: waitingFromMirror(w.mirror),
 		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
