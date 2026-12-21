@@ -365,3 +365,16 @@ func (s *Store) EarliestUsage(ctx context.Context) (time.Time, bool, error) {
 	}
 	return time.Unix(m.Int64, 0).UTC(), true, nil
 }
+
+// IssueCost sums the priced steps of every non-scanner job of an issue.
+// unpriced counts steps that reported no cost (they add nothing to usd).
+func (s *Store) IssueCost(ctx context.Context, issue int) (usd float64, unpriced int, err error) {
+	var sum sql.NullFloat64
+	var n int
+	err = s.db.QueryRowContext(ctx, `SELECT SUM(u.cost_usd), COUNT(*) - COUNT(u.cost_usd)
+		FROM step_usage u JOIN jobs j ON j.id = u.job_id WHERE j.issue = ? AND j.stage != 'scanner'`, issue).Scan(&sum, &n)
+	if err != nil {
+		return 0, 0, fmt.Errorf("issue cost %d: %w", issue, err)
+	}
+	return sum.Float64, n, nil
+}
