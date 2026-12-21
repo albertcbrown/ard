@@ -37,7 +37,11 @@ func TestSyntheticOpen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { db.Close() })
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("close db: %v", err)
+				}
+			})
 			if err := db.Replace(ctx, tc.rows, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +87,11 @@ func TestSyntheticOpenStoreError(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { db.Close() })
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("close db: %v", err)
+				}
+			})
 			es.Store = db
 			got, err := SyntheticOpen(ctx, es)
 			if got != 0 || !errors.Is(err, boom) {
