@@ -32,8 +32,8 @@ const (
 	leadRole        = "lead"
 )
 
-// Mirror is the mirror's candidate and blocker reads. Claims still re-read
-// GitHub live.
+// Mirror is the mirror's candidate and blocker reads. The tick decides from
+// it alone; a claimed job re-reads GitHub live.
 type Mirror interface {
 	Candidates(mirror.Filter) []mirror.Item
 	Get(n int) (mirror.Item, bool)
@@ -244,7 +244,8 @@ func (l *Loop) Tick(ctx context.Context, env controller.Env) (tickErr error) {
 	l.out.SetCandidates(len(cands))
 
 	if dry {
-		// Dry-run never claims: no job row, no slot, no label.
+		// Dry-run never claims: no job row, no slot, no label. It lists the
+		// mirror's candidates; the gate runs in the job, so it is not run here.
 		sort.SliceStable(cands, func(i, j int) bool {
 			a, b := cands[i], cands[j]
 			if a.priority != b.priority {

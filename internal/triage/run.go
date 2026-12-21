@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
@@ -12,11 +13,15 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/executor"
+	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/pool"
 	"github.com/albertcbrown/ard/internal/reaper"
 	"github.com/albertcbrown/ard/internal/state"
 )
+
+// claimTimeout bounds the claim's live re-read and admission gate.
+const claimTimeout = time.Minute
 
 // run claims one granted candidate and watches the job to the end, following
 // the contract in package reaper. It runs in an Inflight goroutine and holds
@@ -28,6 +33,15 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	log := l.d.Log.With("issue", n, "role", role.Name)
 	if env.Log != nil {
 		log = env.Log.With("issue", n, "role", role.Name)
+	}
+
+	// 0. Re-read the issue live and admit it. The tick decided from the mirror,
+	// which may be stale: when the live issue disagrees, the claim is dropped
+	// and nothing is written. The gate (timeline, permissions) runs here,
+	// before any agent work.
+	c, ok := l.reread(ctx, cfg, c, log)
+	if !ok {
+		return
 	}
 
 	// 1. Read what the agent will see. Nothing is claimed yet.
@@ -178,4 +192,42 @@ func labeledBy(c candidate) string {
 		return c.rec.LabeledBy
 	}
 	return ""
+}
+
+// reread is step 0 of run: it returns the candidate with the live issue and
+// its admission record, or false when the claim is dropped or failed.
+func (l *Loop) reread(ctx context.Context, cfg *config.Resolved, c candidate, log *slog.Logger) (candidate, bool) {
+	rctx, cancel := context.WithTimeout(ctx, claimTimeout)
+	defer cancel()
+	n := c.issue.Number
+	is, err := l.d.Reader.GetIssue(rctx, n)
+	if err != nil {
+		if errors.Is(err, github.ErrNotFound) {
+			log.Info("triage.claim_dropped", "reason", "not_found")
+		} else {
+			log.Error("triage.claim_failed", "step", "reread", "error", err)
+		}
+		return c, false
+	}
+	enabledAt, err := l.enabledAt(rctx, cfg)
+	if err != nil {
+		log.Error("triage.claim_failed", "step", "enabled_at", "error", err)
+		return c, false
+	}
+	l.mu.Lock()
+	self := l.self
+	l.mu.Unlock()
+	// A tick of its own: the gate's refuse and regate must not share per-tick
+	// state with the Tick that started this job.
+	t := &tick{l: l, cfg: cfg, log: log, self: self, enabledAt: enabledAt}
+	c, res, reason, err := l.admit(rctx, t, c, is)
+	if err != nil {
+		log.Error("triage.claim_failed", "step", "admit", "error", err)
+		return c, false
+	}
+	if res == admitDropped {
+		log.Info("triage.claim_dropped", "reason", reason)
+		return c, false
+	}
+	return c, true
 }

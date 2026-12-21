@@ -2,6 +2,7 @@ package triage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -13,18 +14,19 @@ import (
 // maxDepWalk bounds the cycle search: nodes visited from one issue.
 const maxDepWalk = 50
 
-// blockersOf reads n's blockers, once per issue per tick.
+// errBlockersUnknown means the mirror has not read an issue's blocked-by
+// edges yet. The tick never asks GitHub: the issue waits for the mirror poller.
+var errBlockersUnknown = errors.New("blockers unknown")
+
+// blockersOf returns n's blockers from the mirror, once per issue per tick. It
+// makes no Reader call: edges the mirror has not read give errBlockersUnknown.
 func (t *tick) blockersOf(ctx context.Context, n int) ([]github.IssueRef, error) {
 	if refs, ok := t.blockers[n]; ok {
 		return refs, nil
 	}
 	refs, ok := t.mirrorBlockers(n)
 	if !ok {
-		// The mirror has not read this issue's edges yet: ask GitHub.
-		var err error
-		if refs, err = t.l.d.Reader.BlockedBy(ctx, n); err != nil {
-			return nil, fmt.Errorf("blocked by %d: %w", n, err)
-		}
+		return nil, fmt.Errorf("blocked by %d: %w", n, errBlockersUnknown)
 	}
 	if t.blockers == nil {
 		t.blockers = map[int][]github.IssueRef{}
@@ -35,8 +37,7 @@ func (t *tick) blockersOf(ctx context.Context, n int) ([]github.IssueRef, error)
 
 // mirrorBlockers returns n's blockers from the mirror, with an in-repo
 // blocker's state taken from its own mirror item (an unknown state counts as
-// open). ok is false when the mirror has not read n's edges, so no call is
-// made on the ready path.
+// open). ok is false when the mirror has not read n's edges.
 func (t *tick) mirrorBlockers(n int) ([]github.IssueRef, bool) {
 	m := t.l.d.Mirror
 	if m == nil || !m.Loaded() {
@@ -94,7 +95,7 @@ func (t *tick) findCycle(ctx context.Context, n int) ([]int, error) {
 			return nil, err
 		}
 		for _, r := range refs {
-			if r.Repo != "" {
+			if r.Repo != "" || r.State == github.StateClosed {
 				continue
 			}
 			if r.Number == n {
@@ -122,6 +123,10 @@ func (t *tick) blockerGate(ctx context.Context, is github.Issue) (wait bool, err
 	n := is.Number
 	waiting := hasLabel(is.Labels, labels.Waiting)
 	refs, err := t.blockersOf(ctx, n)
+	if errors.Is(err, errBlockersUnknown) {
+		t.log.Info("triage.blockers_unknown", "issue", n)
+		return true, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("triage gate issue %d: %w", n, err)
 	}
@@ -137,7 +142,10 @@ func (t *tick) blockerGate(ctx context.Context, is github.Issue) (wait bool, err
 			return true, t.dependencyHuman(ctx, n, waiting, marker, text, "blocker-"+string(r.StateReason))
 		}
 	}
-	if cyc, err := t.findCycle(ctx, n); err != nil {
+	if cyc, err := t.findCycle(ctx, n); errors.Is(err, errBlockersUnknown) {
+		t.log.Info("triage.blockers_unknown", "issue", n)
+		return true, nil
+	} else if err != nil {
 		return false, fmt.Errorf("triage gate issue %d: %w", n, err)
 	} else if cyc != nil {
 		parts := make([]string, len(cyc))

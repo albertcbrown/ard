@@ -159,9 +159,7 @@ func TestLabelModeIntake(t *testing.T) {
 		n := h.human("t", "b", lead)
 		h.labelledBy(n, lead, "maint", "write", t0.Add(time.Hour))
 		h.gh.FailNext("GetPermission", errors.New("boom"))
-		if err := h.tick(); err == nil {
-			t.Error("the tick should report the error")
-		}
+		h.mustTick() // the gate runs in the job: it logs triage.claim_failed, the tick is clean
 		if len(h.gh.Writes()) != 0 || len(h.ex.prepared) != 0 {
 			t.Errorf("acted: %v", h.gh.Writes())
 		}
