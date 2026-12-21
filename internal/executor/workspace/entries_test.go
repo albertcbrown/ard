@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/albertcbrown/ard/internal/executor"
@@ -65,6 +66,75 @@ func TestEntryJobID(t *testing.T) {
 		if _, ok := EntryJobID(n); ok {
 			t.Errorf("EntryJobID(%q) should fail", n)
 		}
+	}
+}
+
+func TestIsULID(t *testing.T) {
+	const id = "01M83ZSXRK7C28932RRA96PGNE"
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"upper", id, true},
+		{"lower", strings.ToLower(id), true},
+		{"empty", "", false},
+		{"25 chars", id[:25], false},
+		{"27 chars", id + "0", false},
+		{"contains U", id[:25] + "U", false},
+		{"contains dash", id[:25] + "-", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsULID(tt.in); got != tt.want {
+				t.Errorf("IsULID(%q) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestJobSuffix(t *testing.T) {
+	tests := []struct {
+		in   string
+		want bool
+	}{
+		{".home", true}, {"t1", true}, {"f12", true}, {"t1.home", true}, {"f2.home", true},
+		{"", false}, {"t", false}, {"t.home", false}, {"x1", false}, {"t1x", false},
+		{"1", false}, {".homex", false}, {"t1.home.home", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			if got := JobSuffix(tt.in); got != tt.want {
+				t.Errorf("JobSuffix(%q) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOwnEntry(t *testing.T) {
+	const id = "01M83ZSXRK7C28932RRA96PGNE"
+	tests := []struct {
+		name, entry, id string
+		want            bool
+	}{
+		{"same", id, id, true},
+		{"home", id + ".home", id, true},
+		{"test step", id + "t1", id, true},
+		{"fix step home", id + "f2.home", id, true},
+		{"bad suffix letter", id + "X", id, false},
+		{"bad suffix", id + "x1", id, false},
+		{"other prefix", "other", id, false},
+		{"shorter than id", id[:5], id, false},
+		{"empty id", id, "", false},
+		{"short id", "abc", "abc", true},
+		{"short id step", "abct3", "abc", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := OwnEntry(tt.entry, tt.id); got != tt.want {
+				t.Errorf("OwnEntry(%q, %q) = %v, want %v", tt.entry, tt.id, got, tt.want)
+			}
+		})
 	}
 }
 
