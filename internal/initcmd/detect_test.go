@@ -7,7 +7,6 @@ import (
 	"testing/fstest"
 
 	"github.com/albertcbrown/ard/internal/cli"
-	"github.com/albertcbrown/ard/internal/committer"
 	"github.com/albertcbrown/ard/internal/config"
 	"gopkg.in/yaml.v3"
 )
@@ -99,11 +98,10 @@ func TestPrepareRendersLoadableConfig(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err := config.LoadFS(merged, "/x")
+			_, err = config.LoadFS(merged, "/x")
 			if err != nil {
 				t.Fatal(err)
 			}
-			_ = res
 			hasLint := false
 			for _, f := range p.Files {
 				hasLint = hasLint || strings.HasPrefix(f.Path, ".ard/scanners/lint/")
@@ -177,5 +175,22 @@ func TestPrintDetected(t *testing.T) {
 			t.Fatalf("missing %q in %q", w, out.String())
 		}
 	}
-	_ = committer.InitFile{}
+}
+
+func TestWithoutSkipped(t *testing.T) {
+	got := withoutSkipped(
+		[]string{".ard/scanners/lint/role.md", ".ard/scanners/docs/x", ".ard/scanners/other/y"},
+		[]string{"scanners/lint", "scanners/docs"})
+	if len(got) != 1 || got[0] != ".ard/scanners/other/y" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestMakefileTargetRegexp(t *testing.T) {
+	if makeTest.MatchString("test:= 1\n") || makeTest.MatchString("test\n:\n") {
+		t.Fatal("matched a non-target")
+	}
+	if !makeTest.MatchString("x:\ntest :\n\tgo test\n") || !makeTest.MatchString("test:") {
+		t.Fatal("missed a target")
+	}
 }

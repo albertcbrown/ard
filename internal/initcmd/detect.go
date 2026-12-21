@@ -43,8 +43,8 @@ type Detected struct {
 }
 
 var (
-	makeTest = regexp.MustCompile(`(?m)^test\s*:`)
-	makeLint = regexp.MustCompile(`(?m)^lint\s*:`)
+	makeTest = regexp.MustCompile(`(?m)^test[ \t]*:($|[^=])`)
+	makeLint = regexp.MustCompile(`(?m)^lint[ \t]*:($|[^=])`)
 )
 
 // detect reads marker files at the root of tree; the first match wins. It

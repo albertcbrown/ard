@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -767,4 +768,48 @@ func firstNonContext(files []committer.InitFile) int {
 		}
 	}
 	return 0
+}
+
+func TestInitPRNonGoTree(t *testing.T) {
+	for _, tc := range []struct {
+		name, marker, tests string
+		undetected          bool
+	}{
+		{"python", "pytest.ini", "python -m pytest", false},
+		{"none", "README.md", "make test", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bare, clone := gittest.NewRemote(t)
+			h := &harness{bare: bare, clone: clone, fake: fake.New()}
+			h.commitMain(t, map[string]string{tc.marker: "x\n"})
+			out, err := h.run(t, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree := strings.Join(h.tree(t, "ard-init"), "\n")
+			if strings.Contains(tree, ".ard/scanners/lint/") || strings.Contains(tree, ".ard/scanners/docs/") || strings.Contains(tree, ".ard/scanners/missing-tests/") {
+				t.Errorf("Go-only roles written:\n%s", tree)
+			}
+			cfg := gittest.Run(t, bare, "show", "ard-init:.ard/config.yaml")
+			if !strings.Contains(cfg, "tests: "+tc.tests+",") && !strings.Contains(cfg, `tests: "`+tc.tests+`"`) {
+				t.Errorf("config lacks tests %q", tc.tests)
+			}
+			if got := strings.Contains(cfg, "could not detect a test command; set one"); got != tc.undetected {
+				t.Errorf("undetected comment = %v", got)
+			}
+			if got := strings.Contains(out, "warning: could not detect"); got != tc.undetected {
+				t.Errorf("warning = %v:\n%s", got, out)
+			}
+			if !strings.Contains(out, "skipped scanners/lint") {
+				t.Errorf("stdout lacks skipped line:\n%s", out)
+			}
+			var body string
+			for _, w := range h.fake.Writes() {
+				body += fmt.Sprint(w.Args...)
+			}
+			if !strings.Contains(body, "Skipped") || !strings.Contains(body, tc.tests) {
+				t.Errorf("PR body lacks Detected/Skipped: %s", body)
+			}
+		})
+	}
 }
