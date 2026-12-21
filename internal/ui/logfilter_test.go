@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -319,4 +320,34 @@ func TestFilterGoldens(t *testing.T) {
 		})
 	}
 	_ = fmt.Sprint
+}
+
+func TestKeepStyledMatching(t *testing.T) {
+	styled := "\x1b[31merror\x1b[0m here"
+	tests := []struct {
+		name  string
+		lines []string
+		seqs  []uint64
+		re    string
+		want  []string
+		wseqs []uint64
+	}{
+		{"styled line matched on visible text", []string{styled, "ok"}, []uint64{10, 11}, "error", []string{styled}, []uint64{10}},
+		{"escape codes are not matched", []string{styled, "ok"}, []uint64{10, 11}, `31m|\x1b`, []string{}, []uint64{}},
+		{"no match", []string{"a", "b"}, []uint64{1, 2}, "zzz", []string{}, []uint64{}},
+		{"all match", []string{"ab", "cb"}, []uint64{1, 2}, "b", []string{"ab", "cb"}, []uint64{1, 2}},
+		{"empty input", nil, nil, "x", []string{}, []uint64{}},
+		{"seqs stay aligned", []string{"x1", "y", "x2"}, []uint64{5, 6, 7}, "x", []string{"x1", "x2"}, []uint64{5, 7}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, seqs := keepStyledMatching(tt.lines, tt.seqs, regexp.MustCompile(tt.re))
+			if got == nil || seqs == nil {
+				t.Fatalf("got nil slices: %v %v", got, seqs)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tt.want) || fmt.Sprint(seqs) != fmt.Sprint(tt.wseqs) {
+				t.Errorf("got %q %v, want %q %v", got, seqs, tt.want, tt.wseqs)
+			}
+		})
+	}
 }
