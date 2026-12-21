@@ -63,10 +63,12 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 			_, _ = fmt.Fprintln(e.Stderr, "warning: "+w)
 		}
 	}
-	pl, err := plan(existing, files, lock)
+	prep := prepare(files, existing, os.DirFS(root))
+	pl, err := plan(existing, prep.Files, lock)
 	if err != nil {
 		return fmt.Errorf("ard init: %w", err)
 	}
+	pl.Dropped = withoutSkipped(pl.Dropped, prep.Skipped)
 	toWrite := changed(pl.Ops)
 	if nl := withLock(lock, pl.Ops, o.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
 		data, err := nl.Marshal()
@@ -86,6 +88,7 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		return fmt.Errorf("ard init: the resulting configuration is invalid, nothing was written:\n%w", err)
 	}
 
+	printDetected(e, prep)
 	printOps(e, pl.Ops)
 	printLeftAlone(e, pl)
 	if !e.DryRun {

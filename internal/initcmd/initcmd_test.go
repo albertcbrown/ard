@@ -47,7 +47,9 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	bare, clone := gittest.NewRemote(t)
-	return &harness{bare: bare, clone: clone, fake: fake.New()}
+	h := &harness{bare: bare, clone: clone, fake: fake.New()}
+	h.commitMain(t, map[string]string{"go.mod": "module example.com/x\n"}) // a Go tree: every starter role is written
+	return h
 }
 
 func (h *harness) env(dry bool) (*cli.Env, cli.InitOpts, *bytes.Buffer) {
@@ -157,7 +159,7 @@ func TestInitOpensPR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTree := append(slices.Clone(starterTree), LockPath, GitignorePath)
+	wantTree := append(slices.Clone(starterTree), LockPath, GitignorePath, "go.mod")
 	slices.Sort(wantTree)
 	if got := h.tree(t, "ard-init"); !reflect.DeepEqual(got, wantTree) {
 		t.Errorf("ard-init tree = %v, want %v", got, wantTree)
@@ -174,8 +176,8 @@ func TestInitOpensPR(t *testing.T) {
 	if !reflect.DeepEqual(snapshot(t, h.clone), before) {
 		t.Error("the working tree changed")
 	}
-	if n := strings.TrimSpace(gittest.Run(t, h.bare, "rev-list", "--count", "main")); n != "1" {
-		t.Errorf("main has %s commits, want 1", n)
+	if n := strings.TrimSpace(gittest.Run(t, h.bare, "rev-list", "--count", "main")); n != "2" {
+		t.Errorf("main has %s commits, want 2", n)
 	}
 
 	// Done when: ard config check passes on the proposed branch.
@@ -515,7 +517,7 @@ func TestInitBodyProtectedPathsHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := initBody(Result{}, res, github.AuthApp)
+	body := initBody(Result{}, Prepared{}, res, github.AuthApp)
 	if !strings.Contains(body, "merge.protected_paths") || !strings.Contains(body, "`.ard/TECH_STACK.md`") {
 		t.Errorf("body lacks the protected_paths instruction:\n%s", body)
 	}
@@ -538,6 +540,7 @@ func TestInitLockEndToEnd(t *testing.T) {
 	for _, f := range files {
 		seed[f.Path] = string(f.Data)
 	}
+	seed[".ard/config.yaml"] = gittest.Run(t, h.bare, "show", "ard-init:.ard/config.yaml") // as rendered for this tree
 	h2 := newHarness(t)
 	h2.commitMain(t, seed)
 	if out, err := h2.run(t, false); err != nil || !strings.Contains(out, "nothing to propose") {
@@ -609,8 +612,8 @@ func TestInitBodyAuthKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := initBody(Result{}, res, github.AuthApp)
-	tok := initBody(Result{}, res, github.AuthToken)
+	app := initBody(Result{}, Prepared{}, res, github.AuthApp)
+	tok := initBody(Result{}, Prepared{}, res, github.AuthToken)
 	for name, body := range map[string]string{"app": app, "token": tok} {
 		for _, want := range []string{"## Follow-up ard does not do", "ard never writes `.github/`", "bot-commits.yml", "ARD_BOT_LOGIN"} {
 			if !strings.Contains(body, want) {

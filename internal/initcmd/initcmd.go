@@ -199,7 +199,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		return fmt.Errorf("ard init: %w", err)
 	}
 	snap := filepath.Join(tmp, "main")
-	if err := gitx.New("").ExportPaths(ctx, root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath, GitignorePath)...); err != nil {
+	if err := gitx.New("").ExportPaths(ctx, root, base, snap, append(append(append(config.SourcePaths(), ContextPaths()...), markerFiles()...), LockPath, GitignorePath)...); err != nil {
 		return fmt.Errorf("ard init: read main's .ard/: %w", err)
 	}
 	existing := os.DirFS(snap)
@@ -211,10 +211,12 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 			_, _ = fmt.Fprintln(e.Stderr, "warning: "+w)
 		}
 	}
-	pl, err := plan(existing, files, lock)
+	prep := prepare(files, existing, existing)
+	pl, err := plan(existing, prep.Files, lock)
 	if err != nil {
 		return fmt.Errorf("ard init: %w", err)
 	}
+	pl.Dropped = withoutSkipped(pl.Dropped, prep.Skipped)
 	ops := pl.Ops
 	toWrite := changed(ops)
 	if nl := withLock(lock, ops, o.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
@@ -254,19 +256,19 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		}
 	}
 	if len(toWrite) == 0 {
-		if len(toWrite) == 0 {
-			printLeftAlone(e, pl)
-		}
+		printDetected(e, prep)
+		printLeftAlone(e, pl)
 		_, _ = fmt.Fprintln(e.Stdout, "nothing to propose: main already has the starter files, or only edited ones differ")
 		e.Log.InfoContext(ctx, "init.done", "repo", d.Repo.String(), "base", base, "files", 0, "pr", 0, "dry_run", e.DryRun)
 		return nil
 	}
+	printDetected(e, prep)
 	printOps(e, ops)
 	printLeftAlone(e, pl)
 
 	// 8. Open the PR.
 	pr, err = d.Effects.CreatePR(ctx, github.NewPR{
-		Title: prTitle, Body: initBody(pl, res, d.AuthKind), Head: committer.InitBranch, Base: "main",
+		Title: prTitle, Body: initBody(pl, prep, res, d.AuthKind), Head: committer.InitBranch, Base: "main",
 	})
 	if err != nil {
 		return fmt.Errorf("ard init: branch %s pushed but opening the PR failed: %w; open it by hand, or delete the branch and rerun", committer.InitBranch, err)
