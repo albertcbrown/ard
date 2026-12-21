@@ -13,6 +13,17 @@ intake: { mode: label }
 # display:
 #   timezone: ""
 
+# Triage escalation: when the triage engineer's size, risk or areas match a
+# rule, the gate adds ard:needs-human before it asks for approval or starts a
+# worker, whatever require_approval is set to. Each key is optional; an unset
+# key turns that rule off. With any rule set, a missing or invalid size or risk
+# also escalates.
+# triage:
+#   needs_human:
+#     min_size: L        # S, M, L or XL: this size or larger
+#     min_risk: high     # low, medium or high: this risk or higher
+#     areas: [security, privacy, credentials]   # also data-loss, protected-paths
+
 merge:
   # A PR touching any of these waits for a human approval. There is no
   # built-in list: removing an entry removes its gate. An entry ending in /

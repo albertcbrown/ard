@@ -110,6 +110,24 @@ The Reaper runs every minute and is not configurable.
 
 `ard init` writes a recommended list that includes `.github/`, `.ard/config.yaml`, `.ard/ard-init.lock`, the role directories, `.ard/PRODUCT.md`, `.ard/VISION.md`, `.ard/TECH_STACK.md`, `CODEOWNERS`, `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and the `.golangci.*` linter config files.
 
+## Triage escalation
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `triage.needs_human.min_size` | unset | A plan whose engineer size is this or larger (`S`, `M`, `L`, `XL`) gets `ard:needs-human` |
+| `triage.needs_human.min_risk` | unset | The same for risk (`low`, `medium`, `high`) |
+| `triage.needs_human.areas` | unset | A plan that lists any of these areas (`security`, `privacy`, `credentials`, `data-loss`, `protected-paths`) gets `ard:needs-human` |
+
+Each key is optional, and an unset key turns that rule off. The rules run in the triage gate before it asks for approval or starts a worker, whatever `require_approval` is. With any rule set, a plan whose engineer gave no valid `size` or `risk` also gets `ard:needs-human`. Unknown keys and unknown values are rejected by `ard config check`. `ard init` writes a commented example.
+
+```yaml
+triage:
+  needs_human:
+    min_size: L
+    min_risk: high
+    areas: [security, privacy, credentials]
+```
+
 ## Stale scanner issues
 
 | Key | Default | Meaning |

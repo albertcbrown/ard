@@ -33,6 +33,7 @@ type rawConfig struct {
 	headTimeout            *Duration // merge.head_timeout
 	mergeUpdate            *string   // merge.update
 	haveMerge              bool
+	needsHuman             rawNeedsHuman // triage.needs_human
 	stale                  rawStale
 	prWatchPendingTimeout  *Duration // pr_watch.pending_timeout
 	haveStale              bool
@@ -138,6 +139,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseIntake(value, cfgPath)...)
 		case "merge":
 			errs = append(errs, raw.parseMerge(value, cfgPath)...)
+		case "triage":
+			errs = append(errs, raw.parseTriage(value, cfgPath)...)
 		case "stale":
 			errs = append(errs, raw.parseStale(value, cfgPath)...)
 		case "pr_watch":
@@ -261,6 +264,52 @@ func (raw *rawConfig) parseMerge(n *yaml.Node, file string) Errors {
 			errs = append(errs, decErrs...)
 		default:
 			errs = append(errs, &Error{File: file, Key: "merge." + key.Value, Msg: "unknown key (want protected_paths, queue_depth, head_timeout, update or max_updates_per_tick)"})
+		}
+	}
+	return errs
+}
+
+// rawNeedsHuman keeps every rule optional.
+type rawNeedsHuman struct {
+	minSize, minRisk *string
+	areas            []string
+}
+
+func (raw *rawConfig) parseTriage(n *yaml.Node, file string) Errors {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "triage", Msg: "must be a mapping"}}
+	}
+	var errs Errors
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		if key.Value != "needs_human" {
+			errs = append(errs, &Error{File: file, Key: "triage." + key.Value, Msg: "unknown key (want needs_human)"})
+			continue
+		}
+		if value.Tag == "!!null" {
+			continue
+		}
+		if value.Kind != yaml.MappingNode {
+			errs = append(errs, &Error{File: file, Key: "triage.needs_human", Msg: "must be a mapping"})
+			continue
+		}
+		for j := 0; j < len(value.Content); j += 2 {
+			k, v := value.Content[j], value.Content[j+1]
+			switch k.Value {
+			case "min_size":
+				errs = append(errs, decodeString(v, file, "triage.needs_human.min_size", &raw.needsHuman.minSize)...)
+			case "min_risk":
+				errs = append(errs, decodeString(v, file, "triage.needs_human.min_risk", &raw.needsHuman.minRisk)...)
+			case "areas":
+				areas, aerrs := decodeStringList(v, file, "triage.needs_human.areas")
+				errs = append(errs, aerrs...)
+				raw.needsHuman.areas = areas
+			default:
+				errs = append(errs, &Error{File: file, Key: "triage.needs_human." + k.Value, Msg: "unknown key (want min_size, min_risk or areas)"})
+			}
 		}
 	}
 	return errs

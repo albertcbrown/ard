@@ -16,6 +16,7 @@ func Keys() []string {
 		"pr_watch.pending_timeout", "display.timezone", "roles_repo",
 		"intake.mode", "intake.label",
 		"merge.protected_paths", "merge.queue_depth", "merge.head_timeout", "merge.update", "merge.max_updates_per_tick",
+		"triage.needs_human.min_size", "triage.needs_human.min_risk", "triage.needs_human.areas",
 		"stale.inactive_for", "stale.suppress_for",
 		"redact.gitleaks.enabled", "redact.gitleaks.path",
 		"redact.gitleaks.block_autoclose_when_missing",

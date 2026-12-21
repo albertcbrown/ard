@@ -17,6 +17,9 @@ type Data struct {
 	Queue map[string]int
 	// WaitingInputs counts open issues held for human-provided inputs.
 	WaitingInputs int
+	// Escalated counts open issues held by a triage.needs_human rule, by
+	// gate reason (size, risk, area, no-size-risk).
+	Escalated map[string]int
 	// WaitingDeps counts open issues labelled ard:waiting (blocked by an open
 	// dependency).
 	WaitingDeps int
@@ -109,6 +112,16 @@ func Render(d Data) string {
 
 	if d.WaitingInputs > 0 {
 		fmt.Fprintf(&b, "\n**Waiting for inputs:** %d\n", d.WaitingInputs)
+	}
+
+	if len(d.Escalated) > 0 {
+		var parts []string
+		for _, r := range []string{"size", "risk", "area", "no-size-risk"} {
+			if d.Escalated[r] > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", r, d.Escalated[r]))
+			}
+		}
+		fmt.Fprintf(&b, "\n**Held for a human by triage rules:** %s\n", strings.Join(parts, ", "))
 	}
 
 	if d.WaitingDeps > 0 {

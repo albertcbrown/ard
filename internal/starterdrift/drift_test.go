@@ -184,3 +184,16 @@ func TestCheckFSMissingLock(t *testing.T) {
 		}
 	}
 }
+
+// A repo prompt that predates the size, risk and areas fields still matches
+// the hash ard init recorded, so it reports as starter_updated.
+func TestClassifyTriageEngineerPromptWithoutAssessment(t *testing.T) {
+	old := "frontmatter keys: role, status, attempt\n"
+	starter := fstest.MapFS{"triage/engineer/prompt.txt": {Data: []byte(old + "size, risk, areas\n")}}
+	existing := fstest.MapFS{".ard/triage/engineer/prompt.txt": {Data: []byte(old)}}
+	lock := Lock{Version: "v1.0.0", Files: map[string]string{".ard/triage/engineer/prompt.txt": hash(old)}}
+	got := Classify(existing, lock, starter, "v1.0.0", nil)
+	if len(got.Files) != 1 || got.Files[0].State != StateStarterUpdated {
+		t.Fatalf("files = %+v", got.Files)
+	}
+}

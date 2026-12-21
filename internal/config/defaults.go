@@ -9,6 +9,7 @@ import (
 
 	"github.com/albertcbrown/ard/internal/gitref"
 	"github.com/albertcbrown/ard/internal/repopath"
+	"github.com/albertcbrown/ard/internal/triagelevel"
 )
 
 // Built-in defaults, applied before the global config and per-role
@@ -246,6 +247,8 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		}
 	}
 
+	errs = append(errs, applyNeedsHuman(res, raw.needsHuman, cfgPath)...)
+
 	if raw.stale.inactiveFor != nil {
 		res.Stale.InactiveFor = *raw.stale.inactiveFor
 	}
@@ -382,3 +385,35 @@ const DefaultQueueDepth = defaultQueueDepth
 
 // DefaultHeadTimeout is merge.head_timeout when unset.
 const DefaultHeadTimeout = defaultHeadTimeout
+
+// applyNeedsHuman validates triage.needs_human against the triagelevel
+// vocabulary. Unset rules stay off.
+func applyNeedsHuman(res *Resolved, n rawNeedsHuman, file string) Errors {
+	var errs Errors
+	if n.minSize != nil {
+		if triagelevel.SizeRank(*n.minSize) < 0 {
+			errs = append(errs, &Error{File: file, Key: "triage.needs_human.min_size", Msg: fmt.Sprintf("must be one of %s, got %q", strings.Join(triagelevel.Sizes, ", "), *n.minSize)})
+		} else {
+			res.TriageNeedsHuman.MinSize = *n.minSize
+		}
+	}
+	if n.minRisk != nil {
+		if triagelevel.RiskRank(*n.minRisk) < 0 {
+			errs = append(errs, &Error{File: file, Key: "triage.needs_human.min_risk", Msg: fmt.Sprintf("must be one of %s, got %q", strings.Join(triagelevel.Risks, ", "), *n.minRisk)})
+		} else {
+			res.TriageNeedsHuman.MinRisk = *n.minRisk
+		}
+	}
+	seen := map[string]bool{}
+	for i, a := range n.areas {
+		if !triagelevel.ValidArea(a) {
+			errs = append(errs, &Error{File: file, Key: fmt.Sprintf("triage.needs_human.areas[%d]", i), Msg: fmt.Sprintf("must be one of %s, got %q", strings.Join(triagelevel.Areas, ", "), a)})
+			continue
+		}
+		if !seen[a] {
+			seen[a] = true
+			res.TriageNeedsHuman.Areas = append(res.TriageNeedsHuman.Areas, a)
+		}
+	}
+	return errs
+}
