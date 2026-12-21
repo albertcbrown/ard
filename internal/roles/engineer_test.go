@@ -147,7 +147,7 @@ func TestEngineerContractTraps(t *testing.T) {
 		{"role triage/engineer", strings.Replace(hdr(""), "role: engineer", "role: triage/engineer", 1), false},
 		{"worker", hdr("worker: engineer\n"), false},
 		{"verdict", hdr("verdict: approve\n"), false},
-		{"extra key", hdr("size: M\n"), false},
+		{"extra key", hdr("effort: M\n"), false},
 		{"scalar next", hdr("next: review:x\n"), false},
 		{"quoted attempt", strings.Replace(hdr(""), "attempt: 1", "attempt: \"1\"", 1), false},
 		{"empty body", "---\nrole: engineer\nstatus: done\nattempt: 1\n---\n", false},

@@ -851,3 +851,74 @@ func TestCleanupRemovesStepEntriesWithoutHandlePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkEntriesAndRemoveWorkEntry(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	base := filepath.Join(f.root, "work", "o", "r")
+	ulid := filepath.Join(base, "01M83ZSXRK7C28932RRA96PGNE")
+	keep := filepath.Join(base, "keep")
+	t.Cleanup(func() { _ = workspace.RemoveAllWritable(base) })
+	if err := os.MkdirAll(filepath.Join(ulid, "ro"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(keep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(ulid, "ro"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.l.WorkEntries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{}
+	for _, e := range got {
+		paths[e.Name] = e.Path
+	}
+	if len(got) != 2 || paths["01M83ZSXRK7C28932RRA96PGNE"] != ulid || paths["keep"] != keep {
+		t.Fatalf("entries = %+v", got)
+	}
+	var victim executor.WorkEntry
+	for _, e := range got {
+		if e.Path == ulid {
+			victim = e
+		}
+	}
+	if err := f.l.RemoveWorkEntry(ctx, victim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ulid); !os.IsNotExist(err) {
+		t.Fatalf("entry still present: %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.l.WorkEntries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "keep" {
+		t.Fatalf("entries after remove = %+v", got)
+	}
+}
+
+func TestWorkEntriesEmptyRoot(t *testing.T) {
+	f := newFixture(t)
+	got, err := f.l.WorkEntries(context.Background())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestRemoveWorkEntryRejectsOutside(t *testing.T) {
+	f := newFixture(t)
+	victim := t.TempDir()
+	err := f.l.RemoveWorkEntry(context.Background(), executor.WorkEntry{Name: filepath.Base(victim), Path: victim})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatal(err)
+	}
+}

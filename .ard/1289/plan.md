@@ -9,7 +9,7 @@
    - `skips non-directories`: a regular file at `work/stray` and at `work/o1/stray`; expect it absent from results (covers both `!IsDir` continues).
    - `work is a file`: create `work` as a regular file; expect a non-nil error that is not `ErrNotExist` (covers the `return nil, err` branch).
    - `unreadable owner or repo dir is skipped`: `os.Chmod(dir, 0)` on one repo dir, restore in `t.Cleanup`; skip if `os.Geteuid() == 0`; expect the other repos' entries still returned and no error.
-   Do not touch other functions; #1288 also edits this file (IsULID/JobSuffix/OwnEntry tests), so put the new test in its own block to ease merge conflicts.
+   Do not touch other functions. #1288 has landed: `TestIsULID`, `TestJobSuffix` and `TestOwnEntry` already exist in this file, so add `TestWorkEntries` as its own block after them. Regular files inside a repo dir are listed as entries (only owner and repo levels skip non-directories).
 2. Run `go test ./internal/executor/workspace/ -run TestWorkEntries -cover`, then `make lint test`.
 
 ### Network inputs
@@ -22,7 +22,7 @@ None.
 - Failure case: the `work` file case returns an error.
 
 ### Risk
-Low. Test-only change, no protected paths, no public interface or behaviour change. Minor conflict risk with #1288 in the same test file; the permission test is the only environment-sensitive case (skipped for root).
+Low. Test-only change, no protected paths, no public interface or behaviour change. The permission test is the only environment-sensitive case (skipped for root).
 
 ### Size
 S. Files touched: `internal/executor/workspace/entries_test.go` (about 80 lines added).

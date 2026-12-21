@@ -16,6 +16,12 @@ global_max_open: 100
 # 2026-12-13).
 budget_usd_per_day: 100
 
+# Workers start without ard:approved once triage finishes and no role asked
+# for a human (owner, 2026-12-21). An issue triage flags ard:needs-human, and
+# a network round, still waits for a person. Finer limits by size and risk:
+# #1299.
+require_approval: false
+
 # Loop poll intervals. Unset loops keep their defaults (scanners 4h, triage
 # 1m, workers 5m, reviewers 5m, prwatch 5m); 1m is the minimum. Hand-offs
 # no longer wait for a poll: a close-out wakes the next loop, a freed slot

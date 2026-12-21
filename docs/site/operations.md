@@ -127,7 +127,13 @@ ard writes a cost table into each issue body, between ard-owned markers, from re
 
 ## The daily digest
 
-The `digest` loop posts one status-issue comment a day, "daily digest for <date> (<zone>)", covering the previous full day in the display time zone: open issues per `ard:` label, jobs run, failures split by role, and spend. A restart does not post it again. Set the zone with `display.timezone` or `ARD_TIMEZONE` ([Configuration](configuration.md)). Leave `digest` out of `--loops` to turn it off.
+The `digest` loop posts one status-issue comment a day, "daily digest for <date> (<zone>)", covering the previous full day in the display time zone: open issues per `ard:` label, jobs run, failures split by role, and spend. Three more sections follow, using issue and PR numbers and label names only (never titles or text), at most 20 rows each with an "and N more" line, and `none` when empty:
+
+- **Shipped**: PRs ard merged that day and issues closed as completed, as `#n · PR #p · $cost` (the issue's total cost).
+- **Waiting on you**: now, one row per open issue or PR with `ard:needs-human`, `ard:executor:failed`, `ard:needs-approval` (a PR with a protected path) or a worker request awaiting `ard:approved`, with the reason and the time since it last changed (GitHub does not give the time a label was added). Longest wait first.
+- **Progress**: merged PRs, cost per merged PR, and the median time from `ard:pending` to a PR opened, for PRs opened that day. "PR opened" is the end of the job that carried the PR, and "pending" is the creation of the issue's first triage job, so the median is an estimate. The proposal's "no human code edits" metric is not recorded locally and is not reported.
+
+A restart does not post it again. Set the zone with `display.timezone` or `ARD_TIMEZONE` ([Configuration](configuration.md)). Leave `digest` out of `--loops` to turn it off.
 
 ## Janitor
 

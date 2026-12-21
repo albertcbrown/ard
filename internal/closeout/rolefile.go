@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/albertcbrown/ard/internal/triagelevel"
 )
 
 // Stage words of the jobs close-out handles.
@@ -96,6 +98,11 @@ type RoleFile struct {
 	// BlockedBy are the dependencies a triage engineer suggests (validated
 	// by blockedOf; only the triage engineer may have them).
 	BlockedBy []BlockedBy
+	// Size, Risk and Areas are the triage engineer's assessment, validated
+	// against the triagelevel vocabulary ("" and nil when absent). Only the
+	// triage engineer may have them (check).
+	Size, Risk string
+	Areas      []string
 }
 
 // Dependency kinds of a BlockedBy entry.
@@ -220,6 +227,10 @@ type rawFront struct {
 	Inputs   *[]rawInput   `yaml:"inputs"`
 
 	BlockedBy *[]rawBlocked `yaml:"blocked_by"`
+
+	Size  *string   `yaml:"size"`
+	Risk  *string   `yaml:"risk"`
+	Areas *[]string `yaml:"areas"`
 }
 
 // rawBlocked is lenient on purpose: a bad entry is dropped, not fatal.
@@ -321,6 +332,23 @@ func Parse(b []byte) (RoleFile, error) {
 	if raw.BlockedBy != nil {
 		rf.BlockedBy = blockedOf(*raw.BlockedBy)
 	}
+	if raw.Size != nil {
+		if triagelevel.SizeRank(*raw.Size) < 0 {
+			return RoleFile{}, malformed("size %q is not S, M, L or XL", clip(*raw.Size, 40))
+		}
+		rf.Size = *raw.Size
+	}
+	if raw.Risk != nil {
+		if triagelevel.RiskRank(*raw.Risk) < 0 {
+			return RoleFile{}, malformed("risk %q is not low, medium or high", clip(*raw.Risk, 40))
+		}
+		rf.Risk = *raw.Risk
+	}
+	if raw.Areas != nil {
+		if rf.Areas, err = areasOf(*raw.Areas); err != nil {
+			return RoleFile{}, err
+		}
+	}
 	switch rf.Status {
 	case StatusDone, StatusBlocked, StatusNeedsHuman, StatusNeedsNetwork:
 	default:
@@ -367,6 +395,9 @@ func (rf RoleFile) check(j Job) error {
 	}
 	if len(rf.BlockedBy) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("blocked_by is allowed only for triage:engineer")
+	}
+	if (rf.Size != "" || rf.Risk != "" || len(rf.Areas) > 0) && (j.Stage != StageTriage || j.Role != "engineer") {
+		return malformed("size, risk and areas are allowed only for triage:engineer")
 	}
 	if rf.Status == StatusNeedsNetwork && j.Stage != StageWorker {
 		return malformed("needs-network is allowed only on a worker")
@@ -562,6 +593,26 @@ func inputsOf(raw []rawInput) ([]Input, error) {
 			}
 		}
 		out = append(out, v)
+	}
+	return out, nil
+}
+
+// areasOf validates the areas of a triage engineer: each must be in the
+// vocabulary; duplicates are dropped; the list is capped at MaxAreas.
+func areasOf(raw []string) ([]string, error) {
+	if len(raw) > triagelevel.MaxAreas {
+		return nil, malformed("%d areas, max %d", len(raw), triagelevel.MaxAreas)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for i, a := range raw {
+		if !triagelevel.ValidArea(a) {
+			return nil, malformed("area %d: %q is not in the areas vocabulary", i+1, clip(a, 40))
+		}
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
 	}
 	return out, nil
 }
@@ -815,6 +866,15 @@ func checkTypes(front string) error {
 			ok = fetchedTypes(v)
 		case "network":
 			ok = networkTypes(v)
+		case "size", "risk":
+			ok = v.Kind == yaml.ScalarNode && v.Tag == "!!str"
+		case "areas":
+			ok = v.Kind == yaml.SequenceNode
+			for _, e := range v.Content {
+				if e.Kind != yaml.ScalarNode || e.Tag != "!!str" {
+					ok = false
+				}
+			}
 		case "next":
 			ok = v.Kind == yaml.SequenceNode
 			for _, e := range v.Content {

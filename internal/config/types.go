@@ -57,6 +57,18 @@ type Intervals struct {
 	Mirror Duration
 }
 
+// NeedsHuman is triage.needs_human: when the triage engineer's size, risk or
+// areas match a rule, the gate ends the issue needs-human. An empty field
+// turns that rule off.
+type NeedsHuman struct {
+	MinSize string   // S, M, L or XL: this size or larger escalates
+	MinRisk string   // low, medium or high: this risk or higher escalates
+	Areas   []string // any listed area escalates
+}
+
+// Any reports whether any rule is set.
+func (n NeedsHuman) Any() bool { return n.MinSize != "" || n.MinRisk != "" || len(n.Areas) > 0 }
+
 // Merge configures the merger loop beyond merge.protected_paths.
 type Merge struct {
 	// QueueDepth is how many PRs at the front of the merge queue the merger
@@ -272,19 +284,20 @@ type Resolved struct {
 	GlobalMaxOpen   int     // open scanner issues across all scanners; default 30
 	Paused          bool
 
-	Intervals      Intervals
-	Limits         Limits
-	Intake         Intake
-	ProtectedPaths []string // merge.protected_paths: "dir/" = directory prefix, else doublestar glob; see Protected
-	Merge          Merge
-	Stale          Stale
-	PRWatch        PRWatch
-	Display        Display
-	Redact         Redact
-	Sidecars       map[string]Sidecar
-	RolesRepo      *Sidecar // roles_repo: shared role directories; nil = none
-	RolesSHA       string   // commit of RolesRepo merged into the snapshot; set by configsrc
-	Roles          []Role   // sorted by Kind then Name
+	Intervals        Intervals
+	Limits           Limits
+	Intake           Intake
+	ProtectedPaths   []string // merge.protected_paths: "dir/" = directory prefix, else doublestar glob; see Protected
+	Merge            Merge
+	TriageNeedsHuman NeedsHuman // triage.needs_human; zero = rules off
+	Stale            Stale
+	PRWatch          PRWatch
+	Display          Display
+	Redact           Redact
+	Sidecars         map[string]Sidecar
+	RolesRepo        *Sidecar // roles_repo: shared role directories; nil = none
+	RolesSHA         string   // commit of RolesRepo merged into the snapshot; set by configsrc
+	Roles            []Role   // sorted by Kind then Name
 }
 
 // Role returns the role of the given kind and name.

@@ -277,6 +277,11 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 		jobID = "none"
 	}
 	if t.dry {
+		if res.Verdict == fReady {
+			if esc, err := t.gateEscalate(ctx, n); err != nil || esc {
+				return err
+			}
+		}
 		t.log.Info("triage.would_gate", "issue", n, "verdict", res.Verdict.String(), "reason", res.Reason, "worker", res.Worker)
 		return nil
 	}
@@ -291,6 +296,9 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 	}
 	if res.Verdict == fHuman {
 		return t.gateHuman(ctx, n, jobID, res)
+	}
+	if esc, err := t.gateEscalate(ctx, n); err != nil || esc {
+		return err
 	}
 	rounds, err := closeout.NetworkRoundCount(ctx, l.d.Store, n)
 	if err != nil {

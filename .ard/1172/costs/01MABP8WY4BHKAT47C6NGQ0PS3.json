@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01MABP8WY4BHKAT47C6NGQ0PS3",
+  "issue": 1172,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "no_process",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 70,
+    "output": 23705,
+    "cache_write": 80325,
+    "cache_read": 2119677
+  },
+  "cost_usd": 0.7704577,
+  "steps": 1,
+  "started_at": "2026-12-21T06:57:52Z",
+  "ended_at": "2026-12-21T07:12:59Z"
+}

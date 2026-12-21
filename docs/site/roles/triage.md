@@ -38,13 +38,17 @@ The starter worker reads `TECH_STACK.md`, and reviewers read the docs too (see [
 
 If the change needs files from the network, the engineer lists them in a `### Network inputs` part of its plan and declares them in an `inputs:` list in its role file. When a worker that has no network answers `needs-network` before it has pushed anything, the issue goes back to the engineer once, with the worker's list as input. A second request, or one after the worker has pushed, ends `needs-human`. See [Workers](workers.md#network).
 
+## Size, risk and areas
+
+The engineer's role file frontmatter carries `size:` (`S`, `M`, `L` or `XL`), `risk:` (`low`, `medium` or `high`) and an optional `areas:` list (`security`, `privacy`, `credentials`, `data-loss`, `protected-paths`). ard validates them like `inputs:`. When `triage.needs_human` is set in the [configuration](../configuration.md#triage-escalation), the gate compares them with its rules before it asks for approval or starts a worker, whatever `require_approval` is. A match adds `ard:needs-human`, with one comment that names the rule (for example `size L ≥ min_size L`) and a `gate` event with reason `size`, `risk` or `area`. A missing or invalid size or risk, while any rule is set, ends `needs-human` too (reason `no-size-risk`). To release it, remove `ard:needs-human` (and add `ard:approved` if `require_approval` is on); ard does not escalate the same engineer job with the same values again, but a refreshed plan is checked afresh. A repository whose engineer prompt predates these fields sees `starter_updated` from the `ard init` drift check until `ard init` refreshes it.
+
 ## Labels
 
 - `ard:pending` is the lead's request label. It is removed when the lead finishes.
 - `ard:triage:<role>` requests a triage role; `:running` and `:done` follow the claim and the close-out.
 - `ard:worker:<role>` is set once the plan is complete.
 - `ard:approved` is the human go-ahead before a worker starts.
-- `ard:needs-human` stops automation when a role reports it is blocked.
+- `ard:needs-human` stops automation when a role reports it is blocked, or when the gate's `triage.needs_human` rules match the plan.
 
 ## Starter roles
 

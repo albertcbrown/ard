@@ -40,7 +40,7 @@ ard reads GitHub's native **Blocked by** field. While any blocker is open, ard a
 
 The approvals watch runs every minute by default (`intervals.approvals`). When every blocker has closed as completed, it removes `ard:waiting` and re-plans the issue. The new plan needs a fresh `ard:approved`.
 
-Two cases give `ard:needs-human` instead, with a comment naming the cause: a blocker closed as not planned or as a duplicate, and a dependency cycle.
+Two cases give `ard:needs-human` instead, with a comment naming the cause: a blocker closed as not planned or as a duplicate, and a dependency cycle. The gate also adds it when a [`triage.needs_human` rule](configuration.md#triage-escalation) matches the plan's size, risk or areas.
 
 ard also adds links itself. The triage engineer can suggest a blocker, and ard links two issues whose plans name the same file. A comment lists each link it adds. If a link is wrong, remove it in the issue's sidebar: ard does not add a link you removed. An issue never gets more than five blockers from ard.
 
