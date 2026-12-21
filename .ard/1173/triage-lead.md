@@ -1,16 +1,18 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This is part (c) of the three-part split of #1110. It moves the intake sweep and the fan-in gate off the triage tick, audits repo-lock and git subprocess context handling, and cuts the tick timeout to 30s. The request is clear, but its steps build on the mirror candidates and claimed-job re-read from #1172, which is still open. Planning should wait until #1172 lands.
+Part (b), #1172, is now on main (merged in #1320), so this part (c) is no longer blocked. It moves the intake sweep judgement and the fan-in gate into de-duplicated off-tick goroutines, audits ctx handling on the repo-lock and git subprocess paths, and cuts the triage tick timeout from 5m to 30s. It goes to the engineer for planning against main as #1172 left it, then to the engineer worker.
 
 ## Routing
-None while blocked. Once #1172 has merged, route to:
-- triage:engineer: implementation steps and test plan against the code as #1172 leaves it.
-- worker engineer: the code change in internal/triage, internal/servecmd, internal/wtlock and internal/gitx, plus the docs/proposal.md update.
+- triage:engineer: implementation steps and test plan for the sweep and fan-in changes in internal/triage, the ctx audit in internal/servecmd, internal/wtlock and internal/gitx, the TickTimeout change, and the docs/proposal.md update.
+- worker engineer: code change with the new and updated triage tests.
 
 ## Open issues
-- Waits for #1172, which itself follows #1171. Both are open and have no plan yet.
-- When this is unblocked, consider adding triage:architect if the off-tick goroutine design or the short-TTL main-SHA cache on Loop turns out to cross more packages than the steps describe. Only engineer triage and worker roles exist today.
-- The repo-lock audit may edit internal/gitx. Three open missing-tests issues also cover that package: #1165 has no plan yet, and the plan for #1164 edits test files in internal/gitx. Merges there may conflict.
+- Only the engineer triage role exists, so no architect or documentation planner is requested. The work spans several packages and adds a short-TTL main-SHA cache on Loop, so the engineer's plan should settle that design itself.
+- #1318 has a plan that edits internal/triage/fanin.go, fanin_test.go and gate_test.go, which this change also rewrites. Merges may conflict, and one of the two should be ordered after the other.
+- #1319 has a plan that edits internal/gitx/gitx.go and local.go and changes how long git worktree add may run. The repo-lock audit here touches the same package, so check the two plans agree on ctx and timeout handling.
+- The existing loop_test.go assertion on a 5m TickTimeout must be updated, not deleted.
