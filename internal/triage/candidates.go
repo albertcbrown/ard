@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/albertcbrown/ard/internal/agentjob"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
@@ -18,8 +17,9 @@ import (
 	"github.com/albertcbrown/ard/internal/state"
 )
 
-// candidate is an issue a role may claim, with the fresh re-read of the issue
-// and the admission record the claim must write (nil when none changes).
+// candidate is an issue a role may claim: the mirror's copy of the issue, and
+// the admission record the claim must write (nil when none changes). The
+// claimed job replaces the issue with a live re-read and sets rec (see admit).
 type candidate struct {
 	role   config.Role
 	issue  github.Issue
@@ -27,10 +27,14 @@ type candidate struct {
 	reason intake.Reason
 	// priority is labels.Priority of the issue's labels (0 = ard:p0).
 	priority int
+	// needsGate is true when the job must run the timeline and permission gate
+	// on the live issue before any agent work (every human-authored issue).
+	needsGate bool
 }
 
 // candidates finds, per triage role (the lead first), the issues that request
-// it and pass the gate. At most one candidate per issue is returned, and none
+// it, from the mirror only: it makes no Reader call. The live re-read and the
+// admission gate run later, in the claimed job (admit). At most one candidate per issue is returned, and none
 // for an issue that already has a running triage job.
 func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 	l := t.l
@@ -64,7 +68,7 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 			if busy[hit.Number] {
 				continue
 			}
-			c, ok, err := t.consider(ctx, role, hit.Number)
+			c, ok, err := t.considerMirror(ctx, role, hit)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -78,16 +82,13 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 	return out, errs
 }
 
-// consider re-reads issue n live (the mirror may be stale; a disagreement aborts the claim), then gates it.
-func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate, bool, error) {
+// considerMirror decides from the mirror's copy of hit, with no GitHub read
+// (the only read is the local admission store). The claimed job re-checks the
+// same conditions on the live issue.
+func (t *tick) considerMirror(ctx context.Context, role config.Role, hit mirror.Item) (candidate, bool, error) {
 	l := t.l
-	is, err := l.d.Reader.GetIssue(ctx, n)
-	if err != nil {
-		if errors.Is(err, github.ErrNotFound) {
-			return candidate{}, false, nil
-		}
-		return candidate{}, false, fmt.Errorf("triage issue %d: re-read: %w", n, err)
-	}
+	is := hit.Issue()
+	n := is.Number
 	if is.State != github.StateOpen || is.IsPR || !hasLabel(is.Labels, labels.Request(labels.StageTriage, role.Name)) ||
 		hasAny(is.Labels, excluded(role.Name)) {
 		return candidate{}, false, nil
@@ -104,54 +105,18 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 		c.reason = intake.ReasonAppAuthored
 		return c, true, nil
 	}
-	hash := agentjob.BodyHash(is)
-	var stored *state.Admission
-	if a, err := l.d.Store.Admission(ctx, n); err == nil {
-		stored = &a
-	} else if !errors.Is(err, state.ErrNotFound) {
-		return candidate{}, false, fmt.Errorf("triage issue %d: read admission: %w", n, err)
-	}
-	lead := role.Name == leadRole
-	if !lead && (stored == nil || stored.BodyHash == hash) {
-		if stored == nil {
+	if role.Name != leadRole {
+		if _, err := l.d.Store.Admission(ctx, n); errors.Is(err, state.ErrNotFound) {
 			t.log.Info("triage.not_admitted", "issue", n, "role", role.Name)
 			l.out.Skip(n, controller.SkipNotAdmitted)
 			return candidate{}, false, nil
-		}
-		c.reason = intake.ReasonAdmitted
-		return c, true, nil
-	}
-	j := t.judge(is)
-	var d, lr intake.Decision
-	if lead {
-		if d, err = j.decide(ctx, t.cfg.Intake); err != nil {
-			return candidate{}, false, err
+		} else if err != nil {
+			return candidate{}, false, fmt.Errorf("triage issue %d: read admission: %w", n, err)
 		}
 	}
-	if stored != nil && stored.BodyHash != hash {
-		if t.cfg.Intake.Mode == config.IntakeLabel && lead {
-			lr = d
-		} else if lr, err = j.decide(ctx, config.Intake{Mode: config.IntakeLabel, Label: t.cfg.Intake.Label}); err != nil {
-			return candidate{}, false, err
-		}
-	}
-	tmpl := state.Admission{Issue: n, Mode: string(t.cfg.Intake.Mode), BodyHash: hash, LabeledAt: later(is.CreatedAt, is.UpdatedAt)}
-	v, rec := gate(lead, stored, d, lr, tmpl)
-	t.log.Info("triage.gate", "issue", n, "role", role.Name, "verdict", v.String(), "outcome", string(d.Outcome), "reason", string(d.Reason), "actor", d.Actor)
-	switch v {
-	case vRefuse:
-		return candidate{}, false, t.refuse(ctx, is, d)
-	case vRegate:
-		return candidate{}, false, t.regate(ctx, is, hash)
-	case vSkip:
-		return candidate{}, false, nil
-	}
-	c.rec = rec
-	if rec != nil {
-		c.reason = intake.Reason(rec.Reason)
-	} else {
-		c.reason = intake.ReasonAdmitted // passed on the stored admission: the body hash still matches
-	}
+	// The gate runs in the job on the live issue, whatever the mirror's body
+	// hash says: the body may have been edited since the mirror read it.
+	c.needsGate = true
 	return c, true, nil
 }
 

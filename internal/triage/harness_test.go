@@ -248,7 +248,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.loop = New(Deps{Self: self, Mirror: mirrortest.Live{L: h.gh},
+	h.loop = New(Deps{Self: self, Mirror: mirrortest.Live{L: h.gh, Edges: mirrortest.FakeEdges(h.gh)},
 		Reader: h.gh, Effects: h.fx, Store: h.store, Executor: h.ex, Finisher: h.fin,
 		Pool: func() Offerer { return h.pool }, Agents: reg, Model: modelauth.Set{"claude": cred},
 		Wake: func(reason string, names ...string) {

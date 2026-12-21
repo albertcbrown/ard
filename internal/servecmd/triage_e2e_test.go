@@ -127,7 +127,7 @@ func newE2E(t *testing.T, script string) *e2e {
 	}
 	loop := triage.New(triage.Deps{
 		Self:   "ard[bot]",
-		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
+		Mirror: mirrortest.Live{L: w.Reader, Edges: mirrortest.FakeEdges(w.Reader)}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,
 		Pool: func() triage.Offerer { return w.Pool() }, Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Poll: 20 * time.Millisecond, Log: w.Log,
 	})

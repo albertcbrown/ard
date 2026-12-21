@@ -91,14 +91,17 @@ func TestGateBlockers(t *testing.T) {
 	}
 }
 
-func TestGateBlockersCachedPerTick(t *testing.T) {
+func TestGateBlockersMakeNoLiveCall(t *testing.T) {
 	h := gateHarness(t, false)
 	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
 	b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
 	h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
 	h.mustTick()
-	if got := h.gh.BlockedByCalls(n); got != 1 {
-		t.Errorf("BlockedBy(%d) called %d times in one tick, want 1", n, got)
+	if got := h.gh.BlockedByCalls(n); got != 0 {
+		t.Errorf("BlockedBy(%d) called %d times, want 0", n, got)
+	}
+	if !h.has(n, "ard:waiting") {
+		t.Errorf("not waiting: %v", h.issue(n).Labels)
 	}
 }
 

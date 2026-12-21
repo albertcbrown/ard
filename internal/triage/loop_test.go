@@ -120,7 +120,7 @@ func TestCandidates(t *testing.T) {
 			t.Fatal(err)
 		}
 		tk := &tick{l: h.loop, cfg: h.cfg, log: quiet, self: self}
-		c, ok, err := tk.consider(context.Background(), config.Role{Kind: config.KindTriage, Name: "architect"}, n)
+		c, ok, err := considerBoth(h, tk, config.Role{Kind: config.KindTriage, Name: "architect"}, n)
 		if err != nil || !ok || c.reason != intake.ReasonAdmitted {
 			t.Errorf("candidate %+v ok=%v err=%v", c, ok, err)
 		}
@@ -133,7 +133,7 @@ func TestCandidates(t *testing.T) {
 			t.Fatal(err)
 		}
 		tk := &tick{l: h.loop, cfg: h.cfg, log: quiet, self: self}
-		c, ok, err := tk.consider(context.Background(), config.Role{Kind: config.KindTriage, Name: "lead"}, n)
+		c, ok, err := considerBoth(h, tk, config.Role{Kind: config.KindTriage, Name: "lead"}, n)
 		if err != nil || !ok || c.reason != intake.ReasonAdmitted {
 			t.Errorf("candidate %+v ok=%v err=%v", c, ok, err)
 		}
@@ -142,7 +142,7 @@ func TestCandidates(t *testing.T) {
 		h := newHarness(t)
 		n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{labels.Request(labels.StageTriage, "architect")}, CreatedAt: t0})
 		tk := &tick{l: h.loop, cfg: h.cfg, log: quiet, self: self}
-		c, ok, err := tk.consider(context.Background(), config.Role{Kind: config.KindTriage, Name: "architect"}, n)
+		c, ok, err := considerBoth(h, tk, config.Role{Kind: config.KindTriage, Name: "architect"}, n)
 		if err != nil || !ok || c.reason != intake.ReasonAppAuthored {
 			t.Errorf("candidate %+v ok=%v err=%v", c, ok, err)
 		}
@@ -547,4 +547,19 @@ func TestClaimNetworkRequestInput(t *testing.T) {
 			}
 		})
 	}
+}
+
+// considerBoth runs what a claim does: the tick's mirror decision, then the
+// job's live re-read and admission.
+func considerBoth(h *harness, tk *tick, role config.Role, n int) (candidate, bool, error) {
+	hit, ok := h.loop.d.Mirror.Get(n)
+	if !ok {
+		return candidate{}, false, nil
+	}
+	c, ok, err := tk.considerMirror(context.Background(), role, hit)
+	if err != nil || !ok {
+		return candidate{}, false, err
+	}
+	c, res, _, err := h.loop.admit(context.Background(), tk, c, h.issue(n))
+	return c, res == admitOK && err == nil, err
 }

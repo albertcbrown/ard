@@ -671,6 +671,20 @@ func (f *Fake) BlockedBy(ctx context.Context, n int) ([]github.IssueRef, error) 
 	return out, nil
 }
 
+// PeekBlockedBy is BlockedBy without counting the call, for test support that
+// mirrors the edges into a mirror. A missing issue gives nil.
+func (f *Fake) PeekBlockedBy(n int) []github.IssueRef {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	out := append([]github.IssueRef(nil), f.s.blocked[n]...)
+	for i, r := range out {
+		if it, ok := f.s.items[r.Number]; ok && r.Repo == "" {
+			out[i].State, out[i].StateReason = it.issue.State, it.issue.StateReason
+		}
+	}
+	return out
+}
+
 // SetBlocking sets the issues that n blocks.
 func (f *Fake) SetBlocking(n int, refs ...github.IssueRef) { f.setDeps("blocking", n, refs) }
 

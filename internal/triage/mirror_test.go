@@ -92,18 +92,32 @@ func TestGateReadsStoredEdges(t *testing.T) {
 	}
 }
 
-func TestGateUnknownEdgesFallBackToOneLiveCall(t *testing.T) {
+func TestBlockersUnknownHolds(t *testing.T) {
 	h := gateHarness(t, false)
 	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
 	b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
 	h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
-	mirrorOf(h, nil)
+	mirrorOf(h, nil) // no item has read edges
+	w := h.writes()
 	h.mustTick()
-	if got := h.gh.BlockedByCalls(n); got != 1 {
-		t.Errorf("BlockedBy called %d times, want 1", got)
+	if got := h.gh.BlockedByCalls(n); got != 0 {
+		t.Errorf("BlockedBy called %d times, want 0", got)
 	}
-	if !h.has(n, "ard:waiting") {
-		t.Errorf("not waiting: %v", h.issue(n).Labels)
+	if h.has(n, "ard:worker:engineer") || h.has(n, "ard:waiting") || h.writes() != w {
+		t.Errorf("held issue was touched: %v", h.issue(n).Labels)
+	}
+}
+
+func TestBlockersUnknownOnBlockerHolds(t *testing.T) {
+	h := gateHarness(t, false)
+	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateClosed, StateReason: github.ReasonCompleted, CreatedAt: t0, UpdatedAt: t0})
+	c := h.gh.SeedIssue(github.Issue{Title: "c", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
+	h.gh.SetBlockedBy(n, github.IssueRef{Number: c})
+	mirrorOf(h, map[int][]mirror.Edge{n: {{Number: c, State: "open"}, {Number: b, State: "closed"}}}) // c's edges unknown
+	h.mustTick()
+	if h.has(n, "ard:worker:engineer") || h.gh.BlockedByCalls(c) != 0 {
+		t.Errorf("started with an unknown blocker edge: %v", h.issue(n).Labels)
 	}
 }
 
