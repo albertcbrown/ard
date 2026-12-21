@@ -4,8 +4,10 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -153,4 +155,107 @@ func TestRemoveWorkEntryRejectsOutside(t *testing.T) {
 
 func executorEntry(name, path string) executor.WorkEntry {
 	return executor.WorkEntry{Name: name, Path: path}
+}
+
+func TestWorkEntries(t *testing.T) {
+	newWS := func(t *testing.T) (*Workspace, string) {
+		t.Helper()
+		root := t.TempDir()
+		w, err := New(Options{Root: root, Git: nopGit{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w, root
+	}
+	ctx := context.Background()
+
+	t.Run("missing work dir", func(t *testing.T) {
+		w, _ := newWS(t)
+		got, err := w.WorkEntries(ctx)
+		if err != nil || got != nil {
+			t.Fatalf("got %v, %v; want nil, nil", got, err)
+		}
+	})
+
+	t.Run("lists entries across owners and repos", func(t *testing.T) {
+		w, root := newWS(t)
+		work := filepath.Join(root, "work")
+		mustMkdir(t, filepath.Join(work, "o1", "r1", "a"))
+		mustMkdir(t, filepath.Join(work, "o1", "r2", "b"))
+		mustMkdir(t, filepath.Join(work, "o2", "r1", "c"))
+		mustMkdir(t, filepath.Join(work, "o2", "r2")) // empty repo dir
+		if err := os.WriteFile(filepath.Join(work, "o1", "r1", "file"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := w.WorkEntries(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sort.Slice(got, func(i, j int) bool { return got[i].Path < got[j].Path })
+		want := []string{
+			filepath.Join(work, "o1", "r1", "a"),
+			filepath.Join(work, "o1", "r1", "file"),
+			filepath.Join(work, "o1", "r2", "b"),
+			filepath.Join(work, "o2", "r1", "c"),
+		}
+		if len(got) != len(want) {
+			t.Fatalf("got %d entries %v, want %d", len(got), got, len(want))
+		}
+		for i, e := range got {
+			if e.Path != want[i] || e.Name != filepath.Base(want[i]) || e.ModTime.IsZero() {
+				t.Errorf("entry %d = %+v, want path %s", i, e, want[i])
+			}
+		}
+	})
+
+	t.Run("skips non-directories", func(t *testing.T) {
+		w, root := newWS(t)
+		work := filepath.Join(root, "work")
+		mustMkdir(t, filepath.Join(work, "o1", "r1", "a"))
+		for _, p := range []string{filepath.Join(work, "stray"), filepath.Join(work, "o1", "stray")} {
+			if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := w.WorkEntries(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Name != "a" {
+			t.Fatalf("got %v, want only entry a", got)
+		}
+	})
+
+	t.Run("work is a file", func(t *testing.T) {
+		w, root := newWS(t)
+		if err := os.WriteFile(filepath.Join(root, "work"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := w.WorkEntries(ctx)
+		if err == nil || errors.Is(err, os.ErrNotExist) || got != nil {
+			t.Fatalf("got %v, %v; want a non-ErrNotExist error", got, err)
+		}
+	})
+
+	t.Run("unreadable repo dir is skipped", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+		w, root := newWS(t)
+		work := filepath.Join(root, "work")
+		mustMkdir(t, filepath.Join(work, "o1", "r1", "a"))
+		mustMkdir(t, filepath.Join(work, "o1", "r2", "b"))
+		bad := filepath.Join(work, "o1", "r1")
+		if err := os.Chmod(bad, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(bad, 0o700) })
+		got, err := w.WorkEntries(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Name != "b" {
+			t.Fatalf("got %v, want only entry b", got)
+		}
+	})
 }
