@@ -2,25 +2,15 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
-findings:
-  - file: "internal/servecmd/statussummary.go"
-    line: 89
-    severity: medium
-    blocking: true
-    message: |
-      The "unchanged" check compares a render without closed counts against `lastBody`, which was stored after `l.closed` filled them in (line 97).
-      Once any issue or PR was closed in the last 24 hours, line 90 never matches, so the loop rewrites every 5 minutes even when nothing changed. The issue asks for edits "only when the rendered section changes".
-      Fix: compare the same inputs on both sides. For example, store the facts without closed counts and Refreshed as the key, or carry the last closed counts into `f` before the first Render. Add a test where closed counts are non-zero and a later tick after 5 minutes makes no write.
-  - file: "internal/statussummary/summary.go"
-    line: 29
-    severity: low
-    message: |
-      plan.md names the pause source `ard:pause label`, but the code and its output use `pause label`. Align the plan, docs and code, or note the choice.
+verdict: approve
 ---
-The change follows plan.md and the tests pass. One real bug blocks approval: the change-only check compares unlike renders, so once closed counts are non-zero it rewrites every 5 minutes.
+The previous blocking bug is fixed: the unchanged check now compares like with like, and a test covers non-zero closed counts with no rewrite after 5 minutes. The change meets the issue's done-when list. Approved.
 
 ## Checks
-- `go test -cover ./internal/statussummary ./internal/servecmd`: pass (95.8% and 80.5% coverage).
-- `make lint`: `go vet` stops on a parse error in `internal/roles/testdata/docs/skips/src/_x.go`. The change did not touch that file, so I did not count it. The rest of the lint target did not run.
-- Diff coverage: not analysed line by line.
+- `go test ./internal/statussummary ./internal/servecmd`: pass.
+- `go vet` on the two changed packages: clean. I did not run `make lint`, because last round it stopped on a parse error in an unchanged testdata file.
+- Diff coverage: not analysed line by line; the tests cover create, update, hand edits, no-op, rate limit, dry-run, closed counts and write failure.
+
+## Previous findings
+- internal/servecmd/statussummary.go (rewrite every 5 minutes once closed counts are non-zero): resolved.
+- internal/statussummary/summary.go (`ard:pause label` versus `pause label` wording): still present, low and non-blocking. The code says "pause label"; the docs do not mention the string.
