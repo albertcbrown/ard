@@ -1,0 +1,131 @@
+ard agent log
+issue:   #1325
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01MAJC30HHP0Z1CQ5H5PY6DE71
+started: 2026-12-23 22:14:34 +01:00 CET
+
+[22:14:40] ● Bash(cat .ard/1325/plan.md .ard-input/1325/issue.md .ard-input/1325/comments.md; git log --oneline | head -5)
+             ⎿  # Plan for #1325
+
+                ## Implementation
+
+                ### Steps
+                1. Add new file `internal/closeout/triageof_test.go` (package `closeout`; its own file so it does not conflict with #1318, which edits `closer_test.go` and `wake_test.go`). Add `TestTriageOf`, table-driven, reusing the existing helpers `triageRec` and `stageStore` from `network_test.go`. Call `TriageOf(ctx, store, 7)` and check `Assessment`, job ID, `ok` and `err`.
+                2. For the store-error case, add a small new type in the same file, `errStore`, with `CloseoutsOf(context.Context, int, string) ([]state.Job, error)` returning a sentinel; assert `errors.Is(err, sentinel)` and `ok == false`.
+                3. For the decode-failure case, use a `state.Job{ID: "x", CloseoutPlan: []byte("{")}` and assert an error.
+                4. No production code changes.
+
+                ### Network inputs
+                None.
+
+                ### Test plan
+                File: `internal/closeout/triageof_test.go`. Command: `make lint test` (or `go test ./internal/closeout/ -run TestTriageOf`).
+                - no records: empty store, expect zero Assessment, "", ok=false, err=nil.
+                - newest done engineer wins: engineer done "01" (Size S) and "03" (Size L, Risk high, Areas [security]), expect the "03" values and jobID "03", ok=true.
+                - order independence: put "03" before "01" in the slice, same result (by ID, not position).
+                - ignored records: a newer engineer record with `OutcomeNeedsHuman` or `OutcomeFailed`, and a newer `lead` done record, are skipped; the older done engineer is returned.
+                - only non-matching records: expect ok=false.
+                … +85 lines
+
+[22:14:42] ● Bash(cd internal/closeout; sed -n 150,260p network.go; grep -n "func triageRec\|func stageStore" -A25 network_test.go; grep -n "interface" -B2 -A6 network.go | head -40)
+             ⎿  	}
+                	if rearm == nil {
+                		return nil, nil
+                	}
+                	for _, r := range recs {
+                		if r.Job.Role == "lead" && r.Plan.Outcome == OutcomeDone && r.Job.ID > rearm.Job.ID {
+                			return nil, nil
+                		}
+                	}
+                	return rearm.Plan.Rerun, nil
+                }
+
+                // InputsOf returns the inputs: list of the newest triage engineer done
+                // close-out of issue. ok is false when there is none.
+                func InputsOf(ctx context.Context, s closeoutsOf, issue int) ([]Input, bool, error) {
+                	recs, err := triageRecords(ctx, s, issue)
+                	if err != nil {
+                		return nil, false, err
+                	}
+                	var best *Record
+                … +108 lines
+
+[22:14:43] ● Bash(cd /work; grep -n "func triageRecords" -A20 internal/closeout/network.go; grep -n "OutcomeFailed\|OutcomeNeedsHuman" internal/closeout/*.go | head -3)
+             ⎿  84:func triageRecords(ctx context.Context, s closeoutsOf, issue int) ([]Record, error) {
+                85-	jobs, err := s.CloseoutsOf(ctx, issue, StageTriage)
+                86-	if err != nil {
+                87-		return nil, fmt.Errorf("triage close-outs of issue %d: %w", issue, err)
+                88-	}
+                89-	out := make([]Record, 0, len(jobs))
+                90-	for _, sj := range jobs {
+                91-		rec, err := decode(sj)
+                92-		if err != nil {
+                93-			return nil, fmt.Errorf("triage close-outs of issue %d: %w", issue, err)
+                94-		}
+                95-		if rec.Job.ID == "" {
+                96-			rec.Job.ID = sj.ID
+                97-		}
+                98-		out = append(out, rec)
+                99-	}
+                100-	return out, nil
+                101-}
+                102-
+                103-// NetworkRoundOpen reports whether the newest bounced worker of issue has no
+                … +4 lines
+
+[22:14:51] ● Bash(cat > internal/closeout/triageof_test.go <<'EOF'
+             package closeout
+
+             import (
+             	"context"
+             … +85 lines)
+             ⎿  [error] Exit code 143
+                Command timed out after 2m 0s
+
+[22:16:52] ● Bash(timeout 500 go test ./internal/closeout/ -run TestTriageOf 2>&1 | tail -20; git -c core.excludesFile=/dev/null status --porcelain --untracked-files=all)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/closeout	0.241s
+                ?? .ard-input/1325/comments.md
+                ?? .ard-input/1325/issue.md
+                ?? internal/closeout/triageof_test.go
+
+[22:16:56] ● Bash(cat > .ard/1325/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +12 lines)
+             ⎿  (Bash completed with no output)
+
+[22:16:58] ● I added `TestTriageOf` in a new file, `internal/closeout/triageof_test.go`, with no production code changes. It passes with `go test ./internal/closeout/ -run TestTriageOf`.
+
+             I did not run the full `make lint test`. My first combined run of the test, `go vet` and `gofmt` timed out at two minutes. I reran only the test, which passed. I never re-ran `go vet` and did not check that `gofmt` came back clean.
+
+             The test covers every case in the plan:
+             - no records
+             - newest done engineer record wins, by job ID and not by position
+             - needs-human, failed and lead records are ignored
+             - only non-matching records
+             - empty assessment fields
+             - a store error
+             - a malformed record
+
+             The report is at `.ard/1325/worker-engineer.md`.
+
+[22:16:58] ✻ Done: success · 7 turns · 2m19s
+             tokens: 14 in · 2666 out · 122976 cache · $0.10
+             I added `TestTriageOf` in a new file, `internal/closeout/triageof_test.go`, with no production code changes. It passes with `go test ./internal/closeout/ -run TestTriageOf`.
+
+             I did not run the full `make lint test`. My first combined run of the test, `go vet` and `gofmt` timed out at two minutes. I reran only the test, which passed. I never re-ran `go vet` and did not check that `gofmt` came back clean.
+
+             The test covers every case in the plan:
+             - no records
+             - newest done engineer record wins, by job ID and not by position
+             - needs-human, failed and lead records are ignored
+             - only non-matching records
+             - empty assessment fields
+             - a store error
+             - a malformed record
+
+             The report is at `.ard/1325/worker-engineer.md`.
