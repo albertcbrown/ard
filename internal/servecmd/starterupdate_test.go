@@ -163,3 +163,21 @@ func TestDriftProposedClearsWhenDriftClears(t *testing.T) {
 }
 
 var timeZero time.Time
+
+func TestClaimCommentOncePerSHA(t *testing.T) {
+	w := &driftWatch{}
+	if w.claimComment() {
+		t.Fatal("claimed with no SHA observed")
+	}
+	w.lastSHA = "a"
+	if !w.claimComment() {
+		t.Fatal("first claim for a SHA must succeed")
+	}
+	if w.claimComment() {
+		t.Fatal("second claim for the same SHA must fail")
+	}
+	w.lastSHA = "b"
+	if !w.claimComment() {
+		t.Fatal("a new drift set may be claimed again")
+	}
+}
