@@ -148,7 +148,7 @@ use.
    example "AC2 not met: ...".
 6. The verdict is changes when at least one finding is blocking, and
    approve otherwise. Never approve with a blocking finding.
-7. Write .ard/N/review-product-manager-review.md last.
+7. Write .ard/N/review-product-manager-review.md last. Your last action is writing the file with your editor tool. Printing the report in chat is not enough.
 
 ## Findings
 

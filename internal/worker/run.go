@@ -451,6 +451,22 @@ func (jb *job) runStep(ctx context.Context, ej executor.Job, command func(execut
 			jb.log.Warn("worker.parse_failed", "step", ej.ID, "error", perr)
 		}
 	}
+	if agentStep && parse {
+		nd := agentjob.NudgeDeps{
+			Executor: d.Executor, Agents: d.Agents, Cfg: jb.cfg, Role: jb.role, Stage: agent.StageWorker, Issue: ej.Issue, JobID: jb.sj.ID,
+			Budget: jb.stepBudget, Untrusted: jb.untrusted, Creds: d.Model, Poll: d.Poll, Stopping: jb.env.Stopping, Log: jb.log, Now: d.Now,
+			Parse: func(ctx context.Context, h executor.Handle, code int) (agent.Result, error) {
+				if d.Parse == nil {
+					return agent.Result{}, nil
+				}
+				return d.Parse(ctx, jb.cfg, jb.sj, h, code)
+			},
+		}
+		var nstopped bool
+		if s.h, s.st, s.res, nstopped = agentjob.Nudge(ctx, nd, s.h, s.st, s.res); nstopped {
+			return s, nil, true
+		}
+	}
 	return s, nil, false
 }
 

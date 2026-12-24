@@ -139,7 +139,7 @@ not among the inputs: see "The allowlist".
    - Other ecosystems (Cargo, pip, Maven and so on): one info finding
      saying the changed manifest was not checked. It does not block.
 5. Find each license with the aids under "Checks". Never guess a license.
-6. Classify each against the allowlist and write the report last.
+6. Classify each against the allowlist and write the report last. Your last action is writing the file with your editor tool. Printing the report in chat is not enough.
 
 ## Checks
 

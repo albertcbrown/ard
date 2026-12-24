@@ -14,10 +14,10 @@ test-race:
 
 lint:
 	go vet ./...
-	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out="$$(find . -name '*.go' -not -path '*/testdata/*' -print0 | xargs -0 gofmt -l)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 fmt:
-	gofmt -w .
+	find . -name '*.go' -not -path '*/testdata/*' -print0 | xargs -0 gofmt -w
 
 # Renders the two Argo CD charts under deploy/ and checks them (needs helm and yq;
 # run by the ard-ci pipeline, not part of `make test`).
