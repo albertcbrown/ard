@@ -1,6 +1,8 @@
 package starterdrift
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -195,5 +197,48 @@ func TestClassifyTriageEngineerPromptWithoutAssessment(t *testing.T) {
 	got := Classify(existing, lock, starter, "v1.0.0", nil)
 	if len(got.Files) != 1 || got.Files[0].State != StateStarterUpdated {
 		t.Fatalf("files = %+v", got.Files)
+	}
+}
+
+func TestParseLock(t *testing.T) {
+	h := hash("x")
+	tests := []struct {
+		name     string
+		in       string
+		version  string
+		files    map[string]string
+		warnSubs []string
+	}{
+		{name: "empty", in: "", files: map[string]string{}},
+		{name: "valid", in: "version: v0.1.1\nfiles:\n  .ard/scanners/cve/scan: " + h + "\n",
+			version: "v0.1.1", files: map[string]string{".ard/scanners/cve/scan": h}},
+		{name: "invalid yaml", in: "{{{ not yaml", files: map[string]string{}, warnSubs: []string{"not valid YAML"}},
+		{name: "version not string", in: "version: [1]\n", files: map[string]string{}, warnSubs: []string{"version is not a string"}},
+		{name: "files not mapping", in: "files: [a]\n", files: map[string]string{}, warnSubs: []string{"files is not a mapping"}},
+		{name: "bad entries dropped",
+			in: "version: v1\nfiles:\n  .ard/a: [1]\n  .ard/b: ABC\n  .gitignore: " + h +
+				"\n  ../x: " + h + "\n  .ard/../y: " + h + "\n  .ard/config.yaml: " + h + "\n",
+			version: "v1", files: map[string]string{".ard/config.yaml": h},
+			warnSubs: []string{`"../x"`, `".ard/../y"`, `".ard/a"`, `".ard/b"`, `".gitignore"`}},
+		{name: "missing files key", in: "version: v1\n", version: "v1", files: map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l, warns := ParseLock([]byte(tt.in))
+			if l.Version != tt.version {
+				t.Errorf("version %q, want %q", l.Version, tt.version)
+			}
+			if l.Files == nil || !reflect.DeepEqual(l.Files, tt.files) {
+				t.Errorf("files %v, want %v", l.Files, tt.files)
+			}
+			if len(warns) != len(tt.warnSubs) {
+				t.Fatalf("warnings %q, want %d", warns, len(tt.warnSubs))
+			}
+			for i, sub := range tt.warnSubs {
+				if !strings.Contains(warns[i], sub) {
+					t.Errorf("warning %d %q lacks %q", i, warns[i], sub)
+				}
+			}
+		})
 	}
 }
