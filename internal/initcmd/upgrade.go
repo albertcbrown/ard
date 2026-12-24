@@ -155,7 +155,7 @@ func Propose(ctx context.Context, u UpgradeDeps) (github.PullRequest, Preview, e
 		return github.PullRequest{}, pv, ErrNothingToPropose
 	}
 	pr, err := u.Effects.CreatePR(ctx, github.NewPR{
-		Title: prTitle, Body: initBody(pp.pl, pp.res, u.AuthKind), Head: committer.InitBranch, Base: "main",
+		Title: prTitle, Body: initBody(pp.pl, pp.prep, pp.res, u.AuthKind), Head: committer.InitBranch, Base: "main",
 	})
 	if err != nil {
 		return github.PullRequest{}, pv, fmt.Errorf("ard init: branch %s pushed but opening the PR failed: %w; open it by hand, or delete the branch and rerun", committer.InitBranch, err)

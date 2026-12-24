@@ -187,7 +187,7 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	if err != nil {
 		return err
 	}
-	in, base, pl, ops, toWrite, res := pp.in, pp.base, pp.pl, pp.pl.Ops, pp.toWrite, pp.res
+	in, base, pl, ops, toWrite, res, prep := pp.in, pp.base, pp.pl, pp.pl.Ops, pp.toWrite, pp.res, pp.prep
 
 	// 7. Propose.
 	var pr github.PullRequest
@@ -203,19 +203,19 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 		}
 	}
 	if len(toWrite) == 0 {
-		if len(toWrite) == 0 {
-			printLeftAlone(e, pl)
-		}
+		printDetected(e, prep)
+		printLeftAlone(e, pl)
 		_, _ = fmt.Fprintln(e.Stdout, "nothing to propose: main already has the starter files, or only edited ones differ")
 		e.Log.InfoContext(ctx, "init.done", "repo", d.Repo.String(), "base", base, "files", 0, "pr", 0, "dry_run", e.DryRun)
 		return nil
 	}
+	printDetected(e, prep)
 	printOps(e, ops)
 	printLeftAlone(e, pl)
 
 	// 8. Open the PR.
 	pr, err = d.Effects.CreatePR(ctx, github.NewPR{
-		Title: prTitle, Body: initBody(pl, res, d.AuthKind), Head: committer.InitBranch, Base: "main",
+		Title: prTitle, Body: initBody(pl, prep, res, d.AuthKind), Head: committer.InitBranch, Base: "main",
 	})
 	if err != nil {
 		return fmt.Errorf("ard init: branch %s pushed but opening the PR failed: %w; open it by hand, or delete the branch and rerun", committer.InitBranch, err)
@@ -291,6 +291,7 @@ type prepared struct {
 	pl      Result
 	toWrite []committer.InitFile
 	res     *config.Resolved
+	prep    Prepared
 }
 
 // prepare is steps 5 and 6 of run, shared with Plan and Propose: fetch main,
@@ -318,7 +319,7 @@ func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
 		return prepared{}, fmt.Errorf("ard init: %w", err)
 	}
 	snap := filepath.Join(p.Tmp, "main")
-	if err := gitx.New("").ExportPaths(ctx, p.Root, base, snap, append(append(config.SourcePaths(), ContextPaths()...), LockPath, GitignorePath)...); err != nil {
+	if err := gitx.New("").ExportPaths(ctx, p.Root, base, snap, append(append(append(config.SourcePaths(), ContextPaths()...), markerFiles()...), LockPath, GitignorePath)...); err != nil {
 		return prepared{}, fmt.Errorf("ard init: read main's .ard/: %w", err)
 	}
 	existing := os.DirFS(snap)
@@ -332,10 +333,12 @@ func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
 			}
 		}
 	}
-	pl, err := plan(existing, files, lock)
+	prep := prepareFiles(files, existing, existing)
+	pl, err := plan(existing, prep.Files, lock)
 	if err != nil {
 		return prepared{}, fmt.Errorf("ard init: %w", err)
 	}
+	pl.Dropped = withoutSkipped(pl.Dropped, prep.Skipped)
 	toWrite := changed(pl.Ops)
 	if nl := withLock(lock, pl.Ops, p.Version); len(toWrite) > 0 || !sameFiles(nl, lock) {
 		if len(toWrite) == 0 && p.Note != nil {
@@ -359,5 +362,5 @@ func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
 	if err != nil {
 		return prepared{}, fmt.Errorf("ard init: the resulting configuration is invalid, nothing was written:\n%w", err)
 	}
-	return prepared{in: in, base: base, pl: pl, toWrite: toWrite, res: res}, nil
+	return prepared{in: in, base: base, pl: pl, toWrite: toWrite, res: res, prep: prep}, nil
 }

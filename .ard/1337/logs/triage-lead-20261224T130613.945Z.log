@@ -1,0 +1,8 @@
+ard agent log
+issue:   #1337
+stage:   triage/lead (attempt 1)
+agent:   claude
+model:   claude-opus-5-5
+job:     01MAM2HGJ3MM3R2HQ8JNTE47MC
+started: 2026-12-24 14:06:13 +01:00 CET
+
