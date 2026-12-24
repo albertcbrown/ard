@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/executor"
@@ -24,6 +25,8 @@ type dockerState struct {
 	at      time.Time
 	checked bool
 	err     error
+	down    atomic.Bool // last verdict, readable without taking mu
+	probing atomic.Bool // a background re-probe is running
 }
 
 // checkDocker returns nil when the daemon answers, else a
@@ -50,15 +53,26 @@ func (l *Local) checkDocker(ctx context.Context) error {
 		verdict = &executor.DockerUnavailableError{Reason: redactLine(ctx, reason)}
 	}
 	l.dstate.at, l.dstate.checked, l.dstate.err = l.now(), true, verdict
+	l.dstate.down.Store(verdict != nil)
 	return verdict
 }
 
-// DockerUp reports the cached daemon state without running docker. It is true
-// before the first check.
+// DockerUp reports the last daemon verdict without blocking. It is true
+// before the first check. Once the cached verdict is older than the TTL it
+// starts a background re-probe, so an outage ends even when no other caller
+// reaches checkDocker.
 func (l *Local) DockerUp() bool {
-	l.dstate.mu.Lock()
-	defer l.dstate.mu.Unlock()
-	return l.dstate.err == nil
+	if l.dstate.mu.TryLock() {
+		stale := l.dstate.checked && l.now().Sub(l.dstate.at) >= dockerCheckTTL
+		l.dstate.mu.Unlock()
+		if stale && l.dstate.probing.CompareAndSwap(false, true) {
+			go func() {
+				defer l.dstate.probing.Store(false)
+				_ = l.checkDocker(context.Background())
+			}()
+		}
+	}
+	return !l.dstate.down.Load()
 }
 
 // daemonDown converts err into the typed error when a fresh daemon check

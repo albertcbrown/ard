@@ -181,3 +181,30 @@ exit 0
 		t.Fatal(err)
 	}
 }
+
+func TestDockerUpRecovers(t *testing.T) {
+	dir := t.TempDir()
+	flag := filepath.Join(dir, "up")
+	bin, _ := scriptDocker(t, `[ -e `+flag+` ] || { echo "cannot connect" >&2; exit 1; }
+`)
+	clock := time.Now()
+	l := newDockerLocal(t, bin, &clock)
+	if err := l.checkDocker(context.Background()); err == nil {
+		t.Fatal("want down")
+	}
+	if l.DockerUp() {
+		t.Fatal("want DockerUp false")
+	}
+	if err := os.WriteFile(flag, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(31 * time.Second)
+	l.DockerUp() // triggers the background probe
+	deadline := time.Now().Add(5 * time.Second)
+	for !l.DockerUp() {
+		if time.Now().After(deadline) {
+			t.Fatal("DockerUp never recovered")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
