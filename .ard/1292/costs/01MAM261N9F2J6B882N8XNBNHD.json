@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01MAM261N9F2J6B882N8XNBNHD",
+  "issue": 1292,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "retry",
+  "cause": "controller_restart",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 14,
+    "output": 2736,
+    "cache_write": 19032,
+    "cache_read": 115098
+  },
+  "cost_usd": 0.1150258,
+  "steps": 1,
+  "started_at": "2026-12-24T12:59:57Z",
+  "ended_at": "2026-12-24T13:06:47Z"
+}
