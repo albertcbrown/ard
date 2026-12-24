@@ -199,3 +199,23 @@ func mustReg(t *testing.T, a agent.Adapter) *agent.Registry {
 	}
 	return r
 }
+
+// A nudge whose output cannot be parsed keeps the first run's result, so a
+// written role file is not closed out as a failed run.
+func TestNudgeParseErrorKeepsOriginal(t *testing.T) {
+	e := newNudgeEnv(t, &resumeSpy{canResume: true})
+	e.d.Parse = func(context.Context, executor.Handle, int) (agent.Result, error) {
+		return agent.Result{}, errors.New("no result event")
+	}
+	res := okResult()
+	_, _, got, stopped := Nudge(context.Background(), e.d, e.h, exited(), res)
+	if stopped || !got.OK || got.CostUSD != res.CostUSD || got.SessionID != "sess-1" {
+		t.Errorf("got %+v", got)
+	}
+	if _, err := os.Stat(e.path); err != nil {
+		t.Error("role file not written")
+	}
+	if !strings.Contains(e.logs.String(), "outcome=written") {
+		t.Errorf("log: %s", e.logs)
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/albertcbrown/ard/internal/labels"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/agent/kimi"
 	"github.com/albertcbrown/ard/internal/agent/transcript"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/redact"
 	"github.com/albertcbrown/ard/internal/timefmt"
 )

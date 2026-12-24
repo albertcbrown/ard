@@ -451,6 +451,8 @@ func (jb *job) runStep(ctx context.Context, ej executor.Job, command func(execut
 			jb.log.Warn("worker.parse_failed", "step", ej.ID, "error", perr)
 		}
 	}
+	// Every agent step (the first and each fix) starts with its role file
+	// scrubbed and must write it, so each one is nudged, not only the last.
 	if agentStep && parse {
 		nd := agentjob.NudgeDeps{
 			Executor: d.Executor, Agents: d.Agents, Cfg: jb.cfg, Role: jb.role, Stage: agent.StageWorker, Issue: ej.Issue, JobID: jb.sj.ID,

@@ -563,3 +563,25 @@ func considerBoth(h *harness, tk *tick, role config.Role, n int) (candidate, boo
 	c, res, _, err := h.loop.admit(context.Background(), tk, c, h.issue(n))
 	return c, res == admitOK && err == nil, err
 }
+
+// A successful run with no role file is nudged once before close-out.
+func TestNudgeOnceBeforeCloseOut(t *testing.T) {
+	h := newHarness(t)
+	h.loop.d.Parse = func(context.Context, *config.Resolved, state.Job, executor.Handle, int) (agent.Result, error) {
+		return agent.Result{OK: true, SessionID: "sess-1"}, nil
+	}
+	n := h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead}, CreatedAt: t0})
+	h.mustTick()
+	h.ex.mu.Lock()
+	defer h.ex.mu.Unlock()
+	if len(h.ex.started) != 1 || len(h.ex.restarted) != 1 {
+		t.Fatalf("started %d, restarted %d; want 1 and 1", len(h.ex.started), len(h.ex.restarted))
+	}
+	argv := strings.Join(h.ex.restarted[0].Args, " ")
+	if !strings.Contains(argv, "--resume=sess-1") || !strings.Contains(argv, fmt.Sprintf(".ard/%d/triage-lead.md", n)) {
+		t.Errorf("nudge argv %s", argv)
+	}
+	if len(h.fin.got()) != 1 {
+		t.Errorf("finish calls = %d", len(h.fin.got()))
+	}
+}

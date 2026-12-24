@@ -139,14 +139,17 @@ func Nudge(ctx context.Context, d NudgeDeps, h executor.Handle, st executor.Stat
 		log.Warn("closeout.role_file_nudge_failed", "job", d.JobID, "step", "wait", "error", err)
 		return h2, st, res, true
 	}
-	res2 := agent.Result{}
+	merged := res
 	if d.Parse != nil {
-		var perr error
-		if res2, perr = d.Parse(ctx, h2, st2.ExitCode); perr != nil {
+		res2, perr := d.Parse(ctx, h2, st2.ExitCode)
+		if perr != nil {
+			// A nudge whose output cannot be read keeps the first run's
+			// result: its outcome fields must not turn into a failure.
 			log.Warn("closeout.role_file_nudge_failed", "job", d.JobID, "step", "parse", "error", perr)
+		} else {
+			merged = mergeResults(res, res2)
 		}
 	}
-	merged := mergeResults(res, res2)
 	if _, err := os.Stat(rolePath); err == nil {
 		report(NudgeWritten, "")
 	} else {
