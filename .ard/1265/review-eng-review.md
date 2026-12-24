@@ -2,29 +2,46 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: approve
+verdict: changes
 findings:
-  - file: "internal/initcmd/upgrade.go"
-    line: 114
+  - file: "docs/proposal.md"
+    line: 567
+    severity: medium
+    blocking: true
+    message: |
+      The rewritten `ard init` paragraph repeats a block of text: "With `--dry-run` it prints the plan ... then `ard setup`." appears twice in a row, before the **Detection (#1255)** section.
+      This is an accidental duplicate, and it makes the spec harder to read. Delete the second copy, and keep the new **Command center update (#1265)** text.
+  - file: "internal/servecmd/starterupdate_test.go"
+    line: 107
     severity: medium
     message: |
-      Plan and Propose skip the permission pre-check that `ard init --pr` runs (the worker's report says so). A missing token scope then surfaces late, as a push or PR error, instead of an upfront message.
-      Run the same check in prepareUpgrade, or note the difference in the plan and docs.
-  - file: "internal/servecmd/starterupdate.go"
-    line: 100
+      The once-per-drift-set status comment is still not really tested (previous finding). The second `StarterConfirm` call returns early on the existing branch, so it never reaches `comment`/`claimComment`. The "one comment" assertion would pass even with no dedup.
+      Add a test that calls `claimComment` twice for the same SHA (or runs two proposals with the branch removed in between) and expects one CreateComment. Also cover the dry-run path.
+  - file: "internal/initcmd/upgrade.go"
+    line: 92
     severity: medium
     message: |
-      plan.md's test plan names a test that the status comment is posted once per drift set, and none exists (claimComment and the dry-run skip are untested).
-      Add a test that confirms twice with the same SHA and expects one CreateComment.
+      The permission pre-check that `ard init --pr` runs is still skipped in `prepareUpgrade` (previous finding, unchanged). A missing token scope surfaces late, as a push or PR error.
+      Run the same check, or state the difference in the docs.
   - file: "internal/initcmd/upgrade.go"
-    line: 131
+    line: 157
     severity: low
     message: |
-      The "PR creation fails after the push" edge case in plan.md has no test. The error text naming the branch is good; pin it with a failing fake CreatePR.
+      The "branch pushed but CreatePR fails" path has no test (previous finding, still present). Pin the error text with a failing fake CreatePR.
+  - file: "internal/servecmd/starterdrift.go"
+    line: 904
+    severity: low
+    message: |
+      `proposed` clears only when drift reaches 0. If the PR is closed unmerged, the notice reads "update proposed" until restart, and the key is hidden behind it. Consider clearing it when the PR is no longer open.
 ---
-The change follows plan.md: shared `prepare`, `Plan` and `Propose`, the `starter_update` key, the notice, the confirm flow and the docs. Tests pass. The gaps are a skipped permission pre-check and two plan test cases that were not written, and none of them blocks.
+The change follows plan.md (shared `prepare`, `Plan`/`Propose`, key, notice, dialog, docs). The duplicated paragraph in docs/proposal.md is a real defect and blocks approval; the other previous findings remain open and are non-blocking.
 
 ## Checks
-- Lint: `make lint` not run (the full build was slow in this environment). `go build` and `go vet` did not report errors in the changed packages.
-- Tests: `go test ./internal/initcmd ./internal/servecmd ./internal/keymap ./internal/ui ./internal/snapshot` all pass.
-- Diff coverage: not measured. I compared the test names with plan.md's test plan, and the gaps are in the findings.
+- Lint: not run (no extra build time was spent). I read the diff only.
+- Tests: not re-run; the worker's run passed.
+- Diff coverage: not measured. I compared the tests with plan.md by reading them.
+
+## Previous findings
+- internal/initcmd/upgrade.go (permission pre-check): still present
+- internal/servecmd/starterupdate.go (once-per-drift-set comment test): still present; the added assertion does not reach `claimComment`
+- internal/initcmd/upgrade.go (CreatePR failure test): still present
