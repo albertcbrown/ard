@@ -3,9 +3,9 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a cached Docker daemon check to the local executor and a typed unavailable error, which scanners skip once per outage without counting a failure and the reaper warns about once, plus a build-output tail in build errors and a `docker: unavailable` header segment. The plan has eight steps and tests with a fake docker binary. Size L, risk medium.
+Refreshed the existing plan against main and kept it: a cached Docker daemon check in the local executor with a typed unavailable error, a once-per-outage scanner skip that adds no failure, one reaper warning per outage, a build-output tail in build errors, and a `docker: unavailable` header segment. Corrections: the error type goes in `internal/executor/errors.go`, and the scanner case sits beside the existing skip case in `pipeline.go`. Size L, risk medium.
 
 ## Open issues
-- Issues 1226 and 1236 edit overlapping files (the snapshot, header and scanner pipeline; `internal/executor/local/docker.go`), so whichever lands second needs a rebase.
-- The header wording `docker: unavailable` is taken from the issue; the plan hides it at the narrowest widths and under the Kubernetes executor.
-- Step 3 needs a redactor for build output; if reusing the scanner's would break package layering, the worker should use the executor's own redaction set.
+- Issues 1337, 1256 and 1319 name overlapping files (`internal/executor/local/*`, `docs/proposal.md`), so whichever lands second needs a rebase.
+- The header wording `docker: unavailable` comes from the issue; the plan hides it at the narrowest widths and under the Kubernetes executor.
+- If importing the scanner's redactor into the executor breaks package layering, the worker should use a small redactor local to the executor.
