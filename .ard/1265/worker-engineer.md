@@ -3,22 +3,23 @@ role: engineer
 status: done
 attempt: 1
 ---
-The command center now shows a notice when the starter `.ard/` role files are behind the built-in starters, and a remappable `starter_update` key (default `U`) opens a confirm dialog and then the `ard-init` PR. The action runs the same code as `ard init --pr`, through the effect layer, so `--dry-run` only records ledger entries.
+The command center now notices starter drift and offers a `U` action that proposes the `ard init --pr` update through the shared `initcmd` core and the effect layer.
 
 ## Changes
-- `internal/initcmd`: the fetch, plan and validate steps are a shared `prepare`. New `upgrade.go` has `Plan` (preview, no writes) and `Propose` (push `ard-init`, open the PR, or return `ErrBranchExists`). `body.go` shows each edited file's diff collapsed.
-- `internal/keymap`, `docs/site/keys.md`: dashboard action `starter_update`, default `U`.
-- `internal/snapshot`, `internal/servecmd`, `internal/ui`: starter view data, drift watching, notice, confirm dialog, help and footer.
-- `docs/proposal.md`, `docs/site/command-center.md`.
-
-## Conflicts
-- `internal/initcmd/initcmd.go`: kept the shared `prepare`. Main's detection (test command, skipped Go-only roles, marker files) now runs inside it. `prepared` carries a `prep` field for the PR body and summary. Main's detection function is renamed `prepareFiles` to avoid the name clash; `local.go`, `detect_test.go` and `upgrade.go` updated.
-- `internal/initcmd/body.go`: kept main's Detected and Skipped sections and the `[]op` edited list.
-- `docs/proposal.md`: kept both paragraphs, the Detection text and the command center update text.
+- internal/initcmd: shared `prepare`, `Plan` and `Propose`; `run` keeps its output.
+- internal/keymap, snapshot, ui: `starter_update` key, `StarterView`, dashboard notice, confirm dialog, help and footers.
+- internal/servecmd: drift watch state, update function, status comment once per drift set.
+- docs/proposal.md, docs/site/keys.md: the new path and key.
 
 ## Testing
-`go build ./...`, `go vet ./internal/initcmd` and `go test ./internal/initcmd` pass after the merge. No conflict markers remain. I did not rerun the other packages.
+Ran `go test ./internal/servecmd ./internal/docscheck`. Added `TestClaimCommentOncePerSHA`, which calls `claimComment` directly for the same SHA twice.
+
+## Review findings
+- docs/proposal.md:567: fixed: removed the duplicated `--dry-run` sentence pair.
+- internal/servecmd/starterupdate_test.go:107: fixed: direct `claimComment` dedup test added.
+- internal/initcmd/upgrade.go:92 (permission pre-check): not changed: non-blocking; left for a follow-up.
+- internal/initcmd/upgrade.go:157 (CreatePR failure test): not changed: non-blocking.
+- internal/servecmd/starterdrift.go:904 (clear `proposed` on closed PR): not changed: non-blocking.
 
 ## Open issues
-- `Plan` and `Propose` skip the permission pre-check that `ard init --pr` runs.
-- The status comment is skipped when the status issue number is not yet known.
+- The three non-blocking findings above remain open.
