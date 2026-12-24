@@ -118,6 +118,9 @@ func (l *Local) ensureImage(ctx context.Context, j executor.Job, logPath string)
 	if err != nil {
 		return "", fmt.Errorf("hash role dir: %w", err)
 	}
+	if err := l.checkDocker(ctx); err != nil {
+		return "", err
+	}
 	if _, err := l.docker(ctx, "image", "inspect", tag); err == nil {
 		return tag, nil
 	}
@@ -135,6 +138,12 @@ func (l *Local) ensureImage(ctx context.Context, j executor.Job, logPath string)
 		_ = f.Close()
 	}
 	if err != nil {
+		if derr := l.daemonDown(context.WithoutCancel(ctx)); derr != nil {
+			return "", derr
+		}
+		if t := buildTail(ctx, out); t != "" {
+			return "", fmt.Errorf("docker build %s: %w: %s", tag, err, t)
+		}
 		return "", fmt.Errorf("docker build %s: %w", tag, err)
 	}
 	return tag, nil
@@ -144,6 +153,9 @@ func (l *Local) ensureImage(ctx context.Context, j executor.Job, logPath string)
 // image ID, or a digest already pulled) is used as is; otherwise a digest ref
 // is pulled. Output is appended to logPath.
 func (l *Local) ensurePulled(ctx context.Context, ref, logPath string) error {
+	if err := l.checkDocker(ctx); err != nil {
+		return err
+	}
 	if _, err := l.docker(ctx, "image", "inspect", ref); err == nil {
 		return nil
 	}

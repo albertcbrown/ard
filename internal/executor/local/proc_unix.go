@@ -295,8 +295,14 @@ func (l *Local) Cleanup(ctx context.Context, h executor.Handle, o executor.Clean
 	}
 	var errs []error
 	if h.Kind == "docker" && h.Container != "" {
-		if out, err := l.docker(ctx, "rm", "-f", h.Container); err != nil && !strings.Contains(string(out), "No such container") {
-			errs = append(errs, fmt.Errorf("docker rm: %w: %s", err, strings.TrimSpace(string(out))))
+		if derr := l.checkDocker(ctx); derr != nil {
+			errs = append(errs, derr)
+		} else if out, err := l.docker(ctx, "rm", "-f", h.Container); err != nil && !strings.Contains(string(out), "No such container") {
+			if derr := l.daemonDown(ctx); derr != nil {
+				errs = append(errs, derr)
+			} else {
+				errs = append(errs, fmt.Errorf("docker rm: %w: %s", err, strings.TrimSpace(string(out))))
+			}
 		}
 	}
 	if !o.KeepWorktree {

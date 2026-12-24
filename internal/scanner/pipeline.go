@@ -17,6 +17,7 @@ import (
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/costblock"
 	"github.com/albertcbrown/ard/internal/effects"
+	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/redact"
@@ -45,6 +46,10 @@ type Pipeline struct {
 	BodyLocks *costblock.Locks
 	Log       *slog.Logger
 	Now       func() time.Time
+
+	// DockerOutages dedups the docker_unavailable skip log across the
+	// per-tick copies of the Pipeline. nil logs the skip on every run.
+	DockerOutages *DockerOutages
 	// GuardScanners overrides the pre-filing guard's passes. Tests only. nil
 	// (production) = base redact.Builtin(), optional
 	// redact.Gitleaks(redact.GitleaksOptions{Path: cfg.Redact.Gitleaks.Path})
@@ -305,6 +310,9 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 	sr, err := p.Engine.Scan(ctx, cfg, role, due)
 	res.SHA = sr.SHA
 	jobID = sr.JobID
+	if !errors.Is(err, executor.ErrDockerUnavailable) {
+		p.setDockerDown(role.Name, false)
+	}
 	if err != nil {
 		var se *ScanError
 		switch {
@@ -314,6 +322,14 @@ func (p *Pipeline) Run(ctx context.Context, cfg *config.Resolved, role config.Ro
 			return res, errors.Join(errs...)
 		case errors.Is(err, ErrNoCredential), errors.Is(err, ErrExecutorUnsupported):
 			log.Warn("scanner.skip", "reason", skipReason(err))
+			res.Outcome = OutcomeSkipped
+			return res, errors.Join(errs...)
+		case errors.Is(err, executor.ErrDockerUnavailable):
+			// A host outage, not a scanner fault: no streak, no status post.
+			// Log once per outage; the scanner runs again on the next tick.
+			if p.setDockerDown(role.Name, true) {
+				log.Warn("scanner.skipped", "reason", skipReason(err), "error", err.Error())
+			}
 			res.Outcome = OutcomeSkipped
 			return res, errors.Join(errs...)
 		case errors.Is(err, ErrUsageLimit):
@@ -1119,4 +1135,31 @@ func (p *Pipeline) redactPII(fs []Finding) error {
 		}
 	}
 	return nil
+}
+
+// DockerOutages tracks which scanners already logged the current Docker outage.
+type DockerOutages struct {
+	mu   sync.Mutex
+	down map[string]bool
+}
+
+// setDockerDown records whether scanner name is in a Docker outage and reports
+// whether that is a new outage (down was false before and is true now).
+func (p *Pipeline) setDockerDown(name string, down bool) (first bool) {
+	o := p.DockerOutages
+	if o == nil {
+		return down
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	was := o.down[name]
+	if down {
+		if o.down == nil {
+			o.down = map[string]bool{}
+		}
+		o.down[name] = true
+	} else {
+		delete(o.down, name)
+	}
+	return down && !was
 }

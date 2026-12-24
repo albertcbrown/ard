@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
+	"github.com/albertcbrown/ard/internal/executor"
 )
 
 // Readier is an Engine that can say, before any GitHub call or slot, that it
@@ -51,6 +52,8 @@ func skipReason(err error) string {
 		return "no_model_credential"
 	case errors.Is(err, ErrExecutorUnsupported):
 		return "executor_unsupported"
+	case errors.Is(err, executor.ErrDockerUnavailable):
+		return "docker_unavailable"
 	}
 	return "engine_unavailable"
 }

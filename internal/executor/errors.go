@@ -21,7 +21,27 @@ var (
 	// ErrInputsTooLarge marks job inputs that do not fit the per-job Secret.
 	ErrInputsTooLarge = errors.New("job inputs too large")
 	ErrClone          = errors.New("clone or worktree failed")
+	// ErrDockerUnavailable marks a Docker step that could not run because the
+	// daemon is unreachable. Match it with errors.Is; the concrete error is a
+	// *DockerUnavailableError carrying the CLI's last stderr line.
+	ErrDockerUnavailable = errors.New("docker daemon unavailable")
 )
+
+// DockerUnavailableError is the typed form of ErrDockerUnavailable.
+type DockerUnavailableError struct {
+	// Reason is the Docker CLI's last non-empty output line, redacted and capped.
+	Reason string
+}
+
+func (e *DockerUnavailableError) Error() string {
+	if e.Reason == "" {
+		return ErrDockerUnavailable.Error()
+	}
+	return ErrDockerUnavailable.Error() + ": " + e.Reason
+}
+
+// Is reports whether target is ErrDockerUnavailable.
+func (e *DockerUnavailableError) Is(target error) bool { return target == ErrDockerUnavailable }
 
 // InputsTooLargeDetail is the close-out detail for ErrInputsTooLarge (the
 // jobpod manifest cap, 768 KiB).

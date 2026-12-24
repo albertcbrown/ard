@@ -20,7 +20,7 @@ While the screen is up, the controller's log lines would garble it, so they go t
 
 Every view starts with two rows.
 
-- **Row 1:** `Ard`, the version, the repository, the current view as `[3 Master-detail]`, `host` when agent jobs run on this machine without a container, and, at the right, three host meters: `cpu`, `mem` and `disk` (free space on the most constrained volume).
+- **Row 1:** `Ard`, the version, the repository, the current view as `[3 Master-detail]`, `host` when agent jobs run on this machine without a container, `docker: unavailable` (red) while the local executor cannot reach the Docker daemon (width 100 and up), and, at the right, three host meters: `cpu`, `mem` and `disk` (free space on the most constrained volume).
 - **Row 2:** ard's health word, the time in your [display time zone](configuration.md#display-time-zone), `today $spent/$cap`, and the latest usage-limit readings (`5h 92% · 7d 11%`). The health word is `ok`, `paused` (the loop is paused) or `limited` (a usage limit blocks work).
 
 The meters turn yellow (marked `?`) and red (marked `!`) so a problem shows even without colour:

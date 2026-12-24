@@ -209,6 +209,9 @@ func header1(m Model, w int) string {
 	if m.snap.Config.HostUntrusted {
 		host = "  " + dimStyle.Render("host") // a standing setting, not a task; never blinks
 	}
+	if m.snap.DockerDown && w >= hdrVersionMin {
+		host += "  " + redStyle.Render("docker: unavailable")
+	}
 	left := func(repoMax int, withTag bool) string {
 		l := titleStyle.Render("Ard") + ver + "  " + Trunc(m.Repo, repoMax)
 		if withTag {
