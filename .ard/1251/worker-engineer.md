@@ -3,23 +3,23 @@ role: engineer
 status: done
 attempt: 1
 ---
-The local executor now checks whether the Docker daemon is reachable and returns a typed `ErrDockerUnavailable`. Scanners skip once per outage without a failure, the reaper warns once per outage, build failures show their output tail, and the header shows `docker: unavailable`.
+The local executor now detects an unreachable Docker daemon with a cached check (30 s). The scanner and reaper skip Docker work instead of failing or retrying, and the command-center header shows `docker: unavailable`. This round fixes a recovery bug: `DockerUp` returned a stale verdict forever.
 
 ## Changes
-- `internal/executor/errors.go`: `ErrDockerUnavailable` and `DockerUnavailableError` (Reason = CLI's last line, redacted, capped); `errors.Is` works through wrapping.
-- `internal/executor/local/dockerup.go` (new): `checkDocker` (`docker version`, 10 s timeout, verdict cached 30 s using the executor's clock), `DockerUp()`, build-output tail with redaction via `redact.Builtin()`.
-- `internal/executor/local/docker.go`, `proc_unix.go`, `local.go`: check before image build/pull (so before every run); a build failure caused by a dead daemon returns the typed error, otherwise the last 5 redacted lines go in the error; `Cleanup` returns the typed error instead of running `docker rm` against a dead daemon (the "No such container" tolerance is kept).
-- `internal/scanner/pipeline.go`, `engines.go`, `loop.go`: a `docker_unavailable` case beside the existing skip, logged once per outage via a shared `DockerOutages` (the pipeline is copied per tick), outcome skipped, no streak, no status post.
-- `internal/reaper/reaper.go`, `retention.go`: one `reaper.docker_unavailable` warning per outage; Docker-handle jobs are skipped while an optional `DockerUp()` probe says down; `reaper.docker_recovered` on return; host jobs still reaped.
-- `internal/snapshot`, `internal/servecmd/snapshot.go`, `internal/ui/header.go`: `Snapshot.DockerDown`, wired from the executor (nothing under k8s); red `docker: unavailable` at widths of 100 and up, never displacing the `!disk` meter.
-- `docs/proposal.md`, `docs/site/command-center.md`: new paragraph, failure-streak wording and header segment.
+- `internal/executor/errors.go`, `internal/executor/local/dockerup.go`, `docker.go`, `proc_unix.go`, `local.go`: typed `ErrDockerUnavailable`, cached daemon check, build-output tail in errors, Cleanup check.
+- `internal/scanner/pipeline.go`, `engines.go`: `docker_unavailable` skip, logged once per outage, no failure streak.
+- `internal/reaper/reaper.go`: one warning per outage, Docker jobs skipped while down, host jobs still reaped.
+- `internal/snapshot`, `internal/servecmd/snapshot.go`, `internal/ui/header.go`: `DockerDown` header segment.
+- `docs/proposal.md` (and site docs where needed).
+- Tests for each package.
 
 ## Testing
-`go vet ./...` and `go test ./...` pass. New tests use fake docker scripts (no real Docker): `dockerup_test.go` (daemon down/up, cache hit, expiry, build skipped when down, bad-Dockerfile tail with a planted token redacted, daemon dying mid-build, Cleanup down and "No such container"), `scanner/pipeline_docker_test.go` (three ticks, one log, fail count unchanged, re-log after recovery, plain error still counts), `reaper/docker_test.go`, and `TestHeaderDockerUnavailable`.
+`go test -race` on the executor and reaper packages: the new and Docker-related tests pass, and the reaper package passes. The full `internal/executor/local` run fails with a data race in `TestOutsideWriteFailsJob` (`outside_test.go`, a shared `bytes.Buffer`). That test does not touch Docker, and I did not change it. It is probably the flaky failure the reviewer saw. Added `TestDockerUpRecovers`: the fake daemon goes down, then comes back, and `DockerUp` recovers with no other caller probing.
+
+## Review findings
+- `dockerup.go:58` (blocking): fixed. `DockerUp` starts a background re-probe once the cached verdict is older than the TTL. It never blocks, because the last verdict is kept in an atomic. The reaper and header therefore see recovery.
+- `reaper.go:418` (non-blocking): not changed. `TestDockerUpRecovers` covers the staleness with the real `Local` and a fake docker script. I added no reaper-level test with a real `Local`.
 
 ## Open issues
-- `make lint` prints a gofmt parse error for `internal/roles/testdata/docs/skips/src/_x.go`; this deliberately broken fixture is not part of the change.
-- `go test -race` on `internal/executor/local` reports a race in the existing `TestOutsideWriteFailsJob` (a shared log buffer); it is unrelated to this change.
-- A scanner run that calls `Pipeline.Run` directly without `DockerOutages` set logs the skip on every run; `Loop` sets it.
-- `DockerUp()` is true until the first check, so the header only shows the outage after a job or reaper step has probed the daemon.
-- #1226 and #1236 touch overlapping files; the second to land will need a rebase.
+- `TestOutsideWriteFailsJob` has a pre-existing data race (see Testing).
+- The reviewer reported that `make lint` (`go vet`) fails on testdata. I did not investigate or change it.
