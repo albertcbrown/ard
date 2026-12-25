@@ -20,6 +20,7 @@ type stubReader struct {
 	got        map[int]github.Issue
 	blockCalls []int
 	blockers   map[int][]github.IssueRef
+	blockErr   map[int]error
 }
 
 func (s *stubReader) ListIssuesDelta(_ context.Context, since time.Time, etag string) (github.IssuesDelta, error) {
@@ -44,6 +45,9 @@ func (s *stubReader) GetIssue(_ context.Context, n int) (github.Issue, error) {
 
 func (s *stubReader) BlockedBy(_ context.Context, n int) ([]github.IssueRef, error) {
 	s.blockCalls = append(s.blockCalls, n)
+	if err := s.blockErr[n]; err != nil {
+		return nil, err
+	}
 	return s.blockers[n], nil
 }
 
@@ -207,5 +211,73 @@ func TestResyncBlockers(t *testing.T) {
 	_ = p.Poll(context.Background())
 	if len(r.blockCalls) != 1 || r.blockCalls[0] != 1 {
 		t.Errorf("resync blocker calls %v, want only the waiting issue", r.blockCalls)
+	}
+}
+
+func waitingStub() *stubReader {
+	w := issue(1, github.StateOpen, t0)
+	w.Labels = []string{"ard:waiting"}
+	plain := issue(2, github.StateOpen, t0)
+	plain.Labels = nil
+	pr := issue(3, github.StateOpen, t0)
+	pr.IsPR = true
+	pr.Labels = []string{"ard:waiting"}
+	return &stubReader{open: []github.Issue{w, plain, pr}, blockers: map[int][]github.IssueRef{
+		1: {{Number: 9, State: github.StateOpen}},
+	}}
+}
+
+func TestWaitingEdgesRefreshedEvery5m(t *testing.T) {
+	r := waitingStub()
+	p, c := setup(r)
+	_ = p.Poll(context.Background())
+	r.blockers[1] = nil
+	r.delta = github.IssuesDelta{NotModified: true}
+	r.blockCalls = nil
+	c.t = t0.Add(2 * time.Minute)
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := p.M.Get(1); len(it.BlockedBy) != 1 || len(r.blockCalls) != 0 {
+		t.Fatalf("edges %v calls %v before the timer", it.BlockedBy, r.blockCalls)
+	}
+	c.t = t0.Add(6 * time.Minute)
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	it, _ := p.M.Get(1)
+	if len(it.BlockedBy) != 0 || !it.BlockersKnown {
+		t.Errorf("edges %v known %v, want empty and known", it.BlockedBy, it.BlockersKnown)
+	}
+	if len(r.blockCalls) != 1 || r.blockCalls[0] != 1 {
+		t.Errorf("calls %v, want only the waiting issue (not the plain issue or PR)", r.blockCalls)
+	}
+}
+
+func TestWaitingRefreshErrorKeepsEdges(t *testing.T) {
+	r := waitingStub()
+	p, c := setup(r)
+	_ = p.Poll(context.Background())
+	r.blockErr = map[int]error{1: errors.New("boom")}
+	r.delta = github.IssuesDelta{NotModified: true}
+	c.t = t0.Add(6 * time.Minute)
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := p.M.Get(1); len(it.BlockedBy) != 1 {
+		t.Errorf("edges %v, want the old edge kept", it.BlockedBy)
+	}
+}
+
+func TestWaitingRefreshAfterResyncNotRepeated(t *testing.T) {
+	r := waitingStub()
+	p, c := setup(r)
+	_ = p.Poll(context.Background())
+	r.delta = github.IssuesDelta{NotModified: true}
+	r.blockCalls = nil
+	c.t = t0.Add(4 * time.Minute)
+	_ = p.Poll(context.Background())
+	if len(r.blockCalls) != 0 {
+		t.Errorf("calls %v within 5m of a resync", r.blockCalls)
 	}
 }
