@@ -28,6 +28,9 @@ func New(o Options) *Adapter {
 	return &Adapter{binary: o.Binary}
 }
 
+// CanResume reports that the CLI continues a session with --resume.
+func (*Adapter) CanResume() bool { return true }
+
 // Name is the value of the config's agent key.
 func (*Adapter) Name() string { return "claude" }
 
@@ -81,10 +84,19 @@ func (a *Adapter) Command(s agent.Spec) (agent.Command, error) {
 	// agents, hooks, MCP and auto memory; --strict-mcp-config drops .mcp.json;
 	// --disable-slash-commands drops skills and commands.
 	argv := []string{a.binary, "-p", "--output-format=stream-json", "--verbose",
-		"--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands",
-		"--permission-mode=dontAsk", "--permission-prompts=none", "--settings=" + isolationSettings,
-		"--tools=" + tools, "--allowed-tools=" + allowed}
+		"--restricted", "--safe-mode", "--strict-mcp-config"}
+	// A job keeps no session unless a later run must resume it.
+	switch {
+	case s.ResumeSession != "":
+		argv = append(argv, "--resume="+s.ResumeSession)
+	case !s.KeepSession:
+		argv = append(argv, "--no-session-persistence")
+	}
+	argv = append(argv, "--disable-slash-commands",
+		"--permission-mode=dontAsk", "--permission-prompts=none", "--settings="+isolationSettings,
+		"--tools="+tools, "--allowed-tools="+allowed)
 	argv = append(argv, "--disallowed-tools="+deny)
+
 	for _, d := range s.ReadDirs {
 		argv = append(argv, "--add-dir="+d)
 	}
@@ -101,7 +113,11 @@ func (a *Adapter) Command(s agent.Spec) (agent.Command, error) {
 	if s.MaxTurns > 0 {
 		argv = append(argv, "--max-turns="+strconv.Itoa(s.MaxTurns))
 	}
-	argv = append(argv, "--append-system-prompt-file="+s.PromptFile, "--", userMessage(s))
+	msg := userMessage(s)
+	if s.ResumeSession != "" {
+		msg = s.ResumeMessage
+	}
+	argv = append(argv, "--append-system-prompt-file="+s.PromptFile, "--", msg)
 	cred, err := a.CredentialEnv(s.Auth)
 	if err != nil {
 		return agent.Command{}, err

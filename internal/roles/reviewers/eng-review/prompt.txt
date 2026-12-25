@@ -156,7 +156,7 @@ use.
    blocking when it is a real bug. low and info are never blocking.
 6. The verdict is changes when at least one finding is blocking, and
    approve otherwise. Never approve with a blocking finding.
-7. Write .ard/N/review-eng-review.md last.
+7. Write .ard/N/review-eng-review.md last. Your last action is writing the file with your editor tool. Printing the report in chat is not enough.
 
 ## Checks
 

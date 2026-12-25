@@ -7,10 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/agent"
 	"github.com/albertcbrown/ard/internal/closeout"
+	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/state"
 )
 
 func running(l string) string { return labels.Running(labels.StageReview, l) }
@@ -305,5 +308,25 @@ func TestPreviousReviewOversize(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "\n[truncated]\n") || len(got) > 70<<10 {
 		t.Errorf("previous-review.md: len %d, want truncated to about 64 KiB", len(got))
+	}
+}
+
+// A successful run with no role file is nudged once before close-out.
+func TestNudgeOnceBeforeCloseOut(t *testing.T) {
+	h := newHarness(t)
+	h.loop.d.Parse = func(context.Context, *config.Resolved, state.Job, executor.Handle, int) (agent.Result, error) {
+		return agent.Result{OK: true, SessionID: "sess-1"}, nil
+	}
+	_, issue := h.scenario(func(s *scenario) { s.pr.Labels = []string{labels.Request(labels.StageReview, reviewer)} })
+	h.mustTick()
+	if len(h.ex.started) != 1 || len(h.ex.restarted) != 1 {
+		t.Fatalf("started %d, restarted %d; want 1 and 1", len(h.ex.started), len(h.ex.restarted))
+	}
+	argv := strings.Join(h.ex.restarted[0].Args, " ")
+	if !strings.Contains(argv, "--resume=sess-1") || !strings.Contains(argv, fmt.Sprintf(".ard/%d/review-%s.md", issue, reviewer)) {
+		t.Errorf("nudge argv %s", argv)
+	}
+	if calls := h.fin.got(); len(calls) != 1 {
+		t.Errorf("finish calls = %d", len(calls))
 	}
 }

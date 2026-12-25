@@ -216,6 +216,20 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 			log.Warn("review.parse_failed", "error", perr)
 		}
 	}
+	nd := agentjob.NudgeDeps{
+		Executor: d.Executor, Agents: d.Agents, Cfg: cfg, Role: role, Stage: agent.StageReview, Issue: n, JobID: sj.ID,
+		Untrusted: untrusted, Creds: d.Model, Poll: d.Poll, Stopping: env.Stopping, Log: log, Now: d.Now,
+		Parse: func(ctx context.Context, h executor.Handle, code int) (agent.Result, error) {
+			if d.Parse == nil {
+				return agent.Result{}, nil
+			}
+			return d.Parse(ctx, cfg, sj, h, code)
+		},
+	}
+	var stopped bool
+	if h, st, res, stopped = agentjob.Nudge(ctx, nd, h, st, res); stopped {
+		return
+	}
 	rc.HeadMoved = l.headMoved(ctx, log, c, n, p.tip)
 	finish(h, st, res, closeout.Cause{})
 	// Errors are logged inside maybeReady: close-out is never failed by it.

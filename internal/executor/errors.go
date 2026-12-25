@@ -12,6 +12,9 @@ var (
 	ErrForbiddenEnv   = errors.New("forbidden environment entry")
 	ErrNotPrepared    = errors.New("job not prepared")
 	ErrAlreadyStarted = errors.New("job already started")
+	// ErrNoRestart marks an executor that cannot start a second command on a
+	// job that has already exited.
+	ErrNoRestart = errors.New("executor cannot restart an exited job")
 	// ErrContainerRequired marks a job whose agent runs only in a container
 	// that would have run on the host.
 	ErrContainerRequired = errors.New("agent requires a container")

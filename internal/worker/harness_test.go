@@ -57,6 +57,8 @@ type fakeEx struct {
 	mu      sync.Mutex
 	jobs    []executor.Job
 	cmds    map[string]executor.Command
+	nudges  []executor.Command // Restart calls
+	onNudge func(h executor.Handle)
 	exit    map[string]int
 	clean   []string
 	run     script
@@ -135,6 +137,18 @@ func (f *fakeEx) Start(_ context.Context, h executor.Handle, c executor.Command)
 	f.exit[h.JobID] = code
 	f.mu.Unlock()
 	h.PID = 1
+	return h, nil
+}
+
+// Restart records the nudge's command and lets the test act on the worktree.
+func (f *fakeEx) Restart(_ context.Context, h executor.Handle, c executor.Command) (executor.Handle, error) {
+	f.mu.Lock()
+	f.nudges = append(f.nudges, c)
+	fn := f.onNudge
+	f.mu.Unlock()
+	if fn != nil {
+		fn(h)
+	}
 	return h, nil
 }
 

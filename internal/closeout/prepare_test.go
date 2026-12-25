@@ -408,3 +408,12 @@ func TestPrepareNeedsNetwork(t *testing.T) {
 		})
 	}
 }
+
+func TestMissingReasonNamesPathAndRetry(t *testing.T) {
+	got := missingReason(".ard/7/review-eng-review.md")
+	for _, w := range []string{"role file missing", "without writing its report", ".ard/7/review-eng-review.md", "remove ard:executor:failed to retry"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q lacks %q", got, w)
+		}
+	}
+}
