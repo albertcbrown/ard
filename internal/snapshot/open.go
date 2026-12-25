@@ -205,6 +205,11 @@ func (t *Taker) deriveOpen(ctx context.Context, snap *Snapshot, outcomes map[str
 	snap.Config = t.configView(snap, cfg, host)
 	t.deriveHost(snap)
 	t.deriveDisk(snap)
+	if t.s.DockerUp != nil && snap.Config.ExecutorMode != ModeK8s {
+		if up, known := t.s.DockerUp(); known && !up {
+			snap.DockerDown = true
+		}
+	}
 
 	snap.NeedsYou = sortNeeds(snap.NeedsYou)
 

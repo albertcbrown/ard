@@ -96,6 +96,9 @@ type Snapshot struct {
 	// Host is the machine's CPU, memory and disk readings; zero (all unknown)
 	// when no HostSource is wired. Host.Hidden is set under executor k8s.
 	Host hoststat.HostView
+	// DockerDown is true while the local executor cannot reach the Docker
+	// daemon. Always false when no DockerUp source is wired or under k8s.
+	DockerDown bool
 }
 
 // PoolView is the slot pool.
@@ -438,6 +441,9 @@ type Sources struct {
 	Host HostSource
 	// Disk reports the low-disk pool gate (optional).
 	Disk DiskSource
+	// DockerUp reports the executor's cached Docker daemon state; known is
+	// false when the executor has none (k8s). It must not block (optional).
+	DockerUp func() (up, known bool)
 }
 
 // DiskSource reports whether the pool has paused new jobs for low disk, with

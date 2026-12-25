@@ -224,3 +224,27 @@ func TestHeaderArdCPU(t *testing.T) {
 		}
 	}
 }
+
+func TestHeaderDockerUnavailable(t *testing.T) {
+	s := hostSnap(hoststat.LevelOK, hoststat.LevelOK, hoststat.LevelCrit)
+	for _, w := range []int{200, 120, 100} {
+		if row := headerRows(model(w, 30, s), w)[0]; strings.Contains(row, "docker: unavailable") {
+			t.Errorf("shown when docker is up at %d: %q", w, row)
+		}
+		s.DockerDown = true
+		if row := headerRows(model(w, 30, s), w)[0]; !strings.Contains(row, "docker: unavailable") {
+			t.Errorf("missing at %d: %q", w, row)
+		}
+		s.DockerDown = false
+	}
+	s.DockerDown = true
+	for _, w := range []int{80, 60, 40} {
+		row := headerRows(longRepo(model(w, 30, s)), w)[0]
+		if strings.Contains(row, "docker: unavailable") {
+			t.Errorf("shown at narrow %d: %q", w, row)
+		}
+		if !strings.Contains(row, "!d120G") && !strings.Contains(row, "!disk") {
+			t.Errorf("red disk lost at %d: %q", w, row)
+		}
+	}
+}
