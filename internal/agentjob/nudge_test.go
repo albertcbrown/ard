@@ -219,3 +219,52 @@ func TestNudgeParseErrorKeepsOriginal(t *testing.T) {
 		t.Errorf("log: %s", e.logs)
 	}
 }
+
+func TestNudgeMessage(t *testing.T) {
+	tests := []struct {
+		stage, role string
+		issue       int
+		want        string
+	}{
+		{"review", "eng-review", 7, "Write your report to `.ard/7/review-eng-review.md` now. Make no other changes."},
+		{"triage", "engineer", 1347, "Write your report to `.ard/1347/triage-engineer.md` now. Make no other changes."},
+	}
+	for _, tc := range tests {
+		if got := NudgeMessage(tc.stage, tc.role, tc.issue); got != tc.want {
+			t.Errorf("NudgeMessage(%q, %q, %d) = %q, want %q", tc.stage, tc.role, tc.issue, got, tc.want)
+		}
+	}
+}
+
+func TestResumeCommand(t *testing.T) {
+	call := func(e *nudgeEnv, role config.Role, creds modelauth.Set) (executor.Command, error) {
+		return ResumeCommand(e.d.Agents, e.d.Cfg, role, e.d.Stage, e.d.Issue, 1.5, 5, nil, e.h, creds, "sess-1", "hello")
+	}
+	t.Run("success", func(t *testing.T) {
+		e := newNudgeEnv(t, &resumeSpy{canResume: true})
+		cmd, err := call(e, e.d.Role, e.d.Creds)
+		if err != nil || cmd.Path == "" || len(e.spy.got) != 1 {
+			t.Fatalf("cmd %+v err %v specs %d", cmd, err, len(e.spy.got))
+		}
+		sp := e.spy.got[0]
+		if !sp.KeepSession || sp.ResumeSession != "sess-1" || sp.ResumeMessage != "hello" || sp.MaxTurns != 5 ||
+			sp.MaxBudgetUSD != 1.5 || sp.Stage != e.d.Stage || sp.Role != e.d.Role.Name || sp.Issue != 7 {
+			t.Errorf("spec %+v", sp)
+		}
+	})
+	t.Run("no credential", func(t *testing.T) {
+		e := newNudgeEnv(t, &resumeSpy{canResume: true})
+		_, err := call(e, e.d.Role, modelauth.Set{})
+		if !errors.Is(err, modelauth.ErrNoCredential) || len(e.spy.got) != 0 {
+			t.Errorf("err %v specs %d", err, len(e.spy.got))
+		}
+	})
+	t.Run("unknown agent", func(t *testing.T) {
+		e := newNudgeEnv(t, &resumeSpy{canResume: true})
+		role := e.d.Role
+		role.Agent = "nope"
+		if _, err := call(e, role, e.d.Creds); err == nil {
+			t.Error("want error")
+		}
+	})
+}
