@@ -487,3 +487,52 @@ func TestFakeRelatedReads(t *testing.T) {
 		t.Errorf("counters = %d %d %d", f.BlockingCalls(a), f.SubIssuesCalls(a), f.ParentCalls(b))
 	}
 }
+
+func TestPeekBlockedBy(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	blocker := f.SeedIssue(github.Issue{Title: "blocker"})
+	blocked := f.SeedIssue(github.Issue{Title: "blocked"})
+	f.SetBlockedBy(blocked, github.IssueRef{Number: blocker})
+
+	got := f.PeekBlockedBy(blocked)
+	if len(got) != 1 || got[0].Number != blocker || got[0].State != github.StateOpen {
+		t.Fatalf("open blocker: got %+v", got)
+	}
+
+	closed, reason := github.StateClosed, github.ReasonNotPlanned
+	if err := f.UpdateIssue(ctx, blocker, github.IssueUpdate{State: &closed, StateReason: &reason}); err != nil {
+		t.Fatal(err)
+	}
+	got = f.PeekBlockedBy(blocked)
+	if len(got) != 1 || got[0].State != github.StateClosed || got[0].StateReason != github.ReasonNotPlanned {
+		t.Fatalf("closed blocker: got %+v", got)
+	}
+
+	if n := f.BlockedByCalls(blocked); n != 0 {
+		t.Fatalf("peek counted: %d calls", n)
+	}
+	if _, err := f.BlockedBy(ctx, blocked); err != nil {
+		t.Fatal(err)
+	}
+	f.PeekBlockedBy(blocked)
+	if n := f.BlockedByCalls(blocked); n != 1 {
+		t.Fatalf("calls = %d, want 1", n)
+	}
+
+	if got := f.PeekBlockedBy(9999); len(got) != 0 {
+		t.Fatalf("unknown issue: got %+v", got)
+	}
+
+	foreign := github.IssueRef{Number: 5, Repo: "o/r", State: github.StateOpen}
+	f.SetBlockedBy(blocked, foreign)
+	got = f.PeekBlockedBy(blocked)
+	if len(got) != 1 || got[0] != foreign {
+		t.Fatalf("foreign ref: got %+v", got)
+	}
+
+	got[0].Number = 77
+	if again := f.PeekBlockedBy(blocked); again[0] != foreign {
+		t.Fatalf("returned slice aliases state: %+v", again)
+	}
+}
