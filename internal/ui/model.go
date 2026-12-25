@@ -148,6 +148,9 @@ type Model struct {
 	toastUntil     time.Time
 	confirmApprove *snapshot.QueueItem
 	confirmRunNow  *runNowPrompt
+	starter        StarterSource  // starter_update action; nil keeps the key inert
+	starterDlg     *starterDialog // the starter update confirm dialog
+	starterBusy    bool           // an update is being proposed
 	confirmHold    *holdPrompt
 	reload         *issueReload // pending R: reload issues from GitHub
 	status         string       // result of the last approval, shown in the footer
@@ -336,6 +339,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onPromptLoaded(msg)
 	case fileLoadedMsg:
 		m.onFileLoaded(msg)
+	case starterPreviewMsg:
+		m.onStarterPreview(msg)
+	case starterDoneMsg:
+		m.onStarterDone(msg)
 	case runNowDoneMsg:
 		if msg.err != nil {
 			m.setToast(fmt.Sprintf("run %s %s failed: %s", msg.kind, Clean(msg.name), Clean(msg.err.Error())))

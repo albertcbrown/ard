@@ -330,13 +330,14 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		StateDir: stateDir, Started: time.Now(), K8s: k8s, Auth: d.Auth,
 		Version: version, ConfigPath: e.ConfigPath, PausePath: pausePath, DryRun: e.DryRun,
 	}
+	w.drift = &driftWatch{log: log, version: version}
 	w.initSlots()
 	defer w.closeAll()
 	paths, perr := newPathRedactor(w.hostPaths())
 	if perr != nil {
 		log.Error("serve.config_error_paths", "error", perr)
 	}
-	loader := &cfgLoader{paths: paths, src: src, fx: d.Effects, log: log, stderr: errOut, agentImage: agentImage != "", dockerOnly: newAgentRegistry().DockerOnlyNames(), issue: func() int { return int(w.statusIssue.Load()) }, drift: &driftWatch{log: log, version: version}}
+	loader := &cfgLoader{paths: paths, src: src, fx: d.Effects, log: log, stderr: errOut, agentImage: agentImage != "", dockerOnly: newAgentRegistry().DockerOnlyNames(), issue: func() int { return int(w.statusIssue.Load()) }, drift: w.drift}
 
 	// An origin/main whose config cannot be loaded does not abort startup:
 	// serve starts paused, tells the status issue, and retries every tick.
@@ -472,6 +473,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		}
 		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(mir), mirrorScope(mir, func() *config.Resolved { return w.cfg.Load() }, e.DryRun, w.Scanners)))
 		src.relatedSource = newRelatedSource(w.Reader, w.mirror)
+		src.starterSource = &starterSource{w: w}
 		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), src, keys, repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)
@@ -482,6 +484,8 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 // pool-adopt startup hook builds it inside Run), so loops must call Pool()
 // at tick time, never in their constructors.
 type wiring struct {
+	// drift is the starter drift check; the command center reads it.
+	drift *driftWatch
 	// approvals lists the issues the triage gate waits on; the UI's approve key reads it.
 	approvals triage.ApprovalQueue
 	// scanLoop is the scanners loop once built; the UI's run-now key forces scanners on it.

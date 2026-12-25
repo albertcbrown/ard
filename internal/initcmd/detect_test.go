@@ -56,7 +56,7 @@ func prep(t *testing.T, existing, root fstest.MapFS) Prepared {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return prepare(files, existing, root)
+	return prepareFiles(files, existing, root)
 }
 
 func cfgOf(p Prepared) []byte {

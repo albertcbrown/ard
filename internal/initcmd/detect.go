@@ -163,12 +163,12 @@ type Prepared struct {
 	ConfigExisted bool     // main already has config.yaml: tests is carried over, not detected
 }
 
-// prepare renders files (from starter()) for the tree. existing is main's
+// prepareFiles renders files (from starter()) for the tree. existing is main's
 // .ard tree; tree is the repository root. Detection runs only when main has
 // no config.yaml; otherwise its tests value is carried over so a re-run never
 // changes it. A Go-only role is skipped when the root has no go.mod and its
 // directory is absent on main.
-func prepare(files []committer.InitFile, existing, tree fs.FS) Prepared {
+func prepareFiles(files []committer.InitFile, existing, tree fs.FS) Prepared {
 	p := Prepared{Det: detect(tree)}
 	cfgData, err := fs.ReadFile(existing, ".ard/config.yaml")
 	p.ConfigExisted = err == nil

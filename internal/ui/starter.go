@@ -1,0 +1,232 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/albertcbrown/ard/internal/keymap"
+)
+
+// StarterFile is an edited file the update leaves alone, with its starter diff.
+type StarterFile struct{ Path, Diff string }
+
+// StarterPreview is what the starter update would do.
+type StarterPreview struct {
+	Update, Create, Dropped []string
+	Left                    []StarterFile
+	// Existing, when set, says ard-init is already on the remote: nothing can
+	// be proposed and this is the message to show.
+	Existing string
+}
+
+// StarterSource runs the starter_update action in `ard serve`.
+type StarterSource interface {
+	// StarterPreview computes the plan; it writes nothing.
+	StarterPreview(ctx context.Context) (StarterPreview, error)
+	// StarterConfirm proposes the update and returns the toast line.
+	StarterConfirm(ctx context.Context) (string, error)
+}
+
+// WithStarterUpdate enables the starter_update key.
+func (m Model) WithStarterUpdate(s StarterSource) Model {
+	m.starter = s
+	return m
+}
+
+// starterDialog is the open confirm dialog.
+type starterDialog struct {
+	loading bool
+	prev    StarterPreview
+	err     string
+	sel     int  // selected edited file
+	diff    bool // the selected file's diff is open
+	top     int  // first visible diff line
+}
+
+type starterPreviewMsg struct {
+	prev StarterPreview
+	err  error
+}
+
+type starterDoneMsg struct {
+	line string
+	err  error
+}
+
+// starterKey handles the starter_update key on the dashboard.
+func (m *Model) starterKey() tea.Cmd {
+	if m.starter == nil {
+		return nil
+	}
+	if m.snap.Starter.Drifted == 0 {
+		m.setToast("starter roles are up to date")
+		return nil
+	}
+	if m.snap.Starter.BinaryOlder {
+		m.setToast("ard binary is older than .ard/ard-init.lock; upgrade ard")
+		return nil
+	}
+	if m.starterBusy {
+		return nil
+	}
+	m.starterDlg = &starterDialog{loading: true}
+	src := m.starter
+	return func() tea.Msg {
+		p, err := src.StarterPreview(context.Background())
+		return starterPreviewMsg{prev: p, err: err}
+	}
+}
+
+// starterDialogKey handles every key while the dialog is open.
+func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
+	d := m.starterDlg
+	if d.diff {
+		lines := strings.Split(d.prev.Left[d.sel].Diff, "\n")
+		switch {
+		case m.act(keymap.ScreenDashboard, key) == "move_down":
+			d.top = min(d.top+1, max(len(lines)-1, 0))
+		case m.act(keymap.ScreenDashboard, key) == "move_up":
+			d.top = max(d.top-1, 0)
+		default:
+			d.diff, d.top = false, 0 // any other key closes the diff
+		}
+		return m, nil
+	}
+	switch m.act(keymap.ScreenGlobal, key) {
+	case "confirm":
+		if d.loading || d.err != "" || d.prev.Existing != "" || m.starterBusy {
+			m.starterDlg = nil
+			return m, nil
+		}
+		m.starterDlg, m.starterBusy = nil, true
+		m.status = "proposing the starter update..."
+		src := m.starter
+		return m, func() tea.Msg {
+			line, err := src.StarterConfirm(context.Background())
+			return starterDoneMsg{line: line, err: err}
+		}
+	case "open":
+		if len(d.prev.Left) > 0 && !d.loading {
+			d.diff, d.top = true, 0
+		}
+		return m, nil
+	}
+	switch m.act(keymap.ScreenDashboard, key) {
+	case "move_down":
+		d.sel = min(d.sel+1, max(len(d.prev.Left)-1, 0))
+		return m, nil
+	case "move_up":
+		d.sel = max(d.sel-1, 0)
+		return m, nil
+	}
+	m.starterDlg = nil // default No: every other key cancels
+	return m, nil
+}
+
+func (m *Model) onStarterPreview(msg starterPreviewMsg) {
+	d := m.starterDlg
+	if d == nil {
+		return
+	}
+	d.loading = false
+	if msg.err != nil {
+		d.err = Clean(msg.err.Error())
+		return
+	}
+	d.prev = msg.prev
+}
+
+func (m *Model) onStarterDone(msg starterDoneMsg) {
+	m.starterBusy = false
+	m.status = ""
+	if msg.err != nil {
+		m.setToast("starter update failed: " + Clean(msg.err.Error()))
+		return
+	}
+	m.setToast(Clean(msg.line))
+}
+
+// starterNotice is the dashboard's notice lines for the starter drift.
+func starterNotice(m Model, w int) []string {
+	v := m.snap.Starter
+	var out []string
+	switch {
+	case v.BinaryOlder:
+		out = append(out, warnStyle.Render(Trunc("ard binary is older than .ard/ard-init.lock; upgrade ard", w)))
+	case v.Proposed > 0 && v.Drifted > 0:
+		out = append(out, dimStyle.Render(Trunc(fmt.Sprintf("update proposed in PR #%d", v.Proposed), w)))
+	case v.Drifted > 0:
+		line := fmt.Sprintf("starter roles: %d files behind (%d warnings)", v.Drifted, v.Warnings)
+		if m.starter != nil {
+			if k := m.keyLabel(keymap.ScreenDashboard, "starter_update"); k != "" {
+				line += " — " + helpKey(k) + " to propose an update"
+			}
+		}
+		out = append(out, dimStyle.Render(Trunc(line, w)))
+		for _, s := range v.Warn {
+			out = append(out, warnStyle.Render(Trunc("! "+Clean(s), w)))
+		}
+	}
+	return out
+}
+
+// renderStarterDialog draws the confirm dialog as a full page.
+func renderStarterDialog(m Model) []string {
+	d, w := m.starterDlg, m.width
+	row := func(s string) string { return Trunc(Clean(s), w) }
+	rows := []string{warnStyle.Render(row("Propose a starter update (opens the ard-init PR)"))}
+	switch {
+	case d.loading:
+		return append(rows, "", dimStyle.Render("reading main..."))
+	case d.err != "":
+		return append(rows, "", row("failed: "+d.err))
+	case d.prev.Existing != "":
+		return append(rows, "", row(d.prev.Existing), dimStyle.Render("nothing is pushed"))
+	}
+	if d.diff {
+		f := d.prev.Left[d.sel]
+		rows = append(rows, "", row(f.Path+" (main against the starter)"))
+		lines := strings.Split(f.Diff, "\n")
+		for _, l := range lines[min(d.top, len(lines)):] {
+			rows = append(rows, row(l))
+		}
+		return rows
+	}
+	section := func(title string, paths []string) {
+		if len(paths) == 0 {
+			return
+		}
+		rows = append(rows, "", row(fmt.Sprintf("%s (%d)", title, len(paths))))
+		for _, p := range paths {
+			rows = append(rows, row("  "+p))
+		}
+	}
+	section("Files to update", d.prev.Update)
+	section("New files", d.prev.Create)
+	if len(d.prev.Left) > 0 {
+		rows = append(rows, "", row(fmt.Sprintf("Edited, left alone (%d); %s views the starter diff", len(d.prev.Left), m.gk("{open}"))))
+		for i, f := range d.prev.Left {
+			mark := "  "
+			if i == d.sel {
+				mark = "> "
+			}
+			rows = append(rows, row(mark+f.Path))
+		}
+	}
+	section("No longer in the starter, left in place", d.prev.Dropped)
+	return rows
+}
+
+func (m Model) starterFooter() string {
+	d := m.starterDlg
+	switch {
+	case d.diff:
+		return m.expandRow(keymap.ScreenDashboard, "{move_down}/{move_up} scroll  any other key closes the diff")
+	case d.loading || d.err != "" || d.prev.Existing != "":
+		return "any key closes"
+	}
+	return m.gk("{confirm} propose  {open} view diff  any other key cancels")
+}

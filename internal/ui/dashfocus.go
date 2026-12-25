@@ -246,6 +246,9 @@ func (m Model) dashFooter() string {
 	if runNow {
 		keys = append(keys, kl("run_now")+" run now")
 	}
+	if m.starter != nil && m.snap.Starter.Drifted > 0 && !m.snap.Starter.BinaryOlder {
+		keys = append(keys, kl("starter_update")+" starter update")
+	}
 	if m.hold != nil {
 		keys = append(keys, kl("needs_human")+" human")
 	}
