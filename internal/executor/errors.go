@@ -36,6 +36,7 @@ type DockerUnavailableError struct {
 	Reason string
 }
 
+// Error returns ErrDockerUnavailable's text, followed by ": " and Reason when Reason is not empty.
 func (e *DockerUnavailableError) Error() string {
 	if e.Reason == "" {
 		return ErrDockerUnavailable.Error()
