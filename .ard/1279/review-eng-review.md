@@ -2,25 +2,21 @@
 role: eng-review
 status: done
 attempt: 1
-verdict: changes
+verdict: approve
 findings:
-  - file: "internal/mirror/poller_test.go"
-    line: 216
-    severity: high
-    blocking: true
-    message: |
-      The end-to-end test with the GitHub fake is missing, although plan.md's test plan and the issue's "Done when" both require it.
-      The issue asks for a test that removes an edge without bumping `updated_at` and shows the gate moving past `waiting`. The worker's report admits it was skipped. Add it in `internal/servecmd` (or in `internal/mirror`, if the architecture test allows the fake) using `fake.RemoveBlockedBy`, a Poll after 5m, and the gate's verdict.
   - file: "internal/mirror/poller.go"
-    line: 85
-    severity: medium
-    blocking: false
+    line: 81
+    severity: info
     message: |
-      Plan step 2 said to check that `internal/servecmd/dispatch.go` wakes the loops when a waiting issue's blocker set changes. The worker did not check, so an unblock found by the timer may only be acted on at the next triage tick. Verify it, and add a test or note if a wake is missing.
+      A removed last edge is acted on at the next triage tick, not by an immediate wake. The worker checked dispatch.go and left a wake on the blocker change for a follow-up. That fits "within about N minutes", so no action is needed here.
 ---
-Changes are requested. The 5-minute refresh in the mirror poller is correct and matches the plan, but the required GitHub-fake end-to-end test, a case in both the plan and the issue, was not written.
+The 5-minute refresh of waiting issues' edges runs in the mirror poller, adds no GitHub call to the triage tick, and now has the GitHub-fake end-to-end test the previous round asked for. Approved.
 
 ## Checks
-- Lint: no repo lint run in full; `go vet ./internal/mirror` is clean.
-- Tests: `go test -race -cover ./internal/mirror` passes at 94.7%. The added lines in `refreshWaiting` and `Poll` are all executed.
-- docs/proposal.md: the mirror sentence was updated. No other copy of "at each resync" exists in docs/.
+- Lint: the full `make lint` was not run. `go vet ./internal/mirror ./internal/triage` is clean.
+- Tests: `go test -race -cover ./internal/mirror ./internal/triage` passes (mirror 94.7%, triage 88.8%). The added lines in `refreshWaiting` and `Poll` are exercised by the new tests.
+- docs/proposal.md: the mirror paragraph now describes the 5-minute refresh.
+
+## Previous findings
+- internal/mirror/poller_test.go (missing end-to-end test): resolved. `TestRemovedEdgeReleasesWaitingIssueViaPoller` in `internal/triage/mirror_test.go` removes the edge without bumping `updated_at`, and the gate releases the issue after the refresh.
+- internal/mirror/poller.go (wake check on dispatch): resolved. The worker checked it and reported the result. The behaviour is acceptable and is noted as info above.
