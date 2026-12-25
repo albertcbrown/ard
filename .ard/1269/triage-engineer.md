@@ -3,10 +3,9 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds a fixed docs/site ignore to overlap detection, a new delete-link write through the effect layer, and a re-check that reverses or drops ard-set overlap and migration links when an issue is approved. The plan has ten steps with table-driven tests on the GitHub fake. Size L, risk medium because it adds a method to the public writer interface and deletes links.
+Plans four changes: ignore docs/site in overlap detection, skip parked (hold or needs-human) blockers when linking, reverse or drop ard-set overlap and migration links when a blocker becomes parked, and add a delete-link write through the effect layer. The release runs from the triage gate's blocker check. Size L, risk medium because it adds a method to the public writer interface and deletes links.
 
 ## Open issues
-- The issue puts the re-check in the approvals watch, but that loop is mirror-only and makes no GitHub calls. The plan runs it from the triage gate, which the approval already wakes. A maintainer should confirm.
-- GitHub's writer has no remove-link call yet, so the plan adds `DeleteBlockedBy` (the fake already has a differently shaped `RemoveBlockedBy` test helper).
-- A fixed docs/site ignore was chosen over a configurable list, to avoid a new config key.
-- The optional gate_wait log line is included as a small, droppable step.
+- The issue says the same rule applies when require_approval is true and a blocker is unapproved while the blocked issue is approved. The plan covers parked blockers only and leaves that unapproved case out; a maintainer should say if it is wanted.
+- The release is wired through a new optional field on the triage dependencies, so the gate calls it only when the mirror shows a parked open blocker.
+- The change does not depend on the fix for the close-out race, which has only a plan on main so far, but both edit internal/deps and docs/proposal.md, so expect a merge conflict.
