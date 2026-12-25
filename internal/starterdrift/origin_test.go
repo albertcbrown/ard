@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
 )
 
@@ -80,5 +81,28 @@ func TestCheckRef(t *testing.T) {
 		if _, err := CheckRef(ctx, dir, "origin/main", "dev", nil); err == nil {
 			t.Fatal("want error for a missing ref")
 		}
+	})
+}
+
+func TestCheckSnapshot(t *testing.T) {
+	old := "old scan\n"
+	lock := "version: v0.1.1\nfiles:\n  " + scanPath + ": " + HashOf([]byte(old)) + "\n"
+
+	t.Run("with lock", func(t *testing.T) {
+		dir := commitRepo(t, map[string]string{scanPath: old, LockPath: lock})
+		res := CheckSnapshot(&config.Resolved{Repo: dir}, "dev")
+		if got := scanState(t, res); got != StateStarterUpdated {
+			t.Fatalf("got %s", got)
+		}
+	})
+	t.Run("without lock", func(t *testing.T) {
+		dir := commitRepo(t, map[string]string{scanPath: old})
+		res := CheckSnapshot(&config.Resolved{Repo: dir}, "dev")
+		if got := scanState(t, res); got != StateEditedAndStarterChanged {
+			t.Fatalf("got %s", got)
+		}
+	})
+	t.Run("empty snapshot", func(t *testing.T) {
+		_ = CheckSnapshot(&config.Resolved{Repo: t.TempDir()}, "dev")
 	})
 }
