@@ -154,6 +154,12 @@ func (d *DryRun) AddBlockedBy(ctx context.Context, n, blocker int) error {
 	return err
 }
 
+// DeleteBlockedBy records the link it would remove from issue n; nothing is changed.
+func (d *DryRun) DeleteBlockedBy(ctx context.Context, n, blocker int) error {
+	_, err := d.emit(ctx, "DeleteBlockedBy", num(n), map[string]any{"blocker": blocker}, false, nil)
+	return err
+}
+
 // AddLabels records the labels it would add to issue n; no label is changed.
 func (d *DryRun) AddLabels(ctx context.Context, n int, labels ...string) error {
 	_, err := d.emit(ctx, "AddLabels", num(n), map[string]any{"labels": labels}, false, nil)

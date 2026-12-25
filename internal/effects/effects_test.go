@@ -44,6 +44,10 @@ func (c failClient) AddBlockedBy(context.Context, int, int) error {
 	c.fail("AddBlockedBy")
 	return nil
 }
+func (c failClient) DeleteBlockedBy(context.Context, int, int) error {
+	c.fail("DeleteBlockedBy")
+	return nil
+}
 func (c failClient) AddLabels(context.Context, int, ...string) error {
 	c.fail("AddLabels")
 	return nil
@@ -207,6 +211,7 @@ func TestDryRunPayloads(t *testing.T) {
 		{"CreateLabel", func(d *DryRun) error { return d.CreateLabel(ctx, github.Label{Name: "ard:n", Color: "aabbcc"}) }, []string{"ard:n", "aabbcc"}},
 		{"PinIssue", func(d *DryRun) error { return d.PinIssue(ctx, 3) }, []string{`"op":"PinIssue"`}},
 		{"AddBlockedBy", func(d *DryRun) error { return d.AddBlockedBy(ctx, 3, 2) }, []string{`"op":"AddBlockedBy"`, `"blocker":2`}},
+		{"DeleteBlockedBy", func(d *DryRun) error { return d.DeleteBlockedBy(ctx, 3, 2) }, []string{`"op":"DeleteBlockedBy"`, `"blocker":2`}},
 		{"CreateReview", func(d *DryRun) error {
 			_, err := d.CreateReview(ctx, 3, github.ReviewInput{Body: body, Comments: []github.InlineComment{{Path: "p.go", Line: 2, Body: body}}})
 			return err
@@ -418,6 +423,9 @@ func (r *recorder) PinIssue(_ context.Context, n int) error { return r.rec("PinI
 func (r *recorder) AddBlockedBy(_ context.Context, n, b int) error {
 	return r.rec("AddBlockedBy", n, b)
 }
+func (r *recorder) DeleteBlockedBy(_ context.Context, n, b int) error {
+	return r.rec("DeleteBlockedBy", n, b)
+}
 func (r *recorder) AddLabels(_ context.Context, n int, l ...string) error {
 	return r.rec("AddLabels", n, l)
 }
@@ -464,6 +472,7 @@ func TestLiveForwarding(t *testing.T) {
 		{"UpdateIssueBody", "UpdateIssue3v", func(l *Live) error { return l.UpdateIssueBody(ctx, 3, s) }},
 		{"PinIssue", "PinIssue3", func(l *Live) error { return l.PinIssue(ctx, 3) }},
 		{"AddBlockedBy", "AddBlockedBy3 5", func(l *Live) error { return l.AddBlockedBy(ctx, 3, 5) }},
+		{"DeleteBlockedBy", "DeleteBlockedBy3 5", func(l *Live) error { return l.DeleteBlockedBy(ctx, 3, 5) }},
 		{"AddLabels", "AddLabels3 [a b]", func(l *Live) error { return l.AddLabels(ctx, 3, "a", "b") }},
 		{"RemoveLabel", "RemoveLabel3a", func(l *Live) error { return l.RemoveLabel(ctx, 3, "a") }},
 		{"CreateLabel", "CreateLabelx", func(l *Live) error { return l.CreateLabel(ctx, github.Label{Name: "x"}) }},

@@ -1,6 +1,7 @@
 package triage
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -114,4 +115,72 @@ func TestGateBlockersDryRun(t *testing.T) {
 	if h.writes() != 0 || strings.Contains(strings.Join(h.issue(n).Labels, ","), "waiting") {
 		t.Errorf("dry run wrote: %v", h.gh.Writes())
 	}
+}
+
+func TestGateParkedBlocker(t *testing.T) {
+	parkedIssue := func(label string) github.Issue {
+		return github.Issue{Title: "b", Author: self, State: github.StateOpen, Labels: []string{label}, CreatedAt: t0, UpdatedAt: t0}
+	}
+	for _, label := range []string{"ard:hold", "ard:needs-human"} {
+		t.Run("releases "+label, func(t *testing.T) {
+			h := gateHarness(t, false)
+			n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+			b := h.gh.SeedIssue(parkedIssue(label))
+			h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
+			calls := 0
+			h.loop.d.ReleaseParked = func(_ context.Context, got int) {
+				calls++
+				if got != n {
+					t.Errorf("released issue %d, want %d", got, n)
+				}
+				h.gh.SetBlockedBy(n) // the link is dropped
+			}
+			h.mustTick()
+			if calls != 1 {
+				t.Fatalf("ReleaseParked called %d times", calls)
+			}
+			if !h.has(n, "ard:worker:engineer") || h.has(n, "ard:waiting") {
+				t.Fatalf("not started after the release: %v", h.issue(n).Labels)
+			}
+		})
+	}
+	t.Run("all parked waits and logs the reason, release asked once", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+		b := h.gh.SeedIssue(parkedIssue("ard:hold"))
+		h.gh.SetBlockedBy(n, github.IssueRef{Number: b}) // a link the release cannot change
+		calls := 0
+		h.loop.d.ReleaseParked = func(context.Context, int) { calls++ }
+		out := h.tickLogged()
+		out += h.tickLogged()
+		if calls != 1 {
+			t.Fatalf("ReleaseParked called %d times over two ticks", calls)
+		}
+		if !h.has(n, "ard:waiting") || h.has(n, "ard:worker:engineer") {
+			t.Fatalf("labels: %v", h.issue(n).Labels)
+		}
+		if !strings.Contains(out, "triage.gate_wait") || !strings.Contains(out, "reason=blocked_by_parked") {
+			t.Fatalf("no gate_wait log in:\n%s", out)
+		}
+	})
+	t.Run("a plain open blocker is not parked", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+		b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
+		h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
+		h.loop.d.ReleaseParked = func(context.Context, int) { t.Error("ReleaseParked called for an unparked blocker") }
+		if out := h.tickLogged(); strings.Contains(out, "blocked_by_parked") {
+			t.Fatalf("logged parked wait:\n%s", out)
+		}
+	})
+	t.Run("nil hook keeps waiting", func(t *testing.T) {
+		h := gateHarness(t, false)
+		n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+		b := h.gh.SeedIssue(parkedIssue("ard:hold"))
+		h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
+		h.mustTick()
+		if !h.has(n, "ard:waiting") {
+			t.Fatalf("labels: %v", h.issue(n).Labels)
+		}
+	})
 }

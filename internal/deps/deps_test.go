@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/albertcbrown/ard/internal/closeout"
@@ -43,6 +44,17 @@ func TestPlanKinds(t *testing.T) {
 		{"migration in same dir", Input{Target: mig(cand(10)), Candidates: []Candidate{mig(cand(5))}}, [][2]int{{10, 5}}, "migration"},
 		{"docs and .ard only: no overlap", Input{Target: cand(10, "docs/proposal.md", ".ard/10/plan.md"),
 			Candidates: []Candidate{cand(5, "docs/proposal.md", ".ard/10/plan.md")}}, nil, ""},
+		{"docs/site only: no overlap", Input{Target: cand(10, "docs/site/operations.md"),
+			Candidates: []Candidate{cand(5, "docs/site/operations.md")}}, nil, ""},
+		{"docs/site plus go file: one edge naming the go file", Input{Target: cand(10, "docs/site/operations.md", "a.go"),
+			Candidates: []Candidate{cand(5, "docs/site/operations.md", "a.go")}}, [][2]int{{10, 5}}, "overlap"},
+		{"parked overlap blocker skipped", Input{Target: cand(10, "a.go"), Candidates: []Candidate{parkedC(cand(5, "a.go"))}}, nil, ""},
+		{"parked migration blocker skipped", Input{Target: mig(cand(10)), Candidates: []Candidate{parkedC(mig(cand(5)))}}, nil, ""},
+		{"parked issue waits: edge kept", Input{Target: cand(5, "a.go"), Candidates: []Candidate{parkedC(cand(10, "a.go"))}}, [][2]int{{10, 5}}, "overlap"},
+		{"parked overlap suggestion skipped", Input{Target: cand(10), Candidates: []Candidate{parkedC(cand(5))},
+			Suggested: []closeout.BlockedBy{{Issue: 5, Kind: "overlap"}}}, nil, ""},
+		{"parked prerequisite suggestion kept", Input{Target: cand(10), Candidates: []Candidate{parkedC(cand(5))},
+			Suggested: []closeout.BlockedBy{{Issue: 5, Kind: "prerequisite"}}}, [][2]int{{10, 5}}, "prerequisite"},
 		{"closed dropped", Input{Target: cand(10), Candidates: []Candidate{{Number: 5, Labelled: true}},
 			Suggested: []closeout.BlockedBy{{Issue: 5, Kind: "prerequisite"}}}, nil, ""},
 		{"unlabelled dropped", Input{Target: cand(10), Candidates: []Candidate{{Number: 5, Open: true}},
@@ -61,6 +73,57 @@ func TestPlanKinds(t *testing.T) {
 			}
 			if tc.kind != "" && r.Edges[0].Kind != tc.kind {
 				t.Errorf("kind = %s, want %s", r.Edges[0].Kind, tc.kind)
+			}
+		})
+	}
+}
+
+func parkedC(c Candidate) Candidate { c.Parked = true; return c }
+
+func TestPlanSkippedNote(t *testing.T) {
+	r := Plan(Input{Target: cand(10, "a.go"), Candidates: []Candidate{parkedC(cand(5, "a.go"))}})
+	if !reflect.DeepEqual(r.Skipped, []string{"not linked to #5: on hold"}) || r.Target != 10 {
+		t.Fatalf("skipped = %v target %d", r.Skipped, r.Target)
+	}
+}
+
+func TestPlanRelease(t *testing.T) {
+	row := func(blocker int, kind string) state.Dep {
+		return state.Dep{Issue: 10, Blocker: blocker, Kind: kind, Why: "w", State: state.DepAdded}
+	}
+	parkedSet := map[int]bool{5: true}
+	tests := []struct {
+		name    string
+		rows    []state.Dep
+		parked  map[int]bool
+		in      Input
+		reverse bool
+		want    int // moves
+		reason  string
+	}{
+		{"overlap reverses", []state.Dep{row(5, "overlap")}, parkedSet, Input{Current: map[int][]int{10: {5}}}, true, 1, ""},
+		{"migration reverses", []state.Dep{row(5, "migration")}, parkedSet, Input{Current: map[int][]int{10: {5}}}, true, 1, ""},
+		{"prerequisite untouched", []state.Dep{row(5, "prerequisite")}, parkedSet, Input{Current: map[int][]int{10: {5}}}, false, 0, ""},
+		{"naming untouched", []state.Dep{row(5, "naming")}, parkedSet, Input{Current: map[int][]int{10: {5}}}, false, 0, ""},
+		{"human link (no row) untouched", nil, parkedSet, Input{Current: map[int][]int{10: {5}}}, false, 0, ""},
+		{"removed row untouched", []state.Dep{{Issue: 10, Blocker: 5, Kind: "overlap", State: state.DepRemoved}}, parkedSet, Input{Current: map[int][]int{10: {5}}}, false, 0, ""},
+		{"not parked untouched", []state.Dep{row(5, "overlap")}, map[int]bool{}, Input{Current: map[int][]int{10: {5}}}, false, 0, ""},
+		{"link gone from GitHub untouched", []state.Dep{row(5, "overlap")}, parkedSet, Input{Current: map[int][]int{10: {}}}, false, 0, ""},
+		{"parked at the cap drops", []state.Dep{row(5, "overlap")}, parkedSet, Input{Current: map[int][]int{10: {5}, 5: {1, 2, 3, 4, 6}}}, false, 1, "blockers already"},
+		{"reverse removed by a person drops", []state.Dep{row(5, "overlap")}, parkedSet, Input{Current: map[int][]int{10: {5}}, Removed: map[[2]int]bool{{5, 10}: true}}, false, 1, "removed"},
+		{"reverse exists drops", []state.Dep{row(5, "overlap")}, parkedSet, Input{Current: map[int][]int{10: {5}, 5: {10}}}, false, 1, "exists"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PlanRelease(10, tc.parked, tc.rows, tc.in)
+			if len(got) != tc.want {
+				t.Fatalf("moves = %+v", got)
+			}
+			if tc.want == 0 {
+				return
+			}
+			if got[0].Reverse != tc.reverse || !strings.Contains(got[0].Reason, tc.reason) {
+				t.Fatalf("move = %+v", got[0])
 			}
 		})
 	}
@@ -115,6 +178,8 @@ type fx struct {
 	f        *fake.Fake
 	dry      bool
 	adds     int
+	dels     int
+	delErr   error
 	comments int
 }
 
@@ -125,6 +190,16 @@ func (x *fx) AddBlockedBy(ctx context.Context, n, b int) error {
 		return nil
 	}
 	return x.f.AddBlockedBy(ctx, n, b)
+}
+func (x *fx) DeleteBlockedBy(ctx context.Context, n, b int) error {
+	x.dels++
+	if x.delErr != nil {
+		return x.delErr
+	}
+	if x.dry {
+		return nil
+	}
+	return x.f.DeleteBlockedBy(ctx, n, b)
 }
 func (x *fx) CreateComment(ctx context.Context, n int, body string) (github.Comment, error) {
 	x.comments++
@@ -282,7 +357,7 @@ func TestIgnored(t *testing.T) {
 		".ard/1/plan.md": true, ".ard-input/1/issue.md": true, "docs/proposal.md": true,
 		"docs/layout.md": true, "README.md": true, "CLAUDE.md": true, "AGENTS.md": true,
 		"go.mod": true, "go.sum": true,
-		"internal/deps/deps.go": false, "docs/site/install.md": false, "ard/x.go": false,
+		"internal/deps/deps.go": false, "docs/site/install.md": true, "docs/site/a/b.md": true, "docs/sitemap.md": false, "internal/docs/site/x.go": false, "ard/x.go": false,
 		"sub/README.md": false, "": false,
 	} {
 		if got := Ignored(p); got != want {
@@ -329,5 +404,142 @@ func TestWouldCycle(t *testing.T) {
 				t.Errorf("got (%v, %v), want (%v, %v)", got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+// ---- Release ----
+
+func releaseEnv(t *testing.T, dry bool) *env {
+	e := newEnv(t, dry)
+	ctx := context.Background()
+	// 2 is blocked by 1 (ard, overlap); 3 is blocked by 1 (ard, prerequisite) and 4 (a person).
+	for _, d := range []state.Dep{
+		{Issue: 2, Blocker: 1, Kind: "overlap", Why: "same file"},
+		{Issue: 3, Blocker: 1, Kind: "prerequisite", Why: "needs it"},
+	} {
+		if err := e.st.RecordDepAdded(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.f.SetBlockedBy(2, github.IssueRef{Number: 1})
+	e.f.SetBlockedBy(3, github.IssueRef{Number: 1}, github.IssueRef{Number: 4})
+	return e
+}
+
+func movesFor(e *env, issue int, parked ...int) []Move {
+	ctx := context.Background()
+	p := map[int]bool{}
+	cur := map[int][]int{}
+	for n := 1; n <= 4; n++ {
+		cur[n], _ = e.blockers(ctx, n)
+	}
+	for _, n := range parked {
+		p[n] = true
+	}
+	rows, _ := e.st.DepsOf(ctx, issue)
+	return PlanRelease(issue, p, rows, Input{Current: cur, Removed: map[[2]int]bool{}})
+}
+
+func TestReleaseReverses(t *testing.T) {
+	ctx := context.Background()
+	e := releaseEnv(t, false)
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 2, 1))
+	if b, _ := e.blockers(ctx, 2); len(b) != 0 {
+		t.Fatalf("2 still blocked by %v", b)
+	}
+	if b, _ := e.blockers(ctx, 1); !reflect.DeepEqual(b, []int{2}) {
+		t.Fatalf("1 blockers = %v", b)
+	}
+	rows, _ := e.st.DepsOf(ctx, 2)
+	if len(rows) != 1 || rows[0].State != state.DepRemoved {
+		t.Fatalf("rows of 2 = %+v", rows)
+	}
+	rows, _ = e.st.DepsOf(ctx, 1)
+	if len(rows) != 1 || rows[0].Blocker != 2 || rows[0].State != state.DepAdded || rows[0].Kind != "overlap" {
+		t.Fatalf("rows of 1 = %+v", rows)
+	}
+	if e.x.comments != 2 {
+		t.Fatalf("comments = %d, want one per touched issue", e.x.comments)
+	}
+	// A second pass finds nothing to do and posts nothing.
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 2, 1))
+	if e.x.comments != 2 || e.x.dels != 1 {
+		t.Fatalf("rerun: comments %d dels %d", e.x.comments, e.x.dels)
+	}
+}
+
+func TestReleaseLeavesPrerequisiteAndHumanLinks(t *testing.T) {
+	ctx := context.Background()
+	e := releaseEnv(t, false)
+	if m := movesFor(e, 3, 1, 4); len(m) != 0 {
+		t.Fatalf("moves = %+v", m)
+	}
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 3, 1, 4))
+	if b, _ := e.blockers(ctx, 3); len(b) != 2 || e.x.dels != 0 {
+		t.Fatalf("blockers = %v dels %d", b, e.x.dels)
+	}
+}
+
+func TestReleaseDropsOnCycle(t *testing.T) {
+	ctx := context.Background()
+	e := releaseEnv(t, false)
+	// 2 also waits on 4, which waits on 1: making 1 wait on 2 would close a cycle through 4.
+	e.f.SetBlockedBy(2, github.IssueRef{Number: 1}, github.IssueRef{Number: 4})
+	e.f.SetBlockedBy(4, github.IssueRef{Number: 1})
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 2, 1))
+	if b, _ := e.blockers(ctx, 2); !reflect.DeepEqual(b, []int{4}) {
+		t.Fatalf("2 blockers = %v", b)
+	}
+	if b, _ := e.blockers(ctx, 1); len(b) != 0 {
+		t.Fatalf("a reverse that closes a cycle was added: %v", b)
+	}
+	if e.x.comments != 1 {
+		t.Fatalf("comments = %d", e.x.comments)
+	}
+}
+
+func TestReleaseDryRunAndErrors(t *testing.T) {
+	ctx := context.Background()
+	e := releaseEnv(t, true)
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 2, 1))
+	if b, _ := e.blockers(ctx, 2); !reflect.DeepEqual(b, []int{1}) || e.x.comments != 0 {
+		t.Fatalf("dry-run changed GitHub: %v comments %d", b, e.x.comments)
+	}
+	if rows, _ := e.st.DepsOf(ctx, 2); rows[0].State != state.DepAdded {
+		t.Fatalf("dry-run changed state: %+v", rows)
+	}
+	if rows, _ := e.st.DepsOf(ctx, 1); len(rows) != 0 {
+		t.Fatalf("dry-run recorded: %+v", rows)
+	}
+	e = releaseEnv(t, false)
+	e.x.delErr = errors.New("boom")
+	Release(ctx, e.x, e.st, e.blockers, movesFor(e, 2, 1))
+	if rows, _ := e.st.DepsOf(ctx, 2); rows[0].State != state.DepAdded || e.x.comments != 0 {
+		t.Fatalf("a failed delete was recorded: %+v", rows)
+	}
+}
+
+func TestRunnerRelease(t *testing.T) {
+	ctx := context.Background()
+	e := releaseEnv(t, false)
+	e.f.AddLabels(ctx, 1, "ard:hold")
+	r := &Runner{
+		Issues: func(ctx context.Context) ([]github.Issue, error) {
+			return e.f.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen})
+		},
+		BlockedBy: e.f.BlockedBy,
+		Store:     e.st,
+		Effects:   e.x,
+	}
+	r.Release(ctx, 2)
+	if b, _ := e.blockers(ctx, 2); len(b) != 0 {
+		t.Fatalf("2 still blocked by %v", b)
+	}
+	if b, _ := e.blockers(ctx, 1); !reflect.DeepEqual(b, []int{2}) {
+		t.Fatalf("1 blockers = %v", b)
+	}
+	r.Release(ctx, 3) // prerequisite on the parked issue and a human link: untouched
+	if b, _ := e.blockers(ctx, 3); len(b) != 2 {
+		t.Fatalf("3 blockers = %v", b)
 	}
 }

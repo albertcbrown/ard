@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/closeout"
+	"github.com/albertcbrown/ard/internal/state"
 )
 
 // Stage ranks how far along an issue is. Higher goes first.
@@ -26,6 +27,7 @@ type Candidate struct {
 	Number   int
 	Open     bool
 	Labelled bool // carries an ard: label
+	Parked   bool // carries ard:hold or ard:needs-human
 	Stage    int
 	Priority int // the N of ard:pN; 0 when it has none
 	// Files are the repository paths the issue's plan names. Migrations are
@@ -55,12 +57,16 @@ type Edge struct {
 type Result struct {
 	Edges []Edge
 	Notes []string // dropped suggestions and why, for the log
+	// Skipped says which overlap or migration links were not set because the
+	// blocker is parked; the deps comment repeats them.
+	Skipped []string
+	Target  int // the issue Skipped is about
 }
 
 // Ignored reports whether a path says nothing about conflicts: agent
 // bookkeeping and docs every issue touches.
 func Ignored(p string) bool {
-	if strings.HasPrefix(p, ".ard/") || strings.HasPrefix(p, ".ard-input/") {
+	if strings.HasPrefix(p, ".ard/") || strings.HasPrefix(p, ".ard-input/") || strings.HasPrefix(p, "docs/site/") {
 		return true
 	}
 	switch p {
@@ -110,7 +116,7 @@ func shared(a, b []string, skip func(string) bool) []string {
 // and migration pairs; it caps each issue at closeout.MaxBlockedBy blockers.
 // Cycle checks need GitHub state and are the caller's (see WouldCycle).
 func Plan(in Input) Result {
-	var res Result
+	res := Result{Target: in.Target.Number}
 	cands := map[int]Candidate{}
 	for _, c := range in.Candidates {
 		if c.Number != in.Target.Number {
@@ -130,9 +136,23 @@ func Plan(in Input) Result {
 		}
 		return false
 	}
+	parked := map[int]bool{in.Target.Number: in.Target.Parked}
+	for n, c := range cands {
+		parked[n] = c.Parked
+	}
 	add := func(issue, blocker int, kind, why string) {
 		key := [2]int{issue, blocker}
 		switch {
+		case parked[blocker] && (kind == closeout.KindOverlap || kind == closeout.KindMigration):
+			if seen[key] || has(issue, blocker) {
+				return
+			}
+			seen[key] = true
+			note := fmt.Sprintf("not linked to #%d: on hold", blocker)
+			if issue == in.Target.Number {
+				res.Skipped = append(res.Skipped, note)
+			}
+			res.Notes = append(res.Notes, fmt.Sprintf("#%d<-#%d skipped: on hold", issue, blocker))
 		case seen[key] || has(issue, blocker):
 			return
 		case has(blocker, issue):
@@ -229,4 +249,56 @@ func isMigration(p string) bool {
 		}
 	}
 	return false
+}
+
+// Move is one link PlanRelease wants to change: Issue is blocked by the parked
+// Blocker. Reverse makes Blocker wait on Issue instead; otherwise the link is
+// only dropped. Reason says why a link is dropped without a reverse.
+type Move struct {
+	Issue, Blocker int
+	Kind, Why      string
+	Reverse        bool
+	Reason         string
+}
+
+// PlanRelease decides what to do with the links of issue to parked blockers.
+// Only links ard set (rows in state added, kind overlap or migration) that are
+// still live qualify; prerequisite and naming links, and links with no row
+// (added by a person), are never touched. The cycle check needs GitHub state
+// and is the caller's (see Release).
+func PlanRelease(issue int, parked map[int]bool, rows []state.Dep, in Input) []Move {
+	count := map[int]int{}
+	for n, bs := range in.Current {
+		count[n] = len(bs)
+	}
+	live := func(a, b int) bool {
+		for _, x := range in.Current[a] {
+			if x == b {
+				return true
+			}
+		}
+		return false
+	}
+	var out []Move
+	for _, d := range rows {
+		if d.Issue != issue || d.State != state.DepAdded || !parked[d.Blocker] || !live(issue, d.Blocker) ||
+			(d.Kind != closeout.KindOverlap && d.Kind != closeout.KindMigration) {
+			continue
+		}
+		m := Move{Issue: issue, Blocker: d.Blocker, Kind: d.Kind, Why: d.Why}
+		switch {
+		case in.Removed[[2]int{d.Blocker, issue}]:
+			m.Reason = "a person removed the reverse link"
+		case live(d.Blocker, issue):
+			m.Reason = "the reverse link exists"
+		case count[d.Blocker] >= closeout.MaxBlockedBy:
+			m.Reason = fmt.Sprintf("it has %d blockers already", closeout.MaxBlockedBy)
+		default:
+			m.Reverse = true
+			count[d.Blocker]++
+		}
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Blocker < out[j].Blocker })
+	return out
 }

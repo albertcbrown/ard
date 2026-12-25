@@ -118,6 +118,16 @@ func TestWriteThroughAPI(t *testing.T) {
 		t.Fatalf("reopened=%+v", it)
 	}
 	m.AddBlocker(1, Edge{Number: 5})
+	m.RemoveBlocker(1, Edge{Number: 6}) // absent: nothing
+	m.RemoveBlocker(9, Edge{Number: 5}) // unknown item: nothing
+	if it, _ := m.Get(1); len(it.BlockedBy) != 1 {
+		t.Fatalf("edges = %+v", it.BlockedBy)
+	}
+	m.RemoveBlocker(1, Edge{Number: 5})
+	if it, _ := m.Get(1); len(it.BlockedBy) != 0 {
+		t.Fatalf("edges after remove = %+v", it.BlockedBy)
+	}
+	m.AddBlocker(1, Edge{Number: 5})
 	m.AddBlocker(1, Edge{Number: 5})
 	if it, _ := m.Get(1); len(it.BlockedBy) != 1 {
 		t.Fatalf("edges=%v", it.BlockedBy)

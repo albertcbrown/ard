@@ -130,6 +130,11 @@ type Deps struct {
 	// Wake is the controller's WakeLoops. A gate goroutine calls it after it
 	// adds a worker label. nil does nothing.
 	Wake func(reason string, names ...string)
+	// ReleaseParked reverses or drops the overlap and migration links ard set
+	// on issue n to blockers that carry ard:hold or ard:needs-human. The gate
+	// calls it when a waiting issue has such a blocker. It logs its own
+	// failures. nil does nothing.
+	ReleaseParked func(ctx context.Context, n int)
 }
 
 // Loop is the triage loop. It implements controller.Loop.
@@ -149,6 +154,8 @@ type Loop struct {
 
 	mainSHACache string    // last resolved main SHA
 	mainSHAAt    time.Time // when it was resolved
+
+	released map[int]string // issue -> parked blockers ReleaseParked was last asked about
 
 	offTick map[string]bool // in-flight off-tick work keys: intake:<n>, gate:<n>
 	// offTimeout bounds one off-tick job; zero means offTickTimeout.
