@@ -38,6 +38,8 @@ Two more things are not mapped. `enter` on a y/N prompt always cancels; only `co
 
 A screen entry named like a global action rebinds that action for that screen only. In the example above, `hold` is rebound on the agents screen alone. A screen key that is also a global key, without overriding that global action, is an error, because it would hide the global action.
 
+`starter_update` is a dashboard-only action, default `U`, remappable under `keyboard.dashboard`. It does nothing when there is no starter drift, and when the ard binary is older than `.ard/ard-init.lock` it only shows a toast. See [the command center](command-center.md#1-dashboard) and [Upgrades](operations.md#upgrades).
+
 ## Errors
 
 A bad key map is a config error that names the key path. The formats are:

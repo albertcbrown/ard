@@ -141,7 +141,39 @@ The `janitor` loop wakes daily and, every 30 days, deletes `.ard/<issue#>/` (pla
 
 ## Upgrades
 
-Build the new `ard`, stop `ard serve` and start the new binary. Run `ard config check` first, because a new release may reject a key the old one accepted. Review the release for changes to the starter roles; `ard init` proposes updates as a pull request: it updates starter files you have not edited (judged by `.ard/ard-init.lock`), leaves edited files alone and prints their diff, and never deletes.
+Build the new `ard`, stop `ard serve` and start the new binary. Run `ard config check` first, because a new release may reject a key the old one accepted. Review the release for changes to the starter roles. ard tells you when its built-in starters have moved ahead of `.ard/`, and proposes the update as a pull request.
+
+### How an upgrade reaches the repository
+
+`ard init --pr`, or the `U` key in the [command center](command-center.md#1-dashboard), opens a pull request from the `ard-init` branch. ard never writes `main`: a human must merge the pull request, using Squash or a merge commit (never fast-forward or rebase, as in [Getting started](getting-started.md)). Nothing takes effect until it is merged, because `ard serve` reads `origin/main`.
+
+The pull request updates only starter files you have not edited, leaves edited files alone (it prints a diff against the starter instead) and never deletes. The context docs (`PRODUCT.md`, `VISION.md`, `TECH_STACK.md`) are created only when missing and never drift.
+
+### Drift states
+
+| State | Meaning |
+| --- | --- |
+| `current` | The file's content and executable bit equal the starter. |
+| `starter_updated` | It differs from the starter but still matches the hash in the lock: you did not edit it, the starter moved. `ard init` updates it. |
+| `edited_and_starter_changed` | It differs from the starter and from the lock hash, or has no lock entry: you edited it. `ard init` leaves it alone and shows the diff. |
+| `missing` | The starter has it and the repository does not. `ard init` adds it. |
+| `dropped` | The lock lists it but the starter no longer has it. It stays in place; delete it by hand. |
+| `binary_older` | Not a per-file state: the running binary is older than the version in the lock, so no per-file check is made. Upgrade ard. |
+
+A drifted file is a `warning` when it is executable or read by an enabled role (`scan`, `aid`, `Dockerfile`, and any file in an enabled scanner or reviewer directory except `prompt.txt`, `config.yaml` and `*.md`). Every other drifted file is a `notice`.
+
+### The lock
+
+`.ard/ard-init.lock` records the ard version and the sha256 of each starter file `ard init` wrote or found identical. "You edited it" means the file's hash differs from the lock's hash; "the starter changed" means it differs from the built-in starter. A hand-edited or invalid lock never fails the check: bad entries are ignored and the file counts as edited. Do not edit the lock. Versions compare as `vMAJOR.MINOR.PATCH`; a dev build or an empty lock version is never "older".
+
+### Where drift is reported
+
+- The `starter` row of `ard setup --check` reads `origin/main`. It is `ok` (`no drift`) or an info row that never changes the exit code.
+- The `starter:` line of `ard config check` reads the working tree, or `--ref`.
+
+Both print one of: `ok`; `drift: N files (W warnings); run ard init --pr`; `binary older than .ard/ard-init.lock (vX); no drift check`.
+
+`ard serve` logs one `starter.drift` event per new config snapshot (counts per state, warnings and notices) and, when an update is proposed, posts one status-issue comment per drift set. The command center shows a notice and the `U` key; see [the command center](command-center.md#1-dashboard) and [keys](keys.md).
 
 ## Backups and rebuilding
 
