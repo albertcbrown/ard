@@ -487,3 +487,28 @@ func TestFakeRelatedReads(t *testing.T) {
 		t.Errorf("counters = %d %d %d", f.BlockingCalls(a), f.SubIssuesCalls(a), f.ParentCalls(b))
 	}
 }
+
+func TestDeleteBlockedBy(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	a := f.SeedIssue(github.Issue{Title: "a", State: github.StateOpen})
+	b := f.SeedIssue(github.Issue{Title: "b", State: github.StateOpen})
+	if err := f.DeleteBlockedBy(ctx, a, b); err != nil {
+		t.Fatalf("a missing link must be a no-op: %v", err)
+	}
+	if err := f.AddBlockedBy(ctx, a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.DeleteBlockedBy(ctx, a, b); err != nil {
+		t.Fatal(err)
+	}
+	if refs, _ := f.BlockedBy(ctx, a); len(refs) != 0 {
+		t.Fatalf("refs = %+v", refs)
+	}
+	if err := f.DeleteBlockedBy(ctx, 99, b); !errors.Is(err, github.ErrNotFound) {
+		t.Fatalf("unknown issue err = %v", err)
+	}
+	if err := f.DeleteBlockedBy(ctx, a, 99); !errors.Is(err, github.ErrNotFound) {
+		t.Fatalf("unknown blocker err = %v", err)
+	}
+}

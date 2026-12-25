@@ -460,6 +460,31 @@ func (m *Mirror) AddBlocker(n int, e Edge) {
 	m.note(old, true, it)
 }
 
+// RemoveBlocker drops edge e from item n. It does nothing when n or the edge is absent.
+func (m *Mirror) RemoveBlocker(n int, e Edge) {
+	defer m.flush()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[n]
+	if !ok {
+		return
+	}
+	var keep []Edge
+	for _, o := range it.BlockedBy {
+		if o.Repo == e.Repo && o.Number == e.Number {
+			continue
+		}
+		keep = append(keep, o)
+	}
+	if len(keep) == len(it.BlockedBy) {
+		return
+	}
+	old := it.clone()
+	it.BlockedBy = keep
+	m.items[n] = it
+	m.note(old, true, it)
+}
+
 // SetUpdatedAt moves item n's updated_at forward to t; it never moves back.
 func (m *Mirror) SetUpdatedAt(n int, t time.Time) {
 	m.mu.Lock()
