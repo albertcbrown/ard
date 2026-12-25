@@ -60,6 +60,14 @@ The command center could not start a browser. Copy the URL from the message and 
 
 Neither is a fault. `no redacted copy yet` appears on a job page: the log is shown only after close-out commits its redacted copy. `withheld: not redacted` appears on a scanner page: the log exists but is not marked redacted. A log that fails the secret scan, in either the raw `.jsonl` or the rendered `.log`, stays withheld: neither file is committed. See [Security](security.md) and [Issue and job pages](command-center/issue-and-job-pages.md).
 
+## ard-init branch already exists
+
+`ard init --pr` and the `U` key push nothing when `ard-init` is already on the remote. With an open pull request the message is `branch ard-init exists: open PR #N <url>`: merge or close that pull request. With none it is `branch ard-init exists with no open PR; merge or delete it`: delete the remote branch (or merge it), then repeat.
+
+## binary older than ard-init.lock
+
+`ard setup --check` and `ard config check` print `binary older than .ard/ard-init.lock (vX); no drift check`, and the command center shows a warning. A newer ard initialised this repository. Upgrade the binary (see [Upgrades](operations.md#upgrades)); do not downgrade the lock.
+
 ## A log shows `scanner.failing`
 
 A scanner's last two or more runs ended in `outcome=error`, for example because its image does not build. The log line carries the failure count and the first line of the error; the dashboard shows a warning and the scanner's page shows the details. `scanner.recovered` is logged when it next succeeds. No GitHub issue is opened. Fix the role (try `make roles-build` for image build errors) and the next run clears it.

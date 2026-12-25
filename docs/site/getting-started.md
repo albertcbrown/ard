@@ -50,7 +50,7 @@ ard init --dry-run
 
 With `--pr`, the dry run prints `dry-run: would open a PR` instead of opening it.
 
-Rerunning `ard init` after an upgrade updates only files you have not edited, never touches an edited file (it prints a diff against the starter instead) and never deletes.
+[Rerunning `ard init` after an upgrade](operations.md#upgrades) updates only files you have not edited, never touches an edited file (it prints a diff against the starter instead) and never deletes.
 
 ## 3. Run setup
 
