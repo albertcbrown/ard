@@ -198,7 +198,7 @@ func (r *Resolved) render() resolvedYAML {
 		Sidecars: map[string]sidecarYAML{},
 	}
 	if nh := r.TriageNeedsHuman; nh.Any() {
-		out.Triage = triageYAML{NeedsHuman: needsHumanYAML{MinSize: nh.MinSize, MinRisk: nh.MinRisk, Areas: nh.Areas}}
+		out.Triage = triageYAML{NeedsHuman: needsHumanYAML(nh)}
 	}
 	for name, sc := range r.Sidecars {
 		out.Sidecars[name] = sidecarYAML(sc)
