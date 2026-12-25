@@ -40,6 +40,7 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 			}
 			return nil
 		},
+		Starter: w.drift.View,
 		State:   w.Store,
 		Control: c,
 		Caps:    w.budgetGate(),
@@ -98,6 +99,15 @@ func (w *wiring) newSnapshotTaker(c *controller.Controller, events *snapshot.Rin
 		SessionStart: time.Now(),
 		Host:         hostSource(w.host),
 		Disk:         diskSource(w.disk),
+		DockerUp: func() (bool, bool) {
+			w.initMu.Lock()
+			ex := w.exec
+			w.initMu.Unlock()
+			if p, ok := ex.(interface{ DockerUp() bool }); ok {
+				return p.DockerUp(), true
+			}
+			return false, false
+		},
 	})
 }
 

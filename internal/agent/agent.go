@@ -62,7 +62,27 @@ type Spec struct {
 	Auth         Auth     // required; AuthAPIKey or AuthOAuthToken
 	// WorkerRoles is set for the triage stage only; from the resolved config, never from issue text.
 	WorkerRoles []WorkerNetwork
+	// KeepSession keeps the CLI's session on disk (in ConfigDir) so a later
+	// run can resume it. Never for a scanner.
+	KeepSession bool
+	// ResumeSession is the session id to continue; "" = a fresh run. When
+	// set, ResumeMessage is the user message. Both come from the controller,
+	// never from issue text.
+	ResumeSession string
+	ResumeMessage string
 }
+
+// Resumer is an optional Adapter capability: CanResume reports whether the
+// adapter can continue a session through Spec.ResumeSession.
+type Resumer interface{ CanResume() bool }
+
+// CanResume reports whether a can resume a session.
+func CanResume(a Adapter) bool {
+	r, ok := a.(Resumer)
+	return ok && r.CanResume()
+}
+
+var sessionRE = regexp.MustCompile(`^[A-Za-z0-9-]{1,128}$`)
 
 // WorkerNetwork is one worker role and its network setting.
 type WorkerNetwork struct {
@@ -280,6 +300,19 @@ func (s Spec) Validate() error {
 		case s.OutputFile != "":
 			return invalid("OutputFile", "only a scanner has one")
 		}
+	}
+	if s.ResumeSession != "" {
+		switch {
+		case s.Stage == StageScanner:
+			return invalid("ResumeSession", "a scanner cannot resume")
+		case !sessionRE.MatchString(s.ResumeSession):
+			return invalid("ResumeSession", fmt.Sprintf("%q", s.ResumeSession))
+		case s.ResumeMessage == "":
+			return invalid("ResumeMessage", "required with ResumeSession")
+		}
+	}
+	if s.KeepSession && s.Stage == StageScanner {
+		return invalid("KeepSession", "a scanner cannot keep a session")
 	}
 	if s.Auth != AuthAPIKey && s.Auth != AuthOAuthToken {
 		return invalid("Auth", fmt.Sprintf("%q", s.Auth))

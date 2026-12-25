@@ -122,5 +122,5 @@ func (s *agentLogSource) parse(content string) []ui.AgentEntry {
 
 func newUISources(store jobStore, g jobGit, clone string, sc *scannerInfoSource) uiSources {
 	ji := newJobInfoSource(store, g, clone)
-	return uiSources{ji, sc, newAgentLogSource(store, ji), nil}
+	return uiSources{ji, sc, newAgentLogSource(store, ji), nil, nil}
 }

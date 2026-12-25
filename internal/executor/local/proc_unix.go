@@ -76,6 +76,39 @@ func (l *Local) track(id string) *track {
 	return l.tracks[id]
 }
 
+// Restart runs c on a job of this process that exited without a timeout. The
+// logs are appended and the new run gets what is left of the deadline.
+func (l *Local) Restart(ctx context.Context, h executor.Handle, c executor.Command) (executor.Handle, error) {
+	tr := l.track(h.JobID)
+	if tr == nil {
+		return h, executor.ErrNoRestart
+	}
+	tr.mu.Lock()
+	ok := tr.exited && !tr.timedOut
+	tr.mu.Unlock()
+	if !ok {
+		return h, executor.ErrNoRestart
+	}
+	left := h.Deadline.Sub(l.now())
+	if left <= 0 {
+		return h, executor.ErrNoRestart
+	}
+	orig := h
+	l.mu.Lock()
+	delete(l.tracks, h.JobID)
+	l.mu.Unlock()
+	h.PID, h.ProcStart, h.Timeout = 0, "", left
+	nh, err := l.Start(ctx, h, c)
+	if err != nil {
+		// Put the exited job back so Status still reports it.
+		l.mu.Lock()
+		l.tracks[orig.JobID] = tr
+		l.mu.Unlock()
+		return orig, err
+	}
+	return nh, nil
+}
+
 // Start launches the command without blocking.
 func (l *Local) Start(ctx context.Context, h executor.Handle, c executor.Command) (executor.Handle, error) {
 	if h.PID != 0 || l.track(h.JobID) != nil {
@@ -295,8 +328,14 @@ func (l *Local) Cleanup(ctx context.Context, h executor.Handle, o executor.Clean
 	}
 	var errs []error
 	if h.Kind == "docker" && h.Container != "" {
-		if out, err := l.docker(ctx, "rm", "-f", h.Container); err != nil && !strings.Contains(string(out), "No such container") {
-			errs = append(errs, fmt.Errorf("docker rm: %w: %s", err, strings.TrimSpace(string(out))))
+		if derr := l.checkDocker(ctx); derr != nil {
+			errs = append(errs, derr)
+		} else if out, err := l.docker(ctx, "rm", "-f", h.Container); err != nil && !strings.Contains(string(out), "No such container") {
+			if derr := l.daemonDown(ctx); derr != nil {
+				errs = append(errs, derr)
+			} else {
+				errs = append(errs, fmt.Errorf("docker rm: %w: %s", err, strings.TrimSpace(string(out))))
+			}
 		}
 	}
 	if !o.KeepWorktree {

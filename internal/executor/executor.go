@@ -26,6 +26,14 @@ type Executor interface {
 	Cleanup(ctx context.Context, h Handle, o CleanupOptions) error
 }
 
+// Restarter is an optional Executor capability: Restart runs c on a job that
+// has exited normally, in the same worktree and logs (appended), with the
+// remaining time of the original deadline. An executor that cannot do this
+// does not implement it, or returns ErrNoRestart.
+type Restarter interface {
+	Restart(ctx context.Context, h Handle, c Command) (Handle, error)
+}
+
 // Job describes one run.
 // Network is the role's network setting as the executor sees it.
 type Network string

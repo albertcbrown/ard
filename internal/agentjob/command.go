@@ -36,6 +36,12 @@ func Command(ac agent.Command, cred modelauth.Credential) (executor.Command, err
 // worker passes what is left of its job budget). The adapter never reads the
 // prompt or the untrusted files; they are paths only.
 func AgentCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, stage string, n int, budget float64, untrusted []string, h executor.Handle, creds modelauth.Set) (executor.Command, error) {
+	return agentCommand(reg, cfg, role, stage, n, budget, untrusted, h, creds, func(s *agent.Spec) { s.KeepSession = true })
+}
+
+// agentCommand is AgentCommand with a hook that adjusts the spec before the
+// adapter builds the command.
+func agentCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, stage string, n int, budget float64, untrusted []string, h executor.Handle, creds modelauth.Set, adjust func(*agent.Spec)) (executor.Command, error) {
 	cred, err := credFor(creds, role)
 	if err != nil {
 		return executor.Command{}, err
@@ -57,6 +63,7 @@ func AgentCommand(reg *agent.Registry, cfg *config.Resolved, role config.Role, s
 	if h.View.Sidecar != "" {
 		spec.ReadDirs = []string{h.View.Sidecar}
 	}
+	adjust(&spec)
 	ac, err := a.Command(spec)
 	if err != nil {
 		return executor.Command{}, err

@@ -238,6 +238,9 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	if d.builtin != nil {
 		return OutcomeOK, l.runBuiltin(ctx, env, d.builtin)
 	}
+	if l.p.DockerOutages == nil {
+		l.p.DockerOutages = &DockerOutages{}
+	}
 	p := *l.p // per-tick copy so the run logs under the loop's tick tag
 	p.Log = env.Log
 	since := d.due

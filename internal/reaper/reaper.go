@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/agent"
@@ -98,6 +99,9 @@ type Reaper struct {
 	d     Deps
 	start time.Time
 	ticks int
+
+	dmu        sync.Mutex
+	dockerDown bool // a Docker outage is in progress and has been logged
 }
 
 // New returns a Reaper; its start time is the restart rule's cut-off.
@@ -297,7 +301,12 @@ func (r *Reaper) reapRunning(ctx context.Context, cfg *config.Resolved) []error 
 		if sj.Stage == "scanner" || sj.CloseoutPhase != "" {
 			continue
 		}
-		if err := r.reap(ctx, cfg, sj); err != nil {
+		h, hasHandle := decodeHandle(sj.Handle)
+		if hasHandle && r.dockerSkip(h) {
+			continue
+		}
+		err := r.reap(ctx, cfg, sj)
+		if err = r.noteDocker(h, hasHandle, err); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -396,4 +405,53 @@ func (r *Reaper) finish(ctx context.Context, sj state.Job, h executor.Handle, st
 	}
 	r.log().Info(ev, append(attrs, "outcome", string(out))...)
 	return nil
+}
+
+// DockerProber is implemented by an executor that can report, without
+// blocking, whether its Docker daemon was reachable at its last check
+// (*local.Local).
+type DockerProber interface{ DockerUp() bool }
+
+// dockerSkip reports whether h's job must wait because the Docker daemon is
+// down. It resumes work, and logs the recovery, once the executor's probe
+// reports the daemon up again. Without a prober it never skips.
+func (r *Reaper) dockerSkip(h executor.Handle) bool {
+	if h.Kind != "docker" {
+		return false
+	}
+	pr, ok := r.d.Executor.(DockerProber)
+	if !ok {
+		return false
+	}
+	r.dmu.Lock()
+	defer r.dmu.Unlock()
+	if !r.dockerDown {
+		return false
+	}
+	if pr.DockerUp() {
+		r.dockerDown = false
+		r.log().Info("reaper.docker_recovered")
+		return false
+	}
+	return true
+}
+
+// noteDocker turns a Docker-unavailable error into one warning per outage and
+// no error; a successful Docker-handle step ends the outage. Other errors pass
+// through.
+func (r *Reaper) noteDocker(h executor.Handle, hasHandle bool, err error) error {
+	r.dmu.Lock()
+	defer r.dmu.Unlock()
+	switch {
+	case errors.Is(err, executor.ErrDockerUnavailable):
+		if !r.dockerDown {
+			r.dockerDown = true
+			r.log().Warn("reaper.docker_unavailable", "error", err.Error())
+		}
+		return nil
+	case err == nil && hasHandle && h.Kind == "docker" && r.dockerDown:
+		r.dockerDown = false
+		r.log().Info("reaper.docker_recovered")
+	}
+	return err
 }

@@ -62,6 +62,8 @@ type Snapshot struct {
 	Paused   []PausedETA     // limit blocks and reached caps with their resume time
 	Events   []Event
 	Errors   []string
+	// Starter is the drift of the .ard/ role files from the built-in starters.
+	Starter StarterView
 
 	// Open are the open issues from the loops' last searches, with their
 	// blocking reason; OpenAsOf stamps the cache. Titles are raw.
@@ -94,6 +96,9 @@ type Snapshot struct {
 	// Host is the machine's CPU, memory and disk readings; zero (all unknown)
 	// when no HostSource is wired. Host.Hidden is set under executor k8s.
 	Host hoststat.HostView
+	// DockerDown is true while the local executor cannot reach the Docker
+	// daemon. Always false when no DockerUp source is wired or under k8s.
+	DockerDown bool
 }
 
 // PoolView is the slot pool.
@@ -398,6 +403,8 @@ type CapSource interface {
 // (or return nil), for example before startup hooks have run; Config may
 // return nil.
 type Sources struct {
+	// Starter reports the starter drift for Snapshot.Starter (optional).
+	Starter func() StarterView
 	Pool    func() PoolSource
 	Limits  func() LimitSource
 	State   StateSource
@@ -434,6 +441,9 @@ type Sources struct {
 	Host HostSource
 	// Disk reports the low-disk pool gate (optional).
 	Disk DiskSource
+	// DockerUp reports the executor's cached Docker daemon state; known is
+	// false when the executor has none (k8s). It must not block (optional).
+	DockerUp func() (up, known bool)
 }
 
 // DiskSource reports whether the pool has paused new jobs for low disk, with
@@ -488,6 +498,9 @@ func (t *Taker) Take(ctx context.Context) Snapshot {
 	cfg := (*config.Resolved)(nil)
 	if t.s.Config != nil {
 		cfg = t.s.Config()
+	}
+	if t.s.Starter != nil {
+		snap.Starter = t.s.Starter()
 	}
 	fail := func(what string, err error) { snap.Errors = append(snap.Errors, fmt.Sprintf("%s: %v", what, err)) }
 
@@ -1060,4 +1073,14 @@ func (t *Taker) scannerOpenCounts() map[string]int {
 		}
 	}
 	return out
+}
+
+// StarterView is the starter drift the command center shows. Pure data, so
+// the UI does not depend on the drift checker.
+type StarterView struct {
+	Drifted     int      // files not current
+	Warnings    int      // of those, warnings
+	Warn        []string // one line per warning, "scanners/cve: scan is behind the starter"
+	BinaryOlder bool     // ard is older than .ard/ard-init.lock: no per-file drift
+	Proposed    int      // number of the open ard-init PR this session proposed; 0 none
 }

@@ -385,3 +385,56 @@ func TestScannerCommandRejects(t *testing.T) {
 		t.Errorf("triage with an output file: err = %v", err)
 	}
 }
+
+func TestResumeArgv(t *testing.T) {
+	a := New(Options{})
+	has := func(argv []string, w string) bool {
+		for _, x := range argv {
+			if x == w {
+				return true
+			}
+		}
+		return false
+	}
+	fresh, err := a.Command(spec())
+	if err != nil || !has(fresh.Argv, "--no-session-persistence") {
+		t.Fatalf("fresh run keeps no session: %v %v", err, fresh.Argv)
+	}
+	s := spec()
+	s.KeepSession = true
+	keep, err := a.Command(s)
+	if err != nil || has(keep.Argv, "--no-session-persistence") {
+		t.Fatalf("KeepSession: %v %v", err, keep.Argv)
+	}
+	s.ResumeSession, s.ResumeMessage, s.MaxTurns = "abc-123", "Write it now.", 5
+	r, err := a.Command(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"--resume=abc-123", "--restricted", "--safe-mode", "--strict-mcp-config", "--max-turns=5", "--max-budget-usd=1.5"} {
+		if !has(r.Argv, w) {
+			t.Errorf("resume argv lacks %s: %v", w, r.Argv)
+		}
+	}
+	if has(r.Argv, "--no-session-persistence") || r.Argv[len(r.Argv)-1] != "Write it now." {
+		t.Errorf("resume argv %v", r.Argv)
+	}
+	if !agent.CanResume(a) {
+		t.Error("claude adapter must resume")
+	}
+	for name, mod := range map[string]func(*agent.Spec){
+		"bad id":     func(s *agent.Spec) { s.ResumeSession = "a b" },
+		"no message": func(s *agent.Spec) { s.ResumeMessage = "" },
+	} {
+		bad := s
+		mod(&bad)
+		if _, err := a.Command(bad); !errors.Is(err, agent.ErrInvalidSpec) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	sc := scannerSpec()
+	sc.ResumeSession, sc.ResumeMessage = "abc", "x"
+	if _, err := a.Command(sc); !errors.Is(err, agent.ErrInvalidSpec) {
+		t.Errorf("scanner resume: err = %v", err)
+	}
+}

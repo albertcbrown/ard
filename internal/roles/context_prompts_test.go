@@ -1,6 +1,8 @@
 package roles
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -84,5 +86,22 @@ func TestTemplateOnlyIsAbsent(t *testing.T) {
 	}
 	if _, ok := onlyHeadings("# A\n<!-- x -->\nWe build tools.\n"); ok {
 		t.Error("a prose line should count as present")
+	}
+}
+
+func TestStarterReviewerPromptsNameLastAction(t *testing.T) {
+	files, err := filepath.Glob("reviewers/*/prompt.txt")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("glob: %v %v", files, err)
+	}
+	const want = "Your last action is writing the file with your editor tool. Printing the report in chat is not enough."
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s lacks the last-action sentence", f)
+		}
 	}
 }

@@ -70,6 +70,8 @@ type Local struct {
 	log                      *slog.Logger
 	onHostUntrusted          func(ctx context.Context, h executor.Handle) error
 
+	dstate dockerState
+
 	mu     sync.Mutex
 	tracks map[string]*track
 }

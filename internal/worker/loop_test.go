@@ -1576,3 +1576,46 @@ func TestNetworkPerStep(t *testing.T) {
 		})
 	}
 }
+
+// An agent step that exits cleanly without its role file is nudged once; the
+// file the nudge writes is then closed out. Test steps are never nudged.
+func TestNudgeAgentStepOnce(t *testing.T) {
+	h := newHarness(t)
+	n := h.issue("t")
+	h.loop.d.Parse = func(context.Context, *config.Resolved, state.Job, executor.Handle, int) (agent.Result, error) {
+		return agent.Result{OK: true, SessionID: "sess-1"}, nil
+	}
+	h.ex.run = func(kind string, _ executor.Job, hd executor.Handle) int {
+		if kind == "agent" {
+			writeFile(t, hd.Worktree, "a.txt", "x") // work, but no role file
+		}
+		return 0
+	}
+	h.ex.onNudge = func(hd executor.Handle) {
+		writeFile(t, hd.Worktree, fmt.Sprintf(".ard/%d/worker-engineer.md", n), roleDone)
+	}
+	h.mustTick()
+	h.ex.mu.Lock()
+	defer h.ex.mu.Unlock()
+	if len(h.ex.nudges) != 1 {
+		t.Fatalf("nudges = %d, want 1 (steps %v)", len(h.ex.nudges), h.ex.ids())
+	}
+	argv := strings.Join(h.ex.nudges[0].Args, " ")
+	if !strings.Contains(argv, "--resume=sess-1") || !strings.Contains(argv, fmt.Sprintf(".ard/%d/worker-engineer.md", n)) {
+		t.Errorf("nudge argv %s", argv)
+	}
+}
+
+// A step whose role file exists is not nudged.
+func TestNoNudgeWhenRoleFileWritten(t *testing.T) {
+	h := newHarness(t)
+	h.issue("t")
+	h.loop.d.Parse = func(context.Context, *config.Resolved, state.Job, executor.Handle, int) (agent.Result, error) {
+		return agent.Result{OK: true, SessionID: "sess-1"}, nil
+	}
+	h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, func(int) int { return 0 })
+	h.mustTick()
+	if len(h.ex.nudges) != 0 {
+		t.Errorf("nudges = %d, want 0", len(h.ex.nudges))
+	}
+}

@@ -319,3 +319,20 @@ func TestDashboardFullLog(t *testing.T) {
 		t.Errorf("old l still bound: %q", n)
 	}
 }
+
+func TestDashboardStarterUpdate(t *testing.T) {
+	k, _ := NewKeyMap(nil)
+	if n, _ := k.Resolve(ScreenDashboard, "U"); n != "starter_update" {
+		t.Errorf("default U: %q", n)
+	}
+	r, err := NewKeyMap(map[Screen]map[string][]string{ScreenDashboard: {"starter_update": {"P"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.Resolve(ScreenDashboard, "P"); n != "starter_update" {
+		t.Errorf("remapped P: %q", n)
+	}
+	if n, _ := r.Resolve(ScreenDashboard, "U"); n != "" {
+		t.Errorf("old U still bound: %q", n)
+	}
+}

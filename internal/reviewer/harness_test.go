@@ -50,6 +50,7 @@ type fakeEx struct {
 	mu         sync.Mutex
 	prepared   []executor.Job
 	started    []executor.Command
+	restarted  []executor.Command
 	prepareErr error
 	startErr   error
 	running    chan struct{} // when non-nil, Status is Running until it is closed
@@ -92,6 +93,14 @@ func (f *fakeEx) Start(_ context.Context, h executor.Handle, c executor.Command)
 		return h, f.startErr
 	}
 	f.started = append(f.started, c)
+	return h, nil
+}
+
+// Restart records the nudge's command.
+func (f *fakeEx) Restart(_ context.Context, h executor.Handle, c executor.Command) (executor.Handle, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restarted = append(f.restarted, c)
 	return h, nil
 }
 

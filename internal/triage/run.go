@@ -184,6 +184,20 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 			log.Warn("triage.parse_failed", "error", perr)
 		}
 	}
+	nd := agentjob.NudgeDeps{
+		Executor: d.Executor, Agents: d.Agents, Cfg: cfg, Role: role, Stage: agent.StageTriage, Issue: n, JobID: job.ID,
+		Untrusted: untrusted, Creds: d.Model, Poll: d.Poll, Stopping: env.Stopping, Log: log, Now: d.Now,
+		Parse: func(ctx context.Context, h executor.Handle, code int) (agent.Result, error) {
+			if d.Parse == nil {
+				return agent.Result{}, nil
+			}
+			return d.Parse(ctx, cfg, job, h, code)
+		},
+	}
+	var stopped bool
+	if h, st, res, stopped = agentjob.Nudge(ctx, nd, h, st, res); stopped {
+		return
+	}
 	finish(h, st, res, closeout.Cause{})
 }
 

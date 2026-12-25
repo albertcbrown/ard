@@ -1,13 +1,16 @@
 ---
 role: lead
-status: blocked
+status: done
 attempt: 1
+next: [triage:engineer]
+worker: engineer
 ---
-This docs-only change explains starter drift states, the starter row in the setup and config checks, and the command center notice and update key. That behaviour comes from issues 1264 and 1265, which are both still open with no plan, and the pages have to match the code as shipped. It cannot start until both have merged.
+The drift detection and the command center notice this issue documents have now merged, and the code is in the tree under internal/starterdrift and internal/servecmd. That makes this a docs-only change that can start now. The engineer plans the page-by-page edits against the shipped code, and the worker engineer makes them.
 
 ## Routing
-None while blocked. Once it is unblocked: triage:engineer for the page-by-page steps checked against the merged code, then worker engineer for the docs edits and a passing make docs-check.
+- triage:engineer: page-by-page steps for the operations, command center, keys and troubleshooting pages. Each drift state, the lock-file logic, the starter check row and the update key must be checked against internal/starterdrift and internal/servecmd/starterdrift.go. Includes the make docs-check run.
+- worker engineer: edits under docs/site only, no code changes.
 
 ## Open issues
-- Waits for issue 1264 (drift detection and reporting) and issue 1265 (command center notice and update key) to merge.
-- Open issues 1260 and 1261 also edit docs/site/operations.md, docs/site/command-center.md and docs/site/troubleshooting.md. Expect merge conflicts if they land around the same time.
+- The earlier blocked routing waited for issues 1264 and 1265. Both are now merged, and the drift code is present in the repository.
+- Open issue 1269 also edits docs/site/operations.md, so a merge conflict is possible if both land around the same time.

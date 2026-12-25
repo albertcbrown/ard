@@ -124,6 +124,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.starterDlg != nil {
+		return m.starterDialogKey(key)
+	}
 	// A y/N prompt: confirm accepts; enter and every other key cancel.
 	confirmed := m.act(keymap.ScreenGlobal, key) == "confirm"
 	if m.confirmQuit {
@@ -296,6 +299,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m.openCtlLog(), nil
 		}
 		return m, nil
+	}
+	if act == "starter_update" && m.view == 1 {
+		return m, m.starterKey()
 	}
 	if act == "run_now" && m.view == 1 && m.focus == boxTick {
 		return m, m.runNowKey()

@@ -18,6 +18,7 @@ import (
 	"github.com/albertcbrown/ard/internal/agent/claude"
 	"github.com/albertcbrown/ard/internal/agent/kimi"
 	"github.com/albertcbrown/ard/internal/agent/transcript"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/redact"
 	"github.com/albertcbrown/ard/internal/timefmt"
 )
@@ -361,13 +362,20 @@ func ruleList(fs []redact.Finding) string {
 	return strings.Join(ids, ", ")
 }
 
+// missingReason is the failure reason for a role file the agent never wrote.
+// It keeps the "role file missing" prefix that tests and the reaper match.
+func missingReason(rolePath string) string {
+	return "role file missing: the agent finished without writing its report to " + rolePath +
+		"; remove " + labels.ExecutorFailed + " to retry"
+}
+
 // readResult reads and validates the role file. A bad result is a failure
 // reason, not an error; only an unexpected I/O problem is an error.
 func readResult(j Job, rolePath string, log *slog.Logger) (RoleFile, string, error) {
 	b, err := readRoleFile(filepath.Join(j.Worktree, filepath.FromSlash(rolePath)))
 	switch {
 	case errors.Is(err, ErrMissing):
-		return RoleFile{}, "role file missing", nil
+		return RoleFile{}, missingReason(rolePath), nil
 	case errors.Is(err, ErrMalformed):
 		return RoleFile{}, "malformed role file: " + strings.TrimPrefix(err.Error(), ErrMalformed.Error()+": "), nil
 	case err != nil:
@@ -406,7 +414,7 @@ func rewritten(j Job, rolePath string, deleted bool) (*candidate, string, error)
 	case errors.Is(err, fs.ErrNotExist) && deleted:
 		return nil, "role file not written by this job", nil
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "role file missing", nil
+		return nil, missingReason(rolePath), nil
 	case err != nil:
 		return nil, "", fmt.Errorf("closeout job %s: stat role file: %w", j.ID, err)
 	}

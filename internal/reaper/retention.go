@@ -25,7 +25,12 @@ func (r *Reaper) retain(ctx context.Context) []error {
 	}
 	var errs []error
 	for _, sj := range jobs {
-		if err := r.retainOne(ctx, sj); err != nil {
+		h, hasHandle := decodeHandle(sj.Handle)
+		if hasHandle && r.dockerSkip(h) {
+			continue
+		}
+		err := r.retainOne(ctx, sj)
+		if err = r.noteDocker(h, hasHandle, err); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -64,6 +69,9 @@ func (r *Reaper) retainOne(ctx context.Context, sj state.Job) error {
 	}
 	if err := r.d.Executor.Cleanup(ctx, h, executor.CleanupOptions{WithSteps: true}); err != nil {
 		// cleaned_at stays NULL, so the next tick retries.
+		if errors.Is(err, executor.ErrDockerUnavailable) {
+			return fmt.Errorf("reap job %s: cleanup: %w", sj.ID, err) // one warning per outage, in noteDocker
+		}
 		r.log().Error("executor.cleanup_failed", "job", sj.ID, "worktree", h.Worktree, "home", h.Home, "error", err)
 		return fmt.Errorf("reap job %s: cleanup: %w", sj.ID, err)
 	}

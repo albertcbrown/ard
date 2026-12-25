@@ -20,7 +20,7 @@ While the screen is up, the controller's log lines would garble it, so they go t
 
 Every view starts with two rows.
 
-- **Row 1:** `Ard`, the version, the repository, the current view as `[3 Master-detail]`, `host` when agent jobs run on this machine without a container, and, at the right, three host meters: `cpu`, `mem` and `disk` (free space on the most constrained volume).
+- **Row 1:** `Ard`, the version, the repository, the current view as `[3 Master-detail]`, `host` when agent jobs run on this machine without a container, `docker: unavailable` (red) while the local executor cannot reach the Docker daemon (width 100 and up), and, at the right, three host meters: `cpu`, `mem` and `disk` (free space on the most constrained volume).
 - **Row 2:** ard's health word, the time in your [display time zone](configuration.md#display-time-zone), `today $spent/$cap`, and the latest usage-limit readings (`5h 92% · 7d 11%`). The health word is `ok`, `paused` (the loop is paused) or `limited` (a usage limit blocks work).
 
 The meters turn yellow (marked `?`) and red (marked `!`) so a problem shows even without colour:
@@ -50,6 +50,7 @@ Everything at once, in boxes: open issues that carry an `ard:` label, a summary 
 - **Run now.** Select a row in Next tick and press `n`. On a loop row it wakes that loop at once, with no prompt, because a wake costs nothing; on the `scanners` row it runs only the scanners that are due. On a single scanner it asks `Run scanner <name> now? [y/N]`, because a scanner can cost money, and on `y` forces that scanner on the next tick.
 - **Spend cap.** `]` raises and `[` lowers today's spend cap by $10. (In the Master-detail view the same keys switch tab.)
 - **Full log.** `l` opens `serve.log` in the log viewer (the same scroll, wrap and filter keys as a job log), `esc` returns. It shows the last 1 MiB and follows the end. The hint in the Recent events title shows the key you set under `keyboard:`, and is hidden when there is no log path.
+- **Starter update.** When the starter `.ard/` role files are behind the built-in starters, a notice above the boxes says how many files and warnings, and `U` (`starter_update`) opens a dialog listing what would change: files to update, new files, edited files left alone (`enter` shows each starter diff) and dropped files. `y` opens the `ard-init` PR, the same as `ard init --pr`; edited files are never overwritten, and under `--dry-run` only the ledger records it. If `ard-init` already exists, nothing is pushed and the existing PR is shown. Merge the PR to clear the notice.
 - **Pool size.** `+` and `-` raise and lower the number of job slots until the next restart. `.ard/config.yaml` is never written, and running jobs are never killed.
 
 ### 2 Agents

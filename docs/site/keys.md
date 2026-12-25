@@ -99,6 +99,7 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | dashboard | `budget_up` | `]` | raise today's spend cap by $10 |
 | dashboard | `budget_down` | `[` | lower today's spend cap by $10 |
 | dashboard | `full_log` | `l` | open the full controller log (serve.log) |
+| dashboard | `starter_update` | `U` | propose an update of the starter .ard/ files (opens the ard-init PR) |
 | dashboard | `move_down` | `j`, `down` | move the selection down |
 | dashboard | `move_up` | `k`, `up` | move the selection up |
 | agents | `move_left` | `left` | go to the previous stage |
