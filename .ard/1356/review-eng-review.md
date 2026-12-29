@@ -9,7 +9,7 @@ findings:
     severity: low
     blocking: false
     message: |
-      The new `x/ansi v0.12.3` lines sit before the `ultraviolet` lines, but go.sum is sorted and `x/ansi` sorts after `ultraviolet`.
+      The new `x/ansi v0.12.3` lines still sit before the `ultraviolet` lines, but `ultraviolet` sorts first.
       Go accepts this, but `go mod tidy` would reorder them. Run `go mod tidy` to get the canonical order.
 ---
 The change bumps `github.com/charmbracelet/x/ansi` to v0.12.3 in go.mod and go.sum, as the issue asks, and touches nothing else. Approved. The go.sum ordering is a small cosmetic problem.
@@ -17,8 +17,7 @@ The change bumps `github.com/charmbracelet/x/ansi` to v0.12.3 in go.mod and go.s
 ## Checks
 - Lint: skipped; the change adds no code lines, only module files.
 - `go mod verify`: "all modules verified".
-- `go build ./...`: timed out at 100 seconds while downloading dependencies, so there is no result. The worker's test run passed, per the controller's precondition.
 - Diff coverage: skipped; no code lines were added.
 
 ## Previous findings
-- The previous review had no findings (approve), so there is nothing to check.
+- go.sum (ordering of the x/ansi lines): still present, now at line 17. It is low and not blocking.
