@@ -19,6 +19,10 @@ const (
 	Overlap = 60 * time.Second
 	// ResyncEvery is how often a full listing replaces the mirror.
 	ResyncEvery = 30 * time.Minute
+	// WaitingEvery is how often the blocked-by edges of open ard:waiting
+	// issues are re-read. Removing a link on GitHub does not change the
+	// issue's updated_at, so only a timer sees it.
+	WaitingEvery = 5 * time.Minute
 )
 
 // Reader is what the poller reads from GitHub.
@@ -30,17 +34,19 @@ type Reader interface {
 }
 
 // Poller fills a Mirror: a full resync at start and every ResyncEvery, delta
-// polls in between. Poll calls must not overlap (the controller guarantees it).
+// polls in between. The edges of waiting issues are re-read every WaitingEvery.
+// Poll calls must not overlap (the controller guarantees it).
 type Poller struct {
 	Reader Reader
 	M      *Mirror
 	Now    func() time.Time
 	Log    *slog.Logger
 
-	mu         sync.Mutex
-	w          time.Time // fixed delta window start until a 200 arrives
-	etag       string
-	lastResync time.Time
+	mu          sync.Mutex
+	w           time.Time // fixed delta window start until a 200 arrives
+	etag        string
+	lastResync  time.Time
+	lastWaiting time.Time
 }
 
 func (p *Poller) now() time.Time {
@@ -58,7 +64,25 @@ func (p *Poller) Poll(ctx context.Context) error {
 	if !p.M.Loaded() || p.now().Sub(p.lastResync) >= ResyncEvery {
 		return p.resync(ctx)
 	}
-	return p.delta(ctx)
+	if err := p.delta(ctx); err != nil {
+		return err
+	}
+	p.refreshWaiting(ctx)
+	return nil
+}
+
+// refreshWaiting re-reads the blocked-by edges of open waiting issues, at most
+// once per WaitingEvery. A failed read keeps the old edges.
+func (p *Poller) refreshWaiting(ctx context.Context) {
+	if p.now().Sub(p.lastWaiting) < WaitingEvery {
+		return
+	}
+	p.lastWaiting = p.now()
+	for _, it := range p.M.Open() {
+		if !it.IsPR && hasLabel(it.Labels, labels.Waiting) {
+			p.readBlockers(ctx, it.Number)
+		}
+	}
 }
 
 func (p *Poller) delta(ctx context.Context) error {
@@ -180,6 +204,7 @@ func (p *Poller) resync(ctx context.Context) error {
 	p.M.Count(2+int64(len(missing)), 0, 1)
 	p.M.MarkLoaded()
 	p.lastResync = start
+	p.lastWaiting = start
 	p.w = start.Add(-Overlap)
 	p.etag = ""
 	p.M.MarkPoll(p.now())

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/mirror"
@@ -284,4 +285,50 @@ func TestIdentityResolvedOnce(t *testing.T) {
 			t.Errorf("self cached after failure: %q", h.loop.self)
 		}
 	})
+}
+
+// TestRemovedEdgeReleasesWaitingIssueViaPoller: a blocked-by link removed on
+// GitHub does not change updated_at, so only the poller's WaitingEvery
+// refresh sees it. After it, the gate no longer holds the issue waiting.
+func TestRemovedEdgeReleasesWaitingIssueViaPoller(t *testing.T) {
+	h := gateHarness(t, false)
+	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done", "ard:waiting")
+	b := h.gh.SeedIssue(github.Issue{Title: "b", Author: self, State: github.StateOpen, CreatedAt: t0, UpdatedAt: t0})
+	h.gh.SetBlockedBy(n, github.IssueRef{Number: b})
+
+	now := t0
+	m := mirror.New(func() time.Time { return now })
+	p := &mirror.Poller{Reader: h.gh, M: m, Now: func() time.Time { return now }}
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h.loop.d.Mirror = m
+	if it, _ := m.Get(n); len(it.BlockedBy) != 1 {
+		t.Fatalf("edges after resync = %v, want one", it.BlockedBy)
+	}
+
+	h.gh.RemoveBlockedBy(n, b) // updated_at is untouched
+	now = now.Add(2 * time.Minute)
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := m.Get(n); len(it.BlockedBy) != 1 {
+		t.Fatalf("edge dropped before WaitingEvery: %v", it.BlockedBy)
+	}
+	h.mustTick()
+	if !h.has(n, "ard:waiting") || h.has(n, "ard:worker:engineer") {
+		t.Fatalf("released before the refresh: %v", h.issue(n).Labels)
+	}
+
+	now = now.Add(4 * time.Minute)
+	if err := p.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := m.Get(n); len(it.BlockedBy) != 0 || !it.BlockersKnown {
+		t.Fatalf("edges after refresh = %v known=%v, want none, known", it.BlockedBy, it.BlockersKnown)
+	}
+	h.mustTick()
+	if h.has(n, "ard:waiting") || !h.has(n, "ard:worker:engineer") {
+		t.Fatalf("gate still holds the issue: %v", h.issue(n).Labels)
+	}
 }
