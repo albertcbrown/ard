@@ -88,7 +88,8 @@ type core struct {
 // worktreeAdd adds a detached worktree at path. It first clears a half-added
 // entry left locked "initializing" by an interrupted add (see
 // gitx.RecoverStaleWorktree); a recovery failure is logged and the add then
-// reports the real git error. The add itself runs once.
+// reports the real git error. gitx.WorktreeAdd retries a killed add itself; one
+// that stays killed returns ErrTransient and ErrLaneSetup: nothing was pushed.
 func (c *core) worktreeAdd(ctx context.Context, path, ref string) error {
 	ok, err := c.g.RecoverStaleWorktree(ctx, c.cfg.RepoDir, path)
 	switch {
@@ -97,7 +98,11 @@ func (c *core) worktreeAdd(ctx context.Context, path, ref string) error {
 	case ok:
 		c.log.WarnContext(ctx, "committer.lane_recovered", "path", path, "reason", "initializing")
 	}
-	return c.g.WorktreeAdd(ctx, c.cfg.RepoDir, path, ref)
+	err = c.g.WorktreeAdd(ctx, c.cfg.RepoDir, path, ref)
+	if errors.Is(err, gitx.ErrWorktreeTimeout) {
+		return fmt.Errorf("%w: %w", ErrLaneSetup, exhausted(err))
+	}
+	return err
 }
 
 func newCore(cfg Config, fx Effects, g *gitx.Git, defaultSkipCI bool) (*core, error) {

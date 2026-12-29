@@ -2,11 +2,15 @@ package committer
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/gitx/gittest"
 )
 
@@ -61,5 +65,47 @@ func TestCommitLeavesOtherLockedLane(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "committer.lane_recovered") {
 		t.Errorf("unexpected recovery:\n%s", buf.String())
+	}
+}
+
+// killAddGit returns a git wrapper that runs the real git, but kills every
+// `worktree add` for the first killFirst calls .
+func killAddGit(t *testing.T, killFirst int) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	script := "#!/bin/sh\nw=\nfor a in \"$@\"; do\n  if [ \"$a\" = worktree ]; then w=1; fi\n  if [ \"$a\" = add ] && [ -n \"$w\" ]; then\n" +
+		"    echo x >> " + calls + "\n    n=$(wc -l < " + calls + ")\n    if [ \"$n\" -le " + strconv.Itoa(killFirst) + " ]; then kill -9 $$; fi\n  fi\ndone\nexec " + real + " \"$@\"\n"
+	bin := filepath.Join(dir, "git")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+func TestCommitLaneAddKilledOnceSucceeds(t *testing.T) {
+	e := newEnv(t)
+	e.g = gitx.New(killAddGit(t, 1))
+	c := newCodeEnvWith(t, e)
+	r := c.req(CodeFile{Path: "new.go", Src: c.srcFile(t, "new.go", "package x\n")})
+	r.Create = true
+	if _, err := c.b.CommitCode(context.Background(), brName, r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCommitLaneAddKilledIsLaneSetupTransient(t *testing.T) {
+	e := newEnv(t)
+	e.g = gitx.New(killAddGit(t, 1000))
+	c := newCodeEnvWith(t, e)
+	r := c.req(CodeFile{Path: "new.go", Src: c.srcFile(t, "new.go", "package x\n")})
+	r.Create = true
+	_, err := c.b.CommitCode(context.Background(), brName, r)
+	if !errors.Is(err, ErrTransient) || !errors.Is(err, ErrLaneSetup) {
+		t.Fatalf("err = %v, want ErrTransient and ErrLaneSetup", err)
 	}
 }

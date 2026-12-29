@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -757,4 +758,101 @@ func TestResetHard(t *testing.T) {
 			t.Errorf("err = %v; want error naming the ref", err)
 		}
 	})
+}
+
+// fakeAddGit writes a git wrapper that runs the real git, except that
+// `worktree add` runs behaviour first. It returns the wrapper path and a file
+// that gets one line per add call.
+func fakeAddGit(t *testing.T, behaviour string) (bin, calls string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	calls = filepath.Join(dir, "calls")
+	bin = filepath.Join(dir, "git")
+	script := "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = worktree ]; then w=1; fi\n  if [ \"$a\" = add ] && [ -n \"$w\" ]; then\n" +
+		"    echo x >> " + calls + "\n    n=$(wc -l < " + calls + ")\n" + behaviour + "\n  fi\ndone\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, calls
+}
+
+func countLines(t *testing.T, f string) int {
+	t.Helper()
+	b, _ := os.ReadFile(f)
+	return strings.Count(string(b), "\n")
+}
+
+func TestWorktreeAddSlowSucceeds(t *testing.T) {
+	bin, _ := fakeAddGit(t, "sleep 1")
+	g := New(bin)
+	g.addTimeout = 5 * time.Second
+	_, clone := gittest.NewRemote(t)
+	// Slower than a 500ms cap would allow, under the add cap.
+	if err := g.WorktreeAdd(context.Background(), clone, filepath.Join(t.TempDir(), "wt"), "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorktreeAddRetriesAfterKill(t *testing.T) {
+	bin, calls := fakeAddGit(t, "if [ \"$n\" -eq 1 ]; then kill -9 $$; fi")
+	g := New(bin)
+	g.addBackoff = time.Millisecond
+	_, clone := gittest.NewRemote(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := g.WorktreeAdd(context.Background(), clone, wt, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countLines(t, calls); n != 2 {
+		t.Errorf("%d add calls, want 2", n)
+	}
+	if n := worktreeCount(t, clone); n != 2 {
+		t.Errorf("%d worktrees, want 2", n)
+	}
+}
+
+func TestWorktreeAddKilledTwice(t *testing.T) {
+	bin, calls := fakeAddGit(t, "kill -9 $$")
+	g := New(bin)
+	g.addBackoff = time.Millisecond
+	_, clone := gittest.NewRemote(t)
+	err := g.WorktreeAdd(context.Background(), clone, filepath.Join(t.TempDir(), "wt"), "HEAD")
+	if !errors.Is(err, ErrWorktreeTimeout) {
+		t.Fatalf("err = %v, want ErrWorktreeTimeout", err)
+	}
+	if n := countLines(t, calls); n != 2 {
+		t.Errorf("%d add calls, want 2", n)
+	}
+}
+
+func TestWorktreeAddTimeoutRetries(t *testing.T) {
+	bin, calls := fakeAddGit(t, "exec sleep 5")
+	g := New(bin)
+	g.addTimeout, g.addBackoff = 300*time.Millisecond, time.Millisecond
+	_, clone := gittest.NewRemote(t)
+	err := g.WorktreeAdd(context.Background(), clone, filepath.Join(t.TempDir(), "wt"), "HEAD")
+	if !errors.Is(err, ErrWorktreeTimeout) {
+		t.Fatalf("err = %v, want ErrWorktreeTimeout", err)
+	}
+	if n := countLines(t, calls); n != 2 {
+		t.Errorf("%d add calls, want 2", n)
+	}
+}
+
+func TestWorktreeAddCallerCancel(t *testing.T) {
+	bin, calls := fakeAddGit(t, "exec sleep 5")
+	g := New(bin)
+	_, clone := gittest.NewRemote(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	defer cancel()
+	err := g.WorktreeAdd(ctx, clone, filepath.Join(t.TempDir(), "wt"), "HEAD")
+	if err == nil || errors.Is(err, ErrWorktreeTimeout) {
+		t.Fatalf("err = %v, want a non-timeout error", err)
+	}
+	if n := countLines(t, calls); n != 1 {
+		t.Errorf("%d add calls, want 1 (no retry)", n)
+	}
 }
