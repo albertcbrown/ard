@@ -522,7 +522,9 @@ func TestReleaseDryRunAndErrors(t *testing.T) {
 func TestRunnerRelease(t *testing.T) {
 	ctx := context.Background()
 	e := releaseEnv(t, false)
-	e.f.AddLabels(ctx, 1, "ard:hold")
+	if err := e.f.AddLabels(ctx, 1, "ard:hold"); err != nil {
+		t.Fatal(err)
+	}
 	r := &Runner{
 		Issues: func(ctx context.Context) ([]github.Issue, error) {
 			return e.f.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen})
