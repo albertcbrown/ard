@@ -1619,3 +1619,40 @@ func TestNoNudgeWhenRoleFileWritten(t *testing.T) {
 		t.Errorf("nudges = %d, want 0", len(h.ex.nudges))
 	}
 }
+
+func TestPushLaneSetupRetriesInPlace(t *testing.T) {
+	old := laneSetupRetryDelays
+	laneSetupRetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { laneSetupRetryDelays = old })
+	setup := fmt.Errorf("%w: %w", committer.ErrLaneSetup, committer.ErrTransient)
+
+	t.Run("recovers", func(t *testing.T) {
+		h := newHarness(t, noTests)
+		h.issue("t")
+		h.code.errs = []error{setup, nil}
+		h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, nil)
+		h.mustTick()
+		if h.code.calls != 2 || h.code.n() != 1 {
+			t.Errorf("CommitCode calls = %d, commits = %d; want 2 and 1", h.code.calls, h.code.n())
+		}
+		if len(h.prs()) != 1 {
+			t.Errorf("%d PRs, want 1", len(h.prs()))
+		}
+		if fc := h.only(); fc.Opts.Cause.Kind != "" {
+			t.Errorf("cause = %+v, want none", fc.Opts.Cause)
+		}
+	})
+	t.Run("exhausted is push_transient", func(t *testing.T) {
+		h := newHarness(t, noTests)
+		h.issue("t")
+		h.code.err = setup
+		h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, nil)
+		h.mustTick()
+		if h.code.calls != 3 {
+			t.Errorf("CommitCode calls = %d, want 3", h.code.calls)
+		}
+		if c := h.only().Opts.Cause; c.Kind != closeout.CausePushTransient {
+			t.Errorf("cause = %+v, want push_transient", c)
+		}
+	})
+}

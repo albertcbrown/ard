@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,9 +18,25 @@ import (
 	"github.com/albertcbrown/ard/internal/wtlock"
 )
 
-// worktreeAdminTimeout bounds each worktree add, remove and prune that runs
-// under the shared lock, so one hung git cannot stall every lane.
+// worktreeAdminTimeout bounds each worktree remove, prune and recover that
+// runs under the shared lock, so one hung git cannot stall every lane.
 const worktreeAdminTimeout = 30 * time.Second
+
+// worktreeAddTimeout bounds each worktree add. A checkout of a large tree
+// competes for disk when many jobs start at once, so it gets a longer cap
+// than the administration commands.
+const worktreeAddTimeout = 5 * time.Minute
+
+// worktreeAddAttempts is how many times WorktreeAdd tries when git is killed
+// or times out; worktreeAddBackoff is the wait before the next attempt.
+const (
+	worktreeAddAttempts = 2
+	worktreeAddBackoff  = time.Second
+)
+
+// ErrWorktreeTimeout means git worktree add was killed or timed out, on every
+// attempt. It is transient: the same add can succeed once the load drops.
+var ErrWorktreeTimeout = errors.New("git worktree add killed or timed out")
 
 // commonDir returns the absolute common git directory of repoDir.
 func (g *Git) commonDir(ctx context.Context, repoDir string) (string, error) {
@@ -109,17 +126,61 @@ func (g *Git) Version(ctx context.Context) (major, minor int, err error) {
 // Serialised per repository with every other worktree add/remove and every
 // fetch in this process (internal/wtlock, exclusive side).
 func (g *Git) WorktreeAdd(ctx context.Context, repoDir, path, ref string) error {
+	addTimeout, backoff := g.addTimeout, g.addBackoff
+	if addTimeout <= 0 {
+		addTimeout = worktreeAddTimeout
+	}
+	if backoff <= 0 {
+		backoff = worktreeAddBackoff
+	}
+	var err error
+	for attempt := 1; attempt <= worktreeAddAttempts; attempt++ {
+		if attempt > 1 {
+			// Clear what the killed add left behind, without holding the
+			// lock while we wait, so other lanes are not starved.
+			if rerr := os.RemoveAll(path); rerr != nil {
+				return fmt.Errorf("gitx: worktree add %s: clear partial checkout: %w", path, rerr)
+			}
+			if _, rerr := g.RecoverStaleWorktree(ctx, repoDir, path); rerr != nil {
+				slog.WarnContext(ctx, "gitx.worktree_add_recover_failed", "path", path, "err", rerr)
+			}
+			select {
+			case <-time.After(backoff):
+			case <-ctx.Done():
+				return fmt.Errorf("gitx: worktree add %s: %w", path, ctx.Err())
+			}
+		}
+		if err = g.worktreeAddOnce(ctx, repoDir, path, ref, addTimeout); err == nil || !errors.Is(err, ErrWorktreeTimeout) {
+			return err
+		}
+		slog.WarnContext(ctx, "gitx.worktree_add_retry", "path", path, "attempt", attempt, "err", err)
+	}
+	return err
+}
+
+func (g *Git) worktreeAddOnce(ctx context.Context, repoDir, path, ref string, timeout time.Duration) error {
 	unlock, err := g.worktreeLock(ctx, repoDir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	ctx, cancel := context.WithTimeout(ctx, worktreeAdminTimeout)
+	start := time.Now()
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if _, _, err := g.run(ctx, repoDir, nil, "", nil, "worktree", "add", "--detach", "--force", path, ref); err != nil {
-		return fmt.Errorf("gitx: worktree add %s: %w", path, err)
+	_, _, err = g.run(runCtx, repoDir, nil, "", nil, "worktree", "add", "--detach", "--force", path, ref)
+	took := time.Since(start)
+	lvl := slog.LevelInfo
+	if took > worktreeAdminTimeout || err != nil {
+		lvl = slog.LevelWarn
 	}
-	return nil
+	slog.Log(ctx, lvl, "gitx.worktree_add", "path", path, "ms", took.Milliseconds(), "ok", err == nil)
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() == nil && (errors.Is(runCtx.Err(), context.DeadlineExceeded) || strings.Contains(err.Error(), "signal: killed")) {
+		return fmt.Errorf("gitx: worktree add %s: %w: %v", path, ErrWorktreeTimeout, err)
+	}
+	return fmt.Errorf("gitx: worktree add %s: %w", path, err)
 }
 
 // RecoverStaleWorktree clears the half-added registration that an interrupted

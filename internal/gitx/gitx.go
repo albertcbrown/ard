@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Identity is a git author/committer identity.
@@ -37,7 +38,12 @@ var (
 )
 
 // Git runs the git binary.
-type Git struct{ bin string }
+type Git struct {
+	bin string
+	// addTimeout and addBackoff override the worktree add cap and the wait
+	// between attempts; zero means the defaults. Tests shorten them.
+	addTimeout, addBackoff time.Duration
+}
 
 // New returns a Git using bin, or "git" when bin is empty.
 func New(bin string) *Git {

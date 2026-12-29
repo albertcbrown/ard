@@ -217,6 +217,9 @@ type fakeCode struct {
 	br   []string
 	shas []string
 	err  error
+	// errs, when set, are returned one per call before err applies.
+	errs  []error
+	calls int
 	// files holds the content of each request's files at commit time.
 	files []map[string]string
 	// before runs when a commit is requested, before its sources are read.
@@ -229,7 +232,14 @@ func (f *fakeCode) CommitCode(_ context.Context, branch string, req committer.Co
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.err != nil {
+	f.calls++
+	if len(f.errs) > 0 {
+		e := f.errs[0]
+		f.errs = f.errs[1:]
+		if e != nil {
+			return committer.Result{}, e
+		}
+	} else if f.err != nil {
 		return committer.Result{}, f.err
 	}
 	got := map[string]string{}

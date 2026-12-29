@@ -778,6 +778,11 @@ func (jb *job) round(ctx context.Context, s step) (head string, noCode, done boo
 	return sha, false, false
 }
 
+// laneSetupRetryDelays are the waits before each further CommitCode try when
+// the code lane's worktree could not be set up. A variable so tests can
+// shorten them.
+var laneSetupRetryDelays = []time.Duration{5 * time.Second, 15 * time.Second}
+
 // push commits the guard's files to the branch through the code lane.
 func (jb *job) push(ctx context.Context, s step, v Verdict) (string, bool) {
 	d := jb.l.d
@@ -804,6 +809,19 @@ func (jb *job) push(ctx context.Context, s step, v Verdict) (string, bool) {
 		req.Files = append(req.Files, cf)
 	}
 	res, err := d.Code.CommitCode(ctx, jb.branch, req)
+	// A lane that could not be set up pushed nothing. Retry the same request in
+	// place, from the already scanned copies, so a finished agent run is kept
+	// and never re-run.
+	for i := 0; err != nil && errors.Is(err, committer.ErrLaneSetup) && i < len(laneSetupRetryDelays); i++ {
+		jb.log.Warn("worker.push_lane_setup_retry", "attempt", i+1, "error", err)
+		select {
+		case <-time.After(laneSetupRetryDelays[i]):
+		case <-ctx.Done():
+			jb.log.Warn("worker.push_stopped", "error", ctx.Err())
+			return "", false
+		}
+		res, err = d.Code.CommitCode(ctx, jb.branch, req)
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			jb.log.Warn("worker.push_stopped", "error", err)
