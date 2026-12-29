@@ -25,6 +25,14 @@ func TestMirrorLoopIdentityAndFloor(t *testing.T) {
 	}
 }
 
+func TestMirrorLoopNoBackoff(t *testing.T) {
+	l := mirrorLoop(&wiring{mirror: mirror.New(nil), Reader: fake.New()})
+	nb, ok := l.(controller.NoBackoffer)
+	if !ok || !nb.NoBackoff() {
+		t.Fatalf("NoBackoffer = %v, %v", nb, ok)
+	}
+}
+
 func TestMirrorLoopFillsMirrorOverMoreThan200Issues(t *testing.T) {
 	f := fake.New()
 	for i := 0; i < 250; i++ {
