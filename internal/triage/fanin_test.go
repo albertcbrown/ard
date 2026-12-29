@@ -263,6 +263,18 @@ func TestGateWaits(t *testing.T) {
 	}{
 		{"engineer requested, not done", []string{"ard:triage:engineer"}, nil},
 		{"triage running label", []string{"ard:triage:engineer:running"}, nil},
+		{"triage close-out open", nil, func(h *harness, n int) {
+			j, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "triage", Role: "engineer", Issue: n})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.SetCloseout(context.Background(), j.ID, string(closeout.PhaseCommitted), []byte("{}")); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.Complete(context.Background(), j.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{"triage job running in state", nil, func(h *harness, n int) {
 			if _, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "triage", Role: "engineer", Issue: n}); err != nil {
 				t.Fatal(err)

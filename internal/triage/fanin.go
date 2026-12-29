@@ -182,6 +182,17 @@ func (t *tick) fanIn(ctx context.Context, env controller.Env) []error {
 			busy[j.Issue] = true
 		}
 	}
+	// A triage job still closing (links, labels, wake) also keeps the gate
+	// waiting (#1318).
+	closing, err := l.d.Store.OpenCloseouts(ctx)
+	if err != nil {
+		return []error{fmt.Errorf("triage gate: list open closeouts: %w", err)}
+	}
+	for _, j := range closing {
+		if j.Stage == stageTriage {
+			busy[j.Issue] = true
+		}
+	}
 	// ard:pending is not excluded: with the lead's :done it is a stale
 	// re-applied label that gateIssue removes.
 	var states []string

@@ -38,6 +38,15 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 			busy[j.Issue] = true
 		}
 	}
+	closing, err := l.d.Store.OpenCloseouts(ctx)
+	if err != nil {
+		return nil, []error{fmt.Errorf("worker: list open closeouts: %w", err)}
+	}
+	for _, j := range closing {
+		if j.Stage == "triage" {
+			busy[j.Issue] = true
+		}
+	}
 	if !l.d.Mirror.Loaded() {
 		return nil, nil
 	}

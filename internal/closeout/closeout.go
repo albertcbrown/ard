@@ -575,6 +575,10 @@ func (c *Closer) advance(ctx context.Context, rec Record) (Outcome, error) {
 			return "", err
 		}
 	}
+	// Links first, then the labels (:done) in finish, then the wake: the
+	// fan-in gate must not see the engineer as done before its Blocked by
+	// links exist (#1318). dependencies is idempotent, so a resume is safe.
+	c.dependencies(ctx, rec)
 	if err := c.finish(ctx, rec); err != nil {
 		return "", c.fail(rec, err)
 	}
@@ -583,7 +587,6 @@ func (c *Closer) advance(ctx context.Context, rec Record) (Outcome, error) {
 		return "", err
 	}
 	c.wake(rec)
-	c.dependencies(ctx, rec)
 	if err := os.RemoveAll(filepath.Join(c.d.StagingDir, rec.Job.ID)); err != nil {
 		c.d.log().Warn("closeout: remove staging", "job", rec.Job.ID, "error", err)
 	}
