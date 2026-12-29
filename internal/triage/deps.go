@@ -130,6 +130,18 @@ func (t *tick) blockerGate(ctx context.Context, is github.Issue) (wait bool, err
 	if err != nil {
 		return false, fmt.Errorf("triage gate issue %d: %w", n, err)
 	}
+	if p := t.parkedOpen(refs); len(p) > 0 && t.l.d.ReleaseParked != nil && t.l.firstRelease(n, p) {
+		t.l.d.ReleaseParked(ctx, n)
+		delete(t.blockers, n)
+		if refs, err = t.blockersOf(ctx, n); errors.Is(err, errBlockersUnknown) {
+			t.log.Info("triage.blockers_unknown", "issue", n)
+			return true, nil
+		} else if err != nil {
+			return false, fmt.Errorf("triage gate issue %d: %w", n, err)
+		}
+	} else if len(p) == 0 {
+		t.l.forgetRelease(n)
+	}
 	var open []github.IssueRef
 	for _, r := range refs {
 		switch {
@@ -191,6 +203,9 @@ func (t *tick) blockerGate(ctx context.Context, is github.Issue) (wait bool, err
 		t.gateEvent(ctx, n, "waiting", "open-blockers", "")
 	}
 	t.log.Info("triage.gate", "issue", n, "verdict", "waiting", "on", joinRefs(open))
+	if len(t.parkedOpen(open)) == len(open) {
+		t.log.Info("triage.gate_wait", "issue", n, "reason", "blocked_by_parked", "on", joinRefs(open))
+	}
 	return true, nil
 }
 
@@ -210,4 +225,47 @@ func (t *tick) dependencyHuman(ctx context.Context, n int, waiting bool, marker,
 	t.gateEvent(ctx, n, "human", reason, "")
 	t.log.Info("triage.gate", "issue", n, "verdict", "human", "reason", reason)
 	return nil
+}
+
+// parkedOpen returns the open same-repository blockers in refs whose mirror
+// item carries ard:hold or ard:needs-human, sorted.
+func (t *tick) parkedOpen(refs []github.IssueRef) []int {
+	m := t.l.d.Mirror
+	if m == nil {
+		return nil
+	}
+	var out []int
+	for _, r := range refs {
+		if r.Repo != "" || r.State == github.StateClosed {
+			continue
+		}
+		if it, ok := m.Get(r.Number); ok && (hasLabel(it.Labels, labels.Hold) || hasLabel(it.Labels, labels.NeedsHuman)) {
+			out = append(out, r.Number)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+// firstRelease reports whether ReleaseParked has not yet been asked about this
+// set of parked blockers of n, and remembers it. A set the release could not
+// change (a prerequisite link, a link a person added) is not retried every tick.
+func (l *Loop) firstRelease(n int, parked []int) bool {
+	key := fmt.Sprint(parked)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.released[n] == key {
+		return false
+	}
+	if l.released == nil {
+		l.released = map[int]string{}
+	}
+	l.released[n] = key
+	return true
+}
+
+func (l *Loop) forgetRelease(n int) {
+	l.mu.Lock()
+	delete(l.released, n)
+	l.mu.Unlock()
 }

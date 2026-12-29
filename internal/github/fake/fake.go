@@ -1153,6 +1153,31 @@ func (f *Fake) AddBlockedBy(ctx context.Context, n, blocker int) error {
 	return nil
 }
 
+// DeleteBlockedBy removes the link n blocked by blocker. A missing link is a
+// no-op; an unknown issue is an error wrapping github.ErrNotFound.
+func (f *Fake) DeleteBlockedBy(ctx context.Context, n, blocker int) error {
+	unlock, err := f.begin("DeleteBlockedBy", n, blocker)
+	defer unlock()
+	if err != nil {
+		return err
+	}
+	if _, err := f.s.get(n); err != nil {
+		return fmt.Errorf("github: delete blocked by %d: %w", n, err)
+	}
+	if _, err := f.s.get(blocker); err != nil {
+		return fmt.Errorf("github: delete blocked by %d: %w", blocker, err)
+	}
+	var keep []github.IssueRef
+	for _, r := range f.s.blocked[n] {
+		if r.Repo == "" && r.Number == blocker {
+			continue
+		}
+		keep = append(keep, r)
+	}
+	f.s.blocked[n] = keep
+	return nil
+}
+
 // RemoveBlockedBy drops the link n blocked by blocker, as a person removing it
 // in the sidebar would. A missing link is a no-op.
 func (f *Fake) RemoveBlockedBy(n, blocker int) {

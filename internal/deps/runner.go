@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/closeout"
@@ -56,21 +57,21 @@ func hasARD(ls []string) bool {
 	return false
 }
 
-// Run suggests and sets the links for target. Failures are logged and never
-// returned to the caller: a missing link must not fail a close-out.
-func (r *Runner) Run(ctx context.Context, target int, suggested []closeout.BlockedBy) {
-	if err := r.run(ctx, target, suggested); err != nil {
-		slog.Warn("deps: run failed", "issue", target, "err", err)
+// parked reports whether the labels park an issue: ard:hold or ard:needs-human.
+func parked(ls []string) bool {
+	for _, l := range ls {
+		if strings.EqualFold(l, labels.Hold) || strings.EqualFold(l, labels.NeedsHuman) {
+			return true
+		}
 	}
+	return false
 }
 
-func (r *Runner) run(ctx context.Context, target int, suggested []closeout.BlockedBy) error {
-	issues, err := r.Issues(ctx)
-	if err != nil {
-		return fmt.Errorf("list issues: %w", err)
-	}
+// liveFunc returns a reader of the same-repository blockers of an issue on
+// GitHub, caching each answer for the life of one run.
+func (r *Runner) liveFunc(ctx context.Context) func(n int) ([]int, error) {
 	live := map[int][]int{}
-	liveOf := func(n int) ([]int, error) {
+	return func(n int) ([]int, error) {
 		if b, ok := live[n]; ok {
 			return b, nil
 		}
@@ -87,8 +88,96 @@ func (r *Runner) run(ctx context.Context, target int, suggested []closeout.Block
 		live[n] = out
 		return out, nil
 	}
+}
+
+// Release reverses or drops the overlap and migration links ard set on issue n
+// to blockers that are parked (ard:hold or ard:needs-human). Failures are
+// logged and never returned: the gate must not fail on a missing release.
+func (r *Runner) Release(ctx context.Context, n int) {
+	if err := r.release(ctx, n); err != nil {
+		slog.Warn("deps: release failed", "issue", n, "err", err)
+	}
+}
+
+func (r *Runner) release(ctx context.Context, n int) error {
+	issues, err := r.Issues(ctx)
+	if err != nil {
+		return fmt.Errorf("list issues: %w", err)
+	}
+	parkedIssue := map[int]bool{}
+	for _, is := range issues {
+		if !is.IsPR && is.State == github.StateOpen && parked(is.Labels) {
+			parkedIssue[is.Number] = true
+		}
+	}
+	liveOf := r.liveFunc(ctx)
+	cur, err := liveOf(n)
+	if err != nil {
+		return err
+	}
+	in := Input{Current: map[int][]int{n: cur}, Removed: map[[2]int]bool{}}
+	isParked := map[int]bool{}
+	for _, b := range cur {
+		if parkedIssue[b] {
+			isParked[b] = true
+		}
+	}
+	if len(isParked) == 0 {
+		return nil
+	}
+	for _, num := range append([]int{n}, keys(isParked)...) {
+		bs, err := liveOf(num)
+		if err != nil {
+			return err
+		}
+		in.Current[num] = bs
+		if err := Sync(ctx, r.Store, num, bs); err != nil {
+			return err
+		}
+		rows, err := r.Store.DepsOf(ctx, num)
+		if err != nil {
+			return err
+		}
+		for _, d := range rows {
+			if d.State == state.DepRemoved {
+				in.Removed[[2]int{d.Issue, d.Blocker}] = true
+			}
+		}
+	}
+	rows, err := r.Store.DepsOf(ctx, n)
+	if err != nil {
+		return err
+	}
+	moves := PlanRelease(n, isParked, rows, in)
+	Release(ctx, r.Effects, r.Store, func(ctx context.Context, x int) ([]int, error) { return liveOf(x) }, moves)
+	return nil
+}
+
+func keys(m map[int]bool) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// Run suggests and sets the links for target. Failures are logged and never
+// returned to the caller: a missing link must not fail a close-out.
+func (r *Runner) Run(ctx context.Context, target int, suggested []closeout.BlockedBy) {
+	if err := r.run(ctx, target, suggested); err != nil {
+		slog.Warn("deps: run failed", "issue", target, "err", err)
+	}
+}
+
+func (r *Runner) run(ctx context.Context, target int, suggested []closeout.BlockedBy) error {
+	issues, err := r.Issues(ctx)
+	if err != nil {
+		return fmt.Errorf("list issues: %w", err)
+	}
+	liveOf := r.liveFunc(ctx)
 	build := func(is github.Issue) (Candidate, error) {
-		c := Candidate{Number: is.Number, Open: is.State == github.StateOpen && !is.IsPR, Labelled: hasARD(is.Labels),
+		c := Candidate{Number: is.Number, Open: is.State == github.StateOpen && !is.IsPR, Labelled: hasARD(is.Labels), Parked: parked(is.Labels),
 			Stage: stageOf(is.Labels), Priority: labels.Priority(is.Labels) + 1}
 		text, ok, err := r.PlanText(ctx, is.Number)
 		if err != nil {
