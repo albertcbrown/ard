@@ -699,6 +699,26 @@ func (h *HTTP) AddBlockedBy(ctx context.Context, n, blocker int) error {
 	return h.fail(ctx, fmt.Sprintf("add blocked by %d on %d", blocker, n), n, err)
 }
 
+// DeleteBlockedBy removes the link that makes issue n blocked by blocker. The
+// API takes the blocker's numeric issue id, so it is looked up first. A 404
+// from the DELETE means the link is already gone and is success.
+func (h *HTTP) DeleteBlockedBy(ctx context.Context, n, blocker int) error {
+	b, err := h.GetIssue(ctx, blocker)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("repos/%s/%s/issues/%d/dependencies/blocked_by/%d", h.o(), h.r(), n, b.ID)
+	req, err := h.gh.NewRequest(ctx, http.MethodDelete, path, nil)
+	if err != nil {
+		return err
+	}
+	_, err = h.gh.Do(req, nil)
+	if is404(err) {
+		return nil
+	}
+	return h.fail(ctx, fmt.Sprintf("delete blocked by %d on %d", blocker, n), n, err)
+}
+
 // ListLabels returns every label of the repository, following all pages.
 func (h *HTTP) ListLabels(ctx context.Context) ([]Label, error) {
 	opts := &gogh.ListOptions{PerPage: 100}

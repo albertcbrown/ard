@@ -42,7 +42,7 @@ func triageLoop(w *wiring) controller.Loop {
 		PlanExists: planExists(w),
 		OpenIssues: openIssues(w),
 		MainSHA:    mainSHA(w), MainEntry: mainEntry(w),
-		Approvals: &w.approvals,
+		Approvals: &w.approvals, ReleaseParked: w.releaseParked(),
 	})
 }
 

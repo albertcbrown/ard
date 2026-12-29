@@ -94,6 +94,18 @@ func (l *Live) PinIssue(ctx context.Context, n int) error {
 	return l.done(ctx, "PinIssue", n, l.w.PinIssue(ctx, n))
 }
 
+// DeleteBlockedBy removes the link that makes n blocked by blocker through the
+// GitHub writer and logs the effect. An invalid number is rejected before any call.
+func (l *Live) DeleteBlockedBy(ctx context.Context, n, blocker int) error {
+	if err := bad("DeleteBlockedBy", n); err != nil {
+		return err
+	}
+	if err := bad("DeleteBlockedBy", blocker); err != nil {
+		return err
+	}
+	return l.done(ctx, "DeleteBlockedBy", n, l.w.DeleteBlockedBy(ctx, n, blocker), "blocker", blocker)
+}
+
 // AddBlockedBy marks issue n as blocked by blocker through the GitHub writer
 // and logs the effect. An invalid number is rejected before any call.
 func (l *Live) AddBlockedBy(ctx context.Context, n, blocker int) error {

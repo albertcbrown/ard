@@ -15,6 +15,7 @@ type MirrorSink interface {
 	RemoveLabel(n int, label string)
 	SetState(n int, state, reason string, ts time.Time)
 	AddBlocker(n int, e mirror.Edge)
+	RemoveBlocker(n int, e mirror.Edge)
 	Get(n int) (mirror.Item, bool)
 }
 
@@ -103,6 +104,16 @@ func (m *Mirrored) UpdateIssue(ctx context.Context, n int, u github.IssueUpdate)
 // goes straight to the inner value, so nothing is applied twice.
 func (m *Mirrored) UpdateIssueBody(ctx context.Context, n int, body string) error {
 	return m.Effects.UpdateIssueBody(ctx, n, body)
+}
+
+// DeleteBlockedBy removes the edge on GitHub, then from the mirror.
+func (m *Mirrored) DeleteBlockedBy(ctx context.Context, n, blocker int) error {
+	if err := m.Effects.DeleteBlockedBy(ctx, n, blocker); err != nil {
+		return err
+	}
+	m.sink.RemoveBlocker(n, mirror.Edge{Number: blocker})
+	m.emit(Change{Number: n, Kind: "blocker"})
+	return nil
 }
 
 // AddBlockedBy adds the edge on GitHub, then in the mirror.
