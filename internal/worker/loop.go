@@ -62,6 +62,7 @@ type Store interface {
 	Fail(ctx context.Context, id, reason string, keepUntil time.Time) error
 	Job(ctx context.Context, id string) (state.Job, error)
 	RunningJobs(ctx context.Context) ([]state.Job, error)
+	OpenCloseouts(ctx context.Context) ([]state.Job, error)
 	Admission(ctx context.Context, issue int) (state.Admission, error)
 	SetAdmission(ctx context.Context, a state.Admission) error
 	SetBranch(ctx context.Context, id, branch string) error

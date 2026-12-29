@@ -66,6 +66,21 @@ func TestCandidates(t *testing.T) {
 			}
 			return n
 		}, false},
+		"triage job in close-out": {func(h *harness) int {
+			n := h.issue("t")
+			ctx := context.Background()
+			j, err := h.store.CreateJob(ctx, state.NewJob{Stage: "triage", Role: "engineer", Issue: n})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.SetCloseout(ctx, j.ID, "committed", []byte("{}")); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.Complete(ctx, j.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}, false},
 		"running review job": {func(h *harness) int {
 			n := h.issue("t")
 			if _, err := h.store.CreateJob(context.Background(), state.NewJob{Stage: "review", Role: "eng-review", Issue: n, PR: 99, Branch: "b"}); err != nil {

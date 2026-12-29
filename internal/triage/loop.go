@@ -72,6 +72,7 @@ type Store interface {
 	StartAttempt(ctx context.Context, id string) (int, error)
 	Fail(ctx context.Context, id, reason string, keepUntil time.Time) error
 	RunningJobs(ctx context.Context) ([]state.Job, error)
+	OpenCloseouts(ctx context.Context) ([]state.Job, error)
 	CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
 	Admission(ctx context.Context, issue int) (state.Admission, error)
 	SetAdmission(ctx context.Context, a state.Admission) error
