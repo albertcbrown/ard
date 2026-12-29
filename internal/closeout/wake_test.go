@@ -2,6 +2,7 @@ package closeout
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
@@ -118,5 +119,53 @@ func TestCloseoutDryRunNoWake(t *testing.T) {
 	}
 	if len(w.calls) != 0 {
 		t.Errorf("dry-run woke %v", w.calls)
+	}
+}
+
+// Order of an engineer close-out: links, then :done, then wake (#1318).
+func TestCloseoutDependenciesBeforeDoneAndWake(t *testing.T) {
+	e := newEnv(t)
+	e.write(".ard/7/triage-engineer.md", roleFile("engineer", "done"))
+	j := e.claim(StageTriage, "engineer")
+	var events []string
+	d := e.deps(0)
+	d.Dependencies = func(context.Context, int, []BlockedBy) {
+		events = append(events, fmt.Sprintf("deps done=%v", e.labels(7)["ard:triage:engineer:done"]))
+	}
+	d.Wake = func(string, ...string) {
+		events = append(events, fmt.Sprintf("wake done=%v", e.labels(7)["ard:triage:engineer:done"]))
+	}
+	if oc, err := New(d).Run(context.Background(), j); err != nil || oc != OutcomeDone {
+		t.Fatalf("outcome %q, err %v", oc, err)
+	}
+	want := []string{"deps done=false", "wake done=true"}
+	if !reflect.DeepEqual(events, want) {
+		t.Errorf("events = %v, want %v", events, want)
+	}
+}
+
+// A crash between the links and the labels re-runs the hook on resume; the
+// close-out still ends done with the label and the wake.
+func TestCloseoutDependenciesResume(t *testing.T) {
+	e := newEnv(t)
+	e.write(".ard/7/triage-engineer.md", roleFile("engineer", "done"))
+	j := e.claim(StageTriage, "engineer")
+	var deps, wakes int
+	d := e.deps(3)
+	d.Dependencies = func(context.Context, int, []BlockedBy) { deps++ }
+	d.Wake = func(string, ...string) { wakes++ }
+	if _, err := New(d).Run(context.Background(), j); err == nil {
+		t.Fatal("want an error")
+	}
+	if deps != 1 || wakes != 0 {
+		t.Fatalf("after crash: deps %d, wakes %d", deps, wakes)
+	}
+	d2 := e.deps(0)
+	d2.Dependencies, d2.Wake = d.Dependencies, d.Wake
+	if oc, err := New(d2).Run(context.Background(), j); err != nil || oc != OutcomeDone {
+		t.Fatalf("resume: %q, %v", oc, err)
+	}
+	if deps != 2 || wakes != 1 || !e.labels(7)["ard:triage:engineer:done"] {
+		t.Errorf("after resume: deps %d, wakes %d, labels %v", deps, wakes, e.labels(7))
 	}
 }

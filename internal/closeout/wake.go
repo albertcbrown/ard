@@ -70,7 +70,8 @@ func WakeTargets(p Plan) []string {
 	return out
 }
 
-// wake tells the controller which loops to run now. It runs after every label
+// wake tells the controller which loops to run now. Order: links, :done, wake.
+// It runs after every label
 // effect succeeded and never in dry-run (nothing was written, so nothing
 // changed for the next stage to see).
 func (c *Closer) wake(rec Record) {
@@ -82,8 +83,9 @@ func (c *Closer) wake(rec Record) {
 	}
 }
 
-// dependencies runs the Dependencies hook after a triage engineer finished
-// with status done. Dry-run reaches the hook too: its effects only log.
+// dependencies runs the Dependencies hook for a triage engineer that finished
+// with status done. It runs before the label effects (:done) and before wake,
+// so the links exist when the gate first sees the engineer as done (#1318). Dry-run reaches the hook too: its effects only log.
 func (c *Closer) dependencies(ctx context.Context, rec Record) {
 	j := rec.Job
 	if c.d.Dependencies == nil || j.Stage != StageTriage || j.Role != "engineer" || rec.Plan.Outcome != OutcomeDone {
