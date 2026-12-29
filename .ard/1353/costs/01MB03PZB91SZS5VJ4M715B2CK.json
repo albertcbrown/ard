@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "job": "01MB03PZB91SZS5VJ4M715B2CK",
+  "issue": 1353,
+  "pr": 1354,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "heartbeat_quiet",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 10,
+    "output": 1169,
+    "cache_write": 3596,
+    "cache_read": 68056
+  },
+  "cost_usd": 0.0328996,
+  "steps": 1,
+  "started_at": "2026-12-29T05:17:33Z",
+  "ended_at": "2026-12-29T06:59:20Z"
+}
