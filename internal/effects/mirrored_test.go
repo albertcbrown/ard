@@ -63,6 +63,32 @@ func TestMirroredSuccess(t *testing.T) {
 	}
 }
 
+func TestMirroredDeleteBlockedBy(t *testing.T) {
+	ctx := context.Background()
+	calls := 0
+	f, m, fx := mirrorSetup(t, func(Change) { calls++ })
+	if err := fx.AddBlockedBy(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.DeleteBlockedBy(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := m.Get(1); len(it.BlockedBy) != 0 || calls != 2 {
+		t.Fatalf("edges=%+v calls=%d", it.BlockedBy, calls)
+	}
+	if err := fx.AddBlockedBy(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("boom")
+	f.FailNext("DeleteBlockedBy", boom)
+	if err := fx.DeleteBlockedBy(ctx, 1, 2); !errors.Is(err, boom) {
+		t.Fatalf("err=%v", err)
+	}
+	if it, _ := m.Get(1); len(it.BlockedBy) != 1 {
+		t.Fatalf("a failed delete changed the mirror: %+v", it.BlockedBy)
+	}
+}
+
 func TestMirroredFailureLeavesMirror(t *testing.T) {
 	ctx := context.Background()
 	calls := 0

@@ -22,6 +22,7 @@ const maxWalk = 50
 // dry-run logs only.
 type Effects interface {
 	AddBlockedBy(ctx context.Context, n, blocker int) error
+	DeleteBlockedBy(ctx context.Context, n, blocker int) error
 	CreateComment(ctx context.Context, n int, body string) (github.Comment, error)
 	DryRun() bool
 }
@@ -110,13 +111,101 @@ func Apply(ctx context.Context, fx Effects, st Store, blockers BlockersOf, res R
 		done = append(done, e)
 		touched[e.Issue] = true
 	}
+	target := res.Target
+	if len(res.Skipped) > 0 && !fx.DryRun() {
+		touched[target] = true
+	}
 	issues := make([]int, 0, len(touched))
 	for n := range touched {
 		issues = append(issues, n)
 	}
 	sort.Ints(issues)
 	for _, n := range issues {
-		if err := comment(ctx, fx, st, n); err != nil {
+		var notes []string
+		if n == target {
+			notes = res.Skipped
+		}
+		if err := comment(ctx, fx, st, n, notes...); err != nil {
+			slog.Warn("deps: comment failed", "issue", n, "err", err)
+		}
+	}
+}
+
+// Release applies the moves PlanRelease made: each link to a parked blocker is
+// deleted and recorded as removed; a reversed link makes the parked issue wait
+// on the other one unless that would close a cycle, in which case the link is
+// only dropped. It posts one comment per touched issue. A failed delete leaves
+// state unrecorded. Dry-run deletes nothing and records nothing.
+func Release(ctx context.Context, fx Effects, st Store, blockers BlockersOf, moves []Move) {
+	mu.Lock()
+	defer mu.Unlock()
+	deleted := map[[2]int]bool{}
+	var added []Edge
+	hide := func(ctx context.Context, n int) ([]int, error) {
+		bs, err := blockers(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+		var out []int
+		for _, b := range bs {
+			if !deleted[[2]int{n, b}] {
+				out = append(out, b)
+			}
+		}
+		return out, nil
+	}
+	notes := map[int][]string{}
+	touched := map[int]bool{}
+	for _, m := range moves {
+		reverse := m.Reverse
+		key := [2]int{m.Issue, m.Blocker}
+		deleted[key] = true // the cycle check below sees the link as gone
+		if reverse {
+			cyc, err := WouldCycle(ctx, hide, added, m.Blocker, m.Issue)
+			if err != nil {
+				slog.Warn("deps: cycle check failed", "issue", m.Issue, "blocker", m.Blocker, "err", err)
+				delete(deleted, key)
+				continue
+			}
+			reverse = !cyc
+		}
+		if err := fx.DeleteBlockedBy(ctx, m.Issue, m.Blocker); err != nil {
+			slog.Warn("deps: delete blocked by failed", "issue", m.Issue, "blocker", m.Blocker, "err", err)
+			delete(deleted, key)
+			continue
+		}
+		if fx.DryRun() {
+			delete(deleted, key)
+			continue // logged by the effect layer; no state, no comment
+		}
+		if err := st.MarkDepRemoved(ctx, m.Issue, m.Blocker); err != nil {
+			slog.Warn("deps: record failed", "issue", m.Issue, "err", err)
+		}
+		touched[m.Issue] = true
+		note := fmt.Sprintf("ard removed the link to #%d: it is on hold.", m.Blocker)
+		if reverse {
+			if err := fx.AddBlockedBy(ctx, m.Blocker, m.Issue); err != nil {
+				slog.Warn("deps: reverse link failed", "issue", m.Blocker, "blocker", m.Issue, "err", err)
+				reverse = false
+			}
+		}
+		if reverse {
+			if err := st.RecordDepAdded(ctx, state.Dep{Issue: m.Blocker, Blocker: m.Issue, Kind: m.Kind, Why: m.Why}); err != nil {
+				slog.Warn("deps: record failed", "issue", m.Blocker, "err", err)
+			}
+			added = append(added, Edge{Issue: m.Blocker, Blocker: m.Issue, Kind: m.Kind, Why: m.Why})
+			touched[m.Blocker] = true
+			note = fmt.Sprintf("ard removed the link to #%d: it is on hold, so #%d now waits on this issue instead.", m.Blocker, m.Blocker)
+		}
+		notes[m.Issue] = append(notes[m.Issue], note)
+	}
+	issues := make([]int, 0, len(touched))
+	for n := range touched {
+		issues = append(issues, n)
+	}
+	sort.Ints(issues)
+	for _, n := range issues {
+		if err := comment(ctx, fx, st, n, notes[n]...); err != nil {
 			slog.Warn("deps: comment failed", "issue", n, "err", err)
 		}
 	}
@@ -157,12 +246,15 @@ func CommentBody(rows []state.Dep) string {
 
 // comment posts the comment unless the same text was already posted: the
 // Writer cannot edit comments, so a changed set posts the new full list once.
-func comment(ctx context.Context, fx Effects, st Store, n int) error {
+func comment(ctx context.Context, fx Effects, st Store, n int, notes ...string) error {
 	rows, err := st.DepsOf(ctx, n)
 	if err != nil {
 		return err
 	}
 	body := CommentBody(rows)
+	for _, note := range notes {
+		body += note + "\n"
+	}
 	if old, ok, err := st.DepComment(ctx, n); err != nil {
 		return err
 	} else if ok && old == body {

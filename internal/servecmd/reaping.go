@@ -366,3 +366,20 @@ func (w *wiring) dependencies() func(context.Context, int, []closeout.BlockedBy)
 		rn.Run(ctx, issue, suggested)
 	}
 }
+
+// releaseParked returns the triage gate's hook that reverses or drops the
+// overlap and migration links ard set to blockers on hold. It reads no plans,
+// so it needs no copy of main.
+func (w *wiring) releaseParked() func(context.Context, int) {
+	if w.Reader == nil || w.Store == nil || w.Effects == nil {
+		return nil
+	}
+	rn := &depslink.Runner{
+		Issues: func(ctx context.Context) ([]github.Issue, error) {
+			return w.Reader.ListIssues(ctx, github.ListIssuesOpts{State: github.StateOpen})
+		},
+		BlockedBy: w.Reader.BlockedBy,
+		Store:     w.Store, Effects: w.Effects,
+	}
+	return rn.Release
+}
