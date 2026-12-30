@@ -2,6 +2,9 @@
 #
 # Inputs (all via scan, see its header):
 #   --arg root <physical abs path of the scanned repo> --arg lroot <logical one>
+#   --argjson excl <JSON array of excluded directories: an entry with "/" is a path
+#     from the root (the directory or anything under it), a bare name matches any
+#     directory segment; [] excludes nothing>
 #   --slurpfile osv <osv-scanner --format json output>     ([] or [{"results":[...]}])
 #   --slurpfile gv  <JSONL, one {manifest, messages[, toolchain]} per Go module> ([] when absent;
 #     toolchain is set only when scan switched Go toolchains for that module)
@@ -18,7 +21,10 @@ def rel:
   | sub("^\\./"; "");
 
 def excluded:
-  split("/") | .[:-1] | any(. == "testdata" or . == "vendor" or . == "node_modules");
+  split("/") | .[:-1] as $segs | ($segs | join("/")) as $d
+  | any($excl[]; . as $e
+      | if ($e | contains("/")) then ($d == $e or ($d | startswith($e + "/")))
+        else any($segs[]; . == $e) end);
 
 def sevrank: {"low": 1, "medium": 2, "high": 3, "critical": 4}[.] // 0;
 
