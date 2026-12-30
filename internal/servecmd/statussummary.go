@@ -36,7 +36,8 @@ type summaryEffects interface {
 // only when it changed, at most once per summaryEvery. It claims nothing and
 // runs while paused.
 type summaryLoop struct {
-	snap        func(ctx context.Context) snapshot.Snapshot
+	// snap returns false while no snapshot taker is wired yet.
+	snap        func(ctx context.Context) (snapshot.Snapshot, bool)
 	reader      summaryReader
 	fx          summaryEffects
 	locks       *costblock.Locks
@@ -50,6 +51,7 @@ type summaryLoop struct {
 	mu        sync.Mutex
 	lastWrite time.Time
 	lastBody  string // the section written, without the refreshed time
+	warned    bool   // status.summary_skipped reason=no_snapshot was logged
 }
 
 func newSummaryLoop(w *wiring) *summaryLoop {
@@ -58,7 +60,14 @@ func newSummaryLoop(w *wiring) *summaryLoop {
 		now = time.Now
 	}
 	return &summaryLoop{
-		snap: w.snap.Take, reader: w.Reader, fx: w.Effects, locks: &w.bodyLocks,
+		// Late-bound: serve sets w.snap after registerLoops has run.
+		snap: func(ctx context.Context) (snapshot.Snapshot, bool) {
+			if w.snap == nil {
+				return snapshot.Snapshot{}, false
+			}
+			return w.snap.Take(ctx), true
+		},
+		reader: w.Reader, fx: w.Effects, locks: &w.bodyLocks,
 		statusIssue: func() int { return int(w.statusIssue.Load()) },
 		version:     w.Version, revision: buildRevision(), started: w.Started, log: w.Log, now: now,
 	}
@@ -85,7 +94,15 @@ func (l *summaryLoop) Tick(ctx context.Context, _ controller.Env) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	f := l.facts(ctx)
+	s, ok := l.snap(ctx)
+	if !ok {
+		if !l.warned {
+			l.warned = true
+			log.Warn("status.summary_skipped", "reason", "no_snapshot")
+		}
+		return nil
+	}
+	f := l.facts(s)
 	cmp := statussummary.Render(f) // refreshed time is zero: not part of the comparison
 	if cmp == l.lastBody && !l.lastWrite.IsZero() {
 		return nil
@@ -119,8 +136,7 @@ func (l *summaryLoop) Tick(ctx context.Context, _ controller.Env) error {
 	return nil
 }
 
-func (l *summaryLoop) facts(ctx context.Context) statussummary.Facts {
-	s := l.snap(ctx)
+func (l *summaryLoop) facts(s snapshot.Snapshot) statussummary.Facts {
 	f := statussummary.Facts{
 		Version: l.version, Revision: l.revision, Started: l.started,
 		SlotsUsed: s.Pool.Used, SlotsMax: s.Pool.Max, JobsByStage: map[string]int{},
