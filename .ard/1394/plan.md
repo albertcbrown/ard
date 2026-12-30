@@ -129,3 +129,31 @@ A mirror `KindNew` that has `ard:needs-human` uses `needs-human added`. Ring `At
 
 ### Design files
 none (the pane mock-ups in `.ard/1388/design/operator-pane.md` still apply)
+## Docs
+
+Document only what this PR ships: a feed written to disk, no agent, no model call, nothing wakes. Follow `## Design` and `## UX`; where the built code differs, document the code. Do not describe the persona, turns, budget or other `operator.*` keys.
+
+### Docs to change
+
+- `docs/site/configuration.md`, "Global keys" table: add a row with `operator.wake` in backticks in the first column (`internal/docscheck` matches it against `config.Keys()`), default `[failure, needs_human]`. It says: these are the only two values (a failed job; `ard:needs-human` added); they set which feed events are marked to wake the operator; nothing wakes an agent yet; `[]` means none; omitted or null gives the default; a reload applies it.
+- `docs/site/operations.md`, "Logs and state": add an "Operator event feed" bullet covering:
+  - it runs only with the command center and executor local;
+  - its sources are stored controller events, issue mirror changes and warn and error log records;
+  - the file is `~/.ard/state/<owner>/<repo>/agents/main/data/events.jsonl` (`state-dryrun/` under `--dry-run`), mode 0600, rotated to `events.jsonl.1` at 5 MiB, one kept;
+  - text is redacted and refs and mentions are neutralised, every line is marked untrusted, and a record the scan flags or cannot redact is dropped and logged as `operator.record_withheld`;
+  - stored events resume after a restart without duplicates or gaps (the first start replays nothing), while mirror changes and log records are best effort and are lost while serve is down.
+- `docs/proposal.md`:
+  - "Configuration" YAML: add `operator: { wake: [failure, needs_human] }` with a comment that nothing wakes yet.
+  - "Guardrails", "Observability" bullet: add the feed (three sources, cursor and restart guarantee, file location, redaction and untrusted marking, the `silent`, `shown` and `wake` tiers).
+  - "Guardrails": add a short "Operator event feed" bullet just before "Observability": controller code with no agent, model call or GitHub call, outside the label stages and pool; nothing acts on `wake` yet.
+- `docs/layout.md`: add an `internal/operator/` line (operator event feed: cursor, redaction, tiers, `events.jsonl`).
+- `docs/site/command-center.md`: only if the dock pane is on the default branch when you start. In its pane section, add that feed events appear as dim lines, batched per issue within 30 s, that `silent` events are not shown, and that the history starts empty on each serve start.
+
+### Docs not changed
+
+- `docs/site/command-center.md` when the dock pane has not landed: nothing new is on screen.
+- `docs/site/keys.md`: no new key or action.
+- `docs/site/security.md`: no agent reads the feed yet; the operator's isolation belongs with the agent slice.
+- `docs/site/troubleshooting.md`: the feed adds no user-facing failure that needs a fix.
+- `README.md`, `docs/site/getting-started.md`, `docs/site/roles/index.md`, `docs/site/kubernetes.md`: they concern the operator pane or persona, which other slices ship.
+- `CLAUDE.md`, `.ard/PRODUCT.md`, `.ard/config.yaml`: human-owned; the default needs no config entry.
