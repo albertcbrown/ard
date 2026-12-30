@@ -183,3 +183,30 @@ Medium. It changes config load and the serve loop, so every role goes through th
 ### Size
 
 L. About 800 to 1,200 changed lines including tests and docs. Files: the security-review Dockerfile, `internal/config/{dockerfile.go,dockerfile_test.go,discover.go,types.go}`, `internal/configcmd/config.go`, `internal/servecmd/{cfgloader.go,starterupdate.go}`, `internal/snapshot`, `internal/ui/{config.go,starter.go}` and the dashboard, `internal/initcmd/{initcmd.go,body.go,upgrade.go}`, tests, and eight docs files.
+## Requirements
+
+### Requirements
+
+- A role whose Dockerfile needs an agent image, on a non-`k8s` executor with `ARD_AGENT_IMAGE` unset, is reported when config is loaded and skipped. It does not fail job after job.
+- The maintainer is told which role is skipped and how to fix it: in `ard config check`, the `ard serve` log, the command center, `ard init` (output and PR body) and the starter update dialog. A skipped reviewer means pull requests get no review from it, and the config screen and docs say so.
+- With `ARD_AGENT_IMAGE` set, the starter `security-review` image builds and the role runs.
+- `ard serve` keeps running: other roles are unaffected.
+- Use the message text in the UX section. The fix offered is to set the variable or remove the role. A `when:` rule is not offered, although the issue suggests it, and messages carry no ard issue number.
+
+### Acceptance criteria
+
+1. With `ARD_AGENT_IMAGE` unset on the `local` executor and a role that needs it, `ard config check` exits non-zero and names the role's Dockerfile and `ARD_AGENT_IMAGE`.
+2. In the same setup, `ard serve` starts unpaused, claims no job for that role, adds no `ard:executor:failed` to any PR for it, and logs `role.skipped` with `reason=agent_image_required` once per role per process.
+3. A skipped reviewer is not requested on new pull requests, and pull requests are not held waiting for its review.
+4. The command center shows a warning for each skipped role on the dashboard and the config screen.
+5. `ard init` (including `--dry-run`), the PR body it writes and the starter update dialog name each proposed role that will be skipped.
+6. With `ARD_AGENT_IMAGE` set, or on `k8s`, there is no config problem, skip or warning.
+7. With `ARD_AGENT_IMAGE` set, the starter `security-review` Dockerfile gets a non-blank base image in its final `FROM`.
+8. `docs/proposal.md`, the configuration page and the troubleshooting page describe the requirement, the skip and the fix.
+
+### Out of scope
+
+- No self-contained base image for the `security-review` starter, and no default agent image (#55).
+- No edit to this repository's `.ard/reviewers/` or `.ard/config.yaml`.
+- No automatic removal of `ard:executor:failed` from PRs that already carry it.
+- No new config keys, flags or commands.
