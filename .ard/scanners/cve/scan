@@ -13,17 +13,21 @@
 #     line per excluded directory, osv-scanner's own log, one
 #     "cve: osv <path> (<ecosystem>, <n> packages)" line per source it scanned,
 #     one "cve: excluded <n> finding(s) ..." line for findings dropped from
-#     testdata/vendor/node_modules manifests, one line per Go module, final count.
+#     excluded manifests, one line per Go module, final count. "cve: exclude
+#     (defaults|configured): <list>" names the list in effect.
 #
 # Tools (pinned in ./Dockerfile): osv-scanner v2 for every ecosystem, govulncheck
 # for Go reachability, jq for merge.jq. Exit codes: 0 success, 1 failure,
 # 2 a required tool is missing.
 #
-# Excluded (both tools): .ard/ (ard's own state), .worktrees/ and
-# .claude/worktrees/ (always, by name) and any other nested git checkout, i.e. a
-# directory below the root that contains a .git file or directory. The root's
-# own .git is never a checkout. Reasons logged: .ard, worktrees, nested checkout.
-# Manifests under testdata/, vendor/ and node_modules/ are skipped as well.
+# Excluded (both tools): by default .ard (ard's own state), .worktrees and
+# .claude/worktrees, testdata, vendor and node_modules. The environment variable
+# SCAN_EXCLUDE, when set (even empty), replaces that list: one entry per line, a
+# bare name matching at any depth, an entry with "/" a path from the root. Unset
+# means the defaults. Any other nested git checkout, i.e. a directory below the
+# root that contains a .git file or directory, is always excluded (the root's own
+# .git is never a checkout). Reasons logged: .ard, worktrees, configured,
+# nested checkout.
 #
 # Go toolchain: each module is analysed with the image's Go unless its go
 # directive (or a newer "toolchain" line) needs a newer one. Then scan lets Go
@@ -90,14 +94,59 @@ export GOWORK GOFLAGS GOTOOLCHAIN
 
 echo "osv-scanner: $(osv-scanner --version 2>&1 | head -n 1 || true)" >&2
 
-# Excluded directories: ard's own state, worktree homes (always, by name) and
-# any other nested git checkout (a directory below the root holding a .git file
-# or directory), found at run time. excl.txt has one "<dir>" per line, no "./".
+# Excluded directories. SCAN_EXCLUDE (one entry per line, set by the controller
+# from the scanner's exclude config key) replaces the built-in defaults when set;
+# set but empty means exclude nothing. An entry with a "/" is a path relative to
+# the root; a bare name matches a directory of that name at any depth. Any other
+# nested git checkout (a directory below the root holding a .git file or
+# directory) is always excluded, found at run time. excl.txt has one "<dir>" per
+# line, no "./".
 tab=$(printf '\t')
+if [ "${SCAN_EXCLUDE+set}" = set ]; then
+  printf '%s\n' "$SCAN_EXCLUDE" > "$tmp/cfg.raw"
+  list=configured
+else
+  printf '.ard\n.worktrees\n.claude/worktrees\ntestdata\nvendor\nnode_modules\n' > "$tmp/cfg.raw"
+  list=defaults
+fi
+: > "$tmp/cfg.txt"; : > "$tmp/paths.txt"; : > "$tmp/names.txt"
+while IFS= read -r e; do
+  e=${e#./}; e=${e%/}
+  [ -n "$e" ] || continue
+  printf '%s\n' "$e" >> "$tmp/cfg.txt"
+  case $e in
+    */*) printf '%s\n' "$e" >> "$tmp/paths.txt" ;;
+    *) printf '%s\n' "$e" >> "$tmp/names.txt" ;;
+  esac
+done < "$tmp/cfg.raw"
+if [ -s "$tmp/cfg.txt" ]; then
+  echo "cve: exclude ($list): $(tr '\n' ',' < "$tmp/cfg.txt" | sed 's/,$//')" >&2
+else
+  echo "cve: exclude ($list): (none)" >&2
+fi
+reason() {
+  case $1 in
+    .ard) echo .ard ;;
+    .worktrees|.claude/worktrees) echo worktrees ;;
+    *) echo configured ;;
+  esac
+}
 {
-  printf '.ard\t.ard\n.worktrees\tworktrees\n.claude/worktrees\tworktrees\n'
-  find . \( -path ./.git -o -path ./.ard -o -path ./.worktrees -o -path ./.claude/worktrees \
-    -o -name vendor -o -name node_modules -o -name testdata \) -prune \
+  while IFS= read -r p; do printf '%s\t%s\n' "$p" "$(reason "$p")"; done < "$tmp/paths.txt"
+  # Bare names: every matching directory below the root (not inside the root's .git).
+  while IFS= read -r n; do
+    # ard's own state and the worktree home are always logged at the root.
+    case $n in .ard|.worktrees) printf '%s\t%s\n' "$n" "$(reason "$n")" ;; esac
+    find . -path ./.git -prune -o -type d -name "$n" -print > "$tmp/named.raw" || die "find failed"
+    LC_ALL=C sort "$tmp/named.raw" | while IFS= read -r g; do
+      printf '%s\t%s\n' "${g#./}" "$(reason "$n")"
+    done
+  done < "$tmp/names.txt"
+  # Nested checkouts: configured exclusions are pruned first.
+  set --
+  while IFS= read -r p; do set -- "$@" -o -path "./$p"; done < "$tmp/paths.txt"
+  while IFS= read -r n; do set -- "$@" -o -name "$n"; done < "$tmp/names.txt"
+  find . \( -path ./.git "$@" \) -prune \
     -o -name .git -print -prune > "$tmp/nested.raw" || die "find failed"
   LC_ALL=C sort "$tmp/nested.raw" | while IFS= read -r g; do
     d=${g#./}; printf '%s\tnested checkout\n' "$(dirname -- "$d")"
@@ -112,6 +161,7 @@ while IFS=$tab read -r d why; do
   printf '%s\n' "$d" >> "$tmp/excl.txt"
   echo "cve: skipping $d ($why)" >&2
 done < "$tmp/excl.sorted"
+excl_json=$(jq -R -s -c 'split("\n") | map(select(. != ""))' "$tmp/cfg.txt") || die "cannot encode the exclude list"
 
 # 1. osv-scanner. 0 = clean, 1 = vulnerabilities found, 128 = nothing to scan.
 # Its own Go call analysis is off so govulncheck is the one reachability source.
@@ -154,13 +204,16 @@ sed -n 's/^Scanned \(.*\) file.* found \([0-9][0-9]*\) package.*$/\1\t\2/p' "$tm
     | sort_by(.path)[]
     | "cve: osv \(.path) (\($eco[.path] // $guess[.path | split("/")[-1]] // "unknown"), \(.n) packages)"' \
   >&2 || die "cannot summarise osv-scanner sources"
-jq -r --arg root "$root" --arg lroot "$lroot" "$osv_rel"'
+jq -r --arg root "$root" --arg lroot "$lroot" --argjson excl "$excl_json" "$osv_rel"'
   def excluded:
-    split("/") | .[:-1] | any(. == "testdata" or . == "vendor" or . == "node_modules");
+    split("/") | .[:-1] as $segs | ($segs | join("/")) as $d
+    | any($excl[]; . as $e
+        | if ($e | contains("/")) then ($d == $e or ($d | startswith($e + "/")))
+          else any($segs[]; . == $e) end);
   [ (.results // [])[] | ((.source.path // "") | rel) as $m | select($m | excluded)
     | {m: $m, n: ([(.packages // [])[] | (.groups // [])[]] | length)} ]
   | if length == 0 then "cve: excluded 0 finding(s)"
-    else "cve: excluded \(map(.n) | add) finding(s) in testdata/vendor/node_modules manifests: \(map(.m) | unique | join(", "))" end' \
+    else "cve: excluded \(map(.n) | add) finding(s) in excluded manifests: \(map(.m) | unique | join(", "))" end' \
   "$tmp/osv.json" >&2 || die "cannot summarise excluded osv-scanner findings"
 
 # 2. govulncheck, once per Go module. Fail closed: a module that cannot be
@@ -168,7 +221,7 @@ jq -r --arg root "$root" --arg lroot "$lroot" "$osv_rel"'
 : > "$tmp/govuln.jsonl"
 set --
 while IFS= read -r d; do set -- "$@" -path "./$d" -prune -o; done < "$tmp/excl.txt"
-find . \( -name .git -o -name vendor -o -name node_modules -o -name testdata \) -prune \
+find . -name .git -prune \
   -o "$@" -name go.mod -type f -print > "$tmp/mods.raw" || die "find failed"
 LC_ALL=C sort "$tmp/mods.raw" > "$tmp/mods.txt"
 
@@ -239,7 +292,7 @@ fi
 
 # 3. Merge into findings.
 # osv-scanner uses the logical cwd for its absolute paths; strip either form.
-jq -c -n --arg root "$root" --arg lroot "$lroot" --slurpfile osv "$tmp/osv.json" --slurpfile gv "$tmp/govuln.jsonl" \
+jq -c -n --arg root "$root" --arg lroot "$lroot" --argjson excl "$excl_json" --slurpfile osv "$tmp/osv.json" --slurpfile gv "$tmp/govuln.jsonl" \
   -f "$dir/merge.jq" > "$tmp/out.jsonl" || die "merge failed"
 
 echo "cve: $(wc -l < "$tmp/out.jsonl" | tr -d ' ') finding(s)" >&2
