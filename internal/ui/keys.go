@@ -104,6 +104,13 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.starterDlg != nil && !m.help {
 		return m.starterDialogKey(key) // also over the config screen
 	}
+	if m.confirmQuit && !m.help && m.cfgScreen { // answered before the config screen's own keys
+		if m.act(keymap.ScreenGlobal, key) == "confirm" {
+			return m, tea.Quit
+		}
+		m.confirmQuit = false
+		return m, nil
+	}
 	if nm, ok := m.operatorGlobalKey(key); ok {
 		return nm, nil
 	}

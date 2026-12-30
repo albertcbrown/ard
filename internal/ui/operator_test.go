@@ -409,3 +409,26 @@ func TestOperatorAsciiPane(t *testing.T) {
 }
 
 var _ = snapshot.Snapshot{}
+
+func TestOperatorQuitPromptOverConfigScreen(t *testing.T) {
+	for _, answer := range []string{"y", "esc"} {
+		m := opModel(120, 40, true)
+		m.cfgScreen = true
+		m = typeKeys(m, "z")
+		m = typeKeys(m, "q")
+		if !m.confirmQuit {
+			t.Fatal("q while zoomed did not ask to quit")
+		}
+		if answer == "y" {
+			_, cmd := m.handleKey(tea.KeyPressMsg{Code: 'y', Text: "y"})
+			if cmd == nil || cmd() != tea.Quit() {
+				t.Fatal("y did not quit")
+			}
+			continue
+		}
+		m = special(m, tea.KeyEscape)
+		if m.confirmQuit || !m.cfgScreen || !m.op.zoom {
+			t.Fatalf("esc: confirmQuit=%v cfgScreen=%v zoom=%v", m.confirmQuit, m.cfgScreen, m.op.zoom)
+		}
+	}
+}
