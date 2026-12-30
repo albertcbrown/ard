@@ -1,0 +1,9 @@
+# Reviewed false positives (human-owned). One trufflehog:<16 hex> per line.
+# Fingerprint = value only, so these exact values are allowed anywhere; nothing else is.
+trufflehog:a0a440f68330f942  # Aiven: base64 model-signature fragment in a committed .ard log
+trufflehog:f2f1008719b39fab  # Aiven: base64 model-signature fragment in a committed .ard log
+trufflehog:1729b29c1964e51e  # Box: base64 model-signature fragment in a committed .ard log
+trufflehog:24ac841c04c7688f  # Box: base64 model-signature fragment in a committed .ard log
+trufflehog:54bd667d78342346  # TLy: base64 model-signature fragment in a committed .ard log
+trufflehog:a13b7075abaaed22  # URI: test fixture URL with dummy password (https://user:***@example.com)
+trufflehog:6b2d2d207f4f81e2  # URI: test fixture URL with dummy password (https://x:***@gitlab.com)

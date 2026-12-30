@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "job": "01MB3P6TYH28DHZ8VJ1KEQHWGP",
+  "issue": 1410,
+  "stage": "triage",
+  "role": "designer",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-6"
+  ],
+  "tokens": {
+    "input": 12,
+    "output": 3785,
+    "cache_write": 40299,
+    "cache_read": 146787
+  },
+  "cost_usd": 0.2137487,
+  "steps": 1,
+  "started_at": "2026-12-30T14:38:31Z",
+  "ended_at": "2026-12-30T14:39:07Z"
+}

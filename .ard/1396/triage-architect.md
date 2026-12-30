@@ -3,8 +3,8 @@ role: architect
 status: blocked
 attempt: 1
 ---
-This work waits on three slices that are not yet on the default branch: the docked pane (#1393), the redacted event feed with its wake tiers (#1394) and the starter persona tree with its config loading (#1395). No design section was written; run the architect again once all three have merged, so the session, sandbox and budget design is based on the real code.
+This work still waits on three slices that are not in the checked-out code: the docked pane (#1393), the redacted event feed with its wake tiers (#1394) and the starter persona tree with its config loading (#1395). There is no operator package, persona tree or operator config key yet, so no design section was written; the architect should run again once all three have merged.
 
 ## Open issues
-- The agent design for #1388 remains the starting point; nothing found here calls for reversing it.
-- The plan for #1395 allows an `overrides` entry for `agents/main` (model, timeout, per-turn and daily budget), while the #1388 design says the operator has none and names `operator.*` keys for some of the same settings. A maintainer may want to choose one before this slice is designed.
+- The block is expected, and nothing found in this run calls for changing the parent operator design.
+- The latest maintainer comment answers the earlier configuration question: model, timeout and budgets go under the `agents/main` override, and only `operator.wake` and `ui.operator` stay operator-specific. The next design should follow that unless the owner changes it first, which also means checking that the loading added by #1395 covers both budget limits.
