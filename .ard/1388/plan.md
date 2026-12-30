@@ -114,3 +114,103 @@ Do not edit this repository's `.ard/` config or add `.ard/agents/`; a maintainer
 
 ### ADR
 ADR needed: no. It adds to the design without reversing a recorded decision, and `docs/proposal.md` records it in the same pull request.
+## UX
+
+### Flows
+
+**Layout.** The screen renders as today in the rows above, footer included, and the pane sits under it at full width.
+- Pane height is `max(8, 30% of rows)`: a title row, history, and an input row. Below 20 rows it is one line. Below `minHeight` or `minWidth` there is no pane.
+- No side borders. The title row is a rule. Use ASCII separators when `m.ascii`.
+- The `?` help overlay takes the full height and hides the pane. Every other screen, the config screen and dialogs included, keeps it.
+
+**Focus** (`:`, `operator_focus`).
+- Every key and paste goes to the input. Only `esc` and `ctrl+c` leave.
+- `enter` sends, and does nothing on empty input. `left`, `right`, `home`, `end`, `backspace` and `delete` edit. `ctrl+u` clears. `up`, `down`, `pgup` and `pgdown` scroll history.
+- Pasted newlines and tabs become spaces. Input is one row that scrolls sideways, capped at 4000 characters.
+- Focus stays after sending. Up to 3 messages queue behind a running turn.
+- `esc` unfocuses and also restores a zoomed pane. Unsent text is kept.
+- On a collapsed pane, `:` zooms and focuses.
+
+**Zoom** (`z`, `operator_zoom`).
+- The pane takes the whole height. `z` or `esc` restores it, and focus is not changed.
+- While zoomed and unfocused, only `z`, `esc`, `:`, `?`, `q`, `r`/`ctrl+l`, `ctrl+c` and the scroll keys above act. Keys never act on the hidden screen, so `a` or `t` cannot change an issue unseen.
+- A pending y/N prompt, search input or log filter input takes `:` and `z` as it takes any key today.
+- Both actions use the key map, so remaps show in all hints and help.
+
+**History.**
+- Each entry is `HH:MM` (display zone), then `you`, `operator` or an event. Text wraps with a hanging indent.
+- Events are dim. Events for one issue within 30 s join into one line. Operator and owner text is not dim.
+- A wake diagnosis is one `operator` entry naming the issue, the cause, the log line and the key to press.
+- The view follows the end. Scrolled up, the title row shows `↓ N new`.
+
+**Cost.**
+- The title row shows state, `today $X/$CAP` and `last $Y` (the last turn). It is visible on every screen.
+- `header2` adds `op $X` after the repo spend. When narrow, it drops after the `today` label, 7d and 5h, and before the clock zone.
+
+**Footer hint.** Right-aligned on every screen's footer: `: operator  z zoom`. The screen's own hints are cut first to make room. y/N prompts and toasts keep the whole footer.
+
+**Recommendations.** The operator names the existing key and issue (`Press a on #1342`). A draft issue or `rules.md` change appears as plain text with no hanging indent, between `--- draft ---` and `--- end draft ---`, so it can be selected and copied.
+
+**Status.** Typing `status` gets at most about 10 lines, in the order shown in the mock-up. Empty groups read `none`. The persona prompt carries this template.
+
+**Off and unavailable.**
+- `ui.operator: off`: no pane, header spend, footer hint or help rows. `:` and `z` show the "off" toast.
+- No persona: a one-line hint instead of the pane. `:` and `z` show it as a toast and neither focuses nor zooms. `U` in the hint is the effective `starter_update` key.
+
+**Config screen.** Add one `operator` row (see Messages).
+
+### Messages
+
+Title row states, after `operator · `:
+- `idle`
+- `thinking 12s`
+- `diagnosing #1342 8s`
+- `thinking 12s · 2 queued`
+- `wakes paused` (global pause; typing still works)
+- `paused: budget`
+- `error`
+
+Lines in the history or pane:
+- Session reset: `new session (previous archived)`
+- Operator cap: `operator paused: budget (operator cap $10.00/day reached)`
+- Repo cap: `operator paused: budget (repo daily cap reached)`
+- Subscription limit: `operator paused: budget (usage limit until 16:00)`
+- Turn failed: `operator turn failed: <reason>. Press enter to send again.`
+- Timeout: `operator turn timed out after 5m. Press enter to send again.`
+- Wake failed: `operator could not diagnose #1342: <reason>`
+- Queue full (toast): `operator is busy: wait for a reply`
+
+On a failed, timed-out or budget-refused typed turn, the message goes back into the input if the input is empty. Events keep appearing while paused. `<reason>` is one line, redacted and passed through `Clean`.
+
+Input placeholder:
+- unfocused: `: to type`
+- focused and empty: `ask the operator (esc to leave)`
+
+Title row hints:
+- unfocused: `: type  z zoom`
+- focused: `enter send  esc back`
+- zoomed and unfocused: `: type  z restore`
+
+One-line states:
+- Collapsed: `operator · <state> · op $0.42 · 3 new` with `: open  z zoom` at the right
+- No persona: ``operator: run `ard init` (or `U`) to add the operator persona``
+- Not local: `operator unavailable: needs executor local`
+- Empty persona: `operator unavailable: .ard/agents/main/prompt.txt is empty`
+- Headless serve (log): `operator not started: no command center`
+- Off (toast): `operator is off (ui.operator: off)`
+
+Config screen row: `operator  on · model <model> · wakes on failure, needs_human · $10.00/day, $1.00/turn`
+
+Help, a section titled `Operator`, placed directly under each page's intro so it is not cut off:
+
+```
+  :              type to the operator (every key is text; esc leaves)
+  z              zoom the operator pane / restore it
+  focused        enter send, up/down/pgup/pgdn history, ctrl+u clear
+  It reads and recommends. It never changes GitHub.
+```
+
+`:` and `z` are the `{operator_focus}` and `{operator_zoom}` tokens. Key map descriptions: `type to the operator` and `zoom or restore the operator pane`.
+
+### Design files
+- `.ard/1388/design/operator-pane.md`
