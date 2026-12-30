@@ -3,19 +3,24 @@ role: engineer
 status: done
 attempt: 1
 ---
-Trims the starter reviewer, engineer-worker and engineer-triage prompts by removing the report-format rules that close-out already rejects with a clear error, keeping one short schema summary and compact examples per outcome. The prompts did not reach the issue's ~200-line target.
+Trims the embedded starter prompts for the engineer worker, engineer triage and the four reviewers, removing report-format rules that close-out's parser already rejects with a clear error. This cuts per-job input tokens without changing what the roles may do.
 
 ## Changes
-- reviewers/{eng-review,license-review,product-manager-review,security-review}/prompt.txt: replaced the per-key frontmatter rules, field limits and "never write a next/worker key" lists with a short schema paragraph; shortened examples (all outcome kinds kept) and some Steps/Checks wording. Trust, repo context, allowlists, git/gh/env bans, needs-human cases and tool rules are untouched.
-- workers/engineer/prompt.txt: same for the report format; the "What the controller rejects" list is kept in full because the worker cannot recover after a rejection.
-- triage/engineer/prompt.txt: key rules condensed into a bullet list (size, risk, areas, files, blocked_by, next).
-- Tests: removed pinned phrases for deleted format text ("300 characters", "2,000 characters", "in double quotes", "blocking: true or false", MaxFindings sentence, "next key", "worker key", "verdict") in the review, worker and engineer prompt tests. Example-parsing and contract-trap tests are unchanged.
-- roles_test.go: new TestStarterPromptLength, a ceiling of 345 lines per starter prompt.
+- workers/engineer, triage/engineer, reviewers/eng-review, reviewers/product-manager-review: now exactly 200 lines (from 213 to 319). Format rules, per-key restatements and repeated key bans are gone. Each keeps one example per outcome.
+- reviewers/license-review (315 to 230) and reviewers/security-review (341 to 260): same trim; their tool, dependency and allowlist sections are kept.
+- Kept verbatim: Trust and injection rules, the steering-text-is-high-blocking rule, Repo context sections (restored verbatim from the earlier version), write allowlists, git/gh/env bans, needs-human cases, network rules, secret-handling rules, and the reviewers' last-action sentence.
+- Review round: restored the eng-review missing-test blocking rule, the "what would someone relying on this change implement or test wrongly" question, and the Lint fallback sentence.
+- Tests: example-block minimums lowered from 4/5 to 3/4 in worker, pm and license tests, because examples were merged. Dropped pinned phrases only for deleted format text. `TestStarterPromptLength` in roles_test.go now enforces 200 lines, with explicit ceilings for the two exceptions.
 
 ## Testing
-`go test -short ./internal/roles` passes (153s); `go vet ./internal/roles` and gofmt on the changed Go files are clean. The slow docker integration tests were not run separately.
+`gofmt -l internal/roles/*.go` is clean. `go test -short ./internal/roles/` passes (about 145s). All example-parsing and contract-trap tests pass unchanged. I did not run `make lint` (it timed out in the earlier round).
+
+## Review findings
+- internal/roles/roles_test.go:351 (blocking, 345-line ceiling): partly fixed. Ceiling is now 200. Worker, triage/engineer, eng-review and pm-review are at 200. license-review (230) and security-review (260) are not: the remaining text is tool, dependency, secret-handling and Repo context rules that nothing enforces and the plan says to keep. They have explicit per-file ceilings in the test.
+- eng-review prompt (medium): fixed. The missing-test rule, the relying-on-this question and the Lint fallback sentence are restored.
+- product-manager-review prompt (low): fixed. The needs-human example for a diff with no change outside .ard/ is back.
+- triage/engineer (info): no audit table was produced; deletions were format rules rejected by Parse or restated elsewhere.
 
 ## Open issues
-- Line counts now: eng-review 286, license-review 315, product-manager-review 284, security-review 341, workers/engineer 306, triage/engineer 213 (from 332, 344, 328, 368, 319, 224). Reaching 200 would mean cutting Steps, Checks and Findings guidance that no close-out check enforces, which the plan says to keep. So the length test uses a 345-line ceiling, not 200; a maintainer should decide whether to cut deeper.
-- The per-passage audit table was not produced in full; deletions were limited to format rules that closeout's Parse rejects (keys, values, limits, next/worker/verdict keys).
-- Follow-up for a maintainer: compare job cost and close-out rejection rate after the starter drift PR merges.
+- license-review and security-review exceed the plan's 200-line target. Getting them there means dropping guidance no close-out check enforces. A maintainer should either accept the ceilings or amend the plan.
+- Because Repo context is kept verbatim, the examples in several prompts were shortened.
