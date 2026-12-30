@@ -123,3 +123,36 @@ Key map descriptions: `type to the operator` and `zoom or restore the operator p
 
 ### Design files
 - `.ard/1393/design/dock.md`
+## Docs
+
+This slice ships the dock only. Do not describe an agent, replies, sending, events, cost, caps, an `operator.*` block or the persona files. Follow the wording in `## Design` and `## UX`; where the built code differs, document the code.
+
+### Docs to change
+
+- `docs/site/command-center.md`:
+  - New "The operator pane" section, after "Acting on an issue". It must say:
+    - The pane is a placeholder: an empty conversation area and an input line. Nothing is sent yet and `enter` does nothing.
+    - Size: about 30% of the height and at least 8 rows from 20 rows up; one status line from 9 to 19 rows; none at 8 rows or fewer or under 20 columns. The `?` help hides it.
+    - `:` (`operator_focus`) focuses the input. Every key is then text, including `q`, `?` and `z`; only `esc` (leave, keeping the text) and `ctrl+c` (quit) act. On the one-line pane, `:` also zooms.
+    - `z` (`operator_zoom`) zooms and restores; `esc` also restores. While zoomed and unfocused, only `z`, `esc`, `:`, `?`, quit, redraw and `ctrl+c` act.
+    - `z` and `:` are ordinary text in the issue search box and the filter bars, and do nothing on the help overlay, the starter dialog or a y/N prompt.
+    - Without `.ard/agents/main/`, the pane shows the `ard init` hint and still focuses and zooms. Do not say that `ard init` creates that directory.
+    - `ui.operator: off` removes the pane, its footer hints and help entries; `z` and `:` only show a message saying it is off. Link to the configuration row.
+  - "The config screen and help": add the `operator` on/off row, the Operator help section, and that `q` and `?` are text while the input is focused.
+- `docs/site/keys.md`:
+  - "All actions": add `global` rows `operator_zoom` (`z`, "zoom or restore the operator pane") and `operator_focus` (`:`, "type to the operator"). Descriptions and keys must match the registry exactly (`internal/docscheck`).
+  - "Keys that cannot be remapped", with the unmapped-keys text: in the focused operator input every key is text, and only `esc` and `ctrl+c` leave.
+  - "Errors": one sentence that an existing map binding `z` or `:` to another action is now a conflict, and one of the two must be rebound.
+- `docs/site/configuration.md`: a `ui.operator` row, key in backticks in the first column, default `on`. Values `on` or `off`, anything else is a config error; `off` hides the operator pane; read when `ard serve` starts, so a change needs a restart. Link to the command center section.
+- `docs/proposal.md`:
+  - Configuration YAML: `ui.operator` (`on` | `off`, default `on`), written like the neighbouring `display` entry.
+  - "Key map actions": add `operator_zoom` and `operator_focus` to the `global` list.
+  - "Guardrails", beside the "Command center, view N" bullets: a new "Command center, operator pane" bullet covering the dock sizes, focus, zoom, the missing-persona hint and `ui.operator`, and saying it is a placeholder with no agent yet.
+
+### Docs not changed
+
+- `README.md`, `docs/layout.md`: no new package, role directory or agent in this slice.
+- `docs/site/security.md`, `operations.md`, `troubleshooting.md`, `roles/`, `kubernetes.md`: they concern the operator agent, which later slices add.
+- `docs/site/getting-started.md`: `ard init` writes nothing new here (#1395).
+- `docs/site/command-center/issue-and-job-pages.md`: page content is unchanged; the pane is described once in `command-center.md`.
+- `CLAUDE.md`, `.ard/PRODUCT.md`: no invariant or product fact changes.
