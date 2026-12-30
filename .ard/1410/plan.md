@@ -38,3 +38,36 @@ If #1376 has landed, keep its trimmed prompt text and add only the headings; the
 
 ### ADR
 ADR needed: no. It adds an optional body convention with a fallback, reverses no recorded decision, and is recorded in `docs/proposal.md`.
+## UX
+
+### Flows
+- A maintainer opens a needs-human or blocked issue. The last comment shows, in order: the header line (unchanged, line 2), a blank line, the decision line, a blank line, then everything as today (body with the four headings, reason, network list, request and output lines).
+- The decision line appears twice (top and under its heading). That is intended: the body is not edited.
+- With no usable decision line, or when the gating rules in "## Design" do not apply, the comment is unchanged. No placeholder and no warning is shown.
+- No new command, flag, key or screen.
+
+### Messages
+The promoted line, exactly (label bold with the colon inside, one space, then the code span, cut at 300 runes with `…`):
+
+    **Decision needed:** `<first line of the Decision needed section>`
+
+Prompt paragraph, added to each starter prompt where it describes the body. Replace `<statuses>` with the ones that role may write (triage: `needs-human or blocked`; reviewers: `needs-human`; worker: `needs-human, blocked or needs-network`):
+
+    When status is <statuses>, put these four sections after the opening
+    sentences and before any other section, with exactly these headings,
+    in this order:
+    - "## Tried": what you did or checked.
+    - "## Stuck at": what stops you.
+    - "## Decision needed": one line of plain text, at most 300 characters,
+      naming the one decision a maintainer must make. Write "None." when
+      there is nothing to decide. The comment shows this line first.
+    - "## Smallest next step": the least a maintainer must do to unblock this.
+    Keep each part short. Leave all four out of any other report.
+
+Prompt rules:
+- Every needs-human, blocked and needs-network example in these prompts carries all four headings, with a real decision line (not `None.`), no markdown in that line.
+- Existing sections ("## Routing", "## Checks", "## Open issues") stay, after the four. "## Open issues" does not repeat the four parts.
+- Existing body rules and length limits stay as they are.
+
+### Design files
+- `.ard/1410/design/needs-human-comment.md`
