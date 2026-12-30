@@ -102,6 +102,15 @@ type Display struct {
 	Timezone string
 }
 
+// UI holds command center settings.
+type UI struct {
+	// Operator is ui.operator, "on" or "off"; the default is "on".
+	Operator string
+}
+
+// OperatorOn reports whether the operator pane is enabled.
+func (u UI) OperatorOn() bool { return u.Operator != "off" }
+
 // PRWatch configures the PR watch loop (#267).
 type PRWatch struct {
 	// PendingTimeout is how long required checks may stay pending on one head
@@ -297,11 +306,14 @@ type Resolved struct {
 	Stale            Stale
 	PRWatch          PRWatch
 	Display          Display
-	Redact           Redact
-	Sidecars         map[string]Sidecar
-	RolesRepo        *Sidecar // roles_repo: shared role directories; nil = none
-	RolesSHA         string   // commit of RolesRepo merged into the snapshot; set by configsrc
-	Roles            []Role   // sorted by Kind then Name
+	UI               UI
+	// OperatorPersona is true when .ard/agents/main is a directory in the loaded tree.
+	OperatorPersona bool
+	Redact          Redact
+	Sidecars        map[string]Sidecar
+	RolesRepo       *Sidecar // roles_repo: shared role directories; nil = none
+	RolesSHA        string   // commit of RolesRepo merged into the snapshot; set by configsrc
+	Roles           []Role   // sorted by Kind then Name
 }
 
 // Role returns the role of the given kind and name.

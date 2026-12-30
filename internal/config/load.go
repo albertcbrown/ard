@@ -40,6 +40,10 @@ func load(fsys fs.FS, repoRoot, cfgPath string) (*Resolved, error) {
 	errs = append(errs, applyGlobals(res, raw, cfgPath)...)
 	errs = append(errs, applyOverrides(res, raw, discovered, cfgPath)...)
 
+	if fi, err := fs.Stat(fsys, AgentsPath+"/main"); err == nil && fi.IsDir() {
+		res.OperatorPersona = true
+	}
+
 	local, localErrs := loadLocalKeyboard(fsys)
 	errs = append(errs, localErrs...)
 	res.repoKeys = raw.keyboard

@@ -18,6 +18,12 @@ Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`
 | `global_max_open` | `30` | Cap on open ard-filed issues across all scanners |
 | `paused` | `false` | Kill switch: no new claims while true |
 
+## Operator pane
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `ui.operator` | `on` | `on` or `off`; anything else is a config error. `off` hides the [operator pane](command-center.md#the-operator-pane), its footer hints and its help entries. Read when `ard serve` starts, so a change needs a restart |
+
 ## Display time zone
 
 | Key | Default | Meaning |

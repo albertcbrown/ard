@@ -38,7 +38,9 @@ type Model struct {
 	hold func(n int, label string, release bool) (string, error)
 
 	snap           snapshot.Snapshot
-	width, height  int
+	width, height  int // height: rows above the operator dock
+	termHeight     int // terminal rows
+	op             operatorState
 	selected       int
 	help           bool
 	cfgScreen      bool           // the full-screen config view is open
@@ -295,7 +297,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height, m.sized = msg.Width, msg.Height, true
+		m.termHeight = msg.Height
+		m.relayout()
 		return m, tea.ClearScreen
+	case tea.PasteMsg:
+		if m.op.on && m.op.focus {
+			m = m.operatorPaste(msg.Content)
+		}
 	case tickMsg:
 		if m.toast != "" && !m.clock().Before(m.toastUntil) {
 			m.toast = ""
