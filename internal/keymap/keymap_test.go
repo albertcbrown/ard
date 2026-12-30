@@ -336,3 +336,17 @@ func TestDashboardStarterUpdate(t *testing.T) {
 		t.Errorf("old U still bound: %q", n)
 	}
 }
+
+func TestStarterToggleKey(t *testing.T) {
+	k, _ := NewKeyMap(nil)
+	if n, _ := k.Resolve(ScreenDashboard, "space"); n != "starter_toggle" {
+		t.Errorf("space = %q", n)
+	}
+	r, err := NewKeyMap(map[Screen]map[string][]string{ScreenDashboard: {"starter_toggle": {"T"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.Resolve(ScreenDashboard, "T"); n != "starter_toggle" {
+		t.Errorf("T = %q", n)
+	}
+}

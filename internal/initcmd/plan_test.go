@@ -53,7 +53,7 @@ func TestPlanUpgrade(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res, err := plan(tc.existing, tc.files, tc.lock)
+			res, err := plan(tc.existing, tc.files, tc.lock, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,7 +68,7 @@ func TestPlanUpgrade(t *testing.T) {
 		})
 	}
 	t.Run("directory on main", func(t *testing.T) {
-		_, err := plan(fstest.MapFS{p + "/x": mf("", false)}, files, Lock{})
+		_, err := plan(fstest.MapFS{p + "/x": mf("", false)}, files, Lock{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "directory") {
 			t.Errorf("err = %v", err)
 		}
@@ -77,7 +77,7 @@ func TestPlanUpgrade(t *testing.T) {
 
 func TestPlanEditedDiff(t *testing.T) {
 	files := []committer.InitFile{{Path: ".ard/a", Data: []byte("one\nthree\nfour\n")}}
-	res, err := plan(fstest.MapFS{".ard/a": mf("one\ntwo\nthree\n", false)}, files, Lock{})
+	res, err := plan(fstest.MapFS{".ard/a": mf("one\ntwo\nthree\n", false)}, files, Lock{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,13 +91,13 @@ func TestPlanEditedDiff(t *testing.T) {
 func TestPlanContextDocs(t *testing.T) {
 	files := []committer.InitFile{{Path: ".ard/PRODUCT.md", Data: []byte("starter\n")}}
 	lock := lockOf(".ard/PRODUCT.md", "old\n")
-	res, _ := plan(fstest.MapFS{}, files, lock)
+	res, _ := plan(fstest.MapFS{}, files, lock, nil)
 	if res.Ops[0].Act != actCreate {
 		t.Errorf("absent: %s", res.Ops[0].Act)
 	}
 	// edited, or matching its lock entry: never updated
 	for _, c := range []string{"mine\n", "old\n"} {
-		res, err := plan(fstest.MapFS{".ard/PRODUCT.md": mf(c, true)}, files, lock)
+		res, err := plan(fstest.MapFS{".ard/PRODUCT.md": mf(c, true)}, files, lock, nil)
 		if err != nil || res.Ops[0].Act != actUnchanged || len(res.Dropped) != 0 {
 			t.Errorf("present %q: %v %v", c, res, err)
 		}
@@ -108,7 +108,7 @@ func TestPlanDropped(t *testing.T) {
 	files := []committer.InitFile{{Path: ".ard/keep", Data: []byte("k")}}
 	lock := lockOf(".ard/keep", "k", ".ard/old2", "x", ".ard/old1", "x", ".ard/PRODUCT.md", "x")
 	for _, existing := range []fstest.MapFS{{}, {".ard/old1": mf("x", false)}} {
-		res, err := plan(existing, files, lock)
+		res, err := plan(existing, files, lock, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +156,7 @@ func TestParseLockHandEdited(t *testing.T) {
 	// An ignored entry plans as edited.
 	l, _ := ParseLock([]byte("files:\n  .ard/triage/x/p: abc\n"))
 	files := []committer.InitFile{{Path: ".ard/triage/x/p", Data: []byte("new")}}
-	res, _ := plan(fstest.MapFS{".ard/triage/x/p": mf("old", false)}, files, l)
+	res, _ := plan(fstest.MapFS{".ard/triage/x/p": mf("old", false)}, files, l, nil)
 	if res.Ops[0].Act != actEdited {
 		t.Errorf("act = %s", res.Ops[0].Act)
 	}
@@ -249,5 +249,46 @@ func TestParseLockIgnoresGitignore(t *testing.T) {
 	l, warns := ParseLock([]byte("version: x\nfiles:\n  .gitignore: " + hashOf([]byte("x")) + "\n"))
 	if _, ok := l.Files[GitignorePath]; ok || len(warns) == 0 {
 		t.Errorf("lock kept .gitignore: %v %v", l.Files, warns)
+	}
+}
+
+func TestReplaceAllowed(t *testing.T) {
+	for _, p := range append([]string{".ard/config.yaml"}, ContextPaths()...) {
+		if ReplaceAllowed(p) {
+			t.Errorf("%s allowed", p)
+		}
+	}
+	if !ReplaceAllowed(".ard/scanners/cve/scan") {
+		t.Error("scanner file not allowed")
+	}
+}
+
+func TestPlanReplaceEdited(t *testing.T) {
+	files := []committer.InitFile{{Path: ".ard/a", Data: []byte("new\n"), Exec: true}, {Path: ".ard/b", Data: []byte("new\n")}, {Path: ".ard/config.yaml", Data: []byte("new\n")}}
+	existing := fstest.MapFS{".ard/a": mf("mine\n", false), ".ard/b": mf("mine\n", false), ".ard/config.yaml": mf("mine\n", false)}
+	rep := map[string]bool{".ard/a": true, ".ard/config.yaml": true}
+	res, err := plan(existing, files, Lock{}, rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Ops[0].Act != actReplace || res.Ops[0].Diff == "" || res.Ops[1].Act != actEdited || res.Ops[2].Act != actEdited {
+		t.Errorf("acts: %v %v %v", res.Ops[0].Act, res.Ops[1].Act, res.Ops[2].Act)
+	}
+	if got := changed(res.Ops); len(got) != 1 || got[0].Path != ".ard/a" || !got[0].Exec {
+		t.Errorf("changed = %+v", got)
+	}
+	l := withLock(Lock{Files: map[string]string{".ard/a": "old"}}, res.Ops, "v")
+	if l.Files[".ard/a"] != hashOf([]byte("new\n")) || l.Files[".ard/b"] != "" {
+		t.Errorf("lock = %v", l.Files)
+	}
+}
+
+func TestPlanReplaceNotEdited(t *testing.T) {
+	files := []committer.InitFile{{Path: ".ard/a", Data: []byte("new\n")}, {Path: ".ard/b", Data: []byte("new\n")}}
+	existing := fstest.MapFS{".ard/a": mf("new\n", false), ".ard/b": mf("old\n", false)}
+	lock := Lock{Files: map[string]string{".ard/b": hashOf([]byte("old\n"))}}
+	res, _ := plan(existing, files, lock, map[string]bool{".ard/a": true, ".ard/b": true})
+	if res.Ops[0].Act != actUnchanged || res.Ops[1].Act != actUpdate {
+		t.Errorf("acts: %v %v", res.Ops[0].Act, res.Ops[1].Act)
 	}
 }

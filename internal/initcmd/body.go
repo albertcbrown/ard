@@ -44,6 +44,18 @@ func initBody(pl Result, prep Prepared, res *config.Resolved, kind github.AuthKi
 			fmt.Fprintf(&b, "- `%s`\n", r)
 		}
 	}
+	var replaced []op
+	for _, o := range ops {
+		if o.Act == actReplace {
+			replaced = append(replaced, o)
+		}
+	}
+	if len(replaced) > 0 {
+		b.WriteString("\n## Replaced edited files\n\nThe operator asked to replace these edited files with the starter (the hash in the lock is updated). Each diff (main against the starter) is collapsed below.\n\n")
+		for _, o := range replaced {
+			fmt.Fprintf(&b, "<details><summary><code>%s</code></summary>\n\n%s\n\n</details>\n\n", o.File.Path, fence(o.Diff))
+		}
+	}
 	var edited []op
 	for _, o := range ops {
 		if o.Act == actEdited {

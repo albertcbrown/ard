@@ -64,7 +64,7 @@ func runLocal(ctx context.Context, e *cli.Env, o cli.InitOpts, perm permFunc) er
 		}
 	}
 	prep := prepareFiles(files, existing, os.DirFS(root))
-	pl, err := plan(existing, prep.Files, lock)
+	pl, err := plan(existing, prep.Files, lock, nil)
 	if err != nil {
 		return fmt.Errorf("ard init: %w", err)
 	}

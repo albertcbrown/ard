@@ -30,7 +30,7 @@ func runKeys(t *testing.T, root string) (string, string, error) {
 }
 
 func TestKeysSources(t *testing.T) {
-	root := writeRepo(t, "keyboard:\n  agents:\n    hold: 'H'\n  global:\n    open: ['enter', 'space']\n    redraw: \"'\"\n")
+	root := writeRepo(t, "keyboard:\n  agents:\n    hold: 'H'\n  global:\n    open: ['enter', 'E']\n    redraw: \"'\"\n")
 	writeLocal(t, root, "keyboard:\n  global:\n    quit: 'x'\n")
 	out, _, err := runKeys(t, root)
 	if err != nil {
@@ -39,7 +39,7 @@ func TestKeysSources(t *testing.T) {
 	for _, want := range []string{
 		"keyboard:\n  global:\n",
 		"    quit: 'x'  # local\n",
-		"    open: ['enter', 'space']  # repo\n",
+		"    open: ['enter', 'E']  # repo\n",
 		"    redraw: ''''  # repo\n",
 		"    help: '?'  # default\n",
 		"    hold: 'H'  # repo\n",
@@ -68,7 +68,7 @@ func TestKeysNoKeyboardBlock(t *testing.T) {
 }
 
 func TestKeysRoundTrip(t *testing.T) {
-	root := writeRepo(t, "keyboard:\n  agents:\n    hold: 'H'\n  global:\n    open: ['enter', 'space']\n")
+	root := writeRepo(t, "keyboard:\n  agents:\n    hold: 'H'\n  global:\n    open: ['enter', 'E']\n")
 	writeLocal(t, root, "keyboard:\n  global:\n    quit: 'Q'\n")
 	out, _, err := runKeys(t, root)
 	if err != nil {

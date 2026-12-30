@@ -21,8 +21,15 @@ const (
 	actCreate    action = "add"
 	actUnchanged action = "unchanged"
 	actUpdate    action = "update"
-	actEdited    action = "edited" // differs from the starter and from the lock: left alone
+	actEdited    action = "edited"  // differs from the starter and from the lock: left alone
+	actReplace   action = "replace" // edited, but the operator asked for the starter
 )
+
+// ReplaceAllowed reports whether an edited file may be replaced with the
+// starter. config.yaml and the context docs are always the human's.
+func ReplaceAllowed(p string) bool {
+	return p != ".ard/config.yaml" && !slices.Contains(ContextPaths(), p)
+}
 
 // ContextPaths are the optional repo context docs. ard init proposes each
 // only when it is missing on main: it never updates one, whatever the lock says.
@@ -80,7 +87,7 @@ type Result struct {
 // hash equals its lock entry is updated; any other is edited and never
 // touched, with a diff of main against the starter. No lock or no entry means
 // edited.
-func plan(existing fs.FS, files []committer.InitFile, lock Lock) (Result, error) {
+func plan(existing fs.FS, files []committer.InitFile, lock Lock, replace map[string]bool) (Result, error) {
 	res := Result{Ops: make([]op, 0, len(files))}
 	inStarter := map[string]bool{}
 	for _, f := range files {
@@ -108,6 +115,9 @@ func plan(existing fs.FS, files []committer.InitFile, lock Lock) (Result, error)
 				o.Act = actUpdate
 			default:
 				o.Act = actEdited
+				if replace[f.Path] && ReplaceAllowed(f.Path) {
+					o.Act = actReplace
+				}
 				o.Diff = unifiedDiff(f.Path, string(have), string(f.Data))
 			}
 		}
@@ -126,7 +136,7 @@ func plan(existing fs.FS, files []committer.InitFile, lock Lock) (Result, error)
 func changed(ops []op) []committer.InitFile {
 	var out []committer.InitFile
 	for _, o := range ops {
-		if o.Act == actCreate || o.Act == actUpdate {
+		if o.Act == actCreate || o.Act == actUpdate || o.Act == actReplace {
 			out = append(out, o.File)
 		}
 	}

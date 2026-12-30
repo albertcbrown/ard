@@ -38,7 +38,7 @@ Two more things are not mapped. `enter` on a y/N prompt always cancels; only `co
 
 A screen entry named like a global action rebinds that action for that screen only. In the example above, `hold` is rebound on the agents screen alone. A screen key that is also a global key, without overriding that global action, is an error, because it would hide the global action.
 
-`starter_update` is a dashboard-only action, default `U`, remappable under `keyboard.dashboard`. It does nothing when there is no starter drift, and when the ard binary is older than `.ard/ard-init.lock` it only shows a toast. See [the command center](command-center.md#1-dashboard) and [Upgrades](operations.md#upgrades).
+`starter_update` is a dashboard-only action, default `U`, remappable under `keyboard.dashboard`. It does nothing when there is no starter drift, and when the ard binary is older than `.ard/ard-init.lock` it only shows a toast. `starter_toggle` is also dashboard-only, default `space`: in the starter update dialog it toggles the selected edited file between keep mine and replace with the starter. It cannot toggle `.ard/config.yaml` or the context docs. See [the command center](command-center.md#1-dashboard) and [Upgrades](operations.md#upgrades).
 
 ## Errors
 
@@ -102,6 +102,7 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | dashboard | `budget_down` | `[` | lower today's spend cap by $10 |
 | dashboard | `full_log` | `l` | open the full controller log (serve.log) |
 | dashboard | `starter_update` | `U` | propose an update of the starter .ard/ files (opens the ard-init PR) |
+| dashboard | `starter_toggle` | `space` | toggle an edited file in the starter update dialog between keep mine and replace with the starter |
 | dashboard | `move_down` | `j`, `down` | move the selection down |
 | dashboard | `move_up` | `k`, `up` | move the selection up |
 | agents | `move_left` | `left` | go to the previous stage |

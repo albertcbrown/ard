@@ -33,12 +33,16 @@ type UpgradeDeps struct {
 	AuthKind  github.AuthKind
 	Version   string
 	Log       *slog.Logger
+	// Replace lists edited starter files to write as the starter.
+	Replace []string
 }
 
 // LeftFile is an edited file the upgrade leaves alone.
 type LeftFile struct {
 	Path string
 	Diff string // main against the starter
+	// Locked is true for config.yaml and the context docs, which are never replaced.
+	Locked bool
 }
 
 // ExistingBranch describes an ard-init branch already on the remote.
@@ -52,6 +56,7 @@ type ExistingBranch struct {
 type Preview struct {
 	Update, Create, Dropped []string
 	Left                    []LeftFile
+	Replace                 []string // edited files the PR replaces with the starter
 	Existing                *ExistingBranch
 }
 
@@ -71,7 +76,9 @@ func previewOf(pl Result) Preview {
 		case actCreate:
 			p.Create = append(p.Create, o.File.Path)
 		case actEdited:
-			p.Left = append(p.Left, LeftFile{Path: o.File.Path, Diff: o.Diff})
+			p.Left = append(p.Left, LeftFile{Path: o.File.Path, Diff: o.Diff, Locked: !ReplaceAllowed(o.File.Path)})
+		case actReplace:
+			p.Replace = append(p.Replace, o.File.Path)
 		}
 	}
 	p.Dropped = pl.Dropped
@@ -104,7 +111,7 @@ func prepareUpgrade(ctx context.Context, u UpgradeDeps) (prepared, Preview, func
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	pp, err := prepare(ctx, d, prepIn{Root: u.Root, Tmp: tmp, Version: u.Version, Log: log, Bot: id})
+	pp, err := prepare(ctx, d, prepIn{Root: u.Root, Tmp: tmp, Version: u.Version, Log: log, Bot: id, Replace: u.Replace})
 	if errors.Is(err, committer.ErrInitExists) {
 		cleanup()
 		return prepared{}, Preview{Existing: existingBranch(ctx, d)}, nil, ErrBranchExists
@@ -132,7 +139,7 @@ func Plan(ctx context.Context, u UpgradeDeps) (Preview, error) {
 
 // Propose is `ard init --pr` without the printing: it pushes ard-init through
 // committer.Init and opens the PR, all through u.Effects (so --dry-run only
-// records them). Edited files are never written. When ard-init exists it
+// records them). Edited files are written only when named in u.Replace. When ard-init exists it
 // pushes nothing and returns ErrBranchExists with Preview.Existing set.
 func Propose(ctx context.Context, u UpgradeDeps) (github.PullRequest, Preview, error) {
 	pp, pv, cleanup, err := prepareUpgrade(ctx, u)

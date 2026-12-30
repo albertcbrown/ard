@@ -95,6 +95,8 @@ type InitOpts struct {
 	Version string
 	// PR opens the ard-init PR instead of writing the local tree.
 	PR bool
+	// Replace lists edited starter files to replace with the starter (needs PR).
+	Replace []string
 }
 
 // SetupOpts is the parsed flag set of `ard setup`.

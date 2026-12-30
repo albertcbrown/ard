@@ -11,7 +11,11 @@ import (
 )
 
 // StarterFile is an edited file the update leaves alone, with its starter diff.
-type StarterFile struct{ Path, Diff string }
+type StarterFile struct {
+	Path, Diff string
+	// Locked marks a file that is always the human's (config.yaml, context docs).
+	Locked bool
+}
 
 // StarterPreview is what the starter update would do.
 type StarterPreview struct {
@@ -26,8 +30,8 @@ type StarterPreview struct {
 type StarterSource interface {
 	// StarterPreview computes the plan; it writes nothing.
 	StarterPreview(ctx context.Context) (StarterPreview, error)
-	// StarterConfirm proposes the update and returns the toast line.
-	StarterConfirm(ctx context.Context) (string, error)
+	// StarterConfirm proposes the update, replacing the edited files in replace with the starter, and returns the toast line.
+	StarterConfirm(ctx context.Context, replace []string) (string, error)
 }
 
 // WithStarterUpdate enables the starter_update key.
@@ -41,9 +45,10 @@ type starterDialog struct {
 	loading bool
 	prev    StarterPreview
 	err     string
-	sel     int  // selected edited file
-	diff    bool // the selected file's diff is open
-	top     int  // first visible diff line
+	sel     int             // selected edited file
+	diff    bool            // the selected file's diff is open
+	top     int             // first visible diff line
+	replace map[string]bool // edited files toggled to "replace with starter"
 }
 
 type starterPreviewMsg struct {
@@ -104,8 +109,14 @@ func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
 		m.starterDlg, m.starterBusy = nil, true
 		m.status = "proposing the starter update..."
 		src := m.starter
+		var rep []string
+		for _, f := range d.prev.Left { // preview order, no duplicates
+			if d.replace[f.Path] && !f.Locked {
+				rep = append(rep, f.Path)
+			}
+		}
 		return m, func() tea.Msg {
-			line, err := src.StarterConfirm(context.Background())
+			line, err := src.StarterConfirm(context.Background(), rep)
 			return starterDoneMsg{line: line, err: err}
 		}
 	case "open":
@@ -115,6 +126,16 @@ func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	switch m.act(keymap.ScreenDashboard, key) {
+	case "starter_toggle":
+		if d.loading || d.err != "" || d.prev.Existing != "" || len(d.prev.Left) == 0 || d.prev.Left[d.sel].Locked {
+			return m, nil
+		}
+		if d.replace == nil {
+			d.replace = map[string]bool{}
+		}
+		p := d.prev.Left[d.sel].Path
+		d.replace[p] = !d.replace[p]
+		return m, nil
 	case "move_down":
 		d.sel = min(d.sel+1, max(len(d.prev.Left)-1, 0))
 		return m, nil
@@ -213,11 +234,35 @@ func renderStarterDialog(m Model) []string {
 			if i == d.sel {
 				mark = "> "
 			}
-			rows = append(rows, row(mark+f.Path))
+			switch {
+			case f.Locked:
+				rows = append(rows, row(mark+f.Path+" (yours: not replaced by ard)"))
+			case d.replace[f.Path]:
+				rows = append(rows, warnStyle.Render(row(mark+"[replace] "+f.Path)))
+			default:
+				rows = append(rows, row(mark+f.Path))
+			}
 		}
 	}
 	section("No longer in the starter, left in place", d.prev.Dropped)
+	k := d.replaceCount()
+	line := fmt.Sprintf("Apply: %d files", len(d.prev.Update)+len(d.prev.Create)+k)
+	if k > 0 {
+		line += fmt.Sprintf(", replacing %d edited files with the starter", k)
+	}
+	rows = append(rows, "", row(line))
 	return rows
+}
+
+// replaceCount is the number of toggled files.
+func (d *starterDialog) replaceCount() int {
+	n := 0
+	for _, f := range d.prev.Left {
+		if d.replace[f.Path] && !f.Locked {
+			n++
+		}
+	}
+	return n
 }
 
 func (m Model) starterFooter() string {
@@ -228,5 +273,5 @@ func (m Model) starterFooter() string {
 	case d.loading || d.err != "" || d.prev.Existing != "":
 		return "any key closes"
 	}
-	return m.gk("{confirm} propose  {open} view diff  any other key cancels")
+	return m.gk("{confirm} propose  {open} view diff  {starter_toggle} replace  any other key cancels")
 }

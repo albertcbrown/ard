@@ -24,7 +24,7 @@ type starterSource struct {
 
 var _ ui.StarterSource = (*starterSource)(nil)
 
-func (s *starterSource) deps() initcmd.UpgradeDeps {
+func (s *starterSource) deps(replace ...string) initcmd.UpgradeDeps {
 	w := s.w
 	kind := github.AuthApp
 	if w.Auth != nil {
@@ -32,7 +32,7 @@ func (s *starterSource) deps() initcmd.UpgradeDeps {
 	}
 	return initcmd.UpgradeDeps{
 		Root: w.Root, Repo: w.Repo, Reader: w.Reader, Effects: w.Effects,
-		RemoteURL: w.RemoteURL, Token: w.Token, AuthKind: kind, Version: w.Version, Log: w.Log,
+		RemoteURL: w.RemoteURL, Token: w.Token, AuthKind: kind, Version: w.Version, Log: w.Log, Replace: replace,
 	}
 }
 
@@ -48,7 +48,7 @@ func (s *starterSource) StarterPreview(ctx context.Context) (ui.StarterPreview, 
 func toUIPreview(pv initcmd.Preview) ui.StarterPreview {
 	out := ui.StarterPreview{Update: pv.Update, Create: pv.Create, Dropped: pv.Dropped}
 	for _, l := range pv.Left {
-		out.Left = append(out.Left, ui.StarterFile{Path: l.Path, Diff: l.Diff})
+		out.Left = append(out.Left, ui.StarterFile{Path: l.Path, Diff: l.Diff, Locked: l.Locked})
 	}
 	if pv.Existing != nil {
 		out.Existing = pv.Existing.Message
@@ -58,7 +58,7 @@ func toUIPreview(pv initcmd.Preview) ui.StarterPreview {
 
 // StarterConfirm proposes the update and returns the toast line. A second
 // call while one runs is refused.
-func (s *starterSource) StarterConfirm(ctx context.Context) (string, error) {
+func (s *starterSource) StarterConfirm(ctx context.Context, replace []string) (string, error) {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
@@ -69,7 +69,7 @@ func (s *starterSource) StarterConfirm(ctx context.Context) (string, error) {
 	defer func() { s.mu.Lock(); s.running = false; s.mu.Unlock() }()
 
 	w := s.w
-	pr, pv, err := initcmd.Propose(ctx, s.deps())
+	pr, pv, err := initcmd.Propose(ctx, s.deps(replace...))
 	switch {
 	case errors.Is(err, initcmd.ErrBranchExists):
 		if pv.Existing != nil {
@@ -81,7 +81,7 @@ func (s *starterSource) StarterConfirm(ctx context.Context) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	w.Log.Info("starter.update_proposed", "pr", pr.Number, "url", pr.URL, "files", pv.Files(), "edited_left", len(pv.Left), "dry_run", w.DryRun)
+	w.Log.Info("starter.update_proposed", "pr", pr.Number, "url", pr.URL, "files", pv.Files(), "edited_left", len(pv.Left), "replaced", len(pv.Replace), "dry_run", w.DryRun)
 	if w.DryRun {
 		s.comment(ctx, pv, pr)
 		return "dry-run: would open the ard-init PR (see the ledger)", nil
