@@ -55,3 +55,37 @@
 
 ### ADR
 ADR needed: no. The design is recorded in `docs/proposal.md`, the repository's source of truth, which this change updates.
+## Docs
+
+Describe only what this stage ships: no test stage, red/green gates, test-file guard or `test-engineer` role.
+
+### Docs to change
+- `docs/proposal.md`, "The .ard/ contract":
+  - Tree comment and the "every file has one owner" wording: `plan.md` sections have one owner each, except `## Tests`, shared by the starter `lead` and `engineer` (claimed one at a time, lead first).
+  - "Who may write what" table: `triage:lead` may write its role file and `## Tests`; `engineer` may write `## Implementation` and `## Tests`. The grant is code, by role name. `Tests` cannot be claimed with `plan_section`.
+  - The two close-out paragraphs after "Network needs" ("A worker's inputs ...", "Close-out checks `plan.md` ..."): each owned section is checked and merged; a section the job did not change keeps the `main` copy.
+- `docs/proposal.md`, "Triage loop":
+  - Add the Design section's format block verbatim and its parsing rules (allowed lines, all three keys or none, rules for `file`, `package` and `name`, duplicates, 50 cases, 500-byte lines, error = fixed text plus line number).
+  - Starter lead paragraph: it may also write `## Tests` in `plan.md`, when the status is done, the change alters code behaviour and the repository has Go tests. Add the docs-only and config-only rule: `next` is `[triage:engineer]` plus any `review:` entries, `worker: engineer`, no `plan.md` from the lead. `.ard/config.yaml`, role directories and `.github/` stay `needs-human`.
+  - Starter engineer paragraph: it fills in file, package and name in an existing `## Tests`, keeps every behaviour line and adds no section of its own.
+  - Gate paragraph: after the `no-plan` check and before escalation and approval, a `## Tests` section on `main` that is invalid, incomplete or duplicated gets `ard:needs-human`, reason `bad-tests`. No section passes.
+  - Role table (`lead` row: `## Tests` for code changes) and the "Each triage role owns one `##` section" paragraph: state the `Tests` exception.
+- `docs/proposal.md`, "Guardrails", "Agents write only their own files": "a `plan.md` section" becomes "its `plan.md` sections".
+- `docs/site/roles/triage.md`:
+  - "What it does" and "Inputs and outputs": the lead writes `## Tests` for code changes and the engineer fills in the names.
+  - New section `## Tests section`: the format block; the rules a maintainer needs to fix it by hand (all of them, briefly); the `bad-tests` stop and its release (fix `.ard/<issue#>/plan.md` on `main`, remove `ard:needs-human`); no section passes, so it does not guarantee tests; written only for repositories with Go tests; in this stage nothing writes or runs the named tests separately from the normal worker.
+  - New short part on docs-only and config-only issues: the starter lead sends them only to the engineer, with no Tests section. It is a prompt rule, not enforced by code. Changes to `.ard/config.yaml`, role directories or `.github/` still stop for a human.
+  - Upgrading (in the Tests section): run `ard init --pr` and adopt the `lead` and `engineer` prompts together. A new lead with an old engineer leaves names empty and stops at the gate. An edited prompt is left alone unless replaced (`--replace`, link to `../operations.md#upgrades`).
+  - "Labels": add an invalid Tests section to the causes of `ard:needs-human`.
+- `docs/site/roles/index.md`, "The write allowlist": the starter `lead` and `engineer` may also write `## Tests`.
+- `docs/site/configuration.md`, `plan_section` row: `Tests` is reserved and config load rejects it, including in an existing custom role.
+- `docs/site/troubleshooting.md`, "An issue has `ard:needs-human`": add an invalid or incomplete `## Tests` section to the common reasons, linking to the new section in `roles/triage.md`.
+- `docs/site/getting-started.md`, the "File an issue" paragraph: say triage writes `plan.md` (not "the lead"), since a docs-only issue gets its plan from the engineer.
+
+### Docs not changed
+- `README.md`, `docs/site/index.md`: their one-line summary (triage writes `plan.md`) stays true.
+- `docs/site/labels.md`: no new label.
+- `docs/site/operations.md`: the existing upgrade and drift text already covers adopting starters.
+- `docs/site/roles/workers.md`, `docs/site/roles/reviewers.md`: worker and reviewer behaviour is unchanged in this stage.
+- `docs/layout.md`, `CLAUDE.md`: no new package or invariant.
+- No ADR, per the Design section.
