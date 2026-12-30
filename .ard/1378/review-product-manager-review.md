@@ -4,68 +4,47 @@ status: done
 attempt: 1
 verdict: changes
 findings:
-  - file: "internal/ui/view.go"
-    line: 274
+  - file: "docs/site/command-center.md"
+    line: 57
     severity: high
     blocking: true
     message: |
-      AC2 not met in full: the config screen never draws toasts or status, so what `U` and `y` report there is invisible.
-      `renderConfig` draws only its rows and `configFooter`; neither reads `m.toast` or `m.status`. From config,
-      "starter roles are up to date", the older-binary message, "opening the starter update PR...", a failure,
-      and "opened PR #N: <url> ... Merge it to apply" are all set but not shown. A user who presses `y` sees no
-      result, and the toast may expire before they leave the screen. The tests check `m.toast`, not the render.
-      Show status and toast on the config screen (for example in the bottom border or last row) and assert on `Render`.
+      AC5 not met in part: the "Dialog" bullet still says "`y` confirms and any other key cancels", the opposite of the new behaviour.
+      The paragraph a few lines above says only `esc`, `n` and `q` cancel and other keys show a toast, so the page
+      contradicts itself. Update this bullet to match (the previous review round missed it).
   - file: "internal/ui/starter.go"
-    line: 164
-    severity: high
-    blocking: true
-    message: |
-      AC1 not met in full: the "press y to apply or esc to cancel" toast is set but never shown, so a stray key appears to do nothing.
-      While the dialog is open, `footer()` returns `starterFooter()` before it looks at `m.toast`, and
-      `renderStarterDialog` does not draw the toast either. The dialog does stay open, but the issue's proposal
-      behind AC1 asks for this message instead of closing, and docs/site/command-center.md and keys.md now say it appears.
-      Draw the toast in the dialog (for example in place of the footer while it is live) and test it through `Render`.
-  - file: "internal/ui/helpcomplete_test.go"
-    line: 231
-    severity: high
-    blocking: true
-    message: |
-      AC3 not met: the help test can pass when a binding has no help row, including the new config `U`.
-      It searches the whole help text for the bare key. The config intro "Read-only except U, which asks first."
-      matches `U`, so deleting the new "Starter" row would still pass. A key such as `a` would also match the English word.
-      Match only the key column of binding rows, or require the `{action}` token in the unexpanded help rows.
-  - file: "internal/ui/helpcomplete_test.go"
-    line: 204
-    severity: high
-    blocking: true
-    message: |
-      AC3 not met: the help test skips the scanner page, which has its own bindings and help.
-      `helpViews` has no `keymap.ScreenScanner` entry, although `run_now` is bound there and `scannerHelp()` exists.
-      A scanner binding missing from help would go unnoticed. Add the scanner page to the test, and cover or
-      explicitly allowlist any other scope that has bindings (such as the log scope).
-  - file: "internal/ui/starter.go"
-    line: 188
+    line: 417
     severity: low
     message: |
-      "Merge it to apply. Nothing changes until it's merged." is appended to results that opened no PR.
-      Every non-error line gets the suffix, including "nothing to propose: only edited files differ",
-      "dry-run: would open the ard-init PR (see the ledger)" and "branch ard-init exists; merge or delete it".
-      The first two then tell the user to merge something that does not exist. The first also has no
-      punctuation before the suffix. Add the sentence only when a PR was actually opened.
-  - file: "internal/ui/config.go"
-    line: 136
-    severity: info
+      On an 80-column terminal, "Merge it to apply. Nothing changes until it's merged." is cut off in the result toast.
+      With a normal GitHub PR URL the whole line is about 115 characters, and both the config border and the dashboard
+      footer truncate it, so the next step the issue asks for is lost. The dialog does not say it either, though the
+      issue's proposal names "the result toast and the dialog". Put the sentence before the URL or shorten the line,
+      and consider adding it to the dialog.
+  - file: "internal/ui/starter.go"
+    line: 460
+    severity: low
     message: |
-      The config screen shows the drift counts and warnings, not the edited files the issue's proposal lists.
-      The snapshot carries no file names, and the plan chose counts only. No action is needed for the acceptance criteria.
+      At 80 columns the bottom action line is truncated after "replace", so "esc  cancel" is not shown there.
+      This happens when edited files can be toggled (see starter-dialog-80x24.golden). The top line wraps and shows it,
+      and the apply key is visible in both places. Wrap the footer too, or shorten the line.
+  - file: "internal/ui/config.go"
+    line: 239
+    severity: low
+    message: |
+      A leftover status message can hide the `U starter update` hint and `U`'s toasts on the config screen.
+      `m.status` takes priority over the toast and the hints, and some results (such as an approval made on the
+      dashboard) stay in it until another action clears it. After opening config, the hint is then missing, and
+      "up to date" or the older-binary message is not visible. Consider letting a live toast win, or clearing the
+      old status when config opens.
 ---
-Changes are needed. The new feedback messages are not drawn in the dialog or on the config screen, and the help-completeness test misses cases it should catch. This comes from reading the code; nothing was run.
+One documentation line still describes the old cancel behaviour, so this needs changes. The blocking code findings from the previous round are fixed. This comes from reading the code and goldens; no tests were run.
 
 ## Acceptance criteria
-- AC1 not met (in part): the apply line is at the top and bottom and a stray key no longer cancels the loaded dialog, but the hint toast that replaces cancelling is invisible.
-- AC2 not met (in part): `U` opens the dialog from config and is in its help and footer hint, but results and toasts do not appear on that screen.
-- AC3 not met: the test can pass with a missing help row and leaves out the scanner page.
-- AC4 met: goldens exist for the dialog and the config screen at 80x24 and 160x45.
-- AC5 met: command-center.md and keys.md are updated; their toast claims become true once the findings above are fixed.
+- AC1 met: the apply line is drawn at the top and bottom, and only esc, n and q cancel the loaded dialog; the stray-key toast now shows (internal/ui/starter.go).
+- AC2 met: `U` opens the dialog from the config screen, and the help row and footer hint are there when there is drift; status and toasts now show in the bottom border.
+- AC3 met: the test matches `{action}` tokens in each screen's unexpanded help rows and now includes the scanner page.
+- AC4 met: dialog and config goldens exist at 80x24 and 160x45.
+- AC5 not met (in part): keys.md and command-center.md are updated, but one command-center.md bullet is stale.
 
-Criteria from the issue body's Acceptance list (plan.md has no Requirements section). AC1 is read together with the proposal's dialog bullet, which asks for the toast.
+Criteria from the issue body's Acceptance list (plan.md has no Requirements section).
