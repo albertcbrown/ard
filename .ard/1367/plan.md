@@ -20,7 +20,7 @@
 - Failure case: if tidy changes other modules, keep only the ansi bump.
 
 ### Risk
-Low. A patch bump of a direct dependency used by the `ard serve` UI. go.mod and go.sum are not in merge.protected_paths; no interface or migration changes. Textual conflicts in go.mod and go.sum are possible with #1366 (bubbletea bump); whichever merges later may need a rebase.
+Low. A patch bump of a direct dependency used by the `ard serve` UI. go.mod and go.sum are not in merge.protected_paths; no interface or migration changes. #1366 (bubbletea bump) has merged, so work from current main; no conflict is expected.
 
 ### Size
 S. Files: go.mod, go.sum.
