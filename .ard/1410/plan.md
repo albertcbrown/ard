@@ -91,3 +91,33 @@ Describe only this stage: no storing of the parts, digest, "Waiting on you" scre
 - `docs/site/configuration.md`: no new key.
 - `README.md`, `docs/layout.md`, `CLAUDE.md`: no new package, command or invariant.
 - `.ard/` role prompts and context docs: owned by people.
+## Implementation
+
+### Steps
+1. `internal/closeout/comment.go`: add exported `type Report struct{ Tried, StuckAt, Decision, NextStep string }` (new) and `func ParseReport(summary string) Report` (new). Use the existing `parsePlan([]byte(summary))` and read sections with headings `Tried`, `Stuck at`, `Decision needed`, `Smallest next step`; a missing, empty or repeated heading gives an empty part. `Decision` is the first non-blank line of its section, and empty or `None.` gives "". Reason: stage 2 reuses the same parser.
+2. `internal/closeout/comment.go`: add unexported `decisionLine(p Plan) string` (new). It returns "" unless `p.Status` is needs-human, blocked or needs-network and `p.Outcome` is `OutcomeNeedsHuman`, or `OutcomeNeedsNetwork` with `!p.Bounced`. Otherwise it returns `"**Decision needed:** " + codeSpan(ParseReport(p.Summary).Decision, maxReasonRunes)`. In `RenderComment`, write it plus a blank line directly after the `**ard · …**` header line (line 2 stays the header, so `IsStageComment` still works). Parse the full `Plan.Summary` before `cutSummary`. Everything else is unchanged, and with no decision the output is byte-identical to today.
+3. `internal/closeout/comment_test.go`: add table tests (see Test plan).
+4. Prompts (11 files): `internal/roles/triage/{lead,engineer,architect,product-manager,designer,documentation-planner}/prompt.txt`, `internal/roles/reviewers/{eng-review,license-review,product-manager-review,security-review}/prompt.txt`, `internal/roles/workers/engineer/prompt.txt`. Add the designer's paragraph (in `.ard/1410/design/`/UX of this plan) where the body is described, with the statuses each role may write (triage: needs-human or blocked; reviewers: needs-human; worker: needs-human, blocked or needs-network). Give every needs-human, blocked and needs-network example the four headings with a real one-line decision. Keep existing sections after the four and keep each prompt's body length limit. If #1376 has landed, keep its trimmed text and add only the headings.
+5. `internal/roles/report_prompts_test.go` (new): for each of the 11 embedded prompts (read through `roles.FS`), assert it names the four headings. Check the closeout import is allowed by `internal/roles/architecture_test.go`; if it is not, assert only the headings and leave the parse check to the closeout tests.
+6. Docs: `docs/proposal.md` (new paragraph after "Close-out is resumable."), `docs/site/roles/index.md` (role file section) and `docs/site/troubleshooting.md` (`ard:needs-human` entry), as set out in the Docs section above. Describe this stage only.
+7. Run `make lint test`.
+
+### Network inputs
+None.
+
+### Test plan
+Command: `make lint test` (or `go test ./internal/closeout ./internal/roles`). All in `internal/closeout/comment_test.go` unless noted:
+- `ParseReport` with all four sections gives the four parts.
+- Missing, empty, repeated and `None.` Decision gives an empty `Decision`; other parts stay independent.
+- A heading inside a fenced code block is not parsed.
+- `RenderComment` for needs-human, blocked and non-bounced needs-network: line 3 is `**Decision needed:** ` followed by a code span, and `IsStageComment` is still true.
+- Bounced needs-network, and a controller hold after a `done` report: comment unchanged.
+- Hostile line: `<!--`, `@name`, a backtick and a 400-rune line give a neutralised, single-line span cut at 300 runes.
+- No headings: output equals today's golden text.
+- `internal/roles/report_prompts_test.go`: all 11 prompts name the four headings.
+
+### Risk
+Low. It adds an optional body convention with a fallback. Nothing is stored and no record, state or frontmatter changes. The only sensitive part is agent text rendered into a comment, which goes through the existing `codeSpan` and `sanitize`. No protected paths: the owner-maintained prompts under `.ard/` are not touched. #1376, #1405 and #1406 plan edits to the same files, so rebase conflicts are likely.
+
+### Size
+M: about 150 to 280 changed lines. Files: `internal/closeout/comment.go`, `internal/closeout/comment_test.go`, 11 `prompt.txt` files, `internal/roles/report_prompts_test.go` (new), `docs/proposal.md`, `docs/site/roles/index.md`, `docs/site/troubleshooting.md`.
