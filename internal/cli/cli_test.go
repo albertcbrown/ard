@@ -156,6 +156,23 @@ func TestRunHandlers(t *testing.T) {
 		}
 	})
 
+	t.Run("init --replace is repeatable and needs --pr", func(t *testing.T) {
+		var opts InitOpts
+		h := Handlers{Init: func(_ context.Context, _ *Env, o InitOpts) error { opts = o; return nil }}
+		var stdout, stderr strings.Builder
+		if code := Run([]string{"init", "--pr", "--replace", "a", "--replace", "b"}, &stdout, &stderr, h, "dev"); code != 0 {
+			t.Fatalf("exit = %d (stderr: %q)", code, stderr.String())
+		}
+		if len(opts.Replace) != 2 || opts.Replace[0] != "a" || opts.Replace[1] != "b" {
+			t.Errorf("Replace = %v", opts.Replace)
+		}
+		stderr.Reset()
+		opts = InitOpts{}
+		if code := Run([]string{"init", "--replace", "a"}, &stdout, &stderr, h, "dev"); code == 0 || !strings.Contains(stderr.String(), "--replace needs --pr") || opts.Replace != nil {
+			t.Errorf("exit = %d stderr %q opts %+v", code, stderr.String(), opts)
+		}
+	})
+
 	t.Run("setup --check and labels sync reach their handlers", func(t *testing.T) {
 		var setup []SetupOpts
 		synced := false

@@ -143,7 +143,7 @@ func TestPrepareRerunKeepsTests(t *testing.T) {
 	}
 	// Same tree again: no op other than unchanged.
 	same := prep(t, existing, tree("pytest.ini", ""))
-	res, err := plan(existing, same.Files, lock)
+	res, err := plan(existing, same.Files, lock, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestPrepareRerunKeepsTests(t *testing.T) {
 	// An edited config is left alone.
 	existing[".ard/config.yaml"] = &fstest.MapFile{Data: []byte("overrides:\n  workers/engineer: { tests: ./ci.sh }\n"), Mode: 0o644}
 	ed := prep(t, existing, tree("go.mod", "module x\n"))
-	res, _ = plan(existing, ed.Files, lock)
+	res, _ = plan(existing, ed.Files, lock, nil)
 	for _, o := range res.Ops {
 		if o.File.Path == ".ard/config.yaml" && o.Act != actEdited {
 			t.Fatalf("config act = %s", o.Act)

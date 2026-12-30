@@ -75,7 +75,7 @@ func TestStarterUpdateProposesPR(t *testing.T) {
 	if err != nil || len(pv.Left) != 1 || pv.Left[0].Path != ".ard/scanners/cve/scan" {
 		t.Fatalf("preview %+v %v", pv, err)
 	}
-	line, err := s.StarterConfirm(context.Background())
+	line, err := s.StarterConfirm(context.Background(), nil)
 	if err != nil || !strings.Contains(line, "opened PR #") {
 		t.Fatalf("line %q err %v", line, err)
 	}
@@ -93,7 +93,7 @@ func TestStarterUpdateProposesPR(t *testing.T) {
 	if len(cs) != 1 || !strings.Contains(cs[0].Body, "Update proposed in") {
 		t.Errorf("comments = %+v\n%s", cs, e.logs.String())
 	}
-	if line, err := s.StarterConfirm(context.Background()); err != nil || !strings.Contains(line, "ard-init exists") {
+	if line, err := s.StarterConfirm(context.Background(), nil); err != nil || !strings.Contains(line, "ard-init exists") {
 		t.Errorf("second run: %q %v", line, err)
 	}
 	if cs, _ := e.fake.ListComments(context.Background(), int(e.w.statusIssue.Load()), timeZero); len(cs) != 1 {
@@ -105,7 +105,7 @@ func TestStarterUpdateDryRun(t *testing.T) {
 	e := newStarterEnv(t, true)
 	e.observeDrift(t)
 	s := &starterSource{w: e.w}
-	line, err := s.StarterConfirm(context.Background())
+	line, err := s.StarterConfirm(context.Background(), nil)
 	if err != nil || !strings.Contains(line, "dry-run") {
 		t.Fatalf("line %q err %v", line, err)
 	}
@@ -121,7 +121,7 @@ func TestStarterUpdateExistingBranch(t *testing.T) {
 	e := newStarterEnv(t, false)
 	gittest.Run(t, e.bare, "branch", "ard-init", "main")
 	n := e.fake.SeedPR(github.PullRequest{Title: "i", HeadRef: "ard-init", BaseRef: "main", State: github.StateOpen, URL: "https://example.test/pr/9"})
-	line, err := (&starterSource{w: e.w}).StarterConfirm(context.Background())
+	line, err := (&starterSource{w: e.w}).StarterConfirm(context.Background(), nil)
 	if err != nil || !strings.Contains(line, "https://example.test/pr/9") || n == 0 {
 		t.Fatalf("line %q err %v", line, err)
 	}
@@ -179,5 +179,22 @@ func TestClaimCommentOncePerSHA(t *testing.T) {
 	w.lastSHA = "b"
 	if !w.claimComment() {
 		t.Fatal("a new drift set may be claimed again")
+	}
+}
+
+func TestStarterConfirmReplacesToggledFile(t *testing.T) {
+	e := newStarterEnv(t, false)
+	e.observeDrift(t)
+	s := &starterSource{w: e.w}
+	path := ".ard/scanners/cve/scan"
+	if _, err := s.StarterConfirm(context.Background(), []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := roles.FS.ReadFile("scanners/cve/scan")
+	if got := gittest.Run(t, e.bare, "show", "ard-init:"+path); got != string(want) {
+		t.Errorf("file is not the starter: %q", got)
+	}
+	if !strings.Contains(e.logs.String(), "replaced=1") {
+		t.Errorf("no replaced count:\n%s", e.logs.String())
 	}
 }

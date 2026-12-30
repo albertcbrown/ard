@@ -326,7 +326,7 @@ func TestInitNothingToPropose(t *testing.T) {
 	for _, f := range files {
 		seed[f.Path] = string(f.Data)
 	}
-	pl, err := plan(fstest.MapFS{}, files, Lock{})
+	pl, err := plan(fstest.MapFS{}, files, Lock{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestInitLockUnchangedNoLock(t *testing.T) {
 	for _, f := range files {
 		existing[f.Path] = &fstest.MapFile{Data: f.Data, Mode: 0o644}
 	}
-	pl, err := plan(existing, changedFiles, lock)
+	pl, err := plan(existing, changedFiles, lock, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -811,5 +811,124 @@ func TestInitPRNonGoTree(t *testing.T) {
 				t.Errorf("PR body lacks Detected/Skipped: %s", body)
 			}
 		})
+	}
+}
+
+// seedEdited returns a harness whose main holds the full starter tree and
+// lock, with the two named files hand edited (the lock still has the starter
+// hash, so they count as edited only when the lock hash differs: use an old hash).
+func seedEdited(t *testing.T, edited ...string) *harness {
+	t.Helper()
+	files, _ := starter()
+	lock := Lock{Version: "old", Files: map[string]string{}}
+	seed := map[string]string{GitignorePath: config.LocalConfigPath + "\n"}
+	for _, f := range files {
+		seed[f.Path] = string(f.Data)
+		lock.Files[f.Path] = hashOf(f.Data)
+	}
+	h0 := newHarness(t)
+	if _, err := h0.run(t, false); err != nil {
+		t.Fatal(err)
+	}
+	seed[".ard/config.yaml"] = gittest.Run(t, h0.bare, "show", "ard-init:.ard/config.yaml")
+	lock.Files[".ard/config.yaml"] = hashOf([]byte(seed[".ard/config.yaml"]))
+	for _, p := range edited {
+		seed[p] = "hand edited " + p + "\n"
+		lock.Files[p] = hashOf([]byte("some older starter\n"))
+	}
+	text, _ := lock.Marshal()
+	seed[LockPath] = string(text)
+	h := newHarness(t)
+	h.commitMain(t, seed)
+	return h
+}
+
+func TestInitReplaceEdited(t *testing.T) {
+	a, b := ".ard/scanners/cve/scan", ""
+	all, _ := starter()
+	for _, f := range all {
+		if f.Path != a && ReplaceAllowed(f.Path) {
+			b = f.Path
+			break
+		}
+	}
+	h := seedEdited(t, a, b)
+	e, o, out := h.env(false)
+	o.Replace = []string{a, a} // the same path twice
+	if err := run(context.Background(), e, o, h.open(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := gittest.Run(t, h.bare, "show", "ard-init:"+a); got != string(starterData(t, a)) {
+		t.Errorf("%s not the starter: %q", a, got)
+	}
+	if got := gittest.Run(t, h.bare, "show", "ard-init:"+b); got != "hand edited "+b+"\n" {
+		t.Errorf("untoggled file changed: %q", got)
+	}
+	nl, _ := ParseLock([]byte(gittest.Run(t, h.bare, "show", "ard-init:"+LockPath)))
+	if nl.Files[a] != hashOf(starterData(t, a)) {
+		t.Errorf("lock hash for %s = %q", a, nl.Files[a])
+	}
+	if !strings.Contains(out.String(), "replace") {
+		t.Errorf("stdout:\n%s", out.String())
+	}
+	if pr, _ := h.fake.ListPRs(context.Background(), github.ListPRsOpts{State: github.StateOpen}); len(pr) != 1 || !strings.Contains(pr[0].Body, "Replaced edited files") {
+		t.Errorf("PR body lacks the replaced section: %+v", pr)
+	}
+}
+
+func TestInitReplaceOnlyFileIsProposed(t *testing.T) {
+	a := ".ard/scanners/cve/scan"
+	h := seedEdited(t, a)
+	e, o, out := h.env(false)
+	o.Replace = []string{a}
+	if err := run(context.Background(), e, o, h.open(t)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "nothing to propose") {
+		t.Errorf("stdout:\n%s", out.String())
+	}
+}
+
+func TestInitReplaceRefusesYours(t *testing.T) {
+	for _, p := range append([]string{".ard/config.yaml", ".ard/not-a-starter-file"}, ContextPaths()...) {
+		h := seedEdited(t, ".ard/scanners/cve/scan")
+		e, o, _ := h.env(false)
+		o.Replace = []string{p}
+		err := run(context.Background(), e, o, h.open(t))
+		if err == nil || !strings.Contains(err.Error(), p) {
+			t.Errorf("%s: err %v", p, err)
+		}
+		if strings.Contains(h.branches(t), "ard-init") {
+			t.Errorf("%s: pushed a branch", p)
+		}
+	}
+}
+
+func TestInitReplaceDryRun(t *testing.T) {
+	a := ".ard/scanners/cve/scan"
+	h := seedEdited(t, a)
+	e, o, _ := h.env(true)
+	o.Replace = []string{a}
+	if err := run(context.Background(), e, o, h.open(t)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(h.ledger)
+	if err != nil || !strings.Contains(string(data), "ard-init") {
+		t.Errorf("ledger %q %v", data, err)
+	}
+	if strings.Contains(h.branches(t), "ard-init") {
+		t.Error("dry-run pushed")
+	}
+}
+
+func TestInitReplaceNotEditedIsIgnored(t *testing.T) {
+	h := seedEdited(t)
+	e, o, out := h.env(false)
+	o.Replace = []string{".ard/scanners/cve/scan"}
+	if err := run(context.Background(), e, o, h.open(t)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "--replace ignored") {
+		t.Errorf("stdout:\n%s", out.String())
 	}
 }

@@ -179,8 +179,9 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	// 5-6. Fetch main (refusing while ard-init exists), plan against it and
 	// validate the result.
 	pp, err := prepare(ctx, d, prepIn{Root: root, Tmp: tmp, Version: o.Version, Log: e.Log, Bot: id,
-		Warn: func(w string) { _, _ = fmt.Fprintln(e.Stderr, "warning: "+w) },
-		Note: func(s string) { _, _ = fmt.Fprintln(e.Stdout, s) }})
+		Replace: o.Replace,
+		Warn:    func(w string) { _, _ = fmt.Fprintln(e.Stderr, "warning: "+w) },
+		Note:    func(s string) { _, _ = fmt.Fprintln(e.Stdout, s) }})
 	if errors.Is(err, committer.ErrInitExists) {
 		return initExistsErr(ctx, d)
 	}
@@ -282,6 +283,7 @@ type prepIn struct {
 	Bot                github.Identity
 	Warn               func(string) // lock parse warnings; may be nil
 	Note               func(string) // progress lines; may be nil
+	Replace            []string     // edited starter files to replace with the starter
 }
 
 // prepared is a plan against main's current tip, nothing written.
@@ -334,9 +336,20 @@ func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
 		}
 	}
 	prep := prepareFiles(files, existing, existing)
-	pl, err := plan(existing, prep.Files, lock)
+	replace, err := replaceSet(p.Replace, prep.Files)
+	if err != nil {
+		return prepared{}, err
+	}
+	pl, err := plan(existing, prep.Files, lock, replace)
 	if err != nil {
 		return prepared{}, fmt.Errorf("ard init: %w", err)
+	}
+	if p.Note != nil {
+		for _, o := range pl.Ops {
+			if replace[o.File.Path] && o.Act != actReplace {
+				p.Note(fmt.Sprintf("%s is not edited on main: --replace ignored", o.File.Path))
+			}
+		}
 	}
 	pl.Dropped = withoutSkipped(pl.Dropped, prep.Skipped)
 	toWrite := changed(pl.Ops)
@@ -363,4 +376,28 @@ func prepare(ctx context.Context, d deps, p prepIn) (prepared, error) {
 		return prepared{}, fmt.Errorf("ard init: the resulting configuration is invalid, nothing was written:\n%w", err)
 	}
 	return prepared{in: in, base: base, pl: pl, toWrite: toWrite, res: res, prep: prep}, nil
+}
+
+// replaceSet validates the paths to replace: each must be a starter file that
+// ReplaceAllowed. The guard lives here so no caller can bypass it.
+func replaceSet(paths []string, files []committer.InitFile) (map[string]bool, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	in := map[string]bool{}
+	for _, f := range files {
+		in[f.Path] = true
+	}
+	set := map[string]bool{}
+	for _, p := range paths {
+		p = filepath.ToSlash(filepath.Clean(p))
+		switch {
+		case !ReplaceAllowed(p):
+			return nil, fmt.Errorf("ard init: %s is always yours and is never replaced with the starter", p)
+		case !in[p]:
+			return nil, fmt.Errorf("ard init: %s is not a starter file", p)
+		}
+		set[p] = true
+	}
+	return set, nil
 }

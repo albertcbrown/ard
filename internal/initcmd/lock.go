@@ -45,7 +45,7 @@ func withLock(old Lock, ops []op, version string) Lock {
 	ctx := ContextPaths()
 	for _, o := range ops {
 		switch o.Act {
-		case actCreate, actUpdate:
+		case actCreate, actUpdate, actReplace:
 			n.Files[o.File.Path] = hashOf(o.File.Data)
 		case actUnchanged:
 			if !slices.Contains(ctx, o.File.Path) {

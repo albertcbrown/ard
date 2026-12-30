@@ -14,11 +14,13 @@ type fakeStarter struct {
 	prev     StarterPreview
 	err      error
 	confirms int
+	replace  []string
 }
 
 func (f *fakeStarter) StarterPreview(context.Context) (StarterPreview, error) { return f.prev, f.err }
-func (f *fakeStarter) StarterConfirm(context.Context) (string, error) {
+func (f *fakeStarter) StarterConfirm(_ context.Context, replace []string) (string, error) {
 	f.confirms++
+	f.replace = replace
 	return "opened PR #7: https://example.test/pr/7", nil
 }
 
@@ -148,5 +150,52 @@ func TestStarterRemapped(t *testing.T) {
 	}
 	if m2, cmd := press(m, "P"); m2.starterDlg == nil || cmd == nil {
 		t.Error("remapped key does not open the dialog")
+	}
+}
+
+func TestStarterToggleReplace(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{Update: []string{"a", "b"}, Left: []StarterFile{
+		{Path: ".ard/scanners/cve/scan", Diff: "-a\n+b\n"},
+		{Path: ".ard/config.yaml", Diff: "-c\n+d\n", Locked: true},
+	}}}
+	m := starterModel(driftView, f)
+	m, cmd := press(m, "U")
+	m = runCmd(m, cmd)
+	v := Render(m)
+	for _, w := range []string{"Apply: 2 files", "(yours: not replaced by ard)", "replace"} {
+		if !strings.Contains(v, w) {
+			t.Errorf("missing %q:\n%s", w, v)
+		}
+	}
+	if strings.Contains(v, "[replace]") || strings.Contains(v, "replacing") {
+		t.Errorf("marked before toggle:\n%s", v)
+	}
+	m, _ = press(m, "space")
+	v = Render(m)
+	for _, w := range []string{"[replace] .ard/scanners/cve/scan", "Apply: 3 files, replacing 1 edited files with the starter"} {
+		if !strings.Contains(v, w) {
+			t.Errorf("missing %q:\n%s", w, v)
+		}
+	}
+	m, _ = press(m, "enter") // still shows the diff
+	if v := Render(m); !strings.Contains(v, "+b") {
+		t.Errorf("diff not shown:\n%s", v)
+	}
+	m, _ = press(m, "x")
+	m, _ = press(m, "down") // the locked row
+	m, _ = press(m, "space")
+	if v := Render(m); strings.Contains(v, "[replace] .ard/config.yaml") || !strings.Contains(v, "Apply: 3 files, replacing 1 ") {
+		t.Errorf("locked file toggled:\n%s", v)
+	}
+	m, _ = press(m, "up")
+	m, _ = press(m, "space") // off again
+	if v := Render(m); strings.Contains(v, "[replace]") || !strings.Contains(v, "Apply: 2 files") {
+		t.Errorf("not toggled off:\n%s", v)
+	}
+	m, _ = press(m, "space")
+	m, cmd = press(m, "y")
+	runCmd(m, cmd)
+	if len(f.replace) != 1 || f.replace[0] != ".ard/scanners/cve/scan" {
+		t.Errorf("confirm sent %v", f.replace)
 	}
 }
