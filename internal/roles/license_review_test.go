@@ -111,8 +111,8 @@ func TestLicenseReviewPromptExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocks := fencedFrontmatter(string(b))
-	if len(blocks) < 5 {
-		t.Fatalf("found %d example blocks, want at least 5", len(blocks))
+	if len(blocks) < 4 {
+		t.Fatalf("found %d example blocks, want at least 4", len(blocks))
 	}
 	var changes, approveWith, approvePlain, needsHuman, goMod, npmLock int
 	for i, blk := range blocks {

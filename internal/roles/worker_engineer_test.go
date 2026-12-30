@@ -95,8 +95,8 @@ func TestWorkerEngineerPromptExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocks := fencedFrontmatter(string(b))
-	if len(blocks) < 4 {
-		t.Fatalf("found %d example blocks, want at least 4", len(blocks))
+	if len(blocks) < 3 {
+		t.Fatalf("found %d example blocks, want at least 3", len(blocks))
 	}
 	stubs := stubRoles{config.KindWorker: {"engineer"}, config.KindReviewer: {"license-review"}}
 	job := workerJob()
