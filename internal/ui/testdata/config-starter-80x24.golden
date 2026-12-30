@@ -1,0 +1,24 @@
+╔═ Config · ard serve ═════════════════════════════════════ esc or c to close ═╗
+║ Instance                                                                     ║
+║   repo o/r   ard v0.1.2 (abc123def456)   dry-run off                         ║
+║   config file ~/work/.ard/config.yaml                                        ║
+║                                                                              ║
+║ Executor                                                                     ║
+║   docker: agent image ghcr.io/albertcbrown/ard-agent @ sha256:0123456789ab   ║
+║                                                                              ║
+║ Host                                                                         ║
+║   no host sampler running                                                    ║
+║                                                                              ║
+║ Model credentials                                                            ║
+║   ARD_AGENT_AUTH auto   in use CLAUDE_CODE_OAUTH_TOKEN  (names only)         ║
+║                                                                              ║
+║ Pool and pause                                                               ║
+║   max_pods 3   override 5 (+/-)                                              ║
+║   pause file present (paused)  ~/.ard/pause/o/r                              ║
+║                                                                              ║
+║ Starter roles                                                                ║
+║   starter roles: 5 files behind (2 warnings) — U to apply an update          ║
+║   ! scanners/cve: scan is behind the starter                                 ║
+║   ! scanners/lint: scan is behind the starter                                ║
+║ … rows 1-21 of 34  j/k scroll                                                ║
+╚═ j/k scroll  U starter update  esc close  r redraw  ? all keys ══════════════╝

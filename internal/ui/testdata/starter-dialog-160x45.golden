@@ -1,0 +1,45 @@
+Apply the starter update (opens the ard-init PR)                                                                                                                
+y  apply: open the ard-init PR (3 files)   enter  view diff   space  replace   esc  cancel                                                                      
+                                                                                                                                                                
+Files to update (2)                                                                                                                                             
+  .ard/scanners/cve/scan                                                                                                                                        
+  .ard/roles/engineer/prompt.txt                                                                                                                                
+                                                                                                                                                                
+New files (1)                                                                                                                                                   
+  .ard/scanners/lint/scan                                                                                                                                       
+                                                                                                                                                                
+Edited, left alone (2); enter views the starter diff                                                                                                            
+> .ard/triage/lead.md                                                                                                                                           
+  .ard/config.yaml (yours: not replaced by ard)                                                                                                                 
+                                                                                                                                                                
+No longer in the starter, left in place (1)                                                                                                                     
+  .ard/old/gone                                                                                                                                                 
+                                                                                                                                                                
+Apply: 3 files                                                                                                                                                  
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+y  apply: open the ard-init PR (3 files)   enter  view diff   space  replace   esc  cancel                                                                      

@@ -350,3 +350,20 @@ func TestStarterToggleKey(t *testing.T) {
 		t.Errorf("T = %q", n)
 	}
 }
+
+func TestStarterUpdateOnConfig(t *testing.T) {
+	k, err := NewKeyMap(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, ok := k.Resolve(ScreenConfig, "U"); !ok || a != "starter_update" {
+		t.Errorf("U on config = %q, %v", a, ok)
+	}
+	k, err = NewKeyMap(map[Screen]map[string][]string{ScreenConfig: {"starter_update": {"P"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := k.Resolve(ScreenConfig, "P"); a != "starter_update" {
+		t.Errorf("remapped P on config = %q", a)
+	}
+}

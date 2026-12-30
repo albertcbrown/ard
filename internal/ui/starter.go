@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/keymap"
 )
@@ -61,6 +62,14 @@ type starterDoneMsg struct {
 	err  error
 }
 
+// starterScreen is the screen whose keys the starter notice and hints name.
+func (m Model) starterScreen() keymap.Screen {
+	if m.cfgScreen {
+		return keymap.ScreenConfig
+	}
+	return keymap.ScreenDashboard
+}
+
 // starterKey handles the starter_update key on the dashboard.
 func (m *Model) starterKey() tea.Cmd {
 	if m.starter == nil {
@@ -100,6 +109,10 @@ func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if d.loading || d.err != "" || d.prev.Existing != "" {
+		m.starterDlg = nil // nothing to apply: any key closes
+		return m, nil
+	}
 	switch m.act(keymap.ScreenGlobal, key) {
 	case "confirm":
 		if d.loading || d.err != "" || d.prev.Existing != "" || m.starterBusy {
@@ -107,7 +120,7 @@ func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.starterDlg, m.starterBusy = nil, true
-		m.status = "proposing the starter update..."
+		m.status = "opening the starter update PR..."
 		src := m.starter
 		var rep []string
 		for _, f := range d.prev.Left { // preview order, no duplicates
@@ -143,7 +156,12 @@ func (m Model) starterDialogKey(key string) (Model, tea.Cmd) {
 		d.sel = max(d.sel-1, 0)
 		return m, nil
 	}
-	m.starterDlg = nil // default No: every other key cancels
+	// Default No, but only esc, n and q cancel: a stray key must not lose the dialog.
+	if m.act(keymap.ScreenGlobal, key) == "back" || m.act(keymap.ScreenGlobal, key) == "quit" || key == "n" {
+		m.starterDlg = nil
+		return m, nil
+	}
+	m.setToast("press " + m.gk("{confirm}") + " to apply or esc to cancel")
 	return m, nil
 }
 
@@ -167,7 +185,7 @@ func (m *Model) onStarterDone(msg starterDoneMsg) {
 		m.setToast("starter update failed: " + Clean(msg.err.Error()))
 		return
 	}
-	m.setToast(Clean(msg.line))
+	m.setToast(Clean(msg.line) + " Merge it to apply. Nothing changes until it's merged.")
 }
 
 // starterNotice is the dashboard's notice lines for the starter drift.
@@ -182,8 +200,8 @@ func starterNotice(m Model, w int) []string {
 	case v.Drifted > 0:
 		line := fmt.Sprintf("starter roles: %d files behind (%d warnings)", v.Drifted, v.Warnings)
 		if m.starter != nil {
-			if k := m.keyLabel(keymap.ScreenDashboard, "starter_update"); k != "" {
-				line += " — " + helpKey(k) + " to propose an update"
+			if k := m.keyLabel(m.starterScreen(), "starter_update"); k != "" {
+				line += " — " + helpKey(k) + " to apply an update"
 			}
 		}
 		out = append(out, dimStyle.Render(Trunc(line, w)))
@@ -198,7 +216,12 @@ func starterNotice(m Model, w int) []string {
 func renderStarterDialog(m Model) []string {
 	d, w := m.starterDlg, m.width
 	row := func(s string) string { return Trunc(Clean(s), w) }
-	rows := []string{warnStyle.Render(row("Propose a starter update (opens the ard-init PR)"))}
+	rows := []string{warnStyle.Render(row("Apply the starter update (opens the ard-init PR)"))}
+	if !d.loading && d.err == "" && d.prev.Existing == "" && !d.diff {
+		for _, l := range wrapWords(m.starterActionLine(), w) {
+			rows = append(rows, warnStyle.Render(row(l)))
+		}
+	}
 	switch {
 	case d.loading:
 		return append(rows, "", dimStyle.Render("reading main..."))
@@ -273,5 +296,41 @@ func (m Model) starterFooter() string {
 	case d.loading || d.err != "" || d.prev.Existing != "":
 		return "any key closes"
 	}
-	return m.gk("{confirm} propose  {open} view diff  {starter_toggle} replace  any other key cancels")
+	return m.starterActionLine()
+}
+
+// starterActionLine names the apply key, shown at the top and bottom of the dialog.
+func (m Model) starterActionLine() string {
+	d := m.starterDlg
+	n := len(d.prev.Update) + len(d.prev.Create) + d.replaceCount()
+	line := fmt.Sprintf("{confirm}  apply: open the ard-init PR (%d files)", n)
+	if len(d.prev.Left) > 0 {
+		line += "   {open}  view diff"
+		for _, f := range d.prev.Left {
+			if !f.Locked {
+				line += "   " + helpKey(m.keyLabel(keymap.ScreenDashboard, "starter_toggle")) + "  replace"
+				break
+			}
+		}
+	}
+	return m.gk(line + "   esc  cancel")
+}
+
+// wrapWords splits s at its three-space action separators into lines no
+// wider than w.
+func wrapWords(s string, w int) []string {
+	var out []string
+	cur := ""
+	for _, part := range strings.Split(s, "   ") {
+		switch {
+		case cur == "":
+			cur = part
+		case ansi.StringWidth(cur+"   "+part) <= w:
+			cur += "   " + part
+		default:
+			out = append(out, cur)
+			cur = part
+		}
+	}
+	return append(out, cur)
 }

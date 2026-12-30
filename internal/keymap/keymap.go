@@ -101,8 +101,10 @@ func buildActionTable() []Action {
 		sc(ScreenDashboard, "budget_up", "raise today's spend cap by $10", "]"),
 		sc(ScreenDashboard, "budget_down", "lower today's spend cap by $10", "["),
 		sc(ScreenDashboard, "full_log", "open the full controller log (serve.log)", "l"),
-		sc(ScreenDashboard, "starter_update", "propose an update of the starter .ard/ files (opens the ard-init PR)", "U"),
+		sc(ScreenDashboard, "starter_update", "apply an update of the starter .ard/ files (opens the ard-init PR)", "U"),
 		sc(ScreenDashboard, "starter_toggle", "toggle an edited file in the starter update dialog between keep mine and replace with the starter", "space"),
+
+		sc(ScreenConfig, "starter_update", "apply an update of the starter .ard/ files (opens the ard-init PR)", "U"),
 
 		sc(ScreenScanner, "run_now", "run this scanner now", "n"),
 		sc(ScreenAgents, "move_left", "go to the previous stage", "left"),

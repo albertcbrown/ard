@@ -3,8 +3,11 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/albertcbrown/ard/internal/keymap"
 	"github.com/albertcbrown/ard/internal/snapshot"
@@ -35,7 +38,7 @@ var driftView = snapshot.StarterView{Drifted: 5, Warnings: 2, Warn: []string{"sc
 func TestStarterNotice(t *testing.T) {
 	f := &fakeStarter{}
 	v := Render(starterModel(driftView, f))
-	for _, w := range []string{"starter roles: 5 files behind (2 warnings) — U to propose an update", "scanners/cve: scan is behind the starter"} {
+	for _, w := range []string{"starter roles: 5 files behind (2 warnings) — U to apply an update", "scanners/cve: scan is behind the starter"} {
 		if !strings.Contains(v, w) {
 			t.Errorf("missing %q:\n%s", w, v)
 		}
@@ -49,7 +52,7 @@ func TestStarterNotice(t *testing.T) {
 		{"proposed", snapshot.StarterView{Drifted: 3, Proposed: 12}, "update proposed in PR #12"},
 	} {
 		out := Render(starterModel(c.v, f))
-		if !strings.Contains(out, c.want) || strings.Contains(out, "to propose an update") {
+		if !strings.Contains(out, c.want) || strings.Contains(out, "to apply an update") {
 			t.Errorf("%s: view:\n%s", c.name, out)
 		}
 	}
@@ -88,7 +91,7 @@ func TestStarterConfirmFlow(t *testing.T) {
 		t.Fatal("confirm did not start")
 	}
 	m = runCmd(m, cmd)
-	if f.confirms != 1 || !strings.Contains(m.toast, "PR #7") {
+	if f.confirms != 1 || !strings.Contains(m.toast, "PR #7") || !strings.Contains(m.toast, "Nothing changes until it's merged") {
 		t.Errorf("confirms %d toast %q", f.confirms, m.toast)
 	}
 }
@@ -97,10 +100,16 @@ func TestStarterCancelAndExisting(t *testing.T) {
 	f := &fakeStarter{prev: StarterPreview{Update: []string{"a"}}}
 	m, cmd := press(starterModel(driftView, f), "U")
 	m = runCmd(m, cmd)
-	m, cmd = press(m, "n")
-	if m.starterDlg != nil || cmd != nil || f.confirms != 0 {
-		t.Error("other key did not cancel")
+	if m, cmd = press(m, "x"); m.starterDlg == nil || cmd != nil || !strings.Contains(m.toast, "press y to apply or esc to cancel") {
+		t.Errorf("stray key closed the dialog or gave no hint: toast %q", m.toast)
 	}
+	for _, k := range []string{"esc", "q", "n"} {
+		m2, _ := press(m, k)
+		if m2.starterDlg != nil || f.confirms != 0 {
+			t.Errorf("%s did not cancel", k)
+		}
+	}
+	m, _ = press(m, "n")
 	f.prev = StarterPreview{Existing: "branch ard-init exists: open PR #4 https://example.test/pr/4"}
 	m, cmd = press(m, "U")
 	m = runCmd(m, cmd)
@@ -116,6 +125,91 @@ func TestStarterCancelAndExisting(t *testing.T) {
 	m = runCmd(m, cmd)
 	if v := Render(m); !strings.Contains(v, "boom") {
 		t.Errorf("error not shown:\n%s", v)
+	}
+}
+
+func TestStarterActionLine(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{Update: []string{"a", "b"}, Create: []string{"c"}, Left: []StarterFile{{Path: ".ard/x", Diff: "-a\n+b\n"}}}}
+	m, cmd := press(starterModel(driftView, f), "U")
+	m = runCmd(m, cmd)
+	want := "y  apply: open the ard-init PR (3 files)"
+	rows := strings.Split(Render(m), "\n")
+	if !strings.Contains(rows[1], want) || !strings.Contains(rows[len(rows)-1], "esc  cancel") {
+		t.Errorf("action line missing at top or bottom:\n%s", strings.Join(rows, "\n"))
+	}
+	f.prev.Left = nil
+	m, cmd = press(starterModel(driftView, f), "U")
+	m = runCmd(m, cmd)
+	if strings.Contains(m.starterFooter(), "view diff") {
+		t.Error("view diff offered without edited files")
+	}
+}
+
+func TestStarterDialogGolden(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{
+		Update:  []string{".ard/scanners/cve/scan", ".ard/roles/engineer/prompt.txt"},
+		Create:  []string{".ard/scanners/lint/scan"},
+		Left:    []StarterFile{{Path: ".ard/triage/lead.md", Diff: "-a\n+b\n"}, {Path: ".ard/config.yaml", Locked: true}},
+		Dropped: []string{".ard/old/gone"},
+	}}
+	for _, sz := range [][2]int{{80, 24}, {160, 45}} {
+		s := dashIdle()
+		s.Starter = driftView
+		m := dashModel(sz[0], sz[1], s).WithStarterUpdate(f)
+		m, cmd := press(m, "U")
+		m = runCmd(m, cmd)
+		goldenFile(t, fmt.Sprintf("starter-dialog-%dx%d", sz[0], sz[1]), Render(m))
+	}
+}
+
+func cfgStarterModel(w, h int, f *fakeStarter, v snapshot.StarterView) Model {
+	s := cfgSnap(false)
+	s.Starter = v
+	m := model(w, h, s).WithStarterUpdate(f)
+	m.cfgScreen = true
+	return m
+}
+
+func TestStarterFromConfig(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{Update: []string{"a"}}}
+	m, cmd := press(cfgStarterModel(120, 40, f, driftView), "U")
+	if m.starterDlg == nil || cmd == nil {
+		t.Fatal("U did not open the dialog on the config screen")
+	}
+	m = runCmd(m, cmd)
+	if v := Render(m); !strings.Contains(v, "Apply the starter update") {
+		t.Errorf("dialog not drawn over config:\n%s", v)
+	}
+	m, _ = press(m, "esc")
+	if m.starterDlg != nil || !m.cfgScreen {
+		t.Error("esc should return to the config screen")
+	}
+	if v := Render(m); !strings.Contains(v, "U to apply an update") || !strings.Contains(m.configFooter(), "U starter update") {
+		t.Errorf("config lacks the drift hint:\n%s", v)
+	}
+	m, _ = press(cfgStarterModel(120, 40, f, snapshot.StarterView{}), "U")
+	if m.starterDlg != nil || !strings.Contains(m.toast, "up to date") {
+		t.Errorf("no drift: toast %q", m.toast)
+	}
+	if strings.Contains(cfgStarterModel(120, 40, f, snapshot.StarterView{}).configFooter(), "starter update") {
+		t.Error("footer shows U without drift")
+	}
+	m, _ = press(cfgStarterModel(120, 40, f, snapshot.StarterView{BinaryOlder: true, Drifted: 1}), "U")
+	if m.starterDlg != nil || !strings.Contains(m.toast, "older") {
+		t.Errorf("binary older: toast %q", m.toast)
+	}
+}
+
+func TestConfigStarterGolden(t *testing.T) {
+	f := &fakeStarter{}
+	for _, sz := range [][2]int{{80, 24}, {160, 45}} {
+		out := Render(cfgStarterModel(sz[0], sz[1], f, driftView))
+		for i, r := range strings.Split(out, "\n") {
+			if ansi.StringWidth(r) != sz[0] {
+				t.Errorf("%v row %d width %d", sz, i, ansi.StringWidth(r))
+			}
+		}
+		goldenFile(t, fmt.Sprintf("config-starter-%dx%d", sz[0], sz[1]), out)
 	}
 }
 
@@ -139,7 +233,18 @@ func TestStarterRemapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := starterModel(driftView, f).WithKeyMap(km)
-	if v := Render(m); !strings.Contains(v, "P to propose an update") {
+	km2, err := keymap.NewKeyMap(map[keymap.Screen]map[string][]string{keymap.ScreenConfig: {"starter_update": {"P"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm := cfgStarterModel(120, 40, f, driftView).WithKeyMap(km2)
+	if v := Render(cm); !strings.Contains(v, "P to apply an update") {
+		t.Errorf("config notice ignores the remap:\n%s", v)
+	}
+	if cm2, _ := press(cm, "P"); cm2.starterDlg == nil {
+		t.Error("remapped config key does not open the dialog")
+	}
+	if v := Render(m); !strings.Contains(v, "P to apply an update") {
 		t.Errorf("notice ignores the remap:\n%s", v)
 	}
 	if !strings.Contains(m.footer(), "P starter update") {

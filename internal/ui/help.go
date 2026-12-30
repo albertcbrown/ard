@@ -71,11 +71,14 @@ const viewDetail = -2
 // are left out.
 var configHelp = []helpSection{
 	{Rows: []string{
-		"Config (c): how this serve is set up. Read-only: nothing here changes GitHub or settings.",
+		"Config (c): how this serve is set up. Read-only except U, which asks first.",
 		"",
 	}},
 	{Title: "Move", Rows: []string{
 		"  {move_down}/{move_up}  down/up   scroll the rows",
+	}},
+	{Title: "Starter", Rows: []string{
+		"  {starter_update:15}apply a starter update (opens the ard-init PR; needs drift)",
 	}},
 	{Title: "Other", Rows: []string{
 		"  ?              this help (esc or ? comes back to config)",
@@ -206,7 +209,8 @@ func dashHelp() []helpSection {
 		{Title: "Run", Rows: []string{
 			"  {run_now:15}Next tick box only: wake the loop; scanner row: run it",
 			"  {full_log:15}Recent events: open the full controller log (esc returns)",
-			"  {starter_update:15}propose an update of the starter .ard/ files (asks first; needs drift)",
+			"  {starter_update:15}apply an update of the starter .ard/ files (asks first; needs drift)",
+			"  {starter_toggle:15}in the starter update dialog: mark an edited file to replace with the starter",
 			"  {budget_down}/{budget_up}  Budget & limits box only: lower / raise today's spend cap by $10",
 		}},
 		{Title: "Other", Rows: []string{
