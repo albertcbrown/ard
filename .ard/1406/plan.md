@@ -57,3 +57,89 @@ The close-out comment says which worker is next and has no Tests or PR line. The
 ### ADR
 
 ADR needed: no, because this extends the recorded label and close-out design and reverses nothing; `docs/proposal.md` records it.
+## UX
+
+No new commands, flags, keys or label names. With no `workers.order` and a lead that names one worker as text, every label and message stays as it is today.
+
+### Flows
+
+**Set the order** (`.ard/config.yaml`, by a maintainer):
+
+```yaml
+workers:
+  order: [test-engineer, engineer]
+```
+
+`ard config check` lists `workers.order` in the effective config when it is set.
+
+**Two-stage issue**, as labels on the issue:
+
+| Moment | Labels added or removed |
+| --- | --- |
+| Gate starts | `+ard:worker:test-engineer` (first role only) |
+| Stage 1 claimed | `+ard:worker:test-engineer:running` |
+| Stage 1 closes | `+ard:worker:test-engineer:done`, `+ard:worker:engineer`, `-…test-engineer:running`; no PR |
+| Stage 2 claimed | `+ard:worker:engineer:running` |
+| Stage 2 closes | `+ard:worker:engineer:done`, `-…engineer:running`; draft PR, `ard:review:*` on the PR |
+
+- One `ard:approved` covers every stage. Nothing to click between stages.
+- A stage that ends needs-human or failed hands off nothing. It is cleared or retried as today.
+- A maintainer who adds `ard:worker:<role>` by hand for a role in the sequence starts there; earlier roles are skipped. For a role outside it, only that role runs.
+
+**Command center**
+- Status words, columns, keys and the approve key are unchanged. `QueueItem.Role` stays the first role.
+- Fix needed in `internal/ui/dashboard.go` `idleReason`: between stages the issue has `:done` for one worker and a request for the next, and today's ranking would show it as done (`+`, `worker:test-engineer:done`). A requested worker role with no `:done` or `:running` of its own must outrank another worker role's `:done`. The row then shows `worker:engineer` with the idle mark `-`. Review labels still outrank both. Add a test for this case.
+
+**Docs site** (beyond the Design's list)
+- `docs/site/configuration.md`: a `## Worker order` section with the key, the example above, and the three lead forms: list = exact sequence; one name that is last in the order = the whole order; `[name]` = that worker alone.
+- `docs/site/labels.md`: under "Moving an issue on", a short "Hand-off between workers" part with the table and the hand-added label rule above.
+
+### Messages
+
+`<role>`, `<next>` are role names. Text for a single-worker sequence is unchanged everywhere.
+
+**Stage close-out comment** (non-final). Header and summary as today, then:
+
+```
+**ard · worker:test-engineer · done**
+
+<summary>
+
+Requested next: `ard:worker:engineer`
+Handed off to the `engineer` worker, which continues on the same branch. No pull request is open yet, and this stage ran no tests.
+Output: …
+```
+
+No `PR:` or `Tests:` line. The `Large change`, `Scope:` and `Files outside the plan:` lines still appear when set. The final stage's comment is as today.
+
+- Skipped `review:` entry of a non-final stage: `` `review:<name>` (not the last worker) ``
+- Next role gone, needs-human reason: `next worker <next> is not a worker role`
+
+**Approval comment** (`askApproval`), two or more workers:
+
+> Triage is complete; the plan is in `.ard/<n>/plan.md`. A maintainer adds `ard:approved` to start the `test-engineer` worker, then the `engineer` worker. One approval covers both. An approval given before triage finished does not count: remove and re-add the label.
+
+For three or four: "to start the `a`, `b` and `c` workers, in that order. One approval covers all of them."
+
+**Gate, worker without network** (`rWorkerNoNet`), two or more workers; name the offending role, keep the existing options sentence after it:
+
+> The plan has an input a worker must fetch, but the `<role>` worker role has `network: false`, so ard will not start any of the chosen workers.
+
+`worker-gone` and re-gate comments keep their text; they name the missing role and the first role respectively.
+
+**Lead role file**
+- Unknown name in a list, in the close-out comment, one entry per unknown name: `` `worker:<name>` (no such role) ``
+- Wrong type (not text or a list of text): `field worker: wrong type` (as today)
+- Empty, over 4, or repeated: `field worker: a list needs 1 to 4 different names`
+
+**Config load errors** (`File: Key: Msg`):
+
+| Key | Msg |
+| --- | --- |
+| `workers.order[<i>]` | `unknown worker role "<name>" (no .ard/workers/<name>/ directory)` |
+| `workers.order[<i>]` | `"<name>" is listed twice` |
+| `workers.<subkey>` | `unknown key (want order)` |
+
+### Design files
+
+none
