@@ -106,3 +106,38 @@ None of these messages mentions `#55` or any other ard issue number: in another 
 ### Design files
 
 none
+## Docs
+
+A role is "skipped" here when it is not on executor `k8s`, no agent image is set and its Dockerfile's `FROM` uses `AGENT_IMAGE`. Quote messages exactly as the UX section gives them. In docs, do not say a `when:` rule avoids the skip.
+
+### Docs to change
+- `docs/proposal.md`:
+  - "Executors and the Reaper", at "Default agent image under the local executor": such a role is detected at config load. `ard config check` reports it and exits non-zero. `ard serve` does not pause: it leaves the role out, claims no job, requests no new review from it, and logs `role.skipped reason=agent_image_required` once per role per process. `executor: k8s` is unaffected. A skipped reviewer means pull requests get no review from it.
+  - Same section, correct "Unset keeps today's behaviour" so it excepts these roles.
+  - The `.ard/` Dockerfile bullet: `ARG AGENT_IMAGE` must be declared before the first `FROM`. Remove "otherwise the default `ard-agent:dev` stands": the starter declares no default. A `FROM` that uses the variable requires a configured agent image, even if a global `ARG` gives it a default; only a form with a fallback (`${AGENT_IMAGE:-x}`) does not.
+  - The security reviewer paragraph ("The starter security reviewer"): it needs `ARD_AGENT_IMAGE` on the `local` executor and is skipped without it.
+  - The `ard init` paragraph and its command center update: `ard init`, its PR body and the `U` dialog name proposed roles that will be skipped.
+- `docs/site/configuration.md`:
+  - `ARD_AGENT_IMAGE` row: it is required on the `local` executor for a role whose Dockerfile builds on `AGENT_IMAGE` (the starter `security-review`); unset, the role is skipped and `ard config check` fails. Link to the new troubleshooting heading. Say it takes a digest-pinned reference or a local image ID (`make agent-image`), not a tag.
+  - Sentence above the table: `ard init` reads the variable too.
+- `docs/site/troubleshooting.md`: new `## A role is skipped: agent_image_required`.
+  - Quote the config check line and the dashboard line.
+  - Fix: set `ARD_AGENT_IMAGE` for `ard serve` and `ard config check` and restart serve, or remove the role directory.
+  - A pull request that already has `ard:executor:failed` needs the label removed to retry.
+  - A second case: `base name (${AGENT_IMAGE}) should not be blank` with the variable set means the Dockerfile declares `ARG AGENT_IMAGE` after the first `FROM`. Take the starter update (`U` or `ard init --pr`; an edited file needs `--replace`), or move the `ARG` above the first `FROM`.
+- `docs/site/roles/reviewers.md`, "Starter roles", `security-review` bullet: on the `local` executor it needs `ARD_AGENT_IMAGE`; without it the role is skipped and pull requests merge without a security review if the other requirements pass.
+- `docs/site/getting-started.md`, "Initialise the repository": on the `local` executor, set `ARD_AGENT_IMAGE` (build with `make agent-image`) or remove `reviewers/security-review`; `ard init` prints a note when this applies.
+- `docs/site/install.md`, Docker bullet: the security-review reviewer also needs `ARD_AGENT_IMAGE`.
+- `docs/site/command-center.md`:
+  - Dashboard section: the Tick box shows `! <name> skipped: needs ARD_AGENT_IMAGE` per skipped role.
+  - "Starter update" bullet: the dialog names proposed roles that will be skipped.
+  - "The config screen and help": the Executor section warns for each skipped role.
+- `docs/site/operations.md`, "How an upgrade reaches the repository": `ard init`, the PR body and the `U` dialog say when a proposed role needs `ARD_AGENT_IMAGE`.
+
+### Docs not changed
+- `README.md`, `docs/site/roles/index.md`: they describe the role layout, which does not change.
+- `docs/site/kubernetes.md`: `k8s` behaviour is unchanged.
+- `docs/site/security.md`: its host-mode advice stays true; the review gap is stated in `reviewers.md`.
+- `docs/runbooks/role-images.md`: covers cluster builds only.
+- `docs/layout.md`: no new package.
+- `.ard/VISION.md` and the other context docs: owned by humans.
