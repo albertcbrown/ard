@@ -214,3 +214,47 @@ Help, a section titled `Operator`, placed directly under each page's intro so it
 
 ### Design files
 - `.ard/1388/design/operator-pane.md`
+## Docs
+
+Each PR documents only what it ships (P1 dock, P2 feed, P3 agent, starter tree). If it is all one PR, make every change below. Follow the wording in `## Design` and `## UX`; where the built code differs, document the code. `internal/docscheck` requires `configuration.md` to match `config.Keys()` and `keys.md` to match the key registry.
+
+### Docs to change
+
+- `docs/site/command-center.md`:
+  - New "The operator pane" section: it reads and recommends and never acts; dock size, one-line collapse, hidden under help; focus (`:`) and input keys; zoom (`z`) and which keys act while zoomed; event lines and which events wake it; status reply; draft blocks, including `rules.md` changes the owner applies by hand or through a PR; persona files `.ard/agents/main/{prompt.txt,rules.md}`; `notes.md`, session resume and "new session (previous archived)"; cost, caps and pause states; first run, `ui.operator: off`, and no operator on headless or `executor: k8s` serve.
+  - "The header": add `op $X`.
+  - "The config screen and help": add the `operator` row and the Operator help section.
+- `docs/site/keys.md`: add `operator_focus` (`:`) and `operator_zoom` (`z`) to "All actions". Under the unmapped-keys text, say that in the focused operator input every key is text and only `esc` and `ctrl+c` leave.
+- `docs/site/configuration.md`:
+  - Table rows, key in backticks in the first column: `ui.operator` (`on`), `operator.wake` (`[failure, needs_human]`, the only two values), `operator.budget_usd_per_day` (`10`), `operator.max_budget_usd` (`1`, per turn), `operator.model` (repo default). State that there is no `overrides` entry and that the operator spend also counts against `budget_usd_per_day`.
+  - "Merge gate": add `.ard/agents/` to the list `ard init` writes, and tell existing repositories to add it by hand.
+  - `ARD_AGENT_IMAGE` row: the operator runs in this image when it is set.
+  - `roles_repo` row: `agents/` is never loaded from the shared repository.
+- `docs/site/security.md`: new operator bullet. No GitHub token, no Bash, no MCP; writes only `notes.md`; events and exported files are untrusted data, redacted; on the host, denial of reads such as the private key file and `~/.config/gh` rests on the claude CLI's restricted mode, not an OS sandbox; with `ARD_AGENT_IMAGE` it runs in Docker. Qualify the "Host jobs can reach more" bullet so it is clearly about jobs, not the operator.
+- `docs/site/operations.md`:
+  - "Kill switch": a pause stops automatic wakes, not typed messages.
+  - "Logs and state": the operator directory `<state dir>/agents/main/` (name the real path), what each part holds, the redaction, the 5 MiB session reset, and that dry-run uses its own copy.
+  - "Usage limits": the operator's daily and per-turn caps and the subscription limit pause only the operator; its spend is in the repo cap and header, not in any issue's cost table.
+  - "Upgrades": `ard init` and `U` now also cover `.ard/agents/main/`; an edited `rules.md` or `prompt.txt` is left alone unless the owner chooses to replace it.
+- `docs/site/troubleshooting.md`: one entry for the pane's messages and fixes: no persona, empty `prompt.txt`, needs executor local, paused: budget, turn failed or timed out.
+- `docs/site/roles/index.md`: add `.ard/agents/main/` as the operator persona. Say it is not a pipeline role: no labels, job slot or role file, so "The four kinds" stays four.
+- `docs/site/getting-started.md`, step 2: `ard init` also writes `.ard/agents/main/`.
+- `docs/site/kubernetes.md`, "Not supported yet": the operator pane.
+- `docs/proposal.md`:
+  - "The .ard/ contract" and the "Configuration" tree: add `agents/main/`, human-owned.
+  - Configuration YAML: `ui.operator`, the `operator` block, `.ard/agents/` in `protected_paths`; "Shared roles" excludes `agents/`; the `ard init` paragraph lists the persona.
+  - "Key map actions": the two new global actions.
+  - New command center paragraph for the operator: the service outside the label stages and pool, turns and resume, the `StageOperator` rules, host and Docker isolation, host layout, feed and wake rules, `operator_usage` budget.
+  - "Guardrails": operator isolation, untrusted events and exports, the operator cap, and `.ard/agents/` among the human-owned files.
+- `docs/layout.md`: new `internal/operator` line; add `agents/main` to the `internal/roles` line and the session runner to the `internal/executor/local` line.
+- `README.md`: add `agents/main/` to the `.ard/` tree and one sentence on the operator pane where the command center is mentioned.
+
+### Docs not changed
+
+- `CLAUDE.md`: a protected path, and the worker does not need to edit it. Its invariants still hold.
+- `.ard/PRODUCT.md`, `.ard/config.yaml`, `.ard/agents/`: human-owned; a maintainer adds the persona and the protected path.
+- `docs/site/index.md`, `install.md`, `labels.md`: no change to the loop, installation or labels.
+- `docs/site/command-center/issue-and-job-pages.md`: page content is unchanged.
+- `docs/site/roles/{scanners,triage,workers,reviewers}.md`: the operator is none of these.
+- `docs/TODO.md` (generated), `docs/runbooks/`: not affected.
+- `mkdocs.yml`: no new page.
