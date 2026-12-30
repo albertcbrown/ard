@@ -156,3 +156,43 @@ none
 - `docs/site/roles/index.md`, `roles/workers.md`: the status values and the worker's `blocked` result are unchanged.
 - `.ard/PRODUCT.md`, role prompts: owner-maintained, and no role-file format change.
 - ADRs: none (see Design).
+## Implementation
+
+### Steps
+
+1. `internal/state/events.go`: add `EventTriageBlocked = "triage_blocked"` beside the other event constants (new). Reason: the event type close-out records.
+2. `internal/labels/labels.go`, `colors.go`: widen the `ard:waiting` comment and description to the UX text; add `TriageWaiting(labels []string) bool` (new): true when `ard:waiting` is present and a triage request label (`ard:triage:<role>`, or `ard:pending` for the lead) has no matching `:done`. Update label testdata if it changes. Used by release and the stage board.
+3. `internal/closeout/plan.go`: add `OutcomeWaiting` and a `Plan` field for blocker numbers (new). `closeout.go`: add `Deps` hooks for a live blocker read (`github.Reader.BlockedBy` shape) and an event appender (new); write `triage_blocked` with `{"blockers":[...]}` in `finish` after labels are applied (append failure only logs). `prepare.go`: for a triage `blocked` result, read blockers (also in dry-run); wait when at least one open in-repo blocker, none closed as not planned or duplicate, no cycle (`deps.WouldCycle`), and the engineer role file has no unlinked `prerequisite` in `blocked_by`; else keep `needs-human`, with the one-line reason per UX. Waiting plan: Terminal `ard:waiting`, Remove only `:running`, no `:done`. `comment.go`: `headerWord` stays `blocked`; `RenderComment` adds the final "ard re-triages this when #A, #B close." paragraph (ascending) and the fallback lines. `wake.go`: `WakeTargets` returns nothing for `OutcomeWaiting`.
+4. `internal/costs/rows.go`, `internal/reaper/reaper.go`, `internal/reaper/finish.go`: add `OutcomeWaiting` wherever `OutcomeNeedsHuman` is switched on; grep for other outcome consumers.
+5. `internal/triage/loop.go` (`excluded`) and `internal/triage/candidates.go` (the `Without` list at line ~65): add `labels.Waiting`, so a waiting issue is not claimed and sibling triage roles pause. Confirm no gate path relies on `excluded`.
+6. `internal/servecmd/release.go`: in `releaseWaiting`, branch on `labels.TriageWaiting`. For triage-waiting: live `BlockedBy` check (do nothing if any open or the read fails), remove `ard:approved`, remove `ard:triage:engineer:done` if present, re-add outstanding request labels (`ard:pending` for the lead), post the "unblocked" comment per UX, remove `ard:waiting` last. Gate-waiting path unchanged. Add the dropped-blocker function (comment, `ard:needs-human`, remove `ard:waiting`; triage-waiting only).
+7. `internal/controller/approvals.go`: add `ApprovalWatch.Dropped` hook and call it for triage-waiting issues with a blocker closed as not planned or duplicate. Wire it and the new `closeout.Deps` hooks in `internal/servecmd/serve.go` (`registerLoops`) and `reaping.go`.
+8. `internal/ui/stages.go`: a triage-waiting issue is an Intake card (mark `~`, state `waiting`, detail `waiting #741,#745 -> triage re-runs when they close`), never under Waiting on you. `internal/snapshot/blocking.go`: change the `BlockWaiting` clear action text per UX.
+9. Docs per the plan's Docs section: `docs/proposal.md` (label table, status comment, triage claim filter, Dependencies, approvals-watch text, command center view 2), `docs/site/labels.md`, `index.md`, `troubleshooting.md`, `roles/triage.md`, `getting-started.md`, `command-center.md`. Fix the proposal's status table line about close-out (line ~153). If a docs check test exists, run it.
+10. Stale closer: keep as is; note in the PR that a scanner issue waiting over the inactivity limit could be closed, for a maintainer decision.
+
+### Network inputs
+
+None.
+
+### Test plan
+
+Command: `go build ./... && go test ./...` (check Makefile/CLAUDE.md for the exact target).
+- Waiting (GitHub fake, `internal/closeout`): triage `blocked`, one open link #A. Expect `ard:waiting`, no `ard:needs-human`, `:running` removed, no `:done`, exactly one comment ending with the re-triage line, exactly one `triage_blocked` event with `[A]`.
+- No links: `blocked` gets `ard:needs-human`, no extra line, no event.
+- Read failure: `needs-human` plus the "could not read" line.
+- Blocker closed as not planned, cycle, unlinked engineer `prerequisite`: each falls back to `needs-human` with its line.
+- Worker `blocked` result unchanged.
+- Dry run: label changes appear in the ledger only, no GitHub writes, no event.
+- Claim (`internal/triage`): an issue with `ard:waiting` is not claimed for any role.
+- Release (`internal/servecmd`): the last blocker closes; the lead is re-requested with `ard:pending`, a non-lead role re-requested, engineer `:done` removed, `ard:approved` cleared, `ard:waiting` removed last. A live read still showing an open blocker, or a failed read, does nothing. An engineer never requested is not requested. Existing gate-waiting tests still pass.
+- Dropped blocker: approvals watch comments once, adds `needs-human`, removes `waiting`; gate-waiting is untouched.
+- `labels.TriageWaiting` table test; stage board test (Intake, not Waiting on you); docs test if present.
+
+### Risk
+
+Medium. Touches close-out, the triage claim filter, the release hook and the approvals watch, all of which gate issue progress; a bug could re-run roles in a loop or leave issues stuck. No migrations, no protected paths (`.github/` only), no security-sensitive code. Concurrency: the release path uses a live read to avoid a stale mirror. Merge overlap with other open plans editing close-out and `docs/proposal.md`.
+
+### Size
+
+L. About 800-1,300 changed lines including tests and docs. Files: internal/state/events.go, internal/labels/{labels,colors}.go, internal/closeout/{plan,closeout,prepare,comment,wake}.go, internal/costs/rows.go, internal/reaper/{reaper,finish}.go, internal/triage/{loop,candidates}.go, internal/servecmd/{release,serve,reaping}.go, internal/controller/approvals.go, internal/ui/stages.go, internal/snapshot/blocking.go, the docs listed, and their tests.
