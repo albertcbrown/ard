@@ -143,3 +143,44 @@ For three or four: "to start the `a`, `b` and `c` workers, in that order. One ap
 ### Design files
 
 none
+## Docs
+
+Describe only what this stage ships. Do not describe a `test-engineer` starter role, red or green gates, a test-file edit guard or review routing to an earlier role as existing. `test-engineer` in examples is a role the maintainer creates under `.ard/workers/`. Message wording is as in `## UX`.
+
+### Docs to change
+
+- `docs/proposal.md`:
+  - "Label state machine": `ard:worker:<role>` is set by the triage gate (first role) and by an earlier worker's close-out (next role). A non-final worker's `:done` hands off to the next worker's request label. Add the two-stage label table from `## UX`.
+  - "The .ard/ contract": `worker:` in the lead's role file is one name, or a list of 1 to 4 different names. Show both forms. Worker inputs include earlier workers' role files and logs, as untrusted input.
+  - "Triage loop": the lead routing and fan-in gate paragraphs state how the sequence is chosen (rules as in the `configuration.md` bullet below), that the gate requests only the first role, that one `ard:approved` covers all, that every role must exist, and that the `network: false` check applies to every role in the sequence.
+  - "Worker loop":
+    - Step 1: the loop never adds its own request label, but a close-out adds the next role's. An open worker close-out keeps the issue busy.
+    - Step 2: all stages share `worker/<last-role>-<issue#>-<slug>`.
+    - Steps 7 to 9: a non-final stage runs no tests or fix loop, opens no PR (even after a push), requests no reviewers, records its `review:` entries as skipped, and ends `:done` while requesting the next role. This is the one exception to "never `:done` without a PR". A hold, needs-human or failure hands off nothing. A next role that no longer exists ends `needs-human`.
+    - `needs-network` after an earlier stage has pushed ends `needs-human`.
+  - The "Review feedback loops back here" paragraph: fix and conflict rounds go to the last worker, the one named in the branch.
+  - "Configuration": add a commented `workers: { order: [...] }` line to the YAML example. State that unset or empty means one worker as before, and that an unknown or repeated name is a load error.
+- `docs/site/configuration.md`: new `## Worker order` section.
+  - A table row whose first cell is `` `workers.order` `` (default: unset). `internal/docscheck` requires it once the key is in `config.Keys()` (`internal/config/keys.go`, add it there).
+  - The YAML example `order: [test-engineer, engineer]` and the load errors (unknown role, repeated name, unknown key under `workers`).
+  - The lead forms as a bullet list, not a table, because docscheck reads backticked first cells as config keys:
+    - A list is the exact sequence and overrides `workers.order`.
+    - One name as text that is last in the order runs the whole order.
+    - Any other single name runs alone.
+    - `[name]` always runs that worker alone.
+  - In "Overrides", the `tests`, `max_test_fixes` and `reviewers` rows say they apply only to the last worker of a sequence.
+- `docs/site/labels.md`: under "Moving an issue on", a "Hand-off between workers" part with the label table from `## UX`. One approval covers all stages. A stage that stops hands off nothing and is cleared or retried as usual. Adding `ard:worker:<role>` by hand for a role in the sequence skips the earlier workers. For a role outside the sequence, only that role runs.
+- `docs/site/roles/workers.md`:
+  - "What it does" and "Inputs and outputs": several workers can run in order on one branch. Only the last runs tests and opens the draft PR, and an earlier worker's tests are neither run nor checked. Later workers read earlier workers' reports and logs. Review fix rounds go to the last worker.
+  - "Network": `needs-network` from a later stage, after an earlier one pushed, ends `needs-human`.
+  - "Labels": a worker's close-out can request the next worker. Link to the hand-off part of `labels.md`.
+- `docs/site/roles/triage.md`: under "Labels", `ard:worker:<role>` is set for the first worker of the sequence, with a link to "Worker order".
+- `docs/site/roles/index.md`: under "The role file", the lead's `worker` is one name or a list of 1 to 4 different names, with a link to "Worker order".
+
+### Docs not changed
+
+- `README.md`, `docs/site/index.md`, `docs/site/getting-started.md`: the default single-worker flow they describe is unchanged.
+- `docs/site/command-center.md` and its subpages: the idle-mark fix in `## UX` adds no status, mark, key or column.
+- `docs/site/operations.md`, `docs/site/troubleshooting.md`: no new failure reason or command. The new errors name the key or role themselves.
+- `docs/layout.md`: no package is added or changes purpose.
+- `CLAUDE.md`, `.ard/PRODUCT.md`, `.ard/config.yaml` and role prompts: human-owned or protected, and starter prompts belong to stage 5.
