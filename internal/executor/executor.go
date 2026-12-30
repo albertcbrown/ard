@@ -65,8 +65,12 @@ type Job struct {
 	// own output. Use it for the job's role file: close-out then trusts that
 	// file only if it exists, because the agent wrote it. Each path must be a
 	// file directly under .ard/<Issue>/ (Issue >= 1).
-	Scrub   []string
-	Timeout time.Duration // > 0
+	Scrub []string
+	// ScrubDirs lists repo-relative directories Prepare removes whole, after
+	// checkout, so the agent never sees them. Each must be exactly
+	// .ard/<Issue>/logs (Issue >= 1).
+	ScrubDirs []string
+	Timeout   time.Duration // > 0
 	// TrustedInput: the job reads no untrusted input (a deterministic
 	// scanner); only valid with Stage "scanner". The zero value means it
 	// does, so a builder that forgets the field gets the host-mode warning.

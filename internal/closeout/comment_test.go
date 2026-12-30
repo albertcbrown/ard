@@ -13,6 +13,31 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
+func TestIsStageComment(t *testing.T) {
+	repo := github.Repo{Owner: "o", Name: "r"}
+	render := func(stage, role string) string {
+		return RenderComment(Record{Job: Job{ID: "J", Issue: 7, PR: 9, Stage: stage, Role: role, Attempt: 1}, Plan: Plan{Outcome: OutcomeDone, Summary: "s"}}, repo, false)
+	}
+	w, tr, rv := render(StageWorker, "engineer"), render(StageTriage, "lead"), render(StageReview, "eng-review")
+	if !IsStageComment(w, "worker", "triage") || !IsStageComment(tr, "worker", "triage") {
+		t.Error("worker or triage comment not recognised")
+	}
+	if IsStageComment(rv, "worker", "triage") {
+		t.Error("review comment matched")
+	}
+	for name, body := range map[string]string{
+		"no marker":      "**ard · worker:engineer · done**\nhi",
+		"unknown header": markerPrefix + "J attempt=1 -->\n**something else**\n",
+		"not at start":   "hi\n" + w,
+		"marker only":    markerPrefix + "J attempt=1 -->",
+		"empty":          "",
+	} {
+		if IsStageComment(body, "worker", "triage") {
+			t.Errorf("%s matched", name)
+		}
+	}
+}
+
 func TestRenderComment(t *testing.T) {
 	repo := github.Repo{Owner: "o", Name: "r"}
 	lead := Job{ID: "01JTEST", Issue: 7, Stage: StageTriage, Role: "lead", Attempt: 1}

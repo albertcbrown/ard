@@ -163,6 +163,22 @@ func TestPrepare(t *testing.T) {
 			good(e)
 		}, outcome: OutcomeDone, files: []string{".ard/7/logs/triage-lead-20260102T030405Z.log", ".ard/7/triage-lead.md"},
 			labels: []string{"ard:triage:lead:done"}},
+		{name: "other scrubbed file is not a write", setup: func(e *env, j *Job) {
+			e.write(".ard/7/worker-engineer.md", "report")
+			j.BaseSHA = e.commitAll("earlier run")
+			e.scrub(j, ".ard/7/worker-engineer.md")
+			good(e)
+		}, outcome: OutcomeDone, files: []string{".ard/7/logs/triage-lead-20260102T030405Z.log", ".ard/7/triage-lead.md"},
+			labels: []string{"ard:triage:lead:done"}},
+		{name: "other file deleted by the job is denied", setup: func(e *env, j *Job) {
+			e.write(".ard/7/worker-engineer.md", "report")
+			j.BaseSHA = e.commitAll("earlier run")
+			if err := os.Remove(filepath.Join(e.repo, ".ard/7/worker-engineer.md")); err != nil {
+				t.Fatal(err)
+			}
+			good(e)
+		}, outcome: OutcomeNeedsHuman, files: []string{".ard/7/logs/triage-lead-20260102T030405Z.log"}, reason: "worker-engineer.md",
+			labels: []string{"ard:needs-human"}},
 		{name: "role file rewritten byte for byte", setup: func(e *env, j *Job) {
 			good(e)
 			j.BaseSHA = e.commitAll("earlier run")

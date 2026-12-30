@@ -21,10 +21,11 @@ const ConfigDirName = ".claude"
 
 // PopulateSpec says what to do to a checked-out tree.
 type PopulateSpec struct {
-	Tree   string          // the worktree
-	Home   string          // job home; "" = make none
-	Scrub  []string        // tree-relative paths to remove
-	Inputs []executor.File // files to write into the tree
+	Tree      string          // the worktree
+	Home      string          // job home; "" = make none
+	Scrub     []string        // tree-relative paths to remove
+	ScrubDirs []string        // tree-relative directories to remove whole
+	Inputs    []executor.File // files to write into the tree
 }
 
 // Populated reports what Populate did.
@@ -40,6 +41,9 @@ func Populate(s PopulateSpec) (Populated, error) {
 		return p, err
 	}
 	p.Scrubbed = append([]string(nil), s.Scrub...)
+	if err := scrubDirs(s.Tree, s.ScrubDirs); err != nil {
+		return p, err
+	}
 	if len(s.Inputs) > 0 {
 		// os.Root refuses to follow symlinks out of the worktree, so a
 		// committed symlink at an input path cannot redirect the write.
@@ -122,6 +126,47 @@ func scrub(wt string, paths []string) error {
 		}
 		if err := r.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("scrub %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
+// scrubDirs removes each directory tree from the worktree. A symlink at the
+// path is removed as a link, never followed. A missing path is fine. It fails
+// if the parent directory is a symlink.
+func scrubDirs(wt string, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	r, err := os.OpenRoot(wt)
+	if err != nil {
+		return fmt.Errorf("open worktree: %w", err)
+	}
+	defer func() { _ = r.Close() }() // a close error is not actionable
+	for _, p := range paths {
+		rel := filepath.FromSlash(p)
+		parent, err := r.Lstat(filepath.Dir(rel))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return fmt.Errorf("scrub dir %s: %w", p, err)
+		case parent.Mode()&fs.ModeSymlink != 0 || !parent.IsDir():
+			return fmt.Errorf("scrub dir %s: parent %s is not a plain directory", p, filepath.Dir(p))
+		}
+		st, err := r.Lstat(rel)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return fmt.Errorf("scrub dir %s: %w", p, err)
+		case st.Mode()&fs.ModeSymlink != 0:
+			err = r.Remove(rel)
+		default:
+			err = r.RemoveAll(rel)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("scrub dir %s: %w", p, err)
 		}
 	}
 	return nil

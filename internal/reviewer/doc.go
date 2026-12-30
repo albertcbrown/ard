@@ -32,8 +32,12 @@
 // close-out collects, so none of it is committed: diff.patch (the diff from
 // the merge base with main to the pinned head, with --text so .gitattributes
 // cannot hide a change, .ard/ left out, at most 1 MiB), issue.md and
-// comments.md. The committed .ard/<issue#>/ (plan, triage and worker role
-// files and logs) and the sidecar are untrusted too.
+// comments.md (without the App's own worker and triage summary comments). The
+// worker's report and .ard/<issue#>/logs/ are removed from the worktree
+// (Job.Scrub, Job.ScrubDirs). A later round adds previous-review.md and
+// worker-notes.md, the "## Review findings" section of the worker's report,
+// as the author's claims to verify. The committed .ard/<issue#>/ (plan and
+// triage role files) and the sidecar are untrusted too.
 //
 // # The verdict
 //

@@ -49,10 +49,11 @@ const sha = "0123456789abcdef0123456789abcdef01234567"
 func good() Manifest {
 	return Manifest{
 		V: ManifestVersion, Repo: "o/r", BaseSHA: sha, History: true,
-		Role:    Source{Repo: "o/r", SHA: sha, Path: ".ard/roles/x"},
-		Sidecar: &Source{Repo: "o/side", SHA: sha},
-		Scrub:   []string{"a/b"},
-		Inputs:  []executor.File{{Path: ".ard-input/1/issue.md", Data: []byte("hi")}},
+		Role:      Source{Repo: "o/r", SHA: sha, Path: ".ard/roles/x"},
+		Sidecar:   &Source{Repo: "o/side", SHA: sha},
+		Scrub:     []string{"a/b"},
+		ScrubDirs: []string{".ard/1/logs"},
+		Inputs:    []executor.File{{Path: ".ard-input/1/issue.md", Data: []byte("hi")}},
 	}
 }
 
@@ -116,6 +117,7 @@ func TestManifestRefusals(t *testing.T) {
 		"abs input":     func(m *Manifest) { m.Inputs[0].Path = "/x" },
 		"abs scrub":     func(m *Manifest) { m.Scrub = []string{"/etc/passwd"} },
 		"unclean scrub": func(m *Manifest) { m.Scrub = []string{"a/../b"} },
+		"abs scrub dir": func(m *Manifest) { m.ScrubDirs = []string{"/x"} },
 		"unknown V":     func(m *Manifest) { m.V = 2 },
 		"bad repo":      func(m *Manifest) { m.Repo = "norepo" },
 		"role path":     func(m *Manifest) { m.Role.Path = "" },

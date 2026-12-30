@@ -211,7 +211,7 @@ func (e *Executor) Prepare(ctx context.Context, j executor.Job) (executor.Handle
 	m := jobpod.Manifest{V: jobpod.ManifestVersion, Repo: j.Repo, BaseSHA: h.BaseSHA,
 		History: j.History, ReadOnly: j.ReadOnly,
 		Role:  jobpod.Source{Repo: j.Repo, SHA: j.RoleSource.SHA, Path: j.RoleSource.Path},
-		Scrub: j.Scrub, Inputs: j.Inputs}
+		Scrub: j.Scrub, ScrubDirs: j.ScrubDirs, Inputs: j.Inputs}
 	if h.SidecarDir != "" {
 		m.Sidecar = &jobpod.Source{Repo: h.Sidecar.Repo, SHA: h.SidecarSHA}
 	}

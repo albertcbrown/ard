@@ -31,15 +31,16 @@ type Source struct {
 
 // Manifest tells the pre container what to fetch and place.
 type Manifest struct {
-	V        int
-	Repo     string // owner/name
-	BaseSHA  string
-	History  bool
-	ReadOnly bool
-	Role     Source  // role dir at the config commit
-	Sidecar  *Source // pinned SHA
-	Scrub    []string
-	Inputs   []executor.File
+	V         int
+	Repo      string // owner/name
+	BaseSHA   string
+	History   bool
+	ReadOnly  bool
+	Role      Source  // role dir at the config commit
+	Sidecar   *Source // pinned SHA
+	Scrub     []string
+	ScrubDirs []string `json:",omitempty"`
+	Inputs    []executor.File
 }
 
 // Encode validates and encodes m, refusing more than MaxManifestBytes.
@@ -95,6 +96,11 @@ func (m Manifest) validate() error {
 	for _, p := range m.Scrub {
 		if !cleanRel(p) {
 			return fmt.Errorf("jobpod: scrub path %q is not a clean relative path", p)
+		}
+	}
+	for _, p := range m.ScrubDirs {
+		if !cleanRel(p) {
+			return fmt.Errorf("jobpod: scrub dir %q is not a clean relative path", p)
 		}
 	}
 	for _, f := range m.Inputs {

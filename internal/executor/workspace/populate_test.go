@@ -10,6 +10,74 @@ import (
 	"github.com/albertcbrown/ard/internal/executor"
 )
 
+func TestScrubDirs(t *testing.T) {
+	t.Run("removes a tree, missing is fine", func(t *testing.T) {
+		tree := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(tree, ".ard/7/logs/sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, ".ard/7/logs/sub/x.log"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, ".ard/7/plan.md"), []byte("p"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		spec := PopulateSpec{Tree: tree, ScrubDirs: []string{".ard/7/logs", ".ard/8/logs"}}
+		if _, err := Populate(spec); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(filepath.Join(tree, ".ard/7/logs")); err == nil {
+			t.Error("logs still present")
+		}
+		if _, err := os.Lstat(filepath.Join(tree, ".ard/7/plan.md")); err != nil {
+			t.Errorf("sibling removed: %v", err)
+		}
+	})
+	t.Run("symlink removed as a link", func(t *testing.T) {
+		tree := t.TempDir()
+		target := filepath.Join(tree, "elsewhere")
+		if err := os.MkdirAll(target, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(target, "keep"), []byte("k"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(tree, ".ard/7"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../../elsewhere", filepath.Join(tree, ".ard/7/logs")); err != nil {
+			t.Fatal(err)
+		}
+		if err := scrubDirs(tree, []string{".ard/7/logs"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(filepath.Join(tree, ".ard/7/logs")); err == nil {
+			t.Error("link still present")
+		}
+		if _, err := os.Stat(filepath.Join(target, "keep")); err != nil {
+			t.Errorf("target touched: %v", err)
+		}
+	})
+	t.Run("symlinked parent fails", func(t *testing.T) {
+		tree := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(tree, "real/logs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(tree, ".ard"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../real", filepath.Join(tree, ".ard/7")); err != nil {
+			t.Fatal(err)
+		}
+		if err := scrubDirs(tree, []string{".ard/7/logs"}); err == nil {
+			t.Error("want error")
+		}
+		if _, err := os.Stat(filepath.Join(tree, "real/logs")); err != nil {
+			t.Errorf("target removed: %v", err)
+		}
+	})
+}
+
 func TestScrubGuards(t *testing.T) {
 	const rel = ".ard/7/worker-dev.md"
 	tests := []struct {

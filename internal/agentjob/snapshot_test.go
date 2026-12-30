@@ -121,6 +121,28 @@ func TestCommand(t *testing.T) {
 	}
 }
 
+func TestCommentsExcluding(t *testing.T) {
+	cs := []github.Comment{
+		{Author: "a", Body: "DROPME one", CreatedAt: t0},
+		{Author: "b", Body: "keep", CreatedAt: t0},
+	}
+	drop := func(c github.Comment) bool { return strings.HasPrefix(c.Body, "DROPME") }
+	got := string(CommentsExcluding(cs, drop))
+	if strings.Contains(got, "DROPME") || !strings.Contains(got, "keep") {
+		t.Errorf("got %q", got)
+	}
+	if string(CommentsExcluding(cs, nil)) != string(Comments(cs)) {
+		t.Error("nil filter differs from Comments")
+	}
+	// Dropped comments do not count toward the cap or the omitted note.
+	big := strings.Repeat("x", maxCommentsBytes)
+	cs = []github.Comment{{Author: "a", Body: "old", CreatedAt: t0}, {Author: "w", Body: "DROPME " + big, CreatedAt: t0}}
+	got = string(CommentsExcluding(cs, drop))
+	if !strings.Contains(got, "old") || strings.Contains(got, "omitted") {
+		t.Errorf("cap counted a dropped comment: %.200q", got)
+	}
+}
+
 func TestCommentsEmpty(t *testing.T) {
 	if got := string(Comments(nil)); !strings.Contains(got, "UNTRUSTED INPUT") || !strings.Contains(got, "No comments.") {
 		t.Errorf("Comments(nil) = %q", got)

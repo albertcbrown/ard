@@ -150,6 +150,13 @@ func TestPre(t *testing.T) {
 		wantExit int
 		check    func(t *testing.T, f *fixture)
 	}{
+		{"scrub dirs", func(m *jobpod.Manifest, f *fixture) {
+			m.ScrubDirs = []string{"roles"}
+		}, "", 0, func(t *testing.T, f *fixture) {
+			if _, err := os.Lstat(filepath.Join(paths.work, "roles")); err == nil {
+				t.Error("scrubbed dir present")
+			}
+		}},
 		{"full layout", func(m *jobpod.Manifest, f *fixture) {
 			m.Sidecar = &jobpod.Source{Repo: "o/side", SHA: f.scSHA}
 			m.Scrub = []string{"scrub.txt"}
