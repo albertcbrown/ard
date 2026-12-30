@@ -174,7 +174,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 				if crf, perr := Parse(res.Clean); perr == nil {
 					summary, findings, network = crf.Summary, crf.Findings, crf.Network
 					inputs = crf.Inputs
-					assess = Assessment{Size: crf.Size, Risk: crf.Risk, Areas: crf.Areas}
+					assess = Assessment{Size: crf.Size, Risk: crf.Risk, Areas: crf.Areas, Globs: crf.Files}
 				} else if j.Stage == StageReview {
 					unreadable = true
 				} else if rf.Status == StatusNeedsNetwork {
@@ -286,7 +286,7 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 			j.Network = &NetworkState{Prior: prior}
 		}
 		rf.Inputs = inputs
-		rf.Size, rf.Risk, rf.Areas = assess.Size, assess.Risk, assess.Areas
+		rf.Size, rf.Risk, rf.Areas, rf.Files = assess.Size, assess.Risk, assess.Areas, assess.Globs
 		plan = Build(j, rf, d.Roles)
 		if plan.Outcome == OutcomeNeedsNetwork {
 			plan.Network = network

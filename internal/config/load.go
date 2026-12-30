@@ -60,6 +60,7 @@ type rawOverride struct {
 	maxOpen, groupSize           *int
 	maxTestFixes, maxRounds      *int
 	diffWarnLines, diffMaxLines  *int
+	sizeBudget                   map[string]int
 	autoclose, network           *bool
 	route                        *string
 	after, reviewers, exclude    *[]string
@@ -83,7 +84,7 @@ var commonOverrideKeys = map[string]bool{
 var kindOverrideKeys = map[Kind]map[string]bool{
 	KindScanner:  {"every": true, "max_open": true, "group_size": true, "autoclose": true, "route": true, "exclude": true},
 	KindTriage:   {"after": true, "plan_section": true},
-	KindWorker:   {"tests": true, "max_test_fixes": true, "max_review_rounds": true, "reviewers": true, "diff_warn_lines": true, "diff_max_lines": true},
+	KindWorker:   {"tests": true, "max_test_fixes": true, "max_review_rounds": true, "reviewers": true, "diff_warn_lines": true, "diff_max_lines": true, "size_budget": true},
 	KindReviewer: {"when": true},
 }
 
@@ -303,6 +304,20 @@ func parseOverride(ref rawOverrideRef, kind Kind, cfgPath string) (rawOverride, 
 			case "diff_max_lines":
 				ov.diffMaxLines = &v
 			}
+		case "size_budget":
+			var m map[string]int
+			if e := decodeValue(value, cfgPath, fkey, &m); len(e) > 0 {
+				errs = append(errs, e...)
+				continue
+			}
+			for k, v := range m {
+				if k != "S" && k != "M" && k != "L" {
+					errs = append(errs, &Error{File: cfgPath, Key: fkey + "." + k, Msg: "must be S, M or L"})
+				} else if v < 1 {
+					errs = append(errs, &Error{File: cfgPath, Key: fkey + "." + k, Msg: fmt.Sprintf("must be at least 1, got %d", v)})
+				}
+			}
+			ov.sizeBudget = m
 		case "network":
 			errs = append(errs, decodeValue(value, cfgPath, fkey, &ov.network)...)
 		case "autoclose":
@@ -502,6 +517,14 @@ func applyOverride(res *Resolved, role *Role, ov rawOverride, keyRef, cfgPath st
 	}
 	if (ov.diffWarnLines != nil || ov.diffMaxLines != nil) && role.DiffWarnLines > role.DiffMaxLines {
 		*errs = append(*errs, &Error{File: cfgPath, Key: keyRef + ".diff_warn_lines", Msg: fmt.Sprintf("must not exceed diff_max_lines (%d), got %d", role.DiffMaxLines, role.DiffWarnLines)})
+	}
+	if len(ov.sizeBudget) > 0 {
+		role.SizeBudget = ov.sizeBudget
+		for k, v := range ov.sizeBudget {
+			if v > role.DiffMaxLines {
+				*errs = append(*errs, &Error{File: cfgPath, Key: keyRef + ".size_budget." + k, Msg: fmt.Sprintf("must not exceed diff_max_lines (%d), got %d", role.DiffMaxLines, v)})
+			}
+		}
 	}
 	if ov.reviewers != nil {
 		for _, rev := range *ov.reviewers {

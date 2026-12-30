@@ -581,6 +581,21 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", `overrides["workers/engineer"].diff_max_lines`, ""}},
 		},
 		{
+			name: "size_budget zero",
+			yaml: "overrides: {workers/engineer: {size_budget: {S: 0}}}\n",
+			want: []wantErr{{".ard/config.yaml", `overrides["workers/engineer"].size_budget.S`, "must be at least 1, got 0"}},
+		},
+		{
+			name: "size_budget above diff_max_lines",
+			yaml: "overrides: {workers/engineer: {size_budget: {M: 4000}}}\n",
+			want: []wantErr{{".ard/config.yaml", `overrides["workers/engineer"].size_budget.M`, "must not exceed diff_max_lines (3000), got 4000"}},
+		},
+		{
+			name: "size_budget unknown size",
+			yaml: "overrides: {workers/engineer: {size_budget: {XL: 100}}}\n",
+			want: []wantErr{{".ard/config.yaml", `overrides["workers/engineer"].size_budget.XL`, "must be S, M or L"}},
+		},
+		{
 			name: "diff_warn_lines above diff_max_lines",
 			yaml: "overrides: {workers/engineer: {diff_warn_lines: 3000, diff_max_lines: 2500}}\n",
 			want: []wantErr{{".ard/config.yaml", `overrides["workers/engineer"].diff_warn_lines`, "must not exceed diff_max_lines (2500), got 3000"}},

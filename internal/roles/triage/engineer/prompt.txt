@@ -158,6 +158,13 @@ Code checks this file. Any deviation fails the job.
     change touches, from this fixed vocabulary only: security, privacy,
     credentials, data-loss, protected-paths. Leave it out when none apply.
     Any other word makes the file invalid.
+  - files: optional. A YAML list (at most 50) of relative globs of the files
+    you expect the change to touch (tests and docs need not be listed), for
+    example internal/worker/**. The controller lists changed files outside
+    them for reviewers; it never blocks on it. No leading /, no "..". An
+    invalid entry makes the file invalid. The size also sets the worker's
+    changed-line budget: S about 200 lines, M about 800; a change over twice
+    its budget is held for a human.
   - blocked_by: optional. A YAML list of at most 5 entries, each with
     "issue" (the number of the issue that must go first), "kind"
     (prerequisite, overlap, naming or migration) and "why" (one short plain

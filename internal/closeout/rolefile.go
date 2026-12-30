@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"gopkg.in/yaml.v3"
 
 	"github.com/albertcbrown/ard/internal/triagelevel"
@@ -103,6 +105,8 @@ type RoleFile struct {
 	// triage engineer may have them (check).
 	Size, Risk string
 	Areas      []string
+	// Files are the globs the engineer expects the change to touch.
+	Files []string
 }
 
 // Dependency kinds of a BlockedBy entry.
@@ -231,6 +235,7 @@ type rawFront struct {
 	Size  *string   `yaml:"size"`
 	Risk  *string   `yaml:"risk"`
 	Areas *[]string `yaml:"areas"`
+	Files *[]string `yaml:"files"`
 }
 
 // rawBlocked is lenient on purpose: a bad entry is dropped, not fatal.
@@ -349,6 +354,11 @@ func Parse(b []byte) (RoleFile, error) {
 			return RoleFile{}, err
 		}
 	}
+	if raw.Files != nil {
+		if rf.Files, err = filesOf(*raw.Files); err != nil {
+			return RoleFile{}, err
+		}
+	}
 	switch rf.Status {
 	case StatusDone, StatusBlocked, StatusNeedsHuman, StatusNeedsNetwork:
 	default:
@@ -396,8 +406,8 @@ func (rf RoleFile) check(j Job) error {
 	if len(rf.BlockedBy) > 0 && (j.Stage != StageTriage || j.Role != "engineer") {
 		return malformed("blocked_by is allowed only for triage:engineer")
 	}
-	if (rf.Size != "" || rf.Risk != "" || len(rf.Areas) > 0) && (j.Stage != StageTriage || j.Role != "engineer") {
-		return malformed("size, risk and areas are allowed only for triage:engineer")
+	if (rf.Size != "" || rf.Risk != "" || len(rf.Areas) > 0 || len(rf.Files) > 0) && (j.Stage != StageTriage || j.Role != "engineer") {
+		return malformed("size, risk, areas and files are allowed only for triage:engineer")
 	}
 	if rf.Status == StatusNeedsNetwork && j.Stage != StageWorker {
 		return malformed("needs-network is allowed only on a worker")
@@ -612,6 +622,40 @@ func areasOf(raw []string) ([]string, error) {
 		if !seen[a] {
 			seen[a] = true
 			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// Limits of the files list.
+const (
+	maxGlobs   = 50
+	maxGlobLen = 200
+)
+
+// filesOf validates the engineer's expected-file globs: at most maxGlobs
+// entries, each relative, without "..", and a valid doublestar pattern.
+// Duplicates are dropped.
+func filesOf(raw []string) ([]string, error) {
+	if len(raw) > maxGlobs {
+		return nil, malformed("%d files, max %d", len(raw), maxGlobs)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for i, g := range raw {
+		switch {
+		case g == "" || len(g) > maxGlobLen:
+			return nil, malformed("files entry %d is empty or over %d bytes", i+1, maxGlobLen)
+		case strings.HasPrefix(g, "/"):
+			return nil, malformed("files entry %d is absolute", i+1)
+		case slices.Contains(strings.Split(g, "/"), ".."):
+			return nil, malformed("files entry %d contains ..", i+1)
+		case !doublestar.ValidatePattern(g):
+			return nil, malformed("files entry %d is not a valid glob", i+1)
+		}
+		if !seen[g] {
+			seen[g] = true
+			out = append(out, g)
 		}
 	}
 	return out, nil
@@ -868,7 +912,7 @@ func checkTypes(front string) error {
 			ok = networkTypes(v)
 		case "size", "risk":
 			ok = v.Kind == yaml.ScalarNode && v.Tag == "!!str"
-		case "areas":
+		case "areas", "files":
 			ok = v.Kind == yaml.SequenceNode
 			for _, e := range v.Content {
 				if e.Kind != yaml.ScalarNode || e.Tag != "!!str" {

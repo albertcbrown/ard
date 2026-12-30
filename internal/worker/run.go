@@ -81,6 +81,8 @@ type job struct {
 	summary  string // redacted summary of the latest role file
 	withheld bool
 	fetched  []closeout.Fetched // validated fetched inputs of the latest role file; nil when withheld
+	lines    int                // the latest round's PR changed lines
+	scope    Scope              // the latest round's plan comparison; zero when none
 	large    string             // the diff guard's latest "Large change" note; "" when under diff_warn_lines
 
 	stepBudget float64 // max_budget_usd the current agent step runs with
@@ -761,6 +763,10 @@ func (jb *job) round(ctx context.Context, s step) (head string, noCode, done boo
 		jb.finishWithPR(ctx, s, v.Hold, closeout.Cause{})
 		return "", false, true
 	}
+	if hold := jb.checkScope(ctx, changes, prLines); hold != "" {
+		jb.finishWithPR(ctx, s, hold, closeout.Cause{})
+		return "", false, true
+	}
 	// The latest round's line count decides the note: a fix round can shrink
 	// the PR back under the warn threshold.
 	jb.large = v.Large
@@ -1055,6 +1061,8 @@ func (jb *job) openPR(ctx context.Context, res *closeout.WorkerResult) bool {
 	n := jb.is.Number
 	res.Reviewers = jb.reviewers(ctx)
 	res.Large = jb.large
+	res.Lines = jb.lines
+	res.Scope, res.Outside = jb.scope.Note(), jb.scope.Outside
 	res.Fetched = jb.fetched
 	title, err := Title(CommitType(jb.is.Labels), jb.is.Title, n, jb.sj.ID)
 	if err != nil {

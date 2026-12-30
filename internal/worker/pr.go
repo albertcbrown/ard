@@ -75,6 +75,12 @@ func Body(b BodyInfo) string {
 	if b.Result.Large != "" {
 		fmt.Fprintf(&w, "\n**%s**\n", b.Result.Large)
 	}
+	if b.Result.Scope != "" {
+		fmt.Fprintf(&w, "\n**Scope:** %s\n", b.Result.Scope)
+	}
+	if len(b.Result.Outside) > 0 {
+		fmt.Fprintf(&w, "\n**Files outside the plan:** %s\n", strings.Join(quoteEach(b.Result.Outside), ", "))
+	}
 	if len(b.Result.Fetched) > 0 {
 		w.WriteString("\n**Fetched inputs:**\n\n")
 		for _, f := range b.Result.Fetched {
@@ -112,4 +118,13 @@ func testsText(r closeout.WorkerResult) string {
 		return s
 	}
 	return "not configured"
+}
+
+// quoteEach wraps each path in code quotes, one line each.
+func quoteEach(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = "`" + strings.Join(strings.Fields(strings.ReplaceAll(p, "`", "")), " ") + "`"
+	}
+	return out
 }

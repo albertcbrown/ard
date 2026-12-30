@@ -216,6 +216,10 @@ type Role struct {
 	// for a human. Both at least 1, DiffWarnLines <= DiffMaxLines.
 	DiffWarnLines int // default 2000
 	DiffMaxLines  int // default 3000
+	// SizeBudget overrides the per-issue diff budget by planned size (keys
+	// "S", "M", "L"; each at least 1 and at most DiffMaxLines). Unset sizes
+	// use 200 (S), 800 (M) and DiffMaxLines (L, XL or no size).
+	SizeBudget map[string]int
 
 	// Reviewer only; nil = always.
 	When *When

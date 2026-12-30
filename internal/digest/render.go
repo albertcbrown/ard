@@ -48,6 +48,7 @@ const maxRows = 20
 type Row struct {
 	Issue, PR int
 	CostUSD   float64
+	Lines     int // changed lines of the PR; 0 when unknown
 }
 
 // WaitRow is one issue waiting on a person. Reason is a label or state name.
@@ -170,6 +171,9 @@ func Render(d Data) string {
 				b.WriteString(" · ")
 			}
 			fmt.Fprintf(&b, "PR #%d", r.PR)
+		}
+		if r.Lines > 0 {
+			fmt.Fprintf(&b, " · %d lines", r.Lines)
 		}
 		fmt.Fprintf(&b, " · $%.2f\n", r.CostUSD)
 	}

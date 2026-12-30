@@ -49,7 +49,7 @@ func TestBlockingNone(t *testing.T) {
 }
 
 func TestGlossaryCoversEveryCode(t *testing.T) {
-	if len(Glossary) != 12 {
+	if len(Glossary) != 13 {
 		t.Fatalf("glossary has %d entries", len(Glossary))
 	}
 	for _, g := range Glossary {
@@ -94,5 +94,16 @@ func TestBlockingWaiting(t *testing.T) {
 	}
 	if got := waitingText([]Blocker{{Name: "#745", State: "open"}, {Name: "#741", State: "closed"}, {Name: "o/r#3"}}); got != "waiting #745,o/r#3" {
 		t.Fatalf("text: %q", got)
+	}
+}
+
+func TestBlockingOverPlanBudget(t *testing.T) {
+	f := IssueFacts{Labels: []string{labels.NeedsHuman}, FailReason: "diff guard: over_plan_budget: 900 changed lines, over twice the budget of 200 for a plan sized S"}
+	if r, ok := Blocking(f); !ok || r.Code != BlockOverPlanBudget {
+		t.Fatalf("got %v %v, want over_plan_budget", r, ok)
+	}
+	f.FailReason = "diff guard: 4000 changed lines"
+	if r, _ := Blocking(f); r.Code != BlockDiffGuard {
+		t.Fatalf("got %v, want diff-guard", r.Code)
 	}
 }

@@ -18,6 +18,8 @@ func yamlPaths(t reflect.Type, prefix string, out map[string]bool) {
 		switch {
 		case ft.Kind() == reflect.Struct && ft.PkgPath() == t.PkgPath():
 			yamlPaths(ft, path+".", out)
+		case ft.Kind() == reflect.Map && ft.Elem().Kind() != reflect.Struct:
+			out[path] = true
 		case ft.Kind() == reflect.Map:
 			yamlPaths(ft.Elem(), path+".<name>.", out)
 		default:
