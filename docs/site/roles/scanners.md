@@ -6,9 +6,58 @@ A scanner finds problems (CVEs, lint, missing tests, docs gaps, secrets) and fil
 
 ## Inputs and outputs
 
-- **Output:** one JSON object per line with a fingerprint, a title, a severity and optionally a group, files and a body. The schema is strict; a line that does not fit is an invalid line.
+- **Output:** one JSON object per line with a fingerprint, a title, a severity and optionally a group, files and a body. The schema is strict; a line that does not fit is an invalid line. See [Output format](#output-format).
 - Scanner text is untrusted. The controller neutralises titles and bodies before filing, and scans every finding for secrets before anything is filed. That check cannot be turned off.
 - A finding with the same fingerprint as an open issue is not filed twice.
+
+## Output format
+
+A scanner reports findings as JSON Lines: one JSON object per line, one finding per line. An executable `scan` writes them to stdout. An LLM scanner (`prompt.txt`) writes them to `$ARD_OUT/findings.jsonl`.
+
+```json
+{"fingerprint":"osv:GHSA-xxxx:go.mod:golang.org/x/net","title":"golang.org/x/net: GHSA-xxxx (high)","severity":"high","group":"go.mod","files":["go.mod"],"body":"markdown details"}
+```
+
+| Key | Required | Rules |
+|---|---|---|
+| `fingerprint` | yes | 1 to 512 bytes of valid UTF-8, no control characters. Keep it stable across runs: it is how findings are deduplicated and how an issue is matched for autoclose. The starter scanners use `<kind>:<id>:<where>`, for example `eol:nodejs:18` or `outdated:<ecosystem>:<dir>:<name>`. |
+| `title` | yes | One line, at most 200 characters. |
+| `severity` | yes | `critical`, `high`, `medium`, `low` or `info`. |
+| `group` | no | At most 256 bytes. Findings with the same group are filed together in one issue (up to `group_size`). Empty means one issue per finding. |
+| `files` | no | At most 1,000 repository-relative paths: clean, not absolute, no `..`. |
+| `body` | no | Markdown, at most 64 KiB. |
+
+**The schema is strict.** Each line has exactly these keys; blank lines are skipped. Any of these makes the line invalid, and **one invalid line fails the whole run**:
+
+- an unknown key, a missing required key or a bad value;
+- a duplicate fingerprint;
+- a line over 1 MiB;
+- output over 16 MiB in total;
+- more than 10,000 findings.
+
+A failed run files, closes and changes nothing, so a half-written or half-parsed run can never autoclose issues. The limits are the constants in `internal/scanner/finding.go`.
+
+### Executable scanners
+
+- **stdout is findings only.** Anything else there is an invalid line. Write progress and diagnostics to **stderr**, which becomes the job log.
+- **Exit 0** means the run is complete. No lines on stdout means nothing was found. With `autoclose: true` (off by default; the starter scanners except `trufflehog-history` turn it on), open issues whose findings are gone are closed.
+- **A non-zero exit or a timeout fails the run.** When a scanner can't finish (a tool is missing, an API errors, a manifest doesn't parse), exit non-zero instead of printing partial results, so nothing is closed for absence.
+
+### LLM scanners
+
+- `$ARD_OUT/findings.jsonl` must be a regular file (not a symlink) of at most 16 MiB. A missing file fails the run.
+- The same schema applies, plus a fingerprint grammar: `rule:path[:symbol]`. `rule` is lowercase letters, digits and `-` (up to 64 characters). `path` is a clean repository-relative path that must exist and must also appear in `files`. `symbol` is optional: a letter or `_`, then letters, digits, `_`, `.`, `/` or `-` (up to 128 characters).
+- An LLM scanner never closes an issue for absence, so `autoclose: true` on one is a config error.
+
+### Untrusted text
+
+Titles, bodies and paths come from repository content, so the controller treats them as data:
+
+- Titles are neutralised before filing: control characters become one space, backticks become `'`, `<`, `>` and link brackets become lookalike characters, a word-initial `@` becomes `＠` so nobody is notified, HTML comment delimiters are escaped and the length is capped.
+- In bodies, the controller defuses mentions and raw HTML outside code, but a scanner should wrap every path or identifier it interpolates in inline code itself (with backticks replaced by `'`).
+- Every finding's title, fingerprint, group, files and body are scanned for secrets before anything is filed, in dry-run too. That check cannot be turned off.
+
+The starter scanners under `.ard/scanners/` are working examples; `lts` and `error-codes` are short `sh` and `jq` scripts.
 
 ## Labels
 
