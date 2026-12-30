@@ -84,12 +84,11 @@ func TestLicenseReviewPromptShape(t *testing.T) {
 		"role: license-review", "attempt: 1", "status: done or needs-human", "verdict: approve or changes", "UNTRUSTED",
 		closeout.SeverityCritical, closeout.SeverityHigh, closeout.SeverityMedium, closeout.SeverityLow, closeout.SeverityInfo,
 		"critical, high, medium, low or info",
-		fmt.Sprintf("At most %d findings", closeout.MaxFindings), "300 characters", "2,000 characters",
-		"message: |", "in double quotes", "blocking: true or false", "Never approve with a blocking finding",
+		"message: |", "Never approve with a blocking finding",
 		"$ARD_ROLE_DIR/allowlist.txt", "$ARD_SIDECAR/licenses/allowlist.txt",
 		goLicensesCheck, "--ignore", "go-licenses report ./...", "go mod download -json", "package-lock.json",
 		"## Checks", "## Dependencies", "No dependency changes to review",
-		"git push", "gh or any other command", "next key", "worker key", "environment variable",
+		"git push", "gh or any other command", "environment variable",
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q", want)

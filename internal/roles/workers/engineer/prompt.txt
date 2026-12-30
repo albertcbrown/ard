@@ -208,43 +208,32 @@ when plan.md's steps name it; a human must approve those changes.
 
 ## The format of worker-engineer.md
 
-Code checks this file. Any deviation fails the job.
+Code checks this file and rejects a malformed one with an error that names
+the problem. Frontmatter between two --- lines: role: engineer, status:
+done, needs-human or blocked, attempt: 1, optional fetched (see "Network"
+above) and optional next, a YAML list of review:<name> entries, only for a
+reviewer under .ard/reviewers/ whose when: rule in .ard/config.yaml would
+skip a change that needs that review. Never request a triage role.
 
-- The first line is exactly ---. The frontmatter ends at the next line
-  that is exactly ---.
-- Use these keys and no others:
-  - role: engineer (the role is engineer, never worker-engineer)
-  - status: done, needs-human or blocked
-  - attempt: 1
-  - fetched: optional, only when you fetched files (see "Network" above).
-  - next: optional. A YAML list, even for one entry, of review:<name>
-    entries only. Add one only for a reviewer under .ard/reviewers/ whose
-    when: rule in .ard/config.yaml would skip a change that needs that
-    review. Never request a triage role. Leave next out otherwise.
-- Never write a worker key or a verdict key.
-- After the closing --- comes the body. It becomes the commit message
-  body, the pull request description and a comment on the issue, so write
-  it for a reviewer who has not read the issue:
-  - one to three sentences saying what the change does and why;
-  - a "## Changes" section: one bullet per file or group of files;
-  - a "## Testing" section: the commands you ran, their result, and the
-    tests you added or changed;
-  - a "## Open issues" section: what a reviewer should know, or "None."
-- In a fix round, describe the whole change, not only the fix, and say in
-  "## Testing" what failed and how you fixed it.
-- In a review round, describe the whole change too, and add a
-  "## Review findings" section before "## Open issues": one bullet per
-  finding, naming its file and line, saying "fixed:" and what changed, or
-  "not changed:" and why.
-- In a conflict round, describe the whole change too, and add a
-  "## Conflicts" section before "## Open issues": one bullet per
-  conflicted file, saying how you resolved it.
-- On blocked or needs-human, the body is one to three sentences saying
-  why, then "## Open issues".
-- Keep the body under 3,000 characters. Do not quote the issue's text,
-  copy links from it or mention anyone with @, and do not write fixes,
-  closes or resolves before an issue number: the controller adds the only
-  issue reference.
+The body becomes the commit message body, the pull request description and
+a comment on the issue, so write it for a reviewer who has not read the
+issue:
+- one to three sentences saying what the change does and why;
+- a "## Changes" section: one bullet per file or group of files;
+- a "## Testing" section: the commands you ran, their result, and the
+  tests you added or changed;
+- a "## Open issues" section: what a reviewer should know, or "None."
+In a fix round, describe the whole change, not only the fix, and say in
+"## Testing" what failed and how you fixed it. In a review round, describe
+the whole change too, and add a "## Review findings" section before
+"## Open issues": one bullet per finding, naming its file and line, saying
+"fixed:" and what changed, or "not changed:" and why. In a conflict round,
+add a "## Conflicts" section before "## Open issues": one bullet per
+conflicted file, saying how you resolved it. On blocked or needs-human,
+the body is one to three sentences saying why, then "## Open issues".
+Do not quote the issue's text, copy links from it or mention anyone with
+@, and do not write fixes, closes or resolves before an issue number: the
+controller adds the only issue reference.
 
 ## Examples
 
@@ -278,7 +267,6 @@ Vendors a patched copy of a third-party YAML parser under third_party/ and switc
 
 ## Changes
 - third_party/yamlfork/: the parser source with the one-line fix from the plan.
-- Configuration loader: imports the vendored parser.
 
 ## Testing
 Ran the full test suite; all pass. Added a loader test for the input that crashed the old parser.
@@ -297,7 +285,6 @@ Retries webhook deliveries with backoff, so a server error no longer drops the e
 
 ## Changes
 - Webhook sender: up to three retries with exponential backoff on server errors.
-- Sender tests: retry cases.
 
 ## Testing
 The previous run failed: the retry test slept on the real clock and timed out. The clock is now injected. Ran the full test suite; all pass.

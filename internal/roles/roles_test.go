@@ -342,3 +342,29 @@ func TestLtsProductsJSON(t *testing.T) {
 		}
 	}
 }
+
+// TestStarterPromptLength keeps the embedded starter prompts from growing
+// back: format rules close-out already enforces belong in its error
+// messages, not in every prompt. The ceiling is the longest prompt after
+// the #1376 trim; lower it as prompts shrink.
+func TestStarterPromptLength(t *testing.T) {
+	const maxLines = 345
+	n := 0
+	err := fs.WalkDir(FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Base(p) != "prompt.txt" {
+			return err
+		}
+		b, err := FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		n++
+		if lines := strings.Count(string(b), "\n"); lines > maxLines {
+			t.Errorf("%s has %d lines, want at most %d", p, lines, maxLines)
+		}
+		return nil
+	})
+	if err != nil || n == 0 {
+		t.Fatalf("walk: %v (%d prompts)", err, n)
+	}
+}

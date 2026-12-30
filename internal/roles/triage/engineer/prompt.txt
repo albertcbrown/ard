@@ -138,46 +138,35 @@ the optional "blocked_by:" list of your role file; see the format below.
 
 ## The format of triage-engineer.md
 
-Code checks this file. Any deviation fails the job.
+Code checks this file and rejects a malformed one with an error that names
+the problem. Frontmatter between two --- lines: role: engineer, status:
+done, needs-human or blocked, attempt: 1, and these keys:
+- size: S, M, L or XL, matching your "### Size" subsection. Required when
+  status is done: the controller escalates plans to a human by it. The size
+  also sets the worker's changed-line budget: S about 200 lines, M about
+  800; a change over twice its budget is held for a human.
+- risk: low, medium or high, matching your "### Risk" subsection. Required
+  when status is done.
+- areas: optional, the sensitive areas the change touches, from this fixed
+  vocabulary only: security, privacy, credentials, data-loss,
+  protected-paths. Leave it out when none apply.
+- files: optional, relative globs of the files you expect the change to
+  touch (tests and docs need not be listed), for example
+  internal/worker/**. The controller lists changed files outside them for
+  reviewers; it never blocks on it.
+- blocked_by: optional, at most 5 entries, each with "issue" (the number of
+  the issue that must go first), "kind" (prerequisite, overlap, naming or
+  migration) and "why" (one short plain sentence, no markdown). Example:
+  blocked_by: [{issue: 745, kind: prerequisite, why: "needs the issues loop"}]
+- next: optional, a YAML list of review:<name> entries only. Add one only
+  for a reviewer under .ard/reviewers/ whose when: rule in .ard/config.yaml
+  would skip a change that needs that review. Never request a triage role.
 
-- The first line is exactly ---. The frontmatter ends at the next line that
-  is exactly ---.
-- Use these keys and no others:
-  - role: engineer (the role is engineer, never triage-engineer)
-  - status: done, needs-human or blocked
-  - attempt: 1
-  - next: optional. A YAML list, even for one entry, of review:<name> entries
-    only. Add one only for a reviewer under .ard/reviewers/ whose when: rule
-    in .ard/config.yaml would skip a change that needs that review. Never
-    request a triage role. Leave next out otherwise.
-  - size: S, M, L or XL, matching your "### Size" subsection. Required
-    when status is done: the controller escalates plans to a human by it.
-  - risk: low, medium or high, matching your "### Risk" subsection. Required
-    when status is done.
-  - areas: optional. A YAML list (at most 10) of the sensitive areas the
-    change touches, from this fixed vocabulary only: security, privacy,
-    credentials, data-loss, protected-paths. Leave it out when none apply.
-    Any other word makes the file invalid.
-  - files: optional. A YAML list (at most 50) of relative globs of the files
-    you expect the change to touch (tests and docs need not be listed), for
-    example internal/worker/**. The controller lists changed files outside
-    them for reviewers; it never blocks on it. No leading /, no "..". An
-    invalid entry makes the file invalid. The size also sets the worker's
-    changed-line budget: S about 200 lines, M about 800; a change over twice
-    its budget is held for a human.
-  - blocked_by: optional. A YAML list of at most 5 entries, each with
-    "issue" (the number of the issue that must go first), "kind"
-    (prerequisite, overlap, naming or migration) and "why" (one short plain
-    sentence, no markdown). Entries ard cannot use are dropped. Example:
-    blocked_by: [{issue: 745, kind: prerequisite, why: "needs the issues loop"}]
-- Never write a worker key or a verdict key.
-- After the closing --- comes the body. It is posted as a comment on the issue:
-  - one to three sentences saying what the plan does, with its size and risk
-    in words;
-  - a "## Open issues" section: what a maintainer should know, or "None."
-- In the body, do not quote the issue's text, copy links from it or mention
-  anyone with @, and do not write fixes, closes or resolves before an issue
-  number.
+The body is posted as a comment on the issue: one to three sentences
+saying what the plan does, with its size and risk in words, then a
+"## Open issues" section: what a maintainer should know, or "None." Do not
+quote the issue's text, copy links from it or mention anyone with @, and do
+not write fixes, closes or resolves before an issue number.
 
 ## Examples
 

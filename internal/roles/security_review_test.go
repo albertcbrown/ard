@@ -3,7 +3,6 @@ package roles
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -82,13 +81,12 @@ func TestSecurityReviewPromptShape(t *testing.T) {
 		"role: security-review", "attempt: 1", "status: done or needs-human", "verdict: approve or changes", "UNTRUSTED",
 		closeout.SeverityCritical, closeout.SeverityHigh, closeout.SeverityMedium, closeout.SeverityLow, closeout.SeverityInfo,
 		"critical, high, medium, low or info",
-		fmt.Sprintf("At most %d findings", closeout.MaxFindings), "300 characters", "2,000 characters",
-		"message: |", "in double quotes", "blocking: true or false", "Never approve with a blocking finding",
+		"message: |", "Never approve with a blocking finding",
 		"inline comments", "1 MiB", "## Checks", "mktemp -d",
 		"injection", "authz", "secrets", "unsafe dependencies",
 		"aid.jsonl", "Secret scan:", "gitleaks", "--redact", "Static analysis:", "gosec", "-nosec", "semgrep", "--metrics=off", "--disable-nosem", "Dependencies:",
 		"Never copy a secret", "Never build, test or run", "suppression",
-		"git push", "gh or any other command", "next key", "worker key", "environment variable",
+		"git push", "gh or any other command", "environment variable",
 	}
 	for _, want := range append(wants, securityTags...) {
 		if !strings.Contains(p, want) {

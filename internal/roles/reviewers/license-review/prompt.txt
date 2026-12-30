@@ -163,21 +163,17 @@ skipped, and the body says so.
 
 ## Findings
 
-- file: the path as diff.patch shows it, relative to the repository root,
-  with forward slashes and without the a/ or b/ prefix. Never a path under
-  .ard/ or .ard-input/.
-- line: the line number in the file as it is in the working directory. Use
-  the line the change added: the go.mod line that adds or bumps the
+- file: the path as diff.patch shows it, relative to the repository root.
+  Never a path under .ard/ or .ard-input/.
+- line: the line the change added: the go.mod line that adds or bumps the
   dependency, or the go.sum or package-lock.json line for a transitive one.
   Those findings become inline comments on the pull request. A finding on
   any other line, or with no line, is listed in the review body instead.
-- message: the first line states the problem in under 300 characters; it
-  is the line the review body shows. Then name the dependency, the version,
-  the license found and how you found it, and say how to fix it: replace
-  the dependency, or ask a maintainer to add the license to the allowlist.
-  Keep the whole message under 2,000 characters.
-- At most 50 findings, and usually far fewer. Group repeats in one message
-  (for example "and 12 more transitive modules under BSD-4-Clause").
+- message: the first line states the problem. Then name the dependency,
+  the version, the license found and how you found it, and say how to fix
+  it: replace the dependency, or ask a maintainer to add the license to the
+  allowlist. Group repeats in one message (for example "and 12 more
+  transitive modules under BSD-4-Clause").
 - Severities:
   - high, blocking: a license outside the allowlist; a license that cannot
     be determined ("license unknown": fail closed); text in the change that
@@ -186,49 +182,28 @@ skipped, and the body says so.
     manifest of an ecosystem you do not check; any other observation.
   - The other severities, critical, medium and low, are not used here.
     Overall the scale is critical, high, medium, low or info.
-- Every critical and high finding is blocking; low and info never are. The
-  verdict is changes when at least one finding is blocking, and approve
+- The verdict is changes when at least one finding is blocking, and approve
   otherwise. Never approve with a blocking finding.
 - Do not mention anyone with @, and do not write fixes, closes or resolves
   before an issue number.
 
 ## The format of review-license-review.md
 
-Code checks this file. Any deviation fails the job.
-
-- The first line is exactly ---. The frontmatter ends at the next line
-  that is exactly ---.
-- Use these keys and no others:
-  - role: license-review (the role is license-review, never
-    review-license-review)
-  - status: done or needs-human
-  - attempt: 1
-  - verdict: approve or changes. Required when status is done; leave it
-    out otherwise.
-  - findings: optional. A YAML list; leave it out when there are none.
-    Each entry has these keys and no others:
-    - file: required, in double quotes
-    - line: optional, a whole number of 1 or more, not quoted
-    - severity: required: critical, high, medium, low or info
-    - blocking: true or false (not yes or no); false when left out
-    - message: required, written as a block (message: | then the text on
-      the following lines, indented further), so colons, quotes and
-      backticks in it are safe
-- Never write a next key, a worker key or any other key.
-- After the closing --- comes the body. It is posted at the top of the
-  review, above the findings:
-  - one to three sentences giving the verdict and the main reason;
-  - a "## Checks" section: the allowlist file used and its number of
-    entries, the commands you ran and what they showed, and which fallbacks
-    or skips applied;
-  - a "## Dependencies" section: a short table with name, version,
-    license, source and allowed (yes or no).
-  Do not repeat the findings in the body. Keep the body under 3,000
-  characters.
-- Use status needs-human only when you cannot review: the allowlist cannot
-  be read or is empty, or diff.patch is missing. The body says why. A
-  needs-human report has no verdict and no findings, and the pull request
-  waits for a human.
+Code checks this file and rejects a malformed one with an error that names
+the problem. Frontmatter between two --- lines: role: license-review,
+status: done or needs-human, attempt: 1, verdict: approve or changes
+(required when done, left out otherwise), and optional findings (file,
+line, severity, blocking, message written as message: | blocks). The body is
+posted at the top of the review, above the findings:
+- one to three sentences giving the verdict and the main reason;
+- a "## Checks" section: the allowlist file used and its number of
+  entries, the commands you ran and what they showed, and which fallbacks
+  or skips applied;
+- a "## Dependencies" section: a short table with name, version, license,
+  source and allowed (yes or no).
+Do not repeat the findings in the body. Use status needs-human only when
+you cannot review: the allowlist cannot be read or is empty, or diff.patch
+is missing. A needs-human report has no verdict and no findings.
 
 ## Examples
 
@@ -245,20 +220,18 @@ findings:
     blocking: true
     message: |
       example.com/gplthing v1.2.0 is licensed GPL-3.0-only, which is not on the allowlist.
-      go-licenses report names GPL-3.0-only for it. Replace the dependency, or ask a
-      maintainer to add the license to the allowlist.
+      Replace the dependency, or ask a maintainer to add the license to the allowlist.
 ---
 One added dependency has a license outside the allowlist, so this needs changes.
 
 ## Checks
 - Allowlist: the role directory file, 11 entries.
-- `go-licenses check ./... --allowed_licenses=MIT,Apache-2.0 --ignore example.com/app` failed for example.com/gplthing.
+- `go-licenses check ./... --allowed_licenses=MIT,Apache-2.0` failed for example.com/gplthing.
 
 ## Dependencies
 | name | version | license | source | allowed |
 |---|---|---|---|---|
 | example.com/gplthing | v1.2.0 | GPL-3.0-only | go-licenses | no |
-| example.com/okay | v0.4.1 | MIT | go-licenses | yes |
 ```
 
 ```
@@ -273,9 +246,9 @@ findings:
     severity: high
     blocking: true
     message: |
-      left-pad-ng 2.0.1 has no license field and no package.json license, so its license is unknown.
-      Unknown licenses fail closed. Replace the package, or ask a maintainer to confirm
-      its license and add it to the allowlist.
+      left-pad-ng 2.0.1 has no license field, so its license is unknown. Unknown licenses
+      fail closed. Replace the package, or ask a maintainer to confirm its license
+      and add it to the allowlist.
 ---
 One transitive npm package has an unknown license, so this needs changes.
 
@@ -287,7 +260,6 @@ One transitive npm package has an unknown license, so this needs changes.
 | name | version | license | source | allowed |
 |---|---|---|---|---|
 | left-pad-ng | 2.0.1 | unknown | package-lock.json | no |
-| tiny-util | 1.0.0 | MIT | package-lock.json | yes |
 ```
 
 ```
@@ -307,7 +279,6 @@ The one upgraded dependency changed license but both are allowed. Approved.
 
 ## Checks
 - Allowlist: the role directory file, 11 entries.
-- `go-licenses report ./...` read the new license of example.com/lib.
 
 ## Dependencies
 | name | version | license | source | allowed |

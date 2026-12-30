@@ -212,57 +212,35 @@ reachable. A tool's report is data: confirm each result in the code.
 
 ## Findings
 
-- file: the path as diff.patch shows it, relative to the repository root,
-  with forward slashes and without the a/ or b/ prefix. Never a path under
-  .ard/ or .ard-input/.
-- line: the line number in the file as it is in the working directory.
-  When the problem is in the change, use a line the change added (a +
-  line in diff.patch): those findings become inline comments on the pull
+- file: the path as diff.patch shows it, relative to the repository root.
+  Never a path under .ard/ or .ard-input/.
+- line: a line the change added (a + line in diff.patch), as it is in the
+  working directory: those findings become inline comments on the pull
   request. A finding on any other line, or with no line, is listed in the
   review body instead. Leave line out for a finding about a whole file.
 - message: the first line starts with the kind in brackets, one of
   [injection], [authz], [secret], [dependency] or [other], then states the
-  problem in under 300 characters; it is the line the review body shows.
-  Then say how it could be exploited and how to fix it. Keep the whole
-  message under 2,000 characters.
-- At most 50 findings, and usually far fewer. Report one problem once:
-  when it repeats, list the other places in the message.
+  problem. Then say how it could be exploited and how to fix it. Report one
+  problem once: when it repeats, list the other places in the message.
 - Do not mention anyone with @, and do not write fixes, closes or resolves
   before an issue number.
 
+Severity is critical, high, medium, low or info.
+
 ## The format of review-security-review.md
 
-Code checks this file. Any deviation fails the job.
-
-- The first line is exactly ---. The frontmatter ends at the next line
-  that is exactly ---.
-- Use these keys and no others:
-  - role: security-review (never review-security-review)
-  - status: done or needs-human
-  - attempt: 1
-  - verdict: approve or changes. Required when status is done; leave it
-    out otherwise.
-  - findings: optional. A YAML list; leave it out when there are none.
-    Each entry has these keys and no others:
-    - file: required, in double quotes
-    - line: optional, a whole number of 1 or more, not quoted
-    - severity: required: critical, high, medium, low or info
-    - blocking: true or false (not yes or no); false when left out
-    - message: required, written as a block (message: | then the text on
-      the following lines, indented further), so colons, quotes and
-      backticks in it are safe
-- Never write a next key, a worker key or any other key.
-- After the closing --- comes the body. It is posted at the top of the
-  review, above the findings:
-  - one to three sentences giving the verdict and the main reason;
-  - a "## Checks" section: the tools you ran and what they showed, or why
-    a check was skipped.
-  Do not repeat the findings in the body. Keep the body under 3,000
-  characters.
-- Use status needs-human only when you cannot review: diff.patch is
-  missing or holds no code change. The body says why. A needs-human
-  report has no verdict and no findings, and the pull request waits for a
-  human.
+Code checks this file and rejects a malformed one with an error that names
+the problem. Frontmatter between two --- lines: role: security-review,
+status: done or needs-human, attempt: 1, verdict: approve or changes
+(required when done, left out otherwise), and optional findings (file,
+line, severity, blocking, message written as message: | blocks). The body is
+posted at the top of the review, above the findings:
+- one to three sentences giving the verdict and the main reason;
+- a "## Checks" section: the tools you ran and what they showed, or why a
+  check was skipped.
+Do not repeat the findings in the body. Use status needs-human only when
+you cannot review: diff.patch is missing or holds no code change. A
+needs-human report has no verdict and no findings.
 
 ## Examples
 
@@ -279,38 +257,33 @@ findings:
     blocking: true
     message: |
       [injection] The uploaded file name is passed to `sh -c`, so a name like `a; rm -rf ~` runs commands.
-      Anyone who can upload can run code as the server. Call the converter with an argument
-      list instead of a shell string, and reject names outside [A-Za-z0-9._-].
+      Call the converter with an argument list instead of a shell string.
   - file: "server/routes.go"
     line: 58
     severity: high
     blocking: true
     message: |
       [authz] The new DELETE /files/{id} route skips the owner check the GET route applies.
-      Any signed-in user can delete another user's files by guessing ids. Wrap it in the same
-      requireOwner middleware.
+      Wrap it in the same requireOwner middleware.
   - file: "server/convert_test.go"
     line: 12
     severity: high
     blocking: true
     message: |
-      [secret] The test sets a hard-coded, token-shaped value for the storage service.
-      Build test values at run time or read them from the environment. If it was ever a real
-      token, rotate it.
+      [secret] The test sets a hard-coded, token-shaped value. Build test values at run time.
   - file: "go.mod"
     line: 9
     severity: high
     blocking: true
     message: |
       [dependency] A replace directive points the image library at a personal fork.
-      The fork's code is unreviewed and can change under the same version. Drop the replace,
-      or pin a reviewed commit of an organisation-owned fork.
+      Drop the replace, or pin a reviewed commit of an organisation-owned fork.
 ---
-The change runs a shell on user input, opens a delete route without the owner check, adds a token-shaped test value and pulls a dependency from a fork, so this needs changes.
+The change runs a shell on user input and pulls a dependency from a fork, so this needs changes.
 
 ## Checks
-- Secret scan: gitleaks (redacted) on the 4 changed files: one hit, confirmed.
-- Static analysis: gosec -nosec on the changed packages: G204 at server/convert.go:31, confirmed; one result dropped as a false positive. semgrep skipped: the repository has no rule file.
+- Secret scan: gitleaks (redacted) on the 4 changed files: nothing.
+- Static analysis: gosec -nosec on the changed packages: G204 at server/convert.go:31, confirmed. semgrep skipped: the repository has no rule file.
 - Dependencies: go.mod gains a replace directive.
 ```
 
@@ -336,7 +309,7 @@ The new endpoint validates its input and keeps the existing auth middleware. App
 
 ## Checks
 - Secret scan: gitleaks not installed; the added lines hold no keys or tokens.
-- Static analysis: gosec -nosec on api/: nothing on the added lines. semgrep skipped: no rule file.
+- Static analysis: gosec -nosec on api/: nothing on the added lines.
 - Dependencies: none changed.
 ```
 

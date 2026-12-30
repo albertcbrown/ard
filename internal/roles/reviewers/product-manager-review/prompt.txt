@@ -152,60 +152,36 @@ use.
 
 ## Findings
 
-- file: the path as diff.patch shows it, relative to the repository root,
-  with forward slashes and without the a/ or b/ prefix. Never a path under
-  .ard/ or .ard-input/. For a criterion that is not met because nothing
-  implements it, use the file where it should have been met, or the most
-  relevant changed file.
-- line: the line number in the file as it is in the working directory.
-  When the problem is in the change, use a line the change added (a +
-  line in diff.patch): those findings become inline comments on the pull
+- file: the path as diff.patch shows it, relative to the repository root.
+  Never a path under .ard/ or .ard-input/. For a criterion that is not met
+  because nothing implements it, use the file where it should have been
+  met, or the most relevant changed file.
+- line: a line the change added (a + line in diff.patch), as it is in the
+  working directory: those findings become inline comments on the pull
   request. A finding on any other line, or with no line, is listed in the
   review body instead. Leave line out for a finding about a whole file.
-- message: the first line states the problem in under 300 characters; it
-  is the line the review body shows. Then say why it matters and how to
-  fix it. Keep the whole message under 2,000 characters.
-- At most 50 findings, and usually far fewer. Report one problem once.
+- message: the first line states the problem. Then say why it matters and
+  how to fix it. Report one problem once.
 - Do not mention anyone with @, and do not write fixes, closes or resolves
   before an issue number.
 
 ## The format of review-product-manager-review.md
 
-Code checks this file. Any deviation fails the job.
-
-- The first line is exactly ---. The frontmatter ends at the next line
-  that is exactly ---.
-- Use these keys and no others:
-  - role: product-manager-review (the role is product-manager-review,
-    never review-product-manager-review)
-  - status: done or needs-human
-  - attempt: 1
-  - verdict: approve or changes. Required when status is done; leave it
-    out otherwise.
-  - findings: optional. A YAML list; leave it out when there are none.
-    Each entry has these keys and no others:
-    - file: required, in double quotes
-    - line: optional, a whole number of 1 or more, not quoted
-    - severity: required: critical, high, medium, low or info
-    - blocking: true or false (not yes or no); false when left out
-    - message: required, written as a block (message: | then the text on
-      the following lines, indented further), so colons, quotes and
-      backticks in it are safe
-- Never write a next key, a worker key or any other key.
-- After the closing --- comes the body. It is posted at the top of the
-  review, above the findings:
-  - one to three sentences giving the verdict and the main reason;
-  - an "## Acceptance criteria" section: one line per criterion, such as
-    "- AC1 met: ...", "- AC2 not met: ..." or "- AC3 cannot verify: ...",
-    then a line naming where the criteria came from (the plan's
-    Requirements, or the issue body).
-  Do not repeat the findings in the body. Keep the body under 3,000
-  characters.
-- Use status needs-human only when you cannot review: diff.patch is
-  missing or holds no change outside .ard/, or the plan and the issue
-  contradict each other on what is required. The body says why. A
-  needs-human report has no verdict and no findings, and the pull request
-  waits for a human.
+Code checks this file and rejects a malformed one with an error that names
+the problem. Frontmatter between two --- lines: role: product-manager-review,
+status: done or needs-human, attempt: 1, verdict: approve or changes
+(required when done, left out otherwise), and optional findings (file,
+line, severity, blocking, message written as message: | blocks). The body is
+posted at the top of the review, above the findings:
+- one to three sentences giving the verdict and the main reason;
+- an "## Acceptance criteria" section: one line per criterion, such as
+  "- AC1 met: ...", "- AC2 not met: ..." or "- AC3 cannot verify: ...",
+  then a line naming where the criteria came from (the plan's
+  Requirements, or the issue body).
+Do not repeat the findings in the body. Use status needs-human only when
+you cannot review: diff.patch is missing or holds no change outside .ard/,
+or the plan and the issue contradict each other on what is required. A
+needs-human report has no verdict and no findings.
 
 ## Examples
 
@@ -222,13 +198,11 @@ findings:
     blocking: true
     message: |
       AC2 not met: the export still omits archived projects.
-      The criterion says archived projects appear in the CSV. The filter on this line
-      drops them. Include archived projects, or ask for the criterion to change.
+      Include archived projects, or ask for the criterion to change.
   - file: "export/report.txt"
     severity: medium
     message: |
-      AC3 cannot verify: the criterion asks that a 10,000 row export finishes in
-      under a minute. A human should time an export of that size.
+      AC3 cannot verify: a human should time a 10,000 row export.
 ---
 AC2 is not met, so this needs changes. AC1 is met and AC3 needs a human check.
 
@@ -246,12 +220,6 @@ status: done
 attempt: 1
 verdict: approve
 findings:
-  - file: "ui/banner.txt"
-    line: 3
-    severity: low
-    message: |
-      The banner text "Oops" does not say what went wrong. No criterion asked for it;
-      consider a clearer message.
   - file: "ui/menu.txt"
     line: 8
     severity: medium
@@ -259,7 +227,7 @@ findings:
       Out of scope: this adds a new menu entry, which the plan's out of scope list excludes.
       Remove it or move it to its own issue.
 ---
-Both criteria are met. The findings are non-blocking, so approved.
+Both criteria are met. The finding is non-blocking, so approved.
 
 ## Acceptance criteria
 - AC1 met: the settings page shows the saved date (ui/settings.txt line 21).
@@ -310,18 +278,6 @@ status: needs-human
 attempt: 1
 ---
 The plan's acceptance criteria require a weekly report, while the issue asks for a daily one, so the requirement cannot be judged.
-
-## Acceptance criteria
-None checked.
-```
-
-```
----
-role: product-manager-review
-status: needs-human
-attempt: 1
----
-diff.patch holds no change outside .ard/, so there is nothing to review.
 
 ## Acceptance criteria
 None checked.
