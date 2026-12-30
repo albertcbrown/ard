@@ -185,7 +185,11 @@ func (m *Model) onStarterDone(msg starterDoneMsg) {
 		m.setToast("starter update failed: " + Clean(msg.err.Error()))
 		return
 	}
-	m.setToast(Clean(msg.line) + " Merge it to apply. Nothing changes until it's merged.")
+	line := Clean(msg.line)
+	if strings.HasPrefix(line, "opened PR") { // only when a PR exists
+		line += ". Merge it to apply. Nothing changes until it's merged."
+	}
+	m.setToast(line)
 }
 
 // starterNotice is the dashboard's notice lines for the starter drift.
@@ -291,6 +295,8 @@ func (d *starterDialog) replaceCount() int {
 func (m Model) starterFooter() string {
 	d := m.starterDlg
 	switch {
+	case m.toast != "": // the stray-key hint replaces the hints while it is live
+		return Clean(m.toast)
 	case d.diff:
 		return m.expandRow(keymap.ScreenDashboard, "{move_down}/{move_up} scroll  any other key closes the diff")
 	case d.loading || d.err != "" || d.prev.Existing != "":

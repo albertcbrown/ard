@@ -304,3 +304,34 @@ func TestStarterToggleReplace(t *testing.T) {
 		t.Errorf("confirm sent %v", f.replace)
 	}
 }
+
+func TestStarterFeedbackIsRendered(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{Update: []string{".ard/a"}}}
+	m := starterModel(driftView, f)
+	m, _ = press(m, "U")
+	m.starterDlg.loading = false
+	m.starterDlg.prev = f.prev
+	m, _ = press(m, "x")
+	if !strings.Contains(Render(m), "press y to apply or esc to cancel") {
+		t.Errorf("dialog does not show the stray-key toast:\n%s", Render(m))
+	}
+	// config screen shows a toast
+	m = starterModel(driftView, f)
+	m.cfgScreen = true
+	m.setToast("opened PR #7: https://example.test/pr/7")
+	if !strings.Contains(Render(m), "opened PR #7") {
+		t.Errorf("config screen does not show the toast:\n%s", Render(m))
+	}
+	m.toast, m.status = "", "opening the starter update PR..."
+	if !strings.Contains(Render(m), "opening the starter update PR") {
+		t.Errorf("config screen does not show the status")
+	}
+}
+
+func TestStarterDoneNoPR(t *testing.T) {
+	var m Model
+	m.onStarterDone(starterDoneMsg{line: "nothing to propose: only edited files differ"})
+	if strings.Contains(m.toast, "Merge it") {
+		t.Errorf("toast = %q", m.toast)
+	}
+}

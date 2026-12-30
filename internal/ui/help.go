@@ -313,7 +313,7 @@ func masterDetailHelp() []helpSection {
 			"  {prev_tab} / {next_tab}          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 			"  {open_browser:15}open the issue in the browser (needs an issue)",
 			"  Log tab:  {raw_log}  view           up/down  {paging}  scroll",
-			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
+			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {follow+}  bottom, autoscroll on   {scroll_top+}  top",
 			"            {wrap}  line wrap on/off      {full_screen}  full screen (esc leaves it)   left/right  scroll sideways (wrap off)",
 			"            {filter} filter by regex (tab: search)   {search} search (highlight only)   {match_next}/{match_prev}  next / previous match   {mark}  mark the end of a live log",
 		}},
@@ -470,7 +470,7 @@ func jobPageHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  up/down  j/k       select a file (here j/k pick a file, not a card)",
+			"  {move_down}/{move_up}  up/down       select a file (here j/k pick a file, not a card)",
 			"  up/down  {paging}   scroll the file you are viewing;  {scroll_top+}  top",
 		}},
 		{Title: "Look", Rows: []string{

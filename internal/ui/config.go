@@ -235,6 +235,12 @@ func renderConfig(m Model) []string {
 	}
 	bottom := "╚" + strings.Repeat("═", max(w-2, 0)) + "╝"
 	cf := m.configFooter()
+	switch { // results of U and y show here: this screen has no footer row
+	case m.status != "":
+		cf = " " + Trunc(Clean(m.status), max(w-6, 0)) + " "
+	case m.toast != "":
+		cf = " " + Trunc(Clean(m.toast), max(w-6, 0)) + " "
+	}
 	if fill := w - 3 - ansi.StringWidth(cf); fill >= 0 {
 		bottom = "╚═" + cf + strings.Repeat("═", fill) + "╝"
 	}
