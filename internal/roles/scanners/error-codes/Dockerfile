@@ -1,6 +1,6 @@
 # Pinned tool image for the error-codes scanner. jq 1.8.2, verified 2026-11-21
 # against the project's published checksums. The base image is the same
-# multi-arch index digest as scanners/cve/Dockerfile (golang:1.27.4-trixie,
+# multi-arch index digest as scanners/cve/Dockerfile (golang:1.27.5-trixie,
 # verified 2026-11-23 with `docker buildx imagetools inspect`), so its layers
 # are shared; a test keeps both in step. No Go tools are installed.
 #
@@ -8,7 +8,7 @@
 # directory read-only, so the mounted script is always the one that runs.
 # Run:  docker run --rm -v "$PWD":/repo:ro -v <role dir>:/role:ro -w /repo IMAGE /role/scan
 
-ARG GO_IMAGE=golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
+ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 
 FROM ${GO_IMAGE} AS tools
 ARG TARGETARCH
