@@ -117,3 +117,42 @@ Use `as duplicate` for a duplicate.
 ### Design files
 
 none
+## Docs
+
+"Triage-waiting" and "gate-waiting" are as defined in Design. Worker `blocked` results and `needs-human` results are unchanged, so no page may imply otherwise. Quote comment wording exactly as in UX, "Messages".
+
+### Docs to change
+
+- `docs/proposal.md`:
+  - Label grammar paragraph (starts "Every label starts with `ard:`"), the "One mirror read per role per poll" paragraph, and step 1 of the triage poll list: triage selection also excludes `ard:waiting`. Do not add this to the worker or reviewer rules.
+  - `ard:waiting` row of the label table: set by the triage gate or triage close-out (controller). It means either planned and waiting for a worker start, or a triage role ended `blocked` on an open "Blocked by" issue. The approvals watch releases both when every blocker closes as completed.
+  - `status:` comment in the role-file frontmatter block: `blocked`, `needs-human` and `needs-network` keep their rules, except that a triage `blocked` with an open in-repo "Blocked by" link adds `ard:waiting` instead of `ard:needs-human`.
+  - "Dependencies": qualify "only the worker start waits" (it holds for a role that can plan now). Add a paragraph covering:
+    - the three conditions for waiting (open in-repo blocker, none closed as not planned or duplicate, no cycle), with the live read, also in dry-run;
+    - the fallback to `needs-human`: a condition fails, the read fails, or a `prerequisite` in the engineer's `blocked_by` is not linked; ard adds no link and parses no prose;
+    - `:running` removed, request label kept, no `:done`, one comment ending `ard re-triages this when #A, #B close.`, one `triage_blocked` event with the blocker numbers;
+    - every triage role on the issue pauses while it waits;
+    - release: live confirmation that no blocker is open, clear `ard:approved`, remove `ard:triage:engineer:done` if present, re-add the outstanding request labels, comment, remove `ard:waiting` last; an engineer never requested is not requested;
+    - a dropped blocker is escalated by the approvals watch (comment, `ard:needs-human`, `ard:waiting` removed), not by the gate;
+    - removing the last link does not release the issue; removing `ard:waiting` by hand does;
+    - split stages get no skip-claim: they are triaged and then wait.
+  - Approvals watch text in the pool paragraph ("One pool of job slots"): "makes no GitHub call" and the release steps apply to gate-waiting issues. A triage-waiting release makes the live blocker read and runs the steps above, and the watch itself escalates its dropped blockers.
+  - "Command center, view 2 (Agents)": a triage-waiting issue is an Intake card (`~`, `waiting`, detail `waiting #741,#745 -> triage re-runs when they close`), never under Waiting on you.
+- `docs/site/labels.md`:
+  - `ard:waiting` row: set by the controller; a triage role or the worker start is waiting on an open issue.
+  - "Blocked by": replace "Only the worker start waits" with the two cases (triage ends `blocked`, or a finished plan waits for the worker start). Say what a triage-waiting issue does: its triage pauses, ard re-runs the blocked role when all blockers close as completed, and no human action is needed. Say that `ard:approved`, if present, is cleared, and that a fresh one is needed after triage finishes. Say that a triage `blocked` with no open link, or with an unlinked prerequisite, gets `ard:needs-human`. Say that after removing the last link you remove `ard:waiting` yourself.
+  - Same section, dropped blocker on a triage-waiting issue: remove it from "Blocked by" and remove `ard:needs-human`; triage then runs again.
+- `docs/site/troubleshooting.md`, "An issue has `ard:waiting`": cover both cases. Triage-waiting re-runs triage on its own; gate-waiting re-plans and needs `ard:approved`. Unlinking the last blocker does not release a triage-waiting issue, so remove `ard:waiting`. Keep the not planned, duplicate and cycle outcomes.
+- `docs/site/index.md`, `ard:waiting` row: "Triage or the worker start is waiting on an open issue. ard resumes when every blocker closes (see [Blocked by](labels.md#blocked-by))".
+- `docs/site/roles/triage.md`, "Labels": the `ard:needs-human` bullet must not say every `blocked` role stops. Add an `ard:waiting` bullet: a role that ends `blocked` on an open "Blocked by" issue waits and re-runs when the blockers close; otherwise it gets `ard:needs-human`.
+- `docs/site/getting-started.md`, the paragraph on the Intake column: add that a triage role blocked on an open linked issue also shows `ard:waiting` in Intake and re-runs by itself.
+- `docs/site/command-center.md`, "2 Agents": Intake also holds triage-waiting issues; they are not under **Waiting on you**.
+
+### Docs not changed
+
+- `README.md`, `docs/layout.md`: they do not describe this behaviour, and no package or file is added.
+- `docs/site/operations.md`: its approvals-watch pause rule and digest "Waiting on you" list stay true.
+- `docs/site/configuration.md`, `docs/site/keys.md`: no new or changed key, setting or command.
+- `docs/site/roles/index.md`, `roles/workers.md`: the status values and the worker's `blocked` result are unchanged.
+- `.ard/PRODUCT.md`, role prompts: owner-maintained, and no role-file format change.
+- ADRs: none (see Design).
