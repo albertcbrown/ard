@@ -156,3 +156,38 @@ This slice ships the dock only. Do not describe an agent, replies, sending, even
 - `docs/site/getting-started.md`: `ard init` writes nothing new here (#1395).
 - `docs/site/command-center/issue-and-job-pages.md`: page content is unchanged; the pane is described once in `command-center.md`.
 - `CLAUDE.md`, `.ard/PRODUCT.md`: no invariant or product fact changes.
+## Implementation
+
+### Steps
+1. `internal/keymap/keymap.go` (`buildActionTable`): add global actions `operator_zoom` (`z`, "zoom or restore the operator pane") and `operator_focus` (`:`, "type to the operator"). Reason: the keys exist in the registry before any UI uses them. Fix the two existing conflicts in `internal/ui/keys_remap_test.go` (`open` and `sort_reverse` bound to `z`) and check the `z` rows in `internal/config/keyboard_test.go` so the build and tests stay green.
+2. `internal/config`: new `ui.operator` string key (`raw.go` field plus decode, `types.go`, `defaults.go` default `on`, error `ui.operator must be on or off, got "<value>"`, `render.go`, `keys.go` known-key list), following `display.timezone`. Add `Resolved.OperatorPersona` (new) set in `load.go` when `.ard/agents/main` is a directory in the loaded tree. Add `.ard/agents` to `SourcePaths()` in `source.go` and keep it out of `SharedSourcePaths()` (today `SourcePaths()[1:]`, so slice it explicitly past the config file and the agents path). Tests beside each.
+3. `internal/ui/operator.go` (new): `Model.WithOperator(persona bool)`, state (`operatorOn`, `focused`, `zoomed`, `input`, `cursor`), `dockRows(termHeight, width)` (max(8, t*30/100) when t>=20; 1 when minHeight<t<20; 0 when t<=minHeight or width<minWidth), `relayout()`, key handling for the focused input, paste handling, pane rendering (title row, hint, input row, ASCII variants).
+4. `internal/ui/model.go`: add `termHeight`; on `tea.WindowSizeMsg` set it and call `relayout()` (which sets `m.height` to rows above the dock; collapse zooms a focused pane, dock removal clears focus and zoom); handle `tea.PasteMsg`.
+5. `internal/ui/keys.go` (`handleKey`): focused input directly after `ctrl+c`; unfocused `z` and `:` after the redraw branch and before the config screen branch, only with no help, starter dialog or pending prompt, resolved against the effective keymap scope; zoomed-unfocused key filter; off toast `operator is off (ui.operator: off)`.
+6. `internal/ui/view.go`: move today's `Render` body to a helper; `Render` appends the dock, draws the zoomed pane over `termHeight-1` plus a footer row, skips the dock when `m.help`; add the right-aligned `: operator  z zoom` footer hint with drop rules. `internal/ui/config.go`: `configFooter` hint and an `operator  on|off` row. `internal/ui/help.go`: `Operator` section under each page's intro.
+7. `internal/servecmd/serve.go` and `ui.go`: read `ui.operator` and `OperatorPersona` once at start (nil config: on, persona missing); `runWithUI` calls `.WithOperator(persona)` only when on.
+8. Tests in `internal/ui/operator_test.go` (new) with goldens; add the input's fixed literals to `literalAllow` in `internal/ui/keyliterals_test.go`.
+9. Docs: `docs/site/command-center.md`, `docs/site/keys.md`, `docs/site/configuration.md`, `docs/proposal.md` as listed in `## Docs`. Run `make lint test` (docscheck verifies keys.md against the registry).
+
+### Network inputs
+None.
+
+### Test plan
+Command: `make lint test` (or `go test ./internal/ui ./internal/keymap ./internal/config ./internal/servecmd ./internal/docscheck`).
+- Golden docked frames, 80x24, 120x40, 160x40 (`operator_test.go`, `checkFrame`): pane is 8, 12, 12 rows; screen above intact.
+- Golden short terminal 80x16: one status line; 80x8 and width 19: no pane.
+- Persona missing: hint row in the dock and in the one-line pane; persona present: no hint.
+- `:` focuses, then `q`, `?`, `z` become text; `enter`, up/down, paging do nothing and text stays; `esc` unfocuses and keeps text; `ctrl+c` quits.
+- `z` zooms and restores; `esc` restores; zoomed-unfocused ignores screen keys; hidden screen scroll unchanged.
+- Collapsed pane: `:` zooms and focuses; resize collapsing a focused pane zooms; resize removing the dock clears state.
+- `z` and `:` stay text in issue search and filter bars; inert on help, starter dialog, y/N prompt.
+- `ui.operator: off`: no pane, no hints, no help section; keys show the toast. Invalid value gives the config error; default is on.
+- Paste into the focused input: newlines become spaces; 4000 char cap.
+- Footer: hint dropped when narrow, kept off prompts/toasts; every screen's help lists the section.
+- `keys_remap_test`, `keyliterals_test`, keymap conflict test for `z` and `:`; `OperatorPersona` load and `SourcePaths` tests; `ui.New` without `WithOperator` leaves existing goldens unchanged.
+
+### Risk
+Medium. It touches every screen's rendering and the central `handleKey` dispatch, adds public key actions, and makes existing key maps binding `z` or `:` fail validation. No migrations, security or concurrency changes. The opt-in `WithOperator` keeps existing tests stable. Overlaps #1378 on `internal/ui` keys, help and view files and `internal/keymap/keymap.go`; no protected paths expected.
+
+### Size
+L. Files: `internal/keymap/keymap.go`, `internal/config/{raw,types,defaults,render,keys,load,source}.go` and tests, `internal/ui/{operator,model,keys,view,help,config}.go`, `internal/ui/{operator_test,keys_remap_test,keyliterals_test}.go`, golden files, `internal/servecmd/{serve,ui}.go`, `docs/site/{command-center,keys,configuration}.md`, `docs/proposal.md`.
