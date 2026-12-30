@@ -3,6 +3,7 @@ package closeout
 import (
 	"fmt"
 	"github.com/albertcbrown/ard/internal/timefmt"
+	"slices"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/github"
@@ -140,6 +141,26 @@ func limitLine(c Cause) string {
 	}
 	return fmt.Sprintf("Paused for usage limit until %s (%s); re-runs after the reset.",
 		timefmt.Current().DateTime(c.ResetsAt), sanitize(who))
+}
+
+// IsStageComment reports whether body is a close-out comment written by
+// RenderComment for one of the stages: it starts with the marker and its
+// next line is the "**ard · <stage>:<role> · ...**" header.
+func IsStageComment(body string, stages ...string) bool {
+	if !strings.HasPrefix(body, markerPrefix) {
+		return false
+	}
+	_, rest, ok := strings.Cut(body, "\n")
+	if !ok {
+		return false
+	}
+	line, _, _ := strings.Cut(rest, "\n")
+	head, ok := strings.CutPrefix(line, "**ard · ")
+	if !ok {
+		return false
+	}
+	st, _, ok := strings.Cut(head, ":")
+	return ok && slices.Contains(stages, st)
 }
 
 // RenderComment builds the close-out comment for a record. In dry-run, or

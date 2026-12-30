@@ -84,7 +84,7 @@ func (w *Workspace) Prepare(ctx context.Context, j executor.Job) (h executor.Han
 	// failure path remove it with home.
 	created = append(created, home)
 	var pop Populated
-	if pop, err = Populate(PopulateSpec{Tree: wt, Home: home, Scrub: j.Scrub, Inputs: j.Inputs}); err != nil {
+	if pop, err = Populate(PopulateSpec{Tree: wt, Home: home, Scrub: j.Scrub, ScrubDirs: j.ScrubDirs, Inputs: j.Inputs}); err != nil {
 		return h, err
 	}
 	h.Scrubbed = pop.Scrubbed

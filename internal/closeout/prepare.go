@@ -455,6 +455,11 @@ func collect(ctx context.Context, j Job, d Deps, dir, rolePath string) ([]candid
 			continue
 		}
 		if c.Deleted {
+			// The executor removed this file before the agent ran (Job.Scrub),
+			// so its absence is not a write by the job.
+			if c.Path != rolePath && slices.Contains(j.Scrubbed, c.Path) {
+				continue
+			}
 			if tip != "" && c.Path != rolePath {
 				_, ok, err := d.BaseFile(ctx, j.Worktree, tip, c.Path, maxFileBytes)
 				if err != nil {

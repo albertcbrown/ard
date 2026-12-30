@@ -80,6 +80,30 @@ func (j Job) Validate() error {
 			return bad("scrub: %v", err)
 		}
 	}
+	for _, p := range j.ScrubDirs {
+		for _, f := range j.Inputs {
+			if path.Clean(filepath.ToSlash(f.Path)) == p {
+				return bad("scrub dir: %q is also an input", p)
+			}
+		}
+		if err := checkScrubDir(j.Issue, p); err != nil {
+			return bad("scrub dir: %v", err)
+		}
+	}
+	return nil
+}
+
+// checkScrubDir requires p to be exactly .ard/<issue>/logs.
+func checkScrubDir(issue int, p string) error {
+	if err := CheckInputPath(p); err != nil {
+		return err
+	}
+	if issue < 1 {
+		return fmt.Errorf("path %q needs an issue", p)
+	}
+	if want := fmt.Sprintf(".ard/%d/logs", issue); p != want {
+		return fmt.Errorf("path %q must be %s", p, want)
+	}
 	return nil
 }
 

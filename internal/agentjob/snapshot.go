@@ -58,7 +58,20 @@ func Snapshot(is github.Issue) []byte {
 }
 
 // Comments renders the issue's comments, newest kept within the cap.
-func Comments(cs []github.Comment) []byte {
+func Comments(cs []github.Comment) []byte { return CommentsExcluding(cs, nil) }
+
+// CommentsExcluding is Comments without the comments drop reports true for.
+// Dropping happens before the size cap and the omitted count.
+func CommentsExcluding(cs []github.Comment, drop func(github.Comment) bool) []byte {
+	if drop != nil {
+		kept := make([]github.Comment, 0, len(cs))
+		for _, c := range cs {
+			if !drop(c) {
+				kept = append(kept, c)
+			}
+		}
+		cs = kept
+	}
 	var parts []string
 	total, omitted := 0, 0
 	for i := len(cs) - 1; i >= 0; i-- {

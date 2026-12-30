@@ -58,6 +58,13 @@ func TestValidate(t *testing.T) {
 		{"scrub without issue", func(j *Job) { j.Scrub = []string{".ard/7/worker-dev.md"} }, false},
 		{"scrub other issue", func(j *Job) { j.Issue = 7; j.Scrub = []string{".ard/8/worker-dev.md"} }, false},
 		{"scrub outside .ard", func(j *Job) { j.Issue = 7; j.Scrub = []string{"README.md"} }, false},
+		{"scrub dir logs", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{".ard/7/logs"} }, true},
+		{"scrub dir other issue", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{".ard/8/logs"} }, false},
+		{"scrub dir below logs", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{".ard/7/logs/x"} }, false},
+		{"scrub dir dotdot", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{".ard/7/logs/../logs"} }, false},
+		{"scrub dir parent", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{"../7/logs"} }, false},
+		{"scrub dir absolute", func(j *Job) { j.Issue = 7; j.ScrubDirs = []string{"/.ard/7/logs"} }, false},
+		{"scrub dir no issue", func(j *Job) { j.ScrubDirs = []string{".ard/0/logs"} }, false},
 		{"scrub nested", func(j *Job) { j.Issue = 7; j.Scrub = []string{".ard/7/logs/x.log"} }, false},
 		{"scrub dotdot", func(j *Job) { j.Issue = 7; j.Scrub = []string{".ard/7/../8/x.md"} }, false},
 		{"scrub also an input", func(j *Job) {

@@ -186,7 +186,7 @@ func run(ctx context.Context, o cli.JobPreOpts) error {
 		}
 	}
 
-	if _, err := workspace.Populate(workspace.PopulateSpec{Tree: paths.work, Scrub: m.Scrub, Inputs: m.Inputs}); err != nil {
+	if _, err := workspace.Populate(workspace.PopulateSpec{Tree: paths.work, Scrub: m.Scrub, ScrubDirs: m.ScrubDirs, Inputs: m.Inputs}); err != nil {
 		return perm("populate: %v", err)
 	}
 
