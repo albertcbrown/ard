@@ -129,12 +129,13 @@ type roleYAML struct {
 	After       []string `yaml:"after,omitempty"`
 	PlanSection string   `yaml:"plan_section,omitempty"`
 
-	Tests           string   `yaml:"tests,omitempty"`
-	MaxTestFixes    int      `yaml:"max_test_fixes,omitempty"`
-	MaxReviewRounds int      `yaml:"max_review_rounds,omitempty"`
-	Reviewers       []string `yaml:"reviewers,omitempty"`
-	DiffWarnLines   int      `yaml:"diff_warn_lines,omitempty"`
-	DiffMaxLines    int      `yaml:"diff_max_lines,omitempty"`
+	Tests           string         `yaml:"tests,omitempty"`
+	MaxTestFixes    int            `yaml:"max_test_fixes,omitempty"`
+	MaxReviewRounds int            `yaml:"max_review_rounds,omitempty"`
+	Reviewers       []string       `yaml:"reviewers,omitempty"`
+	DiffWarnLines   int            `yaml:"diff_warn_lines,omitempty"`
+	DiffMaxLines    int            `yaml:"diff_max_lines,omitempty"`
+	SizeBudget      map[string]int `yaml:"size_budget,omitempty"`
 
 	When *whenYAML `yaml:"when,omitempty"`
 
@@ -235,6 +236,7 @@ func (r *Resolved) render() resolvedYAML {
 			Reviewers:       role.Reviewers,
 			DiffWarnLines:   role.DiffWarnLines,
 			DiffMaxLines:    role.DiffMaxLines,
+			SizeBudget:      role.SizeBudget,
 			MaxBudgetUSD:    role.MaxBudgetUSD,
 			BudgetUSDPerDay: role.BudgetUSDPerDay,
 			TokensPerDay:    role.TokensPerDay,

@@ -27,6 +27,7 @@
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
 ║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
+║ over_plan_budget: the change is over twice its planned size -> split the change or re-plan with a larger size        ║
 ║ waiting: waiting on issues it is blocked by -> close the blocking issues or remove the dependency                    ║
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
@@ -36,5 +37,4 @@
 ║ not-approved: not approved yet -> add ard:approved                                                                   ║
 ║ checks-pending: required checks have not passed -> wait for the checks or fix them                                   ║
 ║ reviews-stale: reviews are for an older head -> wait for the reviewers to run again                                  ║
-║ reviews-pending: reviews are pending -> wait for the reviewers                                                       ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

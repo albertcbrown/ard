@@ -66,6 +66,10 @@ func (jb *job) cleanMergeRound(ctx context.Context, cr conflictRound) {
 		jb.finish(ctx, step{}, &closeout.WorkerResult{Hold: hold}, closeout.Cause{})
 		return
 	}
+	if hold := jb.checkScope(ctx, changes, prLines); hold != "" {
+		jb.finish(ctx, step{}, &closeout.WorkerResult{Hold: hold}, closeout.Cause{})
+		return
+	}
 	jb.large = v.Large
 	if _, ok := jb.push(ctx, s, v); !ok {
 		return

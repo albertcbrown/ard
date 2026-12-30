@@ -38,6 +38,14 @@ type WorkerResult struct {
 	// diff_warn_lines ("Large change: N changed lines (warn at W)"). The PR
 	// still proceeds; the note goes into the PR body and the issue comment.
 	Large string
+	// Scope, when set, is the controller's note that the PR is larger than its
+	// plan ("larger than planned (S, 640 lines, budget 200)"); Outside lists
+	// changed files the plan's files: globs do not cover. Both are fixed
+	// controller text and paths; neither holds the PR's content.
+	Scope string
+	// Lines are the PR's changed lines at the latest diff guard run; 0 when unknown.
+	Lines   int
+	Outside []string
 	// Fetched are the inputs the worker recorded under fetched: in its role
 	// file. They come only from the parsed frontmatter, never from free text.
 	Fetched []Fetched
@@ -142,6 +150,12 @@ func workerLines(j Job) []string {
 	}
 	if w.Large != "" {
 		out = append(out, sanitize(w.Large))
+	}
+	if w.Scope != "" {
+		out = append(out, "Scope: "+sanitize(w.Scope))
+	}
+	if len(w.Outside) > 0 {
+		out = append(out, "Files outside the plan: "+sanitize(strings.Join(w.Outside, ", ")))
 	}
 	return out
 }

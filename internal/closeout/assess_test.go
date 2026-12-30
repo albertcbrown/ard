@@ -28,6 +28,12 @@ func TestParseAssessment(t *testing.T) {
 		{"unknown area", "areas: [speed]\n", "", "", nil, "area 1"},
 		{"too many areas", "areas: [security, security, security, security, security, security, security, security, security, security, security]\n", "", "", nil, "max"},
 		{"size wrong type", "size: 5\n", "", "", nil, "wrong type"},
+		{"files wrong type", "files: internal/x/**\n", "", "", nil, "frontmatter"},
+		{"files absolute", "files: [/etc/passwd]\n", "", "", nil, "absolute"},
+		{"files dotdot", "files: [a/../b]\n", "", "", nil, ".."},
+		{"files bad glob", "files: ['a[']\n", "", "", nil, "glob"},
+		{"files too many", "files: [" + strings.Repeat("a, ", 50) + "b]\n", "", "", nil, "max"},
+		{"files ok", "files: ['internal/x/**', 'go.mod']\n", "", "", nil, ""},
 		{"areas wrong type", "areas: security\n", "", "", nil, "frontmatter"},
 	}
 	for _, tc := range tests {

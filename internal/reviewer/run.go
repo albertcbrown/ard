@@ -92,6 +92,13 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	}
 	// The committed .ard/<n> holds the plan and the earlier role files and logs.
 	untrusted := []string{dir + "/diff.patch", dir + "/issue.md", dir + "/comments.md", fmt.Sprintf(".ard/%d", n)}
+	if note, outside, ok, serr := closeout.ScopeOf(ctx, d.Store, n); serr != nil {
+		log.Warn("review.scope_failed", "error", serr)
+	} else if ok {
+		path := dir + "/scope.md"
+		inputs = append(inputs, executor.File{Path: path, Data: closeout.RenderScope(note, outside)})
+		untrusted = append(untrusted, path)
+	}
 	// A later round also gets the role's report from the round before, read at
 	// the pinned head, which holds that review's close-out commit.
 	if b, ok, err := d.Git.FileAt(ctx, d.RepoDir, p.tip, fmt.Sprintf(".ard/%d/review-%s.md", n, role.Name), closeout.MaxRoleFileBytes); err != nil {

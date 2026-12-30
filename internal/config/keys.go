@@ -26,6 +26,6 @@ func Keys() []string {
 		"every", "max_open", "group_size", "autoclose", "route", "exclude",
 		"model", "timeout", "network", "sidecar", "after", "plan_section",
 		"tests", "max_test_fixes", "max_review_rounds", "reviewers",
-		"diff_warn_lines", "diff_max_lines", "when.paths", "when.triage",
+		"diff_warn_lines", "diff_max_lines", "size_budget", "when.paths", "when.triage",
 	}
 }

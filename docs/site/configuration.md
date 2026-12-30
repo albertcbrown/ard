@@ -178,6 +178,7 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `reviewers` | all reviewer roles | workers | Reviewer roles requested for this worker's PRs |
 | `diff_warn_lines` | `2000` | workers | Changed lines above which the PR carries a large-change note |
 | `diff_max_lines` | `3000` | workers | Changed lines above which the change is held for a human |
+| `size_budget` | S 200, M 800, L `diff_max_lines` | workers | Map of `S`, `M`, `L` to the changed-line budget of a plan of that size; each at least 1 and at most `diff_max_lines`. A PR over its budget carries a "larger than planned" note; over twice the budget it is held (`over_plan_budget`) |
 | `when.paths` | none | reviewers | Globs of changed files that call this reviewer in. An entry ending in `/` is a directory; others are globs anchored at the repo root |
 | `when.triage` | none | reviewers | Triage role names; the reviewer is also called in when any of them ran on the issue. An unknown name is an error |
 

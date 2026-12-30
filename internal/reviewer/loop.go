@@ -60,6 +60,7 @@ type Store interface {
 	Admission(ctx context.Context, issue int) (state.Admission, error)
 	SetAdmission(ctx context.Context, a state.Admission) error
 	Events(ctx context.Context, f state.EventFilter) ([]state.Event, error)
+	CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
 }
 
 // Finisher is *reaper.Finisher: the one way a started job ends.

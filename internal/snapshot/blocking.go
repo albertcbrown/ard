@@ -23,12 +23,17 @@ const (
 	BlockReviewsStale   = "reviews-stale"
 	BlockReviewsPending = "reviews-pending"
 	BlockDiffGuard      = "diff-guard"
+	BlockOverPlanBudget = "over_plan_budget"
 	BlockWaiting        = "waiting"
 )
 
 // diffGuardPrefix starts the fail reason a worker job records when the diff
 // guard rejects its change.
 const diffGuardPrefix = "diff guard"
+
+// overPlanBudgetMarker is in the diff guard reason when the change is over
+// twice its planned size.
+const overPlanBudgetMarker = "over_plan_budget"
 
 // BlockReason says why an issue or PR is not moving and what clears it.
 type BlockReason struct {
@@ -51,6 +56,7 @@ type IssueFacts struct {
 var Glossary = []BlockReason{
 	{BlockHeld, "held by the ard:hold label", "remove ard:hold"},
 	{BlockDiffGuard, "the diff guard held the change", "split the change or raise the role's diff_max_lines"},
+	{BlockOverPlanBudget, "the change is over twice its planned size", "split the change or re-plan with a larger size"},
 	{BlockWaiting, "waiting on issues it is blocked by", "close the blocking issues or remove the dependency"},
 	{BlockNeedsHuman, "ard gave up and needs a person", "read ard's last comment, fix the cause, remove ard:needs-human"},
 	{BlockExecutorFailed, "the executor failed (host or image)", "fix the executor, remove ard:executor:failed"},
@@ -89,6 +95,8 @@ func Blocking(f IssueFacts) (BlockReason, bool) {
 		return glossary(BlockHeld), true
 	case has(f.Labels, labels.Waiting) && !has(f.Labels, labels.NeedsHuman):
 		return glossary(BlockWaiting), true
+	case has(f.Labels, labels.NeedsHuman) && strings.HasPrefix(f.FailReason, diffGuardPrefix) && strings.Contains(f.FailReason, overPlanBudgetMarker):
+		return glossary(BlockOverPlanBudget), true
 	case has(f.Labels, labels.NeedsHuman) && strings.HasPrefix(f.FailReason, diffGuardPrefix):
 		return glossary(BlockDiffGuard), true
 	case has(f.Labels, labels.NeedsHuman):

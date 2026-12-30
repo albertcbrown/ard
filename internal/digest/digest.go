@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
@@ -282,7 +283,7 @@ func (l *Loop) fillSections(ctx context.Context, data *Data, from, today time.Ti
 				return fmt.Errorf("digest: %w", err)
 			}
 			if i < maxRows {
-				data.Shipped = append(data.Shipped, Row{Issue: n, PR: prOf[n], CostUSD: usd})
+				data.Shipped = append(data.Shipped, Row{Issue: n, PR: prOf[n], CostUSD: usd, Lines: l.linesOf(ctx, n)})
 			}
 			if merged[n] {
 				data.MergedCostUSD += usd
@@ -367,4 +368,20 @@ func waitReason(it mirror.Item, requireApproval bool) string {
 		}
 	}
 	return ""
+}
+
+// linesOf is the changed lines the issue's worker recorded, 0 when unknown or
+// when the store cannot list close-outs.
+func (l *Loop) linesOf(ctx context.Context, issue int) int {
+	s, ok := l.d.Store.(interface {
+		CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
+	})
+	if !ok {
+		return 0
+	}
+	n, _, err := closeout.LinesOf(ctx, s, issue)
+	if err != nil {
+		return 0
+	}
+	return n
 }

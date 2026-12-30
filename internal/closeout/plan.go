@@ -90,6 +90,8 @@ type Plan struct {
 	Size  string   `json:",omitempty"`
 	Risk  string   `json:",omitempty"`
 	Areas []string `json:",omitempty"`
+	// Globs are the file globs the engineer expects the change to touch.
+	Globs []string `json:",omitempty"`
 	// Review is set for a review that reached a verdict: close-out posts one
 	// PR review instead of a plain comment.
 	Review   *ReviewPlan
@@ -165,7 +167,7 @@ func Build(j Job, rf RoleFile, rs RoleSet) Plan {
 		p.Remove = append(p.Remove, run)
 		if j.Stage == StageTriage && j.Role == "engineer" {
 			p.Inputs = rf.Inputs
-			p.Size, p.Risk, p.Areas = rf.Size, rf.Risk, rf.Areas
+			p.Size, p.Risk, p.Areas, p.Globs = rf.Size, rf.Risk, rf.Areas, rf.Files
 			p.BlockedBy = rf.BlockedBy
 			if j.Network != nil && j.Network.Round {
 				p.Rearmed = true

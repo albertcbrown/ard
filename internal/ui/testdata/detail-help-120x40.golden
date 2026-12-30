@@ -30,11 +30,11 @@
 ║ Blocking reasons                                                                                                     ║
 ║ held: held by the ard:hold label -> remove ard:hold                                                                  ║
 ║ diff-guard: the diff guard held the change -> split the change or raise the role's diff_max_lines                    ║
+║ over_plan_budget: the change is over twice its planned size -> split the change or re-plan with a larger size        ║
 ║ waiting: waiting on issues it is blocked by -> close the blocking issues or remove the dependency                    ║
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
 ║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
 ║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
 ║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
-║ not-approved: not approved yet -> add ard:approved                                                                   ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
