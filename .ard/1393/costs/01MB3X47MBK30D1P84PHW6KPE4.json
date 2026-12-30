@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01MB3X47MBK30D1P84PHW6KPE4",
+  "issue": 1393,
+  "pr": 1422,
+  "stage": "review",
+  "role": "product-manager-review",
+  "attempt": 1,
+  "outcome": "changes",
+  "models": [
+    "claude-sonnet-5-6"
+  ],
+  "tokens": {
+    "input": 20,
+    "output": 8505,
+    "cache_write": 79656,
+    "cache_read": 552016
+  },
+  "cost_usd": 0.45891560000000003,
+  "steps": 1,
+  "started_at": "2026-12-30T16:39:26Z",
+  "ended_at": "2026-12-30T16:40:42Z"
+}
