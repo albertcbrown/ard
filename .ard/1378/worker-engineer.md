@@ -3,27 +3,21 @@ role: engineer
 status: done
 attempt: 1
 ---
-Makes the starter update dialog say plainly how to apply the update (apply line at top and bottom, only esc/n/q cancel), binds `U` on the config screen with its help and hint, and adds a test that every screen binding appears in that screen's help.
+Makes the starter update dialog say plainly how to apply the update (`y` opens the ard-init PR; only esc, n, q cancel), adds `U` on the config screen with help, hints and a drift summary, and adds a help-completeness test.
 
 ## Changes
-- keymap, keys, view, starter, config, help: `starter_update` on the config screen; the dialog opens over config; wording says "apply"; a stray key toasts "press y to apply or esc to cancel"; after `y` the result says to merge the PR.
-- config screen: shows the drift summary, and now draws status and toast in its bottom border.
-- Dialog footer: shows the stray-key toast while it is live.
-- starter.go: the "Merge it to apply" sentence is added only when a PR was opened.
-- internal/ui/helpcomplete_test.go: matches `{action}` tokens in the unexpanded help rows (not bare keys in prose), now covers the scanner page; `{paging}` counts for page_up/page_down.
-- help.go: fixed two gaps the stricter test found (master-detail `follow`, job page move keys).
-- Docs and goldens: command-center.md, keys.md, dialog and config goldens; job help goldens updated for the move-key row.
+- Keymap: `starter_update` is also bound on the config screen.
+- UI (starter.go, keys.go, view.go, config.go, help.go): apply line at top and bottom of the dialog, stray keys toast instead of cancelling, "Merge it to apply" in the result toast, dialog opens over config, config "Starter roles" section, footer hint and help row.
+- Tests: dialog and config goldens at 80x24 and 160x45, starter flow tests, keymap test, help-completeness test (`helpcomplete_test.go`).
+- Docs: keys.md and command-center.md, including the Dialog bullet.
 
 ## Testing
-`go test ./internal/... ` passes (ui, keymap, servecmd). Added render-level tests for the dialog toast and the config toast/status, and a test that no-PR results get no merge suffix. Help goldens regenerated with -update (job help move row only).
+Ran `go test ./internal/ui/ ./internal/keymap/`; both pass.
 
 ## Review findings
-- internal/ui/view.go (config toasts): fixed, config bottom border shows status and toast.
-- internal/ui/starter.go:164 (dialog toast): fixed, `starterFooter` shows the live toast; tested through Render.
-- internal/ui/helpcomplete_test.go:231 (bare key match): fixed, matches tokens only.
-- internal/ui/helpcomplete_test.go:204 (scanner page): fixed, scanner added. The log scope has no help page of its own; its actions are checked via the screens that embed them.
-- internal/ui/starter.go:188 (suffix without PR): fixed, only added for lines starting "opened PR".
-- internal/ui/config.go:136 (edited file names): not changed, the snapshot carries counts only.
+- docs/site/command-center.md:57 (blocking): fixed: the Dialog bullet now says `y` applies, esc/n/q cancel, other keys toast.
+- internal/ui/config.go:239: fixed: a live toast now takes priority over a leftover status in the config border, so `U` toasts are visible.
+- internal/ui/starter.go:417 and :460 (low): not changed: the truncation at 80 columns affects only the result toast and the bottom action line. The top action line wraps and shows the cancel key, and the apply key shows in both places.
 
 ## Open issues
 None.
