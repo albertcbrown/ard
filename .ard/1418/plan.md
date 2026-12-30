@@ -101,3 +101,36 @@ Change the `esc` row to `back one page: full page, the issue you came from, then
 
 ### Design files
 - `.ard/1418/design/description-reader.md`
+## Docs
+
+Key names, action descriptions and behaviour come from `## UX`. If the implementation differs from it, document what the code does.
+
+### Docs to change
+
+- `docs/site/keys.md`, "All actions" table (checked against the registry by `TestRealKeysPageMatchesRegistry` in `internal/docscheck/keys_test.go`):
+  - `issue_detail` `panel_left` / `panel_right`: "focus the previous panel" / "focus the next panel".
+  - `issue_detail` `move_down` / `move_up`: "select the next row, or scroll the Description down a line" / "select the previous row, or scroll the Description up a line".
+  - New `issue_detail` rows: `scroll_top` (`home`, "scroll to the top of the Description"), `scroll_bottom` (`end`, "scroll to the end of the Description"), `full_screen` (`f`, "open or close the full-page Description").
+- `docs/site/command-center/issue-and-job-pages.md`, under "The issue page":
+  - **Description** table row: the issue body as plain text; focus it to scroll or read it full page (link to the new subsection).
+  - New subsection "Reading the description", after "What is on it", saying:
+    - `right` cycles focus Jobs → Related → Description and wraps; `left` goes the other way. A panel that is not there is skipped.
+    - On the focused Description, `up`/`down` scroll one line, `pgup`/`pgdn` (or `ctrl+u`/`ctrl+d`) one window less one line, `home`/`end` go to the top and bottom.
+    - With another panel focused, the paging keys still scroll it five lines.
+    - When not all of it fits, the title reads like `Description · 12–31 of 140` (wrapped screen lines), with `↓ more` while lines remain below.
+    - When focused it gets more room: the rest of its column on wide terminals; on stacked layouts it moves to the top until focus leaves.
+    - `enter` or `f` opens it full page. The scroll keys, `o` and `?` work there; `esc` or `f` returns with the Description focused and the panel scrolled as before.
+    - ard keeps only the first 16 KB of a body, and the page shows at most 2000 lines. A cut body ends with a line saying so; `o` opens the issue on GitHub.
+  - "Related issues", first bullet: replace with `left`/`right` moving focus between panels (link to the new subsection), keeping the sentence about the cursor marker for Jobs and Related. `enter`, `up`/`down` and `esc` bullets stay.
+  - "What is on it", paragraph after the table: change "140 columns" to "120 columns" (`detailWide` in `internal/ui/detail.go`).
+- `docs/proposal.md`:
+  - "Key map actions", `issue_detail` bullet: add `scroll_top`, `scroll_bottom`, `full_screen`.
+  - "Command center, issue detail (#901)": add that the Description is a scrollable focus stop with a line position in its title and a full-page view, still cleaned plain text.
+  - "Related panel and back stack (#904)": `left`/`right` cycle Jobs, Related and Description, not only Jobs and Related.
+
+### Docs not changed
+
+- `docs/site/command-center.md`: its issue-page summary stays true and links to the page above.
+- `docs/site/configuration.md`: remapping works the same; the new actions need no new syntax.
+- `README.md`: it does not describe the issue page's keys.
+- The in-app `?` help and key hints are code, covered by `## UX`.
