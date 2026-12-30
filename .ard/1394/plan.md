@@ -57,3 +57,75 @@ This is the P2 slice of the design in `.ard/1388/plan.md`: a controller-side fee
 
 ### ADR
 ADR needed: no. It follows the #1388 design and reverses no recorded decision.
+## UX
+
+### Flows
+
+**This slice adds no key, command, flag, screen, help row or config screen row.** It narrows the UX in `.ard/1388/plan.md` to the feed.
+
+**Config.** The owner may set the list below. Omitted or null gives the default, `[]` is valid, and a repeated value counts once. The resolved config output shows `operator.wake` like other keys. `docs/site/configuration.md` states that nothing wakes an agent yet.
+
+```yaml
+operator:
+  wake: [failure, needs_human]
+```
+
+**Dock not on the default branch.** The only visible results are `events.jsonl` and the log messages below. Add no UI code.
+
+**Dock on the default branch.** `shown` and `wake` records appear in the pane's history; `silent` ones never do. Do not change the dock's states, hints or keys, and show nothing where the dock shows a one-line hint instead of a history.
+
+- Every feed line is dim. `wake` looks the same as `shown`, because nothing wakes yet.
+- Records for one issue within 30 s of the line's first record join that line. Records with no issue join each other the same way.
+- A line appears with its first record and updates in place. Its time is the first record's, in the display zone.
+- One record: `HH:MM  #1342  <item>`. Several: `HH:MM  #1342  3 events: <item> · <item> · <item>`. With no issue, leave out `#1342` and its spacing.
+- Identical items merge as `<item> ×3`. The count before `events:` counts records. Show at most 3 distinct items, oldest first, then `· +2 more` (the number of records not shown).
+- Long lines wrap with a hanging indent. Use `|` for `·` and `x` for `×` when `m.ascii`.
+- Lines follow the dock's scrolling and `↓ N new` behaviour. The history starts empty on each serve start; `events.jsonl` is not read back into the pane.
+
+### Messages
+
+**Config errors**, in the existing `<file>: <key>: <message>` form, all reported together:
+
+| Input | Key | Message |
+|---|---|---|
+| `operator: on` | `operator` | `must be a mapping with wake` |
+| `operator: {budget: 1}` | `operator.budget` | `unknown key (want wake)` |
+| `wake: failure` | `operator.wake` | `must be a list of strings` |
+| `wake: [failure, retry]` | `operator.wake[1]` | `unknown value "retry" (want failure or needs_human)` |
+
+A null `operator:` is valid. A non-string element gets the decode error at `operator.wake[i]`, as other string lists do.
+
+**Item text.** This is also the `text` field in `events.jsonl`, without time or issue number. State records start with `<stage>:<role> ` when both are set (with one set, that one alone; with neither, nothing). A `: <value>` or other data field that is missing or empty is left out with its punctuation.
+
+| Source | Item |
+|---|---|
+| `failure` | `failed: <reason>` |
+| `closeout` | `closed out` |
+| `retry` | `retried: <reason>` |
+| `usage_limit` | `stopped at a usage limit` |
+| `kill` | `killed: <reason>` |
+| `gate` | `triage gate: <verdict>` |
+| `merge` | `merged PR #<pr>` |
+| `review_round` | `review round <round> <phase>` |
+| `review_rerequest` | `review re-requested` |
+| `budget_capped` | `daily budget reached` |
+| `pr_watch` | `PR watch: <transition>` |
+| any other state kind | the kind name |
+| mirror, `ard:needs-human` added | `needs-human added` |
+| mirror `KindNew` | `new` |
+| mirror `KindState` | `closed` or `reopened` |
+| other mirror changes | `<kind> changed` |
+| ring warn | `warn: <msg>` |
+| ring error | `error: <msg>` |
+
+A mirror `KindNew` that has `ard:needs-human` uses `needs-human added`. Ring `Attrs` are not included. Each item is one line (newlines and tabs become spaces), at most 200 characters ending in `…`, cut after redaction. The pane also passes it through `Clean`.
+
+**Log messages** (slog message and attributes; never any record text):
+
+- `operator.not_started` (info): `reason="no command center"` or `reason="needs executor local"`
+- `operator.record_withheld` (warn): `source`, `rules`
+- `operator.feed_dropped` (warn): `source=mirror`
+- `operator.feed_error` (warn): `op` (`poll`, `open`, `append`, `rotate` or `cursor`), `err` (redacted). Log once when an `op` starts failing, not on every one-second retry.
+
+### Design files
+none (the pane mock-ups in `.ard/1388/design/operator-pane.md` still apply)
