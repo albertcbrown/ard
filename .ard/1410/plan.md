@@ -71,3 +71,23 @@ Prompt rules:
 
 ### Design files
 - `.ard/1410/design/needs-human-comment.md`
+## Docs
+
+### Docs to change
+- `docs/proposal.md`, "The .ard/ contract": add one short new paragraph directly after the "Close-out is resumable." paragraph. It must say:
+  - a `needs-human`, `blocked` or `needs-network` report body carries `## Tried`, `## Stuck at`, `## Decision needed` and `## Smallest next step`, after the opening sentences and before other sections, and a `done` report has none;
+  - close-out reads them from the redacted body when it renders the comment (nothing new is stored), and puts the first line of `Decision needed` directly under the header as `**Decision needed:**` in a code span, cut at 300 characters;
+  - the line is shown only when the job stops for a human on the agent's own report. It is not shown for a first `needs-network` that bounces to triage, or for a job the controller held after a `done` report;
+  - a missing, empty, repeated or `None.` section leaves the comment as before. The headings are not validated and never fail a job.
+- `docs/site/roles/index.md`, "The role file", after the sentence saying the body becomes the comment: list the four headings in order with one phrase each. Say when to write them, that the `Decision needed` line is shown first (300 characters, plain text, `None.` if there is nothing to decide), and that without it the comment is unchanged. Say the starter prompts ask for them, and a custom or already customised prompt must add them to get the line.
+- `docs/site/troubleshooting.md`, "An issue has `ard:needs-human`": after "Read the last comment", say that when the agent gave one, the comment starts with a **Decision needed** line, and the Tried, Stuck at and Smallest next step parts below give the detail. Say a comment without the line is normal (for example, a controller hold) and the reason is in the comment as before. Link to the role-file section of `roles/index.md`.
+
+Describe only this stage: no storing of the parts, digest, "Waiting on you" screen or actions.
+
+### Docs not changed
+- `docs/site/labels.md`, `docs/site/index.md`: the meaning of `ard:needs-human` does not change.
+- `docs/site/roles/triage.md`, `workers.md`, `reviewers.md`: they rely on the shared report format in `roles/index.md`; statuses and verdicts do not change.
+- `docs/site/operations.md`, `command-center.md`, `keys.md`: the digest and screens belong to later stages.
+- `docs/site/configuration.md`: no new key.
+- `README.md`, `docs/layout.md`, `CLAUDE.md`: no new package, command or invariant.
+- `.ard/` role prompts and context docs: owned by people.
