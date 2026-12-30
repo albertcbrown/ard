@@ -157,3 +157,43 @@ Document only what this PR ships: a feed written to disk, no agent, no model cal
 - `docs/site/troubleshooting.md`: the feed adds no user-facing failure that needs a fix.
 - `README.md`, `docs/site/getting-started.md`, `docs/site/roles/index.md`, `docs/site/kubernetes.md`: they concern the operator pane or persona, which other slices ship.
 - `CLAUDE.md`, `.ard/PRODUCT.md`, `.ard/config.yaml`: human-owned; the default needs no config entry.
+## Implementation
+
+Follows `## Design`, `## UX` and `## Docs` above. The dock (#1393) is not on the default branch at triage time (no `internal/ui` dock files). Check again when starting: if it has not landed, skip step 9 and the command-center doc line.
+
+### Steps
+
+1. `internal/state/events.go`: add `AfterID int64` to `EventFilter` (apply `id > ?` in the existing list query) and new `func (s *Store) MaxEventID(ctx context.Context) (int64, error)` (0 when empty). Reason: the cursor polls by id; no migration. Tests in `internal/state` events test file.
+2. `internal/snapshot/events.go`: add `Seq uint64` to `Event`, assigned under the lock in `Ring.Append` from a new counter field; add new `func (r *Ring) Since(seq uint64) []Event` returning events with `Seq > seq`, oldest first. Reason: the feed tracks ring position without duplicates.
+3. `internal/config` (`raw.go`, `types.go`, `defaults.go`, `render.go`, `keys.go`): add `operator.wake` (`Operator{Wake []string}`), default `[failure, needs_human]`, null takes default, `[]` valid, duplicates counted once; validation errors exactly as in `## UX` (`operator`, `operator.budget`, `operator.wake`, `operator.wake[1]`). Register in `Keys()` and the resolved render output. Reason: the tier function reads it; `internal/docscheck` matches keys against docs.
+4. `internal/operator` (new package): `Record` type (untrusted:true, time, source, kind, issue, tier, text, event_id); `Classify(source, kind string, needsHumanAdded bool, wake []string) Tier` with tiers `silent|shown|wake` per the Design table; item text builder per the UX table (one line, max 200 chars ending in `…`, cut after redaction); `Writer` for `events.jsonl` (dirs 0700 via `state.EnsureDir`, file 0600, drop partial last line on open, rotate at 5 MiB to `events.jsonl.1`, keep one, `MaxEventID`-style scan for highest `event_id` in current or rotated file); `Feed` with `Run(ctx)` polling `state.events` every second in bounded batches, a buffered channel for mirror events (non-blocking send, drop and log `operator.feed_dropped`), ring polling by `Seq` (skip messages starting `operator.`). Cursor: first start with no meta key `operator.events_cursor` sets it to the current max id; append line first, then `SetMeta`; start cursor is max(meta, highest file `event_id`), clamped to the database maximum. Redaction through a function passed in: `Redactor.Text`, then `committer.NeutraliseRefs`, then `closeout.Sanitize`; on error or flag drop the record, advance the cursor, log `operator.record_withheld` (source, rule ids only). `operator.feed_error` logged once per failing `op`. Dependencies through small interfaces (store, ring, redact func, wake func); check `internal/architecture` test for allowed imports of the new package and add it where required.
+5. `internal/servecmd/operator.go` (new) and `serve.go`: build the redactor (env secrets, GitHub token as `newRedactor` does, model credentials, `closeout.PathRules("", "", host)`, `redact.DefaultPII()`), start the feed only when the command center is shown and the executor is local (else log `operator.not_started` with the reason), subscribe to the mirror, pass the ring and `state.Dir(...)/agents/main/data`, read `operator.wake` from the current resolved config on each classify so reload applies, stop and wait before the store closes.
+6. `docs/site/configuration.md`: `operator.wake` row in Global keys.
+7. `docs/site/operations.md`: "Operator event feed" bullet under Logs and state.
+8. `docs/proposal.md` (Configuration YAML, Guardrails "Operator event feed" bullet and Observability bullet) and `docs/layout.md` (`internal/operator/` line).
+9. Only if the dock has landed: `internal/ui` small interface for cleaned `shown` and `wake` records, dim batched lines per `## UX` (30 s per issue, `×N`, at most 3 distinct items, `· +N more`, ascii fallbacks), wired from `servecmd`; add a paragraph to `docs/site/command-center.md`.
+10. Run `make fmt lint test`.
+
+### Network inputs
+None.
+
+### Test plan
+Command: `make lint test` (or `go test ./internal/operator/... ./internal/state/... ./internal/snapshot/... ./internal/config/... ./internal/servecmd/... ./internal/docscheck/...`).
+- `internal/operator` `TestCursorRestartNoDupNoGap`: append events, run feed, stop, add more events, restart on same dir and store; the file has each `event_id` exactly once and in order.
+- `TestCrashBetweenAppendAndSetMeta`: file has id N, meta says N-1; restart emits no duplicate of N.
+- `TestFirstStartReplaysNothing`; `TestCursorAboveDBMax` (rebuilt state uses database max); `TestPartialLastLineDropped`.
+- `TestRedaction`: planted token-like secret and `@mention`/`#123` ref in event data, mirror and ring text; `events.jsonl` contains neither, every line has `"untrusted":true`, file mode 0600.
+- `TestWithheldRecord`: redactor that flags or errors; record absent, cursor advanced, log has rule ids only.
+- `TestClassifyTiers` (table): each row of the Design table, with wake configured `[failure,needs_human]`, `[]` and `[failure]`; unknown kinds are silent.
+- `TestItemText` (table): each UX item, empty fields, newline and 200-character truncation.
+- `TestRotate` at 5 MiB; `TestMirrorFullChannelDrops`; `TestRingSkipsOperatorPrefix`.
+- `internal/snapshot`: `Seq` monotonic, `Since`. `internal/state`: `AfterID`, `MaxEventID` empty and non-empty.
+- `internal/config`: defaults, null, `[]`, duplicates, the four error messages, render, reload. `internal/docscheck` passes with the new key.
+- `internal/servecmd`: feed not started without command center or with non-local executor; started otherwise.
+- If step 9 applies: UI tests for batching, ×N, +N more, ascii, hidden when dock shows the hint.
+
+### Risk
+Medium. New package that writes redacted untrusted data to disk (security-sensitive; the redaction path is the key control), a new config key (public interface), and a background goroutine tied to serve lifetime (concurrency, shutdown before store close). No migration and no protected paths (nothing under `.github/`, `CLAUDE.md` or the `merge.protected_paths` list).
+
+### Size
+L. About 900 to 1,400 changed lines, including tests and docs. Files: `internal/state/events.go`, `internal/snapshot/events.go`, `internal/config/{raw,types,defaults,render,keys}.go`, new `internal/operator/*.go`, `internal/servecmd/{operator.go,serve.go}`, `docs/site/{configuration,operations}.md`, `docs/proposal.md`, `docs/layout.md`, plus tests; with the dock landed, `internal/ui` and `docs/site/command-center.md`.
