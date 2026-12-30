@@ -60,3 +60,66 @@ This is slice P1 of the #1388 design (`.ard/1388/plan.md`): the dock only. No `i
 
 ### ADR
 ADR needed: no. It adds a pane, two key actions and one config key without reversing a recorded decision.
+## UX
+
+Mock-ups are in `.ard/1393/design/dock.md`. Layout, sizes, key dispatch and opt-in are as in `## Design`; this section adds what the user sees. Keys shown as `:` and `z` are always the effective `operator_focus` and `operator_zoom` keys. `esc` and `ctrl+c` are literal.
+
+### Flows
+
+**Docked.** The screen renders in the rows above, its own footer included. The pane is under it: a title row, empty conversation rows, one input row. At 24 rows the pane is 8, at 40 rows 12. From 9 to 19 rows it is one line. At 8 rows or fewer, or under 20 columns, there is none. The `?` help overlay hides it.
+
+**Focus.** `:` moves typing into the input row and shows a cursor. Every key is text, `q`, `?` and `z` included. `enter`, `up`, `down`, `pgup` and `pgdown` do nothing in this slice, and `enter` keeps the text. `esc` leaves, restores a zoomed pane and keeps the unsent text. `ctrl+c` stops as usual. On a one-line pane, `:` zooms and focuses.
+
+**Zoom.** `z` gives the pane the whole screen; `z` or `esc` restores it.
+
+**Footer row of the screen.**
+- Unfocused: `: operator  z zoom` at the right edge of every screen's last row, the config screen's bottom border included. A blank last row shows the hint alone.
+- Narrow: the screen's own hints give way first, as whole items from the right. `? all keys` or `? help`, and the `quit` item, are kept. If the operator hint still does not fit, drop it.
+- A y/N prompt, quit prompt, toast or status keeps the whole row. The starter dialog shows no operator hint, because the keys do not work there.
+- Focused: the row is replaced by the focused footer (see Messages), since the screen's keys are inert. A toast or status still takes the row.
+
+**Persona missing.** Same keys and sizes. The hint is the first conversation row, wrapped rather than cut; on a one-line pane it replaces the word `operator`.
+
+**Off.** No pane, footer hint or help section. `:` and `z` show the "off" toast.
+
+### Messages
+
+Title row: a rule `── operator ───…─── <hints> ──` (`-` when `m.ascii`). `<hints>`:
+- unfocused: `: type  z zoom`
+- focused (docked or zoomed): `esc back`
+- zoomed, unfocused: `: type  z restore`
+
+Do not show `enter send`: nothing is sent until the agent exists. When the width is too small, drop the hints and keep `operator`.
+
+Input row, prefix `> `:
+- unfocused, empty: `: to type` (dim)
+- unfocused, with text: the text, no cursor
+- focused: the text then `█` (`_` when `m.ascii`); when empty, the cursor then `ask the operator (esc to leave)` (dim)
+
+One-line pane: `operator` at the left, `: open  z zoom` at the right. No state or cost in this slice. Drop the right part if it does not fit.
+
+Persona missing: ``operator: run `ard init` to add the operator persona``
+
+Focused footer: `typing to the operator  esc back  ctrl+c stop`
+
+Zoomed, unfocused footer: `esc restore  ? help  q quit` (effective `help` and `quit` keys)
+
+Off toast: `operator is off (ui.operator: off)`
+
+Bad config value: `ui.operator must be on or off, got "<value>"`
+
+Config screen row: `operator  on` or `operator  off`
+
+Help, directly under each page's intro on every help page (key column 15 wide, as other rows):
+
+```
+Operator
+  :              type to the operator (every key is text; ctrl+c still stops)
+  z              zoom the operator pane / restore it
+  esc            leave the input; restore a zoomed pane
+```
+
+Key map descriptions: `type to the operator` and `zoom or restore the operator pane`.
+
+### Design files
+- `.ard/1393/design/dock.md`
