@@ -90,3 +90,52 @@ In every file below, say that the operator persona in `.ard/agents/main/` is ins
 - `docs/site/roles/scanners.md`, `triage.md`, `workers.md`, `reviewers.md`: no role changes.
 - `CLAUDE.md`: its ownership invariant already covers this tree.
 - `.ard/PRODUCT.md`, `.ard/config.yaml`: human-owned.
+## Implementation
+
+### Steps
+
+1. `internal/roles/agents/main/prompt.txt` (new) and `internal/roles/agents/main/rules.md` (new): write the persona and conservative rules as specified in `## Design` (Starter files). Check the text against #1383 in review. Reason: the starter content must exist before it is embedded.
+2. `internal/roles/roles.go`: add `agents` to the `//go:embed` list and update its comment. `internal/roles/config.yaml`: add `.ard/agents/` after `.ard/reviewers/` in `merge.protected_paths`. No `overrides` entry for `agents/main`. Reason: `ard init` copies `roles.FS`.
+3. `internal/config/types.go`: new `OperatorPersona` type (prompt, rules, files, set overrides) and `Resolved.Operator *OperatorPersona`. `internal/config/discover.go`: new function that reads only `.ard/agents/main/`: `prompt.txt` required and non-empty, `rules.md` optional, other plain files allowed, `scan`, `aid`, `Dockerfile` and any other directory under `.ard/agents/` are errors. Call it from `Load` in `load.go`. `Resolved.Roles` is unchanged.
+4. `internal/config/raw.go`: `splitOverrideKey` accepts `agents` as a dir. `internal/config/load.go`: in `applyOverrides`, handle `agents/` keys before the `byKey` lookup. Only `agents/main` is valid. Allowed keys are `model`, `timeout`, `max_budget_usd` and `budget_usd_per_day`, decoded as for roles. Any other key is an error. A missing directory gives "no such role directory". Update the invalid-key message. Apply no role defaults.
+5. `internal/config/source.go`: `SourcePaths()` appends `.ard/agents`. `SharedSourcePaths()` must exclude it (replace `SourcePaths()[1:]` with an explicit list of the four role trees). `internal/config/render.go`: show the persona and its set overrides when present.
+6. `internal/committer/init.go`: extend `initPathRe` with `.ard/agents/main/<file>` and update the `CheckInitPath` comment and its reason message. `internal/initcmd/body.go`: extend the config bullet so it says an existing `config.yaml` needs `.ard/agents/` added to `merge.protected_paths` by hand. `plan.go`, `detect.go` and `upgrade.go` walk `roles.FS` and `config.SourcePaths()`, so check by test that they need no change.
+7. `internal/starterdrift/drift.go`: `EnabledFrom` returns true for `agents/main` when `res.Operator != nil`. Persona files are not executable, so their drift is a notice. Check that the `scanners/` and `reviewers/` prefix test at line 212 does not hide it.
+8. Tests (see the Test plan).
+9. Docs as listed in `## Docs`: `docs/proposal.md`, `docs/site/configuration.md`, `getting-started.md`, `operations.md`, `roles/index.md`, `docs/layout.md`, `README.md`. In `docs/proposal.md` also add `.ard/ard-init.lock` to the protected-paths prose and YAML and give the count as 22. Run `make fmt lint test`, which includes the docs checks.
+
+### Network inputs
+
+None.
+
+### Test plan
+
+Command: `make lint test`.
+
+- `internal/roles/roles_test.go`: `TestStarterHasAgentsMain` checks that `roles.FS` has `agents/main/prompt.txt` (non-empty) and `rules.md`, and that the starter `config.yaml` loads cleanly and lists `.ard/agents/` in `protected_paths`.
+- `internal/config/load_test.go`: persona cases.
+  - Prompt only: `Operator` is set.
+  - No `agents/`: `Operator` is nil.
+  - Empty `prompt.txt`: error.
+  - Missing `prompt.txt`: error.
+  - `agents/main/scan`, `aid` and `Dockerfile`: error.
+  - `agents/other`: error.
+  - `overrides: agents/main: {model, timeout, max_budget_usd, budget_usd_per_day}` parses.
+  - Each of `agent`, `network`, `sidecar` and `tokens_per_day` is an error.
+  - Override with no directory: "no such role directory".
+  - `agents/x` override: error.
+  - Unset keys stay zero.
+- `internal/config/source_test.go`: `SourcePaths` includes `.ard/agents`, and `SharedSourcePaths` does not.
+- `internal/committer/init_test.go`: `CheckInitPath` accepts `.ard/agents/main/prompt.txt` and `.ard/agents/main/rules.md`. It rejects `.ard/agents/main` as a bare path and `.ard/agents/../x`.
+- `internal/committer` code-guard test: a diff touching `.ard/agents/main/prompt.txt` is rejected (no new rule).
+- `internal/initcmd/initcmd_test.go`: `ard init` on an empty repo writes `.ard/agents/main/prompt.txt` and `rules.md` (update `starterTree`); the PR body mentions `.ard/agents/`.
+- `internal/starterdrift`: deleting `agents/main/rules.md` reports `missing`; an edited `prompt.txt` reports a notice; `EnabledFrom` is true for `agents/main` only when the persona is loaded.
+- Failure cases: errors carry file and key; a repository with no persona loads as before.
+
+### Risk
+
+Medium. It changes the public config surface (a new overrides key and a new tree) and the default protected paths. It touches `internal/config` loading, which every command uses. Existing repositories do not get the new protected path until the owner adds it, and an older binary rejects an `agents/main` override. `internal/roles/config.yaml` is the starter, not this repository's `.ard/config.yaml`. No migrations, secrets or concurrency.
+
+### Size
+
+L. About 600 to 900 changed lines (persona text, loader, tests, docs). Files: `internal/roles/agents/main/{prompt.txt,rules.md}`, `internal/roles/{roles.go,config.yaml,roles_test.go}`, `internal/config/{types,discover,load,raw,source,render}.go` with tests, `internal/committer/init.go` with tests, `internal/initcmd/{body.go,initcmd_test.go}`, `internal/starterdrift/{drift.go,drift_test.go}`, `docs/proposal.md`, `docs/layout.md`, `docs/site/{configuration,getting-started,operations,roles/index}.md`, `README.md`.
