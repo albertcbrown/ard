@@ -221,3 +221,42 @@ Medium. It changes the label state machine and the controller's worker close-out
 ### Size
 
 L (roughly 1,500 to 2,500 changed lines with tests and docs). Files: `internal/config/{raw,load,types,keys,render}.go` and tests; `internal/closeout/{rolefile,plan,closeout,worker,comment,doc}.go` and tests; `internal/worker/{run,candidates,loop,doc}.go` and tests; `internal/triage/{fanin,inputs}.go` and tests; `internal/ui/dashboard.go` and test; `docs/proposal.md`; `docs/site/{configuration,labels}.md`; `docs/site/roles/{workers,triage,index}.md`.
+## Requirements
+
+### Requirements
+
+A maintainer can have several worker roles run one after another on one issue, on one branch, ending in one pull request. This stage ships the order and the hand-off only.
+
+- The maintainer sets a default order with `workers.order` in `.ard/config.yaml`.
+- The lead can choose the workers for one issue with a `worker:` list, which overrides that order. A single name as text runs the whole order when it is the last name in it, and otherwise runs alone.
+- Each worker hands off to the next through the existing `ard:worker:<role>` labels, with no maintainer action between stages.
+- A repository that sets no order, with a lead that names one worker, behaves as it does today.
+- `docs/proposal.md` (including the label table) and the docs site describe what this stage ships.
+
+Label, message and error wording follows `## UX`; sequence rules follow `## Design`.
+
+### Acceptance criteria
+
+1. With `workers.order` unset or empty and a lead that names one worker as text, the labels, comments, branch and pull request are the same as today.
+2. `workers.order` naming an unknown role, repeating a name, or an unknown key under `workers` is a config load error that names the offending entry. A set order appears in `ard config check`.
+3. A lead `worker:` list of 1 to 4 different known roles is run exactly, in that order, whatever `workers.order` says. An empty, longer or repeating list is rejected. A list with an unknown name starts no worker and the issue ends needs-human.
+4. With an order of two roles, a lead naming the last one as text runs both. A lead naming the first as text, or `[<last>]`, runs only that role.
+5. The triage gate requests only the first worker, and the approval comment names every worker in order. One `ard:approved` covers all of them.
+6. The gate starts no worker when any role in the sequence is missing, or when an input must be fetched and any role in the sequence has `network: false`.
+7. When a non-last worker succeeds, the issue gets that role's `:done`, loses its `:running` and gains the next role's request label. No pull request is opened and no reviews are requested. The comment names the next worker and says no tests ran.
+8. A two-worker run uses one branch, named for the last worker, and opens exactly one draft pull request, after the last worker. That worker starts from the earlier commits and receives the earlier workers' reports and logs as untrusted input.
+9. A stage that ends held, needs-human or failed requests no next worker and opens no pull request. Retrying it reruns that stage.
+10. The next worker is not claimed while the previous worker's close-out is still being applied.
+11. Review fix and conflict rounds are claimed only by the last worker.
+12. A maintainer who adds a later role's request label by hand starts the sequence there. A label for a role outside the sequence runs only that role.
+13. Between stages, the command center shows the issue as idle and waiting on the next worker, not as done.
+14. `make lint test` passes with this stage alone, without the other test-first stages.
+
+### Out of scope
+
+- A `test-engineer` starter role or any role prompt change (stage 5).
+- The `## Tests` plan section and docs-only routing (stage 1).
+- Red or green test gates and the test-file edit guard (stage 3). Earlier stages run no tests.
+- Routing review fixes to an earlier worker (stage 4).
+- New label names, commands or command center keys.
+- Editing `.ard/config.yaml`, role directories, `.github/` or the context docs.
