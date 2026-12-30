@@ -264,14 +264,14 @@ func Render(m Model) string {
 		rows = []string{"terminal too small"}
 	case m.help:
 		rows = renderHelp(m)
-	case m.cfgScreen:
-		rows = renderConfig(m)
 	case m.starterDlg != nil:
 		rows = renderStarterDialog(m)
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
 		rows = append(rows[:min(len(rows), h-1)], dimStyle.Render(m.footer()))
+	case m.cfgScreen:
+		rows = renderConfig(m)
 	case m.ctlLog:
 		bodyH := h - 3
 		rows = renderCtlLog(m, bodyH)

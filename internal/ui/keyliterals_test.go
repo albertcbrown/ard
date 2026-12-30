@@ -36,6 +36,7 @@ var literalAllow = map[string]string{
 	"issueListKey:c":         "filter bar is an input mode: clear the filters",
 	"issueListKey:l":         "filter bar is an input mode: l closes it",
 	"issueListKey:q":         "filter bar is an input mode: q closes it",
+	"starterDialogKey:n":     "the No answer of the y/N confirm dialog",
 	"handleKey:ctrl+c":       "fixed key: ctrl+c cannot be unbound, so it always force-quits",
 	"helpKey:pgdown":         "display name of a key in help, not a handler",
 	"helpKey:space":          "display name of a key in help, not a handler",

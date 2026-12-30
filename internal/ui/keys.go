@@ -98,6 +98,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.act(keymap.ScreenGlobal, key) == "redraw" {
 		return m, tea.ClearScreen // redraw only: confirms and selection stay
 	}
+	if m.starterDlg != nil && !m.help {
+		return m.starterDialogKey(key) // also over the config screen
+	}
 	if m.cfgScreen {
 		ga := m.act(keymap.ScreenGlobal, key)
 		if m.help { // help drawn over the config screen
@@ -109,6 +112,8 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		switch ca := m.act(keymap.ScreenConfig, key); ca {
 		case "help":
 			m.help = true
+		case "starter_update":
+			return m, m.starterKey()
 		case "config", "back":
 			m.cfgScreen, m.cfgTop = false, 0
 		case "move_down":
@@ -123,9 +128,6 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.help = false
 		}
 		return m, nil
-	}
-	if m.starterDlg != nil {
-		return m.starterDialogKey(key)
 	}
 	// A y/N prompt: confirm accepts; enter and every other key cancel.
 	confirmed := m.act(keymap.ScreenGlobal, key) == "confirm"

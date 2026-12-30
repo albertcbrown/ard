@@ -71,11 +71,14 @@ const viewDetail = -2
 // are left out.
 var configHelp = []helpSection{
 	{Rows: []string{
-		"Config (c): how this serve is set up. Read-only: nothing here changes GitHub or settings.",
+		"Config (c): how this serve is set up. Read-only except U, which asks first.",
 		"",
 	}},
 	{Title: "Move", Rows: []string{
 		"  {move_down}/{move_up}  down/up   scroll the rows",
+	}},
+	{Title: "Starter", Rows: []string{
+		"  {starter_update:15}apply a starter update (opens the ard-init PR; needs drift)",
 	}},
 	{Title: "Other", Rows: []string{
 		"  ?              this help (esc or ? comes back to config)",
@@ -206,7 +209,8 @@ func dashHelp() []helpSection {
 		{Title: "Run", Rows: []string{
 			"  {run_now:15}Next tick box only: wake the loop; scanner row: run it",
 			"  {full_log:15}Recent events: open the full controller log (esc returns)",
-			"  {starter_update:15}propose an update of the starter .ard/ files (asks first; needs drift)",
+			"  {starter_update:15}apply an update of the starter .ard/ files (asks first; needs drift)",
+			"  {starter_toggle:15}in the starter update dialog: mark an edited file to replace with the starter",
 			"  {budget_down}/{budget_up}  Budget & limits box only: lower / raise today's spend cap by $10",
 		}},
 		{Title: "Other", Rows: []string{
@@ -309,7 +313,7 @@ func masterDetailHelp() []helpSection {
 			"  {prev_tab} / {next_tab}          previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
 			"  {open_browser:15}open the issue in the browser (needs an issue)",
 			"  Log tab:  {raw_log}  view           up/down  {paging}  scroll",
-			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {scroll_bottom+}  bottom, autoscroll on   {scroll_top+}  top",
+			"            {autoscroll} autoscroll on/off (scrolling up turns it off)   {follow+}  bottom, autoscroll on   {scroll_top+}  top",
 			"            {wrap}  line wrap on/off      {full_screen}  full screen (esc leaves it)   left/right  scroll sideways (wrap off)",
 			"            {filter} filter by regex (tab: search)   {search} search (highlight only)   {match_next}/{match_prev}  next / previous match   {mark}  mark the end of a live log",
 		}},
@@ -466,7 +470,7 @@ func jobPageHelp() []helpSection {
 			"",
 		}},
 		{Title: "Move", Rows: []string{
-			"  up/down  j/k       select a file (here j/k pick a file, not a card)",
+			"  {move_down}/{move_up}  up/down       select a file (here j/k pick a file, not a card)",
 			"  up/down  {paging}   scroll the file you are viewing;  {scroll_top+}  top",
 		}},
 		{Title: "Look", Rows: []string{

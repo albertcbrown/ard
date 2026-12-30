@@ -2,7 +2,7 @@
 ║ Job page: a job's facts and files. Read-only; nothing here changes GitHub.                                       Ard ║
 ║                                                                                                               v0.1.2 ║
 ║ Move                                                                                                                 ║
-║   up/down  j/k       select a file (here j/k pick a file, not a card)                                                ║
+║   j/k  up/down       select a file (here j/k pick a file, not a card)                                                ║
 ║   up/down  pgup/pgdn  ctrl+u/ctrl+d   scroll the file you are viewing;  g  home  top                                 ║
 ║ Look                                                                                                                 ║
 ║   enter              view the selected file, read-only (needs a file)                                                ║

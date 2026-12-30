@@ -120,6 +120,13 @@ func configRows(m Model, inner int) []string {
 	}
 	add(pods, "  pause file "+state+"  "+Clean(c.PauseFile))
 
+	if v := m.snap.Starter; v.Drifted > 0 || v.BinaryOlder || v.Proposed > 0 {
+		section("Starter roles")
+		for _, l := range starterNotice(m, inner-2) {
+			add("  " + l)
+		}
+	}
+
 	section("Loops and scanners")
 	var iv []string
 	for _, x := range c.Intervals {
@@ -194,7 +201,11 @@ func (m Model) cfgMaxTop() int {
 // help screen. Rows beyond the height are cut with a "more" marker.
 // configFooter is the config screen's key hint, shown in the bottom border.
 func (m Model) configFooter() string {
-	return m.expandRow(keymap.ScreenConfig, " {move_down}/{move_up} scroll  esc close  {redraw} redraw  ? all keys ")
+	hint := ""
+	if m.starter != nil && m.snap.Starter.Drifted > 0 && !m.snap.Starter.BinaryOlder {
+		hint = "  {starter_update} starter update"
+	}
+	return m.expandRow(keymap.ScreenConfig, " {move_down}/{move_up} scroll"+hint+"  esc close  {redraw} redraw  ? all keys ")
 }
 
 func renderConfig(m Model) []string {
@@ -224,6 +235,12 @@ func renderConfig(m Model) []string {
 	}
 	bottom := "╚" + strings.Repeat("═", max(w-2, 0)) + "╝"
 	cf := m.configFooter()
+	switch { // results of U and y show here: this screen has no footer row
+	case m.toast != "":
+		cf = " " + Trunc(Clean(m.toast), max(w-6, 0)) + " "
+	case m.status != "":
+		cf = " " + Trunc(Clean(m.status), max(w-6, 0)) + " "
+	}
 	if fill := w - 3 - ansi.StringWidth(cf); fill >= 0 {
 		bottom = "╚═" + cf + strings.Repeat("═", fill) + "╝"
 	}
