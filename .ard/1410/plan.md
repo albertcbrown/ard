@@ -121,3 +121,30 @@ Low. It adds an optional body convention with a fallback. Nothing is stored and 
 
 ### Size
 M: about 150 to 280 changed lines. Files: `internal/closeout/comment.go`, `internal/closeout/comment_test.go`, 11 `prompt.txt` files, `internal/roles/report_prompts_test.go` (new), `docs/proposal.md`, `docs/site/roles/index.md`, `docs/site/troubleshooting.md`.
+## Requirements
+
+### Requirements
+- When an agent stops for a maintainer (`needs-human`, `blocked`, or a `needs-network` that waits for a person), the close-out comment shows the decision the maintainer must make before the rest of the report.
+- The starter worker, triage and reviewer prompts under `internal/roles` ask for four report parts: `Tried`, `Stuck at`, `Decision needed`, `Smallest next step`.
+- `Decision needed` is one question, with its options when there are any, on one line. `Smallest next step` is the smallest piece of work that would move this forward, as a follow-up issue would describe it. These meanings come from the parent design (#1375) and take precedence over the prompt wording in "## UX" where they differ.
+- A report without a usable decision line produces the same comment as today. Missing or malformed headings never fail a job.
+- The proposal and the docs site describe what this stage ships.
+
+### Acceptance criteria
+1. Each starter worker, triage and reviewer prompt under `internal/roles` names the four headings in the order above, and asks for them only on the stopped statuses that role may write.
+2. Those prompts ask for `Decision needed` as one question on one line, with options when there are any.
+3. For a `needs-human` or `blocked` report with a decision line, the comment shows `**Decision needed:**` and that line directly under the header, before the report body.
+4. The same holds for a `needs-network` that waits for a person. A first `needs-network` that bounces to triage shows no promoted line.
+5. The promoted line is taken from the redacted report, stays on one line, is cut at 300 characters, and cannot ping a user, forge an ard marker or act as markup.
+6. When the `Decision needed` heading is missing, empty, repeated or `None.`, the comment is identical to today's.
+7. A job the controller holds after a `done` report gets today's comment.
+8. The header stays on the comment's second line, so ard still recognises it as a stage comment, and the report body and other lines are unchanged.
+9. The proposal's close-out text and the docs site pages for role reports and `ard:needs-human` describe the headings, the promoted line and the fallback.
+10. `make lint test` passes.
+
+### Out of scope
+- Storing the four parts in the close-out record or state (stage 2).
+- Changing the digest, adding the "Waiting on you" screen or badge, or adding actions (stages 3 to 5).
+- Editing the role prompts under `.ard/`, which people maintain.
+- Validating the headings, or adding role-file frontmatter keys or statuses.
+- Trimming the prompts beyond adding the headings (#1376).
