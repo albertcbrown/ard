@@ -196,3 +196,30 @@ Medium. Touches close-out, the triage claim filter, the release hook and the app
 ### Size
 
 L. About 800-1,300 changed lines including tests and docs. Files: internal/state/events.go, internal/labels/{labels,colors}.go, internal/closeout/{plan,closeout,prepare,comment,wake}.go, internal/costs/rows.go, internal/reaper/{reaper,finish}.go, internal/triage/{loop,candidates}.go, internal/servecmd/{release,serve,reaping}.go, internal/controller/approvals.go, internal/ui/stages.go, internal/snapshot/blocking.go, the docs listed, and their tests.
+## Requirements
+
+### Requirements
+
+- A triage role that ends `blocked` on an open in-repo "Blocked by" issue must not ask for a human. The issue waits with `ard:waiting`, and ard re-runs the role when every blocker has closed as completed.
+- A human is still asked (`ard:needs-human`) when ard cannot safely wait: no open link, a blocker closed as not planned or duplicate, a cycle, an engineer `prerequisite` that is not linked, or a failed link read. ard never adds a link.
+- The stale closer must not close an issue that has `ard:waiting`. Today `ard:needs-human` protects these issues from it, and waiting must not remove that protection. This replaces Implementation step 10 ("keep as is"), and `docs/proposal.md`'s stale closer paragraph is updated to match.
+
+### Acceptance criteria
+
+1. With a GitHub fake, a triage role ending `blocked` on an issue with an open "Blocked by" link leaves it `ard:waiting` without `ard:needs-human`, adds no `:done` for that role, posts exactly one close-out comment ending "ard re-triages this when #A closes." (all open blockers listed), and records exactly one `triage_blocked` event with the blocker numbers.
+2. While the issue has `ard:waiting`, no triage role on it is claimed.
+3. When the last blocker closes as completed, `ard:waiting` is removed and the blocked role is requested again and runs, with no human action. This holds for the lead (`ard:pending`) and for other triage roles.
+4. While any blocker is still open, or if the live blocker read fails, the role is not re-requested.
+5. A triage `blocked` result with no open link adds `ard:needs-human`, not `ard:waiting`, and records no `triage_blocked` event.
+6. A blocker closed as not planned or duplicate, a cycle, an unlinked engineer `prerequisite` or a failed link read each leads to `ard:needs-human` with the reason in the comment.
+7. If a blocker of a triage-waiting issue is later closed as not planned or duplicate, the issue gets `ard:needs-human`, loses `ard:waiting` and gets one comment for that blocker.
+8. In dry-run, the label changes are recorded in the ledger only and nothing is written to GitHub.
+9. The stale closer does not close or comment on an `ard:waiting` issue that has been inactive longer than `stale.inactive_for`.
+10. Worker `blocked` results, `needs-human` results and the release of issues waiting at the worker start behave as before.
+
+### Out of scope
+
+- Skipping triage for split stages before their blockers merge.
+- Adding "Blocked by" links, or detecting blockers from prose.
+- Releasing issues that are already at `ard:needs-human`.
+- New labels, config keys, commands or role-file fields.
