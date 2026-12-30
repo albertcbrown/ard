@@ -141,3 +141,45 @@ A role is "skipped" here when it is not on executor `k8s`, no agent image is set
 - `docs/runbooks/role-images.md`: covers cluster builds only.
 - `docs/layout.md`: no new package.
 - `.ard/VISION.md` and the other context docs: owned by humans.
+## Implementation
+
+### Steps
+
+1. `internal/roles/reviewers/security-review/Dockerfile`: move `ARG AGENT_IMAGE` (no default) above the first `FROM`, delete the in-stage `ARG AGENT_IMAGE=ard-agent:dev`, and fix the comment. Reason: an `ARG` inside a stage is blank in a later `FROM`, so the starter fails even with the image set.
+2. `internal/config/dockerfile.go` (new): `func dockerfileNeedsAgentImage(src []byte) bool`. It skips comments, joins `\` continuations, matches `FROM` in any case, ignores `--flags`, and is true only for a plain `$AGENT_IMAGE` or `${AGENT_IMAGE}` image token (a `${AGENT_IMAGE:-x}` form is false). Add `dockerfile_test.go` with the parser table.
+3. `internal/config/types.go`: add `Role.NeedsAgentImage bool` and `Resolved.Skipped []Role`. Add methods `(*Resolved).AgentImageUnrunnable(agentImage bool) []Role` (empty when `Executor == "k8s"`, sorted by kind then name) and `(*Resolved).WithoutAgentImageRoles(agentImage bool) *Resolved` (returns a copy, never mutates the receiver, moves those roles from `Roles` to `Skipped`).
+4. `internal/config/discover.go` (`inspectRole`): read the role's Dockerfile and set `NeedsAgentImage`.
+5. `internal/configcmd/config.go` (`Check`): after `HostForbiddenErr`, join one `config.Error{File: ".ard/<dir>/<name>/Dockerfile", Msg: ...}` per unrunnable role, using the exact text in the UX section, so the exit is non-zero. Do not mention `when:`.
+6. `internal/servecmd/cfgloader.go` (`cfgLoader.Load`): call `c.drift.Observe(res)` with the unfiltered config, then return `res.WithoutAgentImageRoles(c.agentImage)`. Reuse the cached copy while the input pointer is unchanged. Add a `warnSkipped` method, once per role per process, that logs WARN `role.skipped kind role reason=agent_image_required hint=...`.
+7. `internal/snapshot` (config snapshot field for `Skipped`), `internal/ui/config.go` (WARNING block in the Executor section) and the dashboard Tick box (`! <name> skipped: needs ARD_AGENT_IMAGE`, `warnStyle`, `Trunc`, `Clean`, sorted): show the warnings using the UX text.
+8. `internal/initcmd/initcmd.go`, `body.go`, `upgrade.go` (`Preview`, `UpgradeDeps`): new fields for the unrunnable proposed roles (create, update, replace). `ard init` prints the `note:` line on stdout before the `opened PR` / `dry-run` line, including under `--dry-run`, reading `ARD_AGENT_IMAGE` from the CLI env. Add the `## Needs an agent image` PR body section after `## Files` and `## Detected`.
+9. `internal/servecmd/starterupdate.go` (`deps`, `toUIPreview`) and `internal/ui/starter.go` (`StarterPreview`, `renderStarterDialog`): pass `wiring.AgentImage` and show `<dir>/<name> needs ARD_AGENT_IMAGE: skipped until set` under the title in `warnStyle`. Not shown while loading, on error, when `ard-init` already exists, or in the diff view. Run after or with #1378, which edits the same two files.
+10. Docs, quoting the UX messages exactly: `docs/proposal.md` (Executors and the Reaper; `.ard/` Dockerfile bullet; security reviewer paragraph; `ard init` paragraph), `docs/site/configuration.md`, `docs/site/troubleshooting.md` (new `## A role is skipped: agent_image_required`, plus the `base name (${AGENT_IMAGE}) should not be blank` case), `docs/site/roles/reviewers.md`, `docs/site/getting-started.md`, `docs/site/install.md`, `docs/site/command-center.md`, `docs/site/operations.md`. Follow the Docs section above. Do not say `when:` avoids the skip.
+11. Existing `internal/configcmd` tests that load the full starter: set `ARD_AGENT_IMAGE` through `t.Setenv`.
+
+No change to `internal/executor/local` or `internal/executor/kube`. `.ard/reviewers/security-review/Dockerfile` in this repository is protected from workers: a maintainer must update it, for example through the starter update once this lands.
+
+### Network inputs
+
+None.
+
+### Test plan
+
+Command: `make lint test` (`go test ./...`).
+
+- `TestDockerfileNeedsAgentImage` (`internal/config/dockerfile_test.go`), table: `FROM ${AGENT_IMAGE}` gives true; `from $AGENT_IMAGE` true; `FROM --platform=x ${AGENT_IMAGE} AS a` true; a line continuation true; a commented `FROM` false; `${AGENT_IMAGE:-x}` false; a global `ARG AGENT_IMAGE=x` with a plain `FROM ${AGENT_IMAGE}` still true; `FROM golang` false; empty file false.
+- `TestAgentImageUnrunnable` (`internal/config`): true only for `local` with no image and a needing role; false when set; false on `k8s`; the receiver is not mutated.
+- `TestCheckAgentImageRequired` (`internal/configcmd`): a role needing the image with the variable unset returns an error naming `.ard/reviewers/<name>/Dockerfile`; with the variable set, or on `k8s`, no error.
+- `TestCfgLoaderSkipsAgentImageRole` (`internal/servecmd`): the role lands in `Skipped`, `role.skipped` is logged once across two loads, and the drift watch sees the unfiltered config. A reviewer tick then claims no job and adds no `ard:executor:failed`. With the image set, the role runs as before.
+- `internal/ui` tests: the dashboard line, the config screen block (with the reviewer line) and the `U` dialog rows, including the cases where they are hidden.
+- `internal/initcmd` tests: the `note:` line, the PR body section, absent when no role is affected or the image is set.
+- Starter test (`internal/roles`): every starter Dockerfile declares each variable used in a `FROM` before the first `FROM`.
+- Optional, if Docker is available: `go test -tags integration ./internal/roles -run SecurityReviewAid` with `ARD_AGENT_IMAGE` set to a local image ID. Report if `FROM` rejects that form.
+
+### Risk
+
+Medium. It changes config load and the serve loop, so every role goes through the new filter. A skipped security reviewer lets PRs merge without that review, which is in tension with the fail-closed principle in `.ard/VISION.md`; a maintainer should confirm. No migration and no protected path is touched by the worker. Public interfaces: `config.Role` and `config.Resolved` gain fields. It overlaps with #1378 (`starterupdate.go`, `starter.go`) and with the stdlib CVE issues #1397, #1400, #1401 and #1402 (the security-review Dockerfile).
+
+### Size
+
+L. About 800 to 1,200 changed lines including tests and docs. Files: the security-review Dockerfile, `internal/config/{dockerfile.go,dockerfile_test.go,discover.go,types.go}`, `internal/configcmd/config.go`, `internal/servecmd/{cfgloader.go,starterupdate.go}`, `internal/snapshot`, `internal/ui/{config.go,starter.go}` and the dashboard, `internal/initcmd/{initcmd.go,body.go,upgrade.go}`, tests, and eight docs files.
