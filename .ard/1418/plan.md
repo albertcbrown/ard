@@ -173,3 +173,38 @@ Medium. A user-visible key map change in a UI package with many golden files, a 
 ### Size
 
 L: about 600 to 900 changed lines with goldens. Files: `internal/keymap/keymap.go`, `internal/keymap/keymap_test.go`, `internal/ui/{detail.go,keys.go,model.go,related.go,view.go,help.go}`, new `internal/ui/descpage.go`, `internal/ui/detail_keys_test.go`, `internal/ui/detail_layout_test.go`, `internal/ui/testdata/*.golden`, `docs/site/keys.md`, `docs/site/command-center/issue-and-job-pages.md`, `docs/proposal.md`.
+## Requirements
+
+### Requirements
+On the issue page, the owner can read the whole stored description with the keyboard, either in its panel or full page. `## UX` gives the exact keys, sizes and wording; where `## Implementation` differs from it, `## UX` wins.
+
+- The Description is a focus stop beside Jobs and Related. `left`/`right` cycle in screen order (Jobs, Related, Description), wrap, and skip absent panels. The page still opens on Jobs.
+- Focused, it scrolls by line, by page and to either end, and gets more room so it is usable at 80x24.
+- When not all of it fits, its title shows the line position, and `↓ more` while lines remain below.
+- `enter` or `f` on it opens a full-page reader; `esc` or `f` returns.
+- "The entire body" means all that ard stores and draws (16 KB, 2000 lines). A cut body says so and points to `o`.
+- The text stays cleaned, neutralised plain text.
+- Key hints, `?` help and docs describe the new behaviour.
+
+### Acceptance criteria
+1. From the issue page, `right` and `left` reach the Description and wrap in both directions; an empty or uncached Description and an empty Related panel are skipped.
+2. The focused Description has the focused border and `▸`, and the Jobs and Related row markers are hidden.
+3. With it focused, `up`/`down` move one line, `pgup`/`pgdn` and `ctrl+u`/`ctrl+d` move one window less one line, and `home`/`end` go to the top and bottom. Scrolling stops at both ends and the last line can be reached.
+4. With another panel focused, the paging keys still scroll the Description five lines, and `home`, `end` and `f` do nothing.
+5. When the text does not fit, the title reads like `Description · 12–31 of 140`, counting wrapped lines, with `↓ more` only while lines remain below.
+6. At 80x24 the focused Description is visible on a blocked issue; when focus leaves, the usual layout returns.
+7. `enter` or `f` on the focused Description opens a view using the full width and height, which can scroll to every stored line with the same keys.
+8. `esc` or `f` in that view returns to the same issue page, with the Description focused and the panel scrolled as it was before opening.
+9. Inside the view, `o` and `?` work, and page actions such as approve, pause or moving to another blocked issue do nothing.
+10. A body cut by the storage or line limit ends with a line saying the rest is not kept and that `o` opens the issue on GitHub.
+11. Escape sequences and control characters in a body are neutralised in both the panel and the full-page view.
+12. The header hint, footer and `?` help list the new focus stop and keys, following any rebinding.
+13. Goldens at 80x24 and 160x40 cover the focused Description, the scrolled title and the full-page view, and key tests are in `internal/ui/detail_keys_test.go`.
+14. `docs/site/keys.md` and `docs/site/command-center/issue-and-job-pages.md` describe the behaviour, and `make lint test` passes.
+
+### Out of scope
+- Raising the 16 KB body limit or the 2000-line limit.
+- Rendering Markdown, links or colour from the body.
+- Scrolling or full-page reading for other panels or screens.
+- Changing what `j`/`k` or the other existing issue-page actions do outside the cases above.
+- The docked operator pane and its focus and zoom keys (#1393).
