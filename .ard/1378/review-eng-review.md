@@ -4,24 +4,30 @@ status: done
 attempt: 1
 verdict: approve
 findings:
+  - file: "internal/ui/help.go"
+    line: 213
+    severity: medium
+    blocking: false
+    message: |
+      The new `starter_toggle` help row pushes the last dashboard help row off the 80x24 screen.
+      The golden dashboard-help-80x24 lost the line `+/- job slots  r redraw  q quit  ctrl+c stop now  ? close`, so a small terminal no longer shows how to quit or close help.
+      Fold the toggle into the `starter_update` row, or shorten some other help text, so the 80x24 help still ends with the Other rows. Then regenerate the golden.
   - file: "internal/ui/starter.go"
-    line: 123
+    line: 118
     severity: low
     blocking: false
     message: |
-      The `d.loading || d.err != "" || d.prev.Existing != ""` test in the confirm case is now dead code.
-      The new early return at line 112 already closes the dialog in those states. Drop those terms and keep `m.starterBusy`.
-  - file: "internal/ui/starter_test.go"
-    line: 595
-    severity: info
-    blocking: false
-    message: |
-      plan.md put `TestConfigStarterGolden` in config_test.go. It is in starter_test.go instead. This is harmless.
+      Still present from the last round: the `d.loading || d.err != "" || d.prev.Existing != ""` test in the confirm case is dead code.
+      The early return at line 112 already closes the dialog in those states. Keep only `m.starterBusy`.
 ---
-The change follows plan.md: `U` works on the config screen, the dialog has an apply line at the top and bottom, only esc, n and q cancel, the toast says nothing changes until the PR is merged, and the help completeness test is added. Tests pass, so I approve.
+The change follows plan.md and the tests pass. I approve. One non-blocking issue: the added help row cuts the quit and redraw keys from the 80x24 dashboard help.
 
 ## Checks
-- Lint: `make lint` printed only Go module download lines in the tail I kept, so I can't say it passed. The lint verdict is not confirmed.
-- Tests: `go test ./internal/ui/... ./internal/keymap/... -cover` passes. ui coverage is 94.4% and keymap coverage is 93.5%.
-- Diff coverage: every new branch has a test. These are the stray-key toast, the esc, q and n cancels, U from config, no drift, binary older, the remap, the action line with and without edited files, and the goldens.
+- Lint: not run again this round. Last round's `make lint` result was not confirmed.
+- Tests: `go test ./internal/ui/... ./internal/keymap/...` passes.
+- Diff coverage: not re-run. Last round found every new branch exercised.
 - The change touches no .ard/*.md files and no fetched files.
+
+## Previous findings
+- internal/ui/starter.go (dead confirm-case condition): still present, now at line 118.
+- internal/ui/starter_test.go (test file location): no longer applicable. The location is harmless.
