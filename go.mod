@@ -3,7 +3,7 @@ module github.com/albertcbrown/ard
 go 1.27
 
 require (
-	charm.land/bubbletea/v2 v2.4.1
+	charm.land/bubbletea/v2 v2.4.2
 	charm.land/lipgloss/v2 v2.1.2
 	github.com/bmatcuk/doublestar/v4 v4.10.9
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
