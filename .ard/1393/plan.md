@@ -191,3 +191,39 @@ Medium. It touches every screen's rendering and the central `handleKey` dispatch
 
 ### Size
 L. Files: `internal/keymap/keymap.go`, `internal/config/{raw,types,defaults,render,keys,load,source}.go` and tests, `internal/ui/{operator,model,keys,view,help,config}.go`, `internal/ui/{operator_test,keys_remap_test,keyliterals_test}.go`, golden files, `internal/servecmd/{serve,ui}.go`, `docs/site/{command-center,keys,configuration}.md`, `docs/proposal.md`.
+## Requirements
+
+### Requirements
+This slice ships the operator dock only: a placeholder pane with no agent, sending, event feed, cost or `operator.*` settings. Details of wording and layout are in `## UX`.
+
+- The command center docks a full-width `operator` pane under the current screen: an empty conversation area and one input line. The `?` help overlay hides it.
+- Pane height by terminal height: 20 rows or more, about 30% and at least 8 rows; 9 to 19 rows, one status line; 8 rows or fewer, or width under 20 columns, no pane.
+- `z` (`operator_zoom`) maximizes and restores the pane. `:` (`operator_focus`) focuses its input. Both are remappable.
+- While focused, every key is input text or does nothing. Only `esc` (leave, restoring a zoomed pane) and `ctrl+c` leave. `enter` keeps the text.
+- `z` and `:` stay ordinary text in the issue search box and filter bars, and do nothing on the help overlay, the starter dialog and y/N prompts.
+- Every screen's help lists `:`, `z` and `esc`, and its footer shows the `:` and `z` hint where it fits and no prompt or message holds the row.
+- When `.ard/agents/main` is missing, the pane shows the `ard init` first-run hint and still focuses and zooms.
+- `ui.operator: on|off`, default `on`, read when `ard serve` starts. `off` removes the pane, footer hints and help entries.
+
+### Acceptance criteria
+1. Golden frames with the dock exist at 80x24, 120x40 and 160x40, with panes of 8, 12 and 12 rows and every row within the terminal width.
+2. At 80x16 the pane is one status line. At 8 rows high, or 19 columns wide, there is no pane.
+3. On every screen, pressing `z` fills the terminal with the pane, and pressing `z` or `esc` again restores the previous screen with its selection and scroll unchanged.
+4. While zoomed and unfocused, keys that act on the hidden screen do nothing.
+5. On every screen, `:` focuses the input; `q`, `?` and `z` then appear as text, and the screen does not react.
+6. While focused, `esc` leaves focus and keeps the unsent text, `ctrl+c` behaves as it does elsewhere, and `enter` changes nothing.
+7. On the one-line pane, `:` zooms the pane and focuses the input.
+8. In the issue search box and the filter bars, `z` and `:` are typed as text.
+9. Every screen's help lists the `:`, `z` and `esc` operator entries, and a footer row with room for it shows `: operator  z zoom` using the effective keys.
+10. Remapping `operator_zoom` or `operator_focus` changes the working key and the hints; a key map that binds `z` or `:` to a conflicting action fails validation.
+11. Without `.ard/agents/main`, the pane (docked, zoomed or one line) shows the `ard init` hint; with it, the hint is absent.
+12. With `ui.operator` unset or `on` the pane shows. With `off` there is no pane, footer hint or help entry, and `:` and `z` only show a message that the operator is off.
+13. Any other `ui.operator` value is a config error.
+14. `docs/site/command-center.md`, `keys.md`, `configuration.md` and the command center section of `docs/proposal.md` describe the placeholder pane, its keys and the switch.
+15. `make lint test` passes, including the key remap and key literal tests.
+
+### Out of scope
+- No operator agent, session, persona loading, event feed, budget, header spend or `operator.*` config.
+- No sending of input and no conversation content beyond the first-run hint.
+- No change to what `ard init` writes, and no `.ard/agents/` files (#1395).
+- No weakening of key map conflict checks to keep old bindings of `z` or `:` working.
