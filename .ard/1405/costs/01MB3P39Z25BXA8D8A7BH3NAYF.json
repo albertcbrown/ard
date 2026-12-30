@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "job": "01MB3P39Z25BXA8D8A7BH3NAYF",
+  "issue": 1405,
+  "stage": "triage",
+  "role": "product-manager",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-6"
+  ],
+  "tokens": {
+    "input": 10,
+    "output": 3119,
+    "cache_write": 36747,
+    "cache_read": 104031
+  },
+  "cost_usd": 0.1886011,
+  "steps": 1,
+  "started_at": "2026-12-30T14:36:35Z",
+  "ended_at": "2026-12-30T14:37:04Z"
+}

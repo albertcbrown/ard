@@ -125,3 +125,29 @@ Medium. It changes the close-out write allowlist and the plan.md merge (data-los
 
 ### Size
 L (about 900 to 1,400 changed lines, including tests and docs). Files: `internal/config/load.go`, `internal/closeout/{allow.go,plan_merge.go,closeout.go}`, `internal/triage/{tests.go,loop.go,fanin.go}`, `internal/servecmd/triage.go`, the two starter prompts, their tests, and the docs files listed in step 9.
+## Requirements
+
+### Requirements
+- For a change to code behaviour in a repository with Go tests, the plan has a `## Tests` section listing each behaviour to test in plain words. The starter lead writes the behaviours; the starter engineer adds the file, package and test name for each, keeping every behaviour.
+- ard does not start a worker or ask for approval when that section is invalid or unfinished. It asks a maintainer for help and says where the problem is and how to release the issue.
+- Docs-only and config-only issues go to the engineer alone, with no `## Tests` section.
+- Plans with no `## Tests` section, including those from older prompts, proceed as today.
+- The proposal and docs site describe this, including how an existing install adopts the new lead and engineer prompts.
+
+### Acceptance criteria
+1. A lead or engineer job that adds or edits `## Tests` closes out successfully. Any other role that changes it fails the job.
+2. A job that leaves `## Tests` unchanged does not remove or revert the copy on `main`.
+3. A section where every behaviour has a valid file, package and test name, in the format in "Design", passes the gate.
+4. A section that is malformed, empty, duplicated or missing any file, package or name gets `ard:needs-human` with reason `bad-tests`. No approval request is posted and no worker starts.
+5. The `bad-tests` comment gives the line number as counted in `plan.md` (for a duplicated section, the line of the second heading), quotes no plan text, and says how to fix and release the issue.
+6. A plan with no `## Tests` section passes the gate as before.
+7. Config load rejects a custom role with `plan_section: Tests` and names the key.
+8. The starter lead prompt routes a docs-only or config-only issue to `triage:engineer` only (plus any `review:` entries) with worker `engineer`, and tells the lead to write no `## Tests` section. A change under `.ard/config.yaml`, the `.ard/` role directories or `.github/` still ends `needs-human`.
+9. The proposal and docs site state the format, the gate stop and its release, the docs-only routing and the prompt upgrade step, and `make lint test` passes.
+
+### Out of scope
+- Running or checking the named tests, including whether the files or tests exist.
+- A test-engineer role, worker ordering or hand-off, red/green gates, a test-file edit guard or review routing (stages 2 to 5).
+- Requiring a `## Tests` section for code changes in controller code.
+- Test formats for languages other than Go.
+- Editing `.ard/triage/`, `.ard/config.yaml` or `.github/`.
