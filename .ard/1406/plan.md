@@ -184,3 +184,40 @@ Describe only what this stage ships. Do not describe a `test-engineer` starter r
 - `docs/site/operations.md`, `docs/site/troubleshooting.md`: no new failure reason or command. The new errors name the key or role themselves.
 - `docs/layout.md`: no package is added or changes purpose.
 - `CLAUDE.md`, `.ard/PRODUCT.md`, `.ard/config.yaml` and role prompts: human-owned or protected, and starter prompts belong to stage 5.
+## Implementation
+
+### Steps
+
+Each step leaves `make lint test` green; new fields are unused until the step that reads them.
+
+1. `internal/config/raw.go`, `types.go`, `load.go`, `keys.go`, `render.go`: add a `workers:` mapping with `order` (list of strings), rejecting other subkeys (`workers.<subkey>: unknown key (want order)`). Add `Resolved.WorkerOrder []string` (new). Validate each name against the discovered worker roles (unknown: `unknown worker role "<name>" (no .ard/workers/<name>/ directory)`; repeat: `"<name>" is listed twice`). Add `workers.order` to `config.Keys()` and render it in `WriteYAML` only when set. Add `func (r *Resolved) WorkerSequence(lead []string, leadList bool, claimed string) []string` (new, pure) implementing the Design rules: list = exact sequence; text that is last in the order = whole order; else `[x]`; claimed role not in the lead sequence = `[claimed]`; no lead record = the order if it holds the claimed role, else `[claimed]`.
+2. `internal/closeout/rolefile.go`, `plan.go`, `closeout.go`: `rawFront.Worker` and `checkTypes` accept a string or a list; new `RoleFile.WorkerList` (lead only); a list must have 1 to 4 different names (`field worker: a list needs 1 to 4 different names`); unknown names are dropped as a whole with `` `worker:<name>` (no such role) ``. Add `Plan.WorkerList` (`json:",omitempty"`), validate in `Build`, and make `LeadWorker` return the names and whether they were a list; old records with only `Plan.Worker` still decode.
+3. `internal/closeout/worker.go`, `comment.go`, `doc.go`: add `WorkerResult.Next string` (new). In `buildWorker`, when `Next` is set and there is no `Hold`: no PR required; `Clear` the next role's `:done`, `Requests` `ard:worker:<next>`, `Terminal` this role's `:done`, `Remove` `:running`; no reviewers; `review:` entries of `next:` recorded as Skipped with `(not the last worker)`; if `Next` is no longer a worker role, end needs-human (`next worker <next> is not a worker role`). `workerLines` prints the "Handed off to the `<next>` worker..." line instead of Tests/PR. Document the one exception to "never `:done` without a PR".
+4. `internal/worker/loop.go`, `candidates.go`: `Store` gains `CloseoutsOf`; an issue with an open worker close-out is busy (as for triage today).
+5. `internal/worker/run.go`: in `run`, resolve the sequence with `cfg.WorkerSequence` from `closeout.LeadWorker`; compute owner = last role and pass it to `resolveBranch`. For a non-final stage, `exec`/`testLoop` skip tests and the fix loop, `finishWithPR` and `finish` never call `openPR` (also after a push), and the result sets `Next`. `triageInputs` also lists earlier `worker-*.md` role files and logs as untrusted; the current role's own file is still scrubbed. Update `internal/worker/doc.go`.
+6. `internal/triage/fanin.go`, `inputs.go`: `fanInInput` carries the sequence; `decideFanIn` reports `worker-gone` for any missing name and, on `fReady`, requests only the first; `askApproval` names the whole sequence (wording in `## UX`); `regateAfterTriage` names the first role; `gateInputs` applies the `network: false` check to every role (`rWorkerNoNet` names the offender).
+7. `internal/ui/dashboard.go` `idleReason`: a requested worker role with no `:done` or `:running` of its own outranks another worker role's `:done`; review labels still outrank both.
+8. Docs, as listed in `## Docs`: `docs/proposal.md`, `docs/site/configuration.md` (new `## Worker order`, table row `workers.order`), `docs/site/labels.md`, `docs/site/roles/workers.md`, `triage.md`, `index.md`. Run `internal/docscheck` via `make test`. Do not edit `.ard/config.yaml`, `CLAUDE.md` or role prompts.
+
+### Network inputs
+
+None.
+
+### Test plan
+
+Command: `make lint test`. Table-driven, GitHub fake, no network.
+
+- `internal/config` (`load_test.go`, new `workers_test.go`): order loads; unknown role, repeated name and unknown subkey each fail with the messages above; unset or empty gives nil. `WorkerSequence` table: list overrides order; text last in order gives whole order; text not last gives `[x]`; `[x]` alone; claimed role outside sequence; no lead record with and without the role in the order. `keys_test.go` lists `workers.order`; docscheck passes.
+- `internal/closeout` (`rolefile_test.go`, `plan_test.go`, `closeout_test.go`, `worker_test.go`): string and list parse; wrong type; empty, 5 names, repeated names fail; unknown name drops the list; old record with only `Plan.Worker` reads; `Next` close-out gives the right Requests/Clear/Terminal/Remove, no PR, no Tests line; `Next` plus `Hold` hands off nothing; vanished next role is needs-human.
+- `internal/worker`: two-stage run with `[test-engineer, engineer]` uses one branch and opens exactly one PR, after stage 2; a hold in stage 1 opens no PR and requests nothing; stage 1 push then `finishWithPR` path opens no PR; open worker close-out keeps an issue out of candidates; a review-fix round claims only the final role; `needs-network` in stage 2 ends needs-human; single-worker flow unchanged (regression).
+- `internal/triage`: gate requests only the first role; `worker-gone` for a missing later role; `network: false` on a later role blocks; approval text for two and three roles.
+- `internal/ui` (`dashboard_test.go`): `:done` for one worker plus a request for another shows `worker:engineer` idle `-`; review labels still outrank.
+- Edge: no `workers.order` and a scalar lead gives byte-identical labels and comments to today.
+
+### Risk
+
+Medium. It changes the label state machine and the controller's worker close-out (`internal/closeout`, `internal/worker`), the lead's role-file contract and the gate; a wrong hand-off could leave an issue stuck or open a PR early. No migration, no security-sensitive or protected-path edits (`docs/` and `internal/` only; `.ard/config.yaml` untouched). Concurrency: the busy check on open close-outs is what prevents the next stage starting early. Expect merge overlap with #1405, #1407 and #1408.
+
+### Size
+
+L (roughly 1,500 to 2,500 changed lines with tests and docs). Files: `internal/config/{raw,load,types,keys,render}.go` and tests; `internal/closeout/{rolefile,plan,closeout,worker,comment,doc}.go` and tests; `internal/worker/{run,candidates,loop,doc}.go` and tests; `internal/triage/{fanin,inputs}.go` and tests; `internal/ui/dashboard.go` and test; `docs/proposal.md`; `docs/site/{configuration,labels}.md`; `docs/site/roles/{workers,triage,index}.md`.
