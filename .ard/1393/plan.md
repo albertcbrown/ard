@@ -1,0 +1,62 @@
+# Plan for #1393
+
+## Design
+
+### Approach
+
+This is slice P1 of the #1388 design (`.ard/1388/plan.md`): the dock only. No `internal/operator` package, agent, feed, budget, header spend or `operator.*` config block.
+
+**Height budget in one place.** Screens have no per-screen `View`; they all read `m.width` and `m.height` inside `ui.Render`. So do not change renderer signatures.
+- Keep the terminal height in a new `Model.termHeight`. A new `Model.relayout()` sets `m.height` to the rows above the dock. Call it on `tea.WindowSizeMsg`. Existing renderers and scroll maths then work unchanged.
+- `Render` draws the current screen at `m.height`, then appends the dock rows. Move today's body of `Render` into a helper for this.
+- Dock rows, with `t` = terminal rows: `max(8, t*30/100)` when `t >= 20`; 1 status line when `minHeight < t < 20`; none when `t <= minHeight` or the width is under `minWidth`.
+- Help is the exception: when `m.help`, `Render` uses the full `termHeight` and draws no dock. Every other screen, config and dialogs included, keeps the dock.
+- Zoom does not change `m.height`, so the hidden screen's scroll state is untouched. `Render` draws the pane over `termHeight-1` rows plus one footer row (quit prompt, toast or status, else `esc restore  ? help  q quit`).
+
+**Opt-in on the model.** A new `Model.WithOperator(persona bool)` enables the dock. `ui.New` alone has no dock, so existing tests and goldens stay as they are. `servecmd` calls it when `ui.operator` is on.
+
+**Keys.**
+- New global actions in `keymap.buildActionTable`: `operator_zoom` on `z` ("zoom or restore the operator pane") and `operator_focus` on `:` ("type to the operator"). Neither key is in the defaults today.
+- Focused input is checked in `handleKey` directly after `ctrl+c`, before the search, filter and redraw branches. It takes every key. Only `esc` (unfocus, and restore if zoomed) and `ctrl+c` leave.
+- `tea.PasteMsg` (not handled today) goes to the input when focused. Newlines and tabs become spaces, and the text goes through `Clean`.
+- The input is a placeholder that edits text: printable text from `k.Text`, `space`, `backspace`, `delete`, `left`, `right`, `home`, `end`, `ctrl+u` to clear, 4000 characters at most, one row scrolling sideways. `enter`, arrows up/down and paging do nothing.
+- Add the input's fixed literals to `literalAllow` in `keyliterals_test.go`.
+- Unfocused `z` and `:` are handled after the redraw branch and before the config screen branch. They apply only when there is no help overlay, starter dialog or pending y/N prompt. The issue list search and filter bar and the log filter keep taking them as text, as they do any key. Resolve them against the keymap scope of the screen in effect, so per-screen rebinds work.
+- While zoomed and unfocused, only `z`, `esc`, `:`, `?`, `q`, redraw and `ctrl+c` act. No key acts on the hidden screen.
+- On a collapsed pane, `:` zooms and focuses. A resize that collapses a focused pane zooms it. A resize that removes the dock clears focus and zoom.
+- With `ui.operator: off`, `z` and `:` only show the toast `operator is off (ui.operator: off)`, and there are no operator footer hints or help rows.
+
+**Pane content.** Title row (a rule reading `operator`, with the hints `: type  z zoom`, `enter send  esc back` or `: type  z restore`), an empty conversation area and one input row. ASCII separators when `m.ascii`.
+
+**First-run hint.** When the persona is missing, the pane still docks, zooms and takes focus. The first conversation row reads ``operator: run `ard init` to add the operator persona``, and the collapsed line shows the same text. This follows the issue. It differs from the #1388 UX section, which replaces the pane with one line and blocks `z` and `:`; that would make the dock unreachable until a persona exists.
+
+**Hints and help.** Put `: operator  z zoom` at the right of every screen's footer row, using the effective keys. Cut the screen's own hints first; prompts and toasts keep the whole row; drop the hint if it cannot fit. Apply it once where `Render` places the last row, and add it to `configFooter` for the config screen. Every help page gets a short `Operator` section directly under its intro, listing `{operator_focus}`, `{operator_zoom}` and `esc`.
+
+**Config.**
+- New `ui.operator`, a string `on` or `off`, default `on`, any other value an error. It follows `display.timezone` through parse, apply, render and `Keys()`.
+- New `Resolved.OperatorPersona`: true when `.ard/agents/main` is a directory in the loaded tree. Add `.ard/agents` to `SourcePaths()` so the origin/main snapshot holds it. Keep it out of `SharedSourcePaths()`, which today is `SourcePaths()[1:]`. Loading the persona files is #1395 and #1394/#1396 work, not this slice.
+- `servecmd` reads both values once at start, like the key map. With a nil config the operator is on and the persona missing.
+
+**Existing tests that must change.** `internal/ui/keys_remap_test.go` binds `open` (global) and `sort_reverse` (issue list) to `z`, which now conflicts. Give them another free key. Check the `z` rows in `internal/config/keyboard_test.go` too. Do not weaken `keymap.Validate`.
+
+### Affected modules
+
+- `internal/ui`:
+  - new `operator.go`: state, layout, keys, pane rendering, `WithOperator`.
+  - `model.go`: `termHeight`, resize, paste.
+  - `keys.go`: `handleKey`.
+  - `view.go`: `Render`, footer hint.
+  - `help.go`: the `Operator` section.
+  - `config.go`: `configFooter`, and an `operator  on|off` row.
+  - tests: new `operator_test.go` with `checkFrame` and goldens at 80x24, 120x40, 160x40 and a short height such as 80x16, driven by `tea.WindowSizeMsg`; also `keys_remap_test.go`, `keyliterals_test.go`.
+- `internal/keymap/keymap.go`: the two actions.
+- `internal/config`: `raw.go`, `types.go`, `defaults.go`, `render.go`, `keys.go`, `load.go` (persona check), `source.go`, and their tests.
+- `internal/servecmd`: `serve.go` and `ui.go` (`runWithUI` passes the two values to `WithOperator`).
+- Docs, only what this slice ships:
+  - `docs/site/command-center.md`: dock, collapse, focus, zoom, first-run hint, off.
+  - `docs/site/keys.md`: both actions (checked against the registry by `internal/docscheck`).
+  - `docs/site/configuration.md`: `ui.operator`.
+  - `docs/proposal.md`: command center section, "Key map actions", configuration YAML.
+
+### ADR
+ADR needed: no. It adds a pane, two key actions and one config key without reversing a recorded decision.
