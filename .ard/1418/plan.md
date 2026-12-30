@@ -134,3 +134,42 @@ Key names, action descriptions and behaviour come from `## UX`. If the implement
 - `docs/site/configuration.md`: remapping works the same; the new actions need no new syntax.
 - `README.md`: it does not describe the issue page's keys.
 - The in-app `?` help and key hints are code, covered by `## UX`.
+## Implementation
+
+### Steps
+
+1. `internal/keymap/keymap.go` (~l.151-157): reword `panel_left` ("focus the previous panel"), `panel_right` ("focus the next panel"), the `issue_detail` `move_down`/`move_up` descriptions, as in `## UX`. Add `sc(ScreenIssueDetail, "scroll_top", "scroll to the top of the Description", "home")`, `scroll_bottom` (`end`) and `full_screen` (`f`, "open or close the full-page Description"). Check `keymap_test.go` for any rule on duplicate keys per screen (`f` is free on `issue_detail`; `ScreenLog` already uses `full_screen`/`f`, so reuse that action name only if the registry allows it per screen).
+2. `internal/ui/related.go`: add `focusDesc = 2` beside `focusJobs`/`focusRelated`; update the `detailFocus` comment in `internal/ui/model.go:77`. New (in `detail.go`) `func (m Model) focusOrder() []int`, which returns the focus stops that exist now (Jobs; Related when it has lines; Description when the body is non-empty and not beyond the cache), in screen order Jobs, Related, Description. `panel_left`/`panel_right` in `internal/ui/keys.go:221-224` step through it with wrap. After a refresh, if the focus is no longer in `focusOrder()`, fall back to `focusJobs`.
+3. `internal/ui/model.go`: new fields `descFull bool` and `descFullScroll int`. Reset them in `resetDetailPage` and `closeDetail`.
+4. `internal/ui/detail.go`, scrolling: new `descWindow(m Model, bodyH int) int` giving the rows actually drawn for the Description (focused: the rest of its column in wide layouts, the stacked height min(content+2, bodyH-6), at least 5; unfocused: `panelRows`). Change `detailScrollBy` to clamp with that window instead of `panelRows`. New `detailScrollTo(top bool)`. In `keys.go` route `move_up`/`move_down`, `page_up`/`page_down` (focused: window-1; unfocused: 5 as now), `scroll_top`/`scroll_bottom` to the Description when `detailFocus == focusDesc`; `home`/`end`/`f` do nothing for other focus.
+5. `internal/ui/detail.go`, rendering: in `renderDetail` replace the `descLines` "↑/↓ N more" row with a title of the form `Description · a–b of N` and a right label `↓ more`, built with `g` glyph helpers (ASCII: `-`, `v more`). The focused panel uses `g.heavy` and a `▸` (`g.ptr`) title prefix; hide the Jobs/Related row markers when Description is focused (line ~406 `jmark`). Focused layout: wide gives the Description column the remaining rows; stacked puts `pDesc` first in the `pack` list. Append the dim cut-body line when `descAll` hit its 2000-line limit or the body was cut at 16 KB (`mirror.CutBody`; find how to detect the cut, e.g. a length check against the cap constant). `descAll` should report the cut (new second return, or a new `descCut`). Update `descLines` and its tests accordingly.
+6. `internal/ui/detail.go`, hints: Description-focused header hint (width >= 100) and footer per `## UX`, via `expandRow`. The footer is built at `internal/ui/view.go:172-174`.
+7. Full-page view (new `internal/ui/descpage.go`): `renderDescPage(m Model, bodyH int) []string` draws the title row (`ard › repo › #N  title`, hint `esc back`), one heavy box filling the screen with the title and `↓ more`, wrapped by `descAll(body, width-4)`, and the footer. Hook into `view.go:305` (`case m.detail:`) before `renderDetail` when `m.descFull`. New `descPageKey` in `keys.go`: `up`/`down`, paging, `home`/`end`, `open_browser`, `help`, `quit`, `back` and `full_screen` (close), and ignore all other keys. `enter` (`open`) or `f` on a focused Description sets `descFull`, with the scroll starting at `detailScroll`. Closing keeps `detailFocus` and `detailScroll`. `back` while `descFull` must close the reader, not the page.
+8. `internal/ui/help.go` (~l.504, `detailHelp`): replace the Move rows and add the Look rows per `## UX`; change the `esc` row. The same help shows over the full-page view (check `help.go:545`).
+9. Docs per `## Docs`: `docs/site/keys.md` (checked by `TestRealKeysPageMatchesRegistry`, `internal/docscheck/keys_test.go`), `docs/site/command-center/issue-and-job-pages.md` (new "Reading the description", 140 -> 120), `docs/proposal.md`.
+10. Tests and goldens (see Test plan). Regenerate goldens with the repository's existing update flag for `internal/ui` (find it in the test helpers next to `testdata/*.golden`) and review the diff by eye.
+
+### Network inputs
+
+None.
+
+### Test plan
+
+Command: `make lint test` (or `go test ./internal/ui ./internal/keymap ./internal/docscheck`).
+
+- `detail_keys_test.go`: `TestDescFocusCycle`: right x3 from Jobs reaches Description and wraps to Jobs; left reverses; Related is skipped when empty; no Description for an empty body.
+- `TestDescScrollKeys`: down/up by one, pgdn/pgup by window-1, end then home, clamped at both ends, last line reachable; with Jobs focused pgdn scrolls 5 and `home`/`end`/`f` are inert.
+- `TestDescFullPage`: `enter` and `f` open; `esc` and `f` return; focus and `detailScroll` are unchanged; left/right/j/k/enter inert inside; `esc` goes back one page only.
+- `TestDescFocusFallbackOnRefresh`: a snapshot that drops the body moves focus to Jobs. Back-navigation through Related restores focus and scroll.
+- `detail_layout_test.go`/golden: focused Description, scrolled title (`12–31 of N`, `↓ more`), and the full-page view at 80x24 and 160x40; plus ASCII-mode title.
+- Cut body: a body above 16 KB or 2000 lines shows the cut line; a hostile body (escape sequences, control characters) stays neutralised in the reader.
+- `keymap_test.go` and `internal/docscheck` pass with the new actions; `help` golden updated.
+- Edge cases: width < 100 (no header hint), height too small for the stacked focused size (the `bodyH-6` floor), a resize while the reader is open (re-wrap and clamp).
+
+### Risk
+
+Medium. A user-visible key map change in a UI package with many golden files, a new modal state that has to swallow keys, and new registry actions that the docs check enforces. Handling of untrusted text is the same `descAll` path, so security risk is low. No protected paths, migrations or concurrency. Overlaps with #1393 (keymap.go, internal/ui, keys.md, issue-and-job-pages.md) and #1378 (keymap.go, help.go, keys.go).
+
+### Size
+
+L: about 600 to 900 changed lines with goldens. Files: `internal/keymap/keymap.go`, `internal/keymap/keymap_test.go`, `internal/ui/{detail.go,keys.go,model.go,related.go,view.go,help.go}`, new `internal/ui/descpage.go`, `internal/ui/detail_keys_test.go`, `internal/ui/detail_layout_test.go`, `internal/ui/testdata/*.golden`, `docs/site/keys.md`, `docs/site/command-center/issue-and-job-pages.md`, `docs/proposal.md`.
