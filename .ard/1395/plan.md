@@ -60,3 +60,33 @@ Docs say the persona is installed and validated but not yet run. Do not edit thi
 
 ### ADR
 ADR needed: no. It adds a tree alongside the role trees and reverses no recorded decision; `docs/proposal.md` records it in the same pull request.
+## Docs
+
+In every file below, say that the operator persona in `.ard/agents/main/` is installed and validated but not yet run. It is not a pipeline role or a fifth role kind. Do not describe the pane, the session, `ui.operator` or the `operator` block. Where the built code differs from `## Design`, document the code.
+
+### Docs to change
+
+- `docs/proposal.md`:
+  - The `.ard/` tree under Configuration: add `agents/main/` (`prompt.txt` required, `rules.md` optional; no `scan`, `aid` or `Dockerfile`; no other `agents/<name>`). Say the convention bullets for roles do not make it a role.
+  - `merge.protected_paths`, both in the YAML example and in the merger's list of defaults: add `.ard/agents/`. The prose must also name `.ard/ard-init.lock`, which it omits today, add the lock to the YAML example too, and give the count as 22.
+  - **Shared roles**: `roles_repo` never supplies `.ard/agents/`.
+  - `overrides`: `agents/main` accepts only `model`, `timeout`, `max_budget_usd` and `budget_usd_per_day`. It gets no role defaults, and the starter config has no entry for it.
+  - The `ard init` paragraph: add `agents/main` to the files it builds.
+  - Guardrails, **Role files are human-owned**: the persona directory is covered too.
+- `docs/site/configuration.md`:
+  - `overrides`: add `agents/main` with its four allowed keys. State that any other key is an error, and so is the entry when the directory is missing. The sentence about what a role may set (`agent`, `tokens_per_day`, `network`) must not read as applying to it.
+  - The `ard init` recommended protected list: add `.ard/agents/`. A repository with an existing `config.yaml` adds it by hand.
+  - `roles_repo`: the persona is always read from the repository's own `.ard/`.
+- `docs/site/getting-started.md`: the `ard init` paragraph says the starter tree also includes `.ard/agents/main/` (`prompt.txt`, `rules.md`), which humans own.
+- `docs/site/operations.md`, under Upgrades: `ard init --pr` or `U` adds the missing persona files, and drift reports them as `missing`. It does not edit an existing `config.yaml`, so add `.ard/agents/` to `merge.protected_paths` by hand. Upgrade every `ard` that loads the config before adding an `agents/main` override, because an older binary rejects it.
+- `docs/site/roles/index.md`: a short note after the four-kinds table on what `.ard/agents/main/` holds, that it is not a fifth kind, and that it is protected in the recommended config.
+- `docs/layout.md`: the `internal/roles` line adds `agents/main`.
+- `README.md`: the `.ard/` tree adds `agents/main/` with a comment saying it is the operator persona, not yet run.
+
+### Docs not changed
+
+- `docs/site/command-center.md`, `keys.md`, `troubleshooting.md`, `kubernetes.md`: this change adds no screen, key or runtime behaviour. The operator pane slices document those.
+- `docs/site/security.md`, `index.md`: their protected-path text is general and stays true.
+- `docs/site/roles/scanners.md`, `triage.md`, `workers.md`, `reviewers.md`: no role changes.
+- `CLAUDE.md`: its ownership invariant already covers this tree.
+- `.ard/PRODUCT.md`, `.ard/config.yaml`: human-owned.
