@@ -3,6 +3,8 @@ package servecmd
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/fake"
 	"github.com/albertcbrown/ard/internal/snapshot"
+	"github.com/albertcbrown/ard/internal/state/scannerdb"
 	"github.com/albertcbrown/ard/internal/statussummary"
 )
 
@@ -43,7 +46,7 @@ func newSummaryEnv(t *testing.T, body string) *summaryEnv {
 	e.n = e.g.SeedIssue(github.Issue{Title: "status", Body: body, State: github.StateOpen})
 	e.fx = &fakeBodyFx{g: e.g}
 	e.l = &summaryLoop{
-		snap:        func(context.Context) snapshot.Snapshot { return e.s },
+		snap:        func(context.Context) (snapshot.Snapshot, bool) { return e.s, true },
 		reader:      e.g,
 		fx:          e.fx,
 		locks:       &costblock.Locks{},
@@ -223,5 +226,85 @@ func TestSummaryNoopWithClosedCounts(t *testing.T) {
 	e.tick(t)
 	if e.fx.calls != 1 {
 		t.Errorf("writes = %d, want 1", e.fx.calls)
+	}
+}
+
+type countHandler struct {
+	slog.Handler
+	skipped int
+}
+
+func (h *countHandler) Handle(ctx context.Context, r slog.Record) error {
+	if r.Message == "status.summary_skipped" {
+		r.Attrs(func(a slog.Attr) bool {
+			if a.Key == "reason" && a.Value.String() == "no_snapshot" {
+				h.skipped++
+			}
+			return true
+		})
+	}
+	return nil
+}
+
+func TestSummaryLoopNilSnapshotSkips(t *testing.T) {
+	e := newSummaryEnv(t, "")
+	h := &countHandler{Handler: slog.NewTextHandler(io.Discard, nil)}
+	e.l.log = slog.New(h)
+	e.l.snap = func(context.Context) (snapshot.Snapshot, bool) { return snapshot.Snapshot{}, false }
+	e.tick(t)
+	e.tick(t)
+	if e.fx.calls != 0 {
+		t.Errorf("writes = %d, want 0", e.fx.calls)
+	}
+	if h.skipped != 1 {
+		t.Errorf("skip log lines = %d, want 1", h.skipped)
+	}
+}
+
+type bodyEffects struct {
+	effects.Effects
+	fx *fakeBodyFx
+}
+
+func (b bodyEffects) UpdateIssueBody(ctx context.Context, n int, body string) error {
+	return b.fx.UpdateIssueBody(ctx, n, body)
+}
+
+// The wiring order serve uses: loops are built first, w.snap is set later.
+func TestSummaryLoopWiringOrder(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	home, _ := os.UserHomeDir()
+	g := fake.New()
+	n := g.SeedIssue(github.Issue{Title: "status", Body: "top", State: github.StateOpen})
+	fx := &fakeBodyFx{g: g}
+	w := &wiring{
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Repo: github.Repo{Owner: "o", Name: "r"},
+		Root: t.TempDir(), Home: home, Scanners: scannerdb.NewRegistry(t.TempDir(), scannerdb.Options{}),
+		Reader: g, Effects: bodyEffects{fx: fx},
+	}
+	defer func() { _ = w.Scanners.Close() }()
+	w.statusIssue.Store(int64(n))
+	var l controller.Loop
+	for _, c := range registerLoops(w) {
+		if c.Name() == summaryName {
+			l = c
+		}
+	}
+	if l == nil {
+		t.Fatal("no summary loop")
+	}
+	if err := l.Tick(context.Background(), controller.Env{}); err != nil {
+		t.Fatal(err)
+	}
+	if fx.calls != 0 {
+		t.Fatalf("wrote before the taker was set")
+	}
+	w.snap = snapshot.New(snapshot.Sources{})
+	if err := l.Tick(context.Background(), controller.Env{}); err != nil {
+		t.Fatal(err)
+	}
+	is, _ := g.GetIssue(context.Background(), n)
+	if !strings.Contains(is.Body, statussummary.Begin) {
+		t.Errorf("body lacks the summary:\n%s", is.Body)
 	}
 }

@@ -846,7 +846,10 @@ func (w *wiring) Pool() *pool.Pool {
 // closer (#25), the triage loop (#29), the worker loop (#33), the reviewer loop
 // (#35) and the Reaper (#37) the costs loop (#172) and the budget notice loop (#237) so far. Loops that run jobs build their executor
 // with w.newExecutor(), end jobs through w.finisher() and share w.closer(). The
-// merger loop adds one constructor call here. It is a variable so tests can observe wiring.
+// merger loop adds one constructor call here. serve sets w.snap, w.host and
+// w.ctl only after this runs, so constructors must not bind them early (a
+// method value like w.snap.Take captures a nil receiver). Audit (#1370): only
+// the summary loop reads w.snap, and it does so at tick time. It is a variable so tests can observe wiring.
 var registerLoops = func(w *wiring) []controller.Loop {
 	var loops []controller.Loop
 	if l := scannerLoop(w); l != nil {
