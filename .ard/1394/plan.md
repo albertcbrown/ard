@@ -197,3 +197,36 @@ Medium. New package that writes redacted untrusted data to disk (security-sensit
 
 ### Size
 L. About 900 to 1,400 changed lines, including tests and docs. Files: `internal/state/events.go`, `internal/snapshot/events.go`, `internal/config/{raw,types,defaults,render,keys}.go`, new `internal/operator/*.go`, `internal/servecmd/{operator.go,serve.go}`, `docs/site/{configuration,operations}.md`, `docs/proposal.md`, `docs/layout.md`, plus tests; with the dock landed, `internal/ui` and `docs/site/command-center.md`.
+## Requirements
+
+### Requirements
+
+- While `ard serve` shows the command center with the local executor, the controller keeps a feed of what is happening: stored controller events, issue mirror changes and warn and error log records. No agent, model call or GitHub call is involved.
+- The feed is appended to the operator's `events.jsonl` in the per-repo state directory, redacted, with refs and mentions neutralised and every line marked untrusted.
+- After a restart, stored events continue where they left off. Mirror changes and log records are best effort.
+- The owner can set `operator.wake` to choose which of `failure` and `needs_human` are marked as waking the operator. Nothing wakes yet.
+- If the dock pane is on the default branch when work starts, it shows the feed as dim, batched lines. If not, this change adds no UI.
+
+Item wording, tiers, file format and messages are as in `## Design` and `## UX`.
+
+### Acceptance criteria
+
+1. With the command center shown and the executor local, a new stored event, a mirror change and a warn or error log record each add a line to `events.jsonl`; no persona or `.ard/agents/` file is needed.
+2. Without the command center, or with a non-local executor, the feed does not start and `operator.not_started` is logged with the reason.
+3. The first start replays no earlier stored events.
+4. A test shows that across a restart, including a crash between writing a line and saving the cursor, every later stored event that is not withheld appears exactly once, in order.
+5. A test with a planted secret and `@mention` shows that neither appears as written in `events.jsonl`, that issue refs are neutralised, that every line has `"untrusted":true` and that the file mode is 0600.
+6. A record that the redactor flags or cannot redact is not written, `operator.record_withheld` is logged without its text, and later records are still processed.
+7. A table test covers the classification of every row of the `## Design` tier table as `silent`, `shown` or `wake`, including with `wake` configured as both values, one value and `[]`.
+8. `operator.wake` defaults to `[failure, needs_human]` when omitted or null, accepts `[]`, rejects unknown values and unknown keys under `operator` with the `## UX` messages, and applies on config reload.
+9. No record, of any tier, starts an agent, model call, GitHub call or job.
+10. If the dock pane is on the default branch, `shown` and `wake` records appear in it as dim, batched lines per `## UX`, and `silent` records do not. Otherwise no `internal/ui` change is made.
+11. `docs/proposal.md`, `docs/site/configuration.md`, `docs/site/operations.md` and `docs/layout.md` are updated as `## Docs` lists, and say that nothing wakes an agent yet.
+
+### Out of scope
+
+- Any agent, session, persona, starter tree, turn, budget or model setting, and any `operator.*` key other than `wake`.
+- Waking anything, wake batching or rate limits, and the context exporter.
+- Dock layout, keys, focus, zoom or the `ui.operator` switch.
+- Any operator action on issues, jobs or GitHub.
+- A no-gap guarantee for mirror changes or log records.
