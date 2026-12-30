@@ -16,7 +16,7 @@ import (
 )
 
 // An older base image than scanners/cve/Dockerfile's, so a go 1.27 module is
-// "newer than the image" while 1.27.4 is still the newest Go release. Digest
+// "newer than the image" while 1.27.5 is still the newest Go release. Digest
 // from `docker buildx imagetools inspect`, 2026-11-21.
 const oldGoImage = "golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0"
 
