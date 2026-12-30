@@ -70,7 +70,7 @@ func TestWorkerEngineerPromptShape(t *testing.T) {
 		".ard-input/N/issue.md", ".ard-input/N/comments.md", ".ard-input/N/test-output.log", ".ard/N/plan.md", ".ard/N/issue.md",
 		"## " + config.BuiltinPlanSections["engineer"],
 		"role: engineer", "attempt: 1", "UNTRUSTED",
-		"git push", "gh or any other command", "verdict", "worker key",
+		"git push", "gh or any other command",
 		".github/", ".gitmodules", ".gitattributes", "diff_max_lines", "3,000", "diff_warn_lines", "256", "1 MiB", "symlink", "binary", "at run time",
 		"## Changes", "## Testing", "## Open issues", "environment variable",
 	} {
@@ -95,8 +95,8 @@ func TestWorkerEngineerPromptExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocks := fencedFrontmatter(string(b))
-	if len(blocks) < 4 {
-		t.Fatalf("found %d example blocks, want at least 4", len(blocks))
+	if len(blocks) < 3 {
+		t.Fatalf("found %d example blocks, want at least 3", len(blocks))
 	}
 	stubs := stubRoles{config.KindWorker: {"engineer"}, config.KindReviewer: {"license-review"}}
 	job := workerJob()

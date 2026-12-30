@@ -342,3 +342,42 @@ func TestLtsProductsJSON(t *testing.T) {
 		}
 	}
 }
+
+// maxPromptLines is the ceiling for a starter prompt. Format rules that
+// close-out already enforces belong in its error messages, not in every
+// prompt. The two prompts below carry tool and dependency sections that no
+// check enforces, so they get a higher, explicit ceiling; lower it as they
+// shrink.
+const maxPromptLines = 200
+
+var promptLineExceptions = map[string]int{
+	"reviewers/license-review/prompt.txt":  230,
+	"reviewers/security-review/prompt.txt": 260,
+}
+
+// TestStarterPromptLength keeps the embedded starter prompts from growing
+// back.
+func TestStarterPromptLength(t *testing.T) {
+	n := 0
+	err := fs.WalkDir(FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Base(p) != "prompt.txt" {
+			return err
+		}
+		b, err := FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		n++
+		limit := maxPromptLines
+		if l, ok := promptLineExceptions[p]; ok {
+			limit = l
+		}
+		if lines := strings.Count(string(b), "\n"); lines > limit {
+			t.Errorf("%s has %d lines, want at most %d", p, lines, limit)
+		}
+		return nil
+	})
+	if err != nil || n == 0 {
+		t.Fatalf("walk: %v (%d prompts)", err, n)
+	}
+}
