@@ -9,25 +9,23 @@ findings:
     severity: medium
     blocking: false
     message: |
-      The new `starter_toggle` help row pushes the last dashboard help row off the 80x24 screen.
-      The golden dashboard-help-80x24 lost the line `+/- job slots  r redraw  q quit  ctrl+c stop now  ? close`, so a small terminal no longer shows how to quit or close help.
-      Fold the toggle into the `starter_update` row, or shorten some other help text, so the 80x24 help still ends with the Other rows. Then regenerate the golden.
+      Still present: the extra `starter_toggle` help row keeps the quit, redraw and close keys out of the 80x24 dashboard help.
+      The golden dashboard-help-80x24 ends after "1-6 tab/shift+tab ... p pause", and the new rows are cut with an ellipsis. Fold the toggle into the `starter_update` row or shorten other text, then regenerate the golden.
   - file: "internal/ui/starter.go"
-    line: 118
+    line: 123
     severity: low
     blocking: false
     message: |
-      Still present from the last round: the `d.loading || d.err != "" || d.prev.Existing != ""` test in the confirm case is dead code.
-      The early return at line 112 already closes the dialog in those states. Keep only `m.starterBusy`.
+      Still present: `d.loading || d.err != "" || d.prev.Existing != ""` in the confirm case is dead code, because the early return at line 112 already closes the dialog in those states. Keep only `m.starterBusy`.
 ---
-The change follows plan.md and the tests pass. I approve. One non-blocking issue: the added help row cuts the quit and redraw keys from the 80x24 dashboard help.
+The change follows plan.md and the tests pass, so I approve. Two non-blocking items from the last round are still there: the 80x24 dashboard help cuts off the quit keys, and a dead condition remains in the confirm case.
 
 ## Checks
-- Lint: not run again this round. Last round's `make lint` result was not confirmed.
-- Tests: `go test ./internal/ui/... ./internal/keymap/...` passes.
-- Diff coverage: not re-run. Last round found every new branch exercised.
+- Lint: `make lint` ran `go vet ./...` and printed only module download lines in the tail I saw. I did not confirm a final result.
+- Tests: `go test ./internal/ui/ ./internal/keymap/` passes.
+- Diff coverage: not re-run. The new tests cover the stray-key toast, the action line, U on the config screen, the remap and the toast shown on the config screen.
 - The change touches no .ard/*.md files and no fetched files.
 
 ## Previous findings
-- internal/ui/starter.go (dead confirm-case condition): still present, now at line 118.
-- internal/ui/starter_test.go (test file location): no longer applicable. The location is harmless.
+- internal/ui/help.go (80x24 help loses the quit row): still present.
+- internal/ui/starter.go (dead confirm-case condition): still present, now at line 123.
