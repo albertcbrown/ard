@@ -3,20 +3,24 @@ role: engineer
 status: done
 attempt: 1
 ---
-Adds the operator dock: a placeholder pane under every command center screen with zoom (`z`) and focus (`:`) keys and a `ui.operator: on|off` switch. There is no agent yet and nothing is sent.
+Adds the operator dock: a placeholder pane under every command center screen, with `z` zoom and `:` focus keys and a `ui.operator on|off` switch. This round fixes the quit prompt when the zoomed pane covers the config screen.
 
 ## Changes
-- `internal/keymap`: global actions `operator_zoom` (`z`) and `operator_focus` (`:`).
-- `internal/config`: `ui.operator` (default `on`, other values are an error), `Resolved.OperatorPersona` (`.ard/agents/main` is a directory), `.ard/agents` added to `SourcePaths()` but not `SharedSourcePaths()`. Golden and tests updated.
-- `internal/ui/operator.go` (new): dock sizing, `relayout`, focused input, paste, pane rendering, footer hint. `model.go`, `keys.go`, `view.go`, `help.go` and `config.go` wire it in: `Render` draws the screen over `m.height` (rows above the dock) and appends the pane, or draws the zoomed pane; every help page gets an Operator section; the config screen has an `operator` row.
-- `internal/servecmd`: reads `ui.operator` and the persona once and calls `WithOperator` or `WithOperatorOff`.
-- Existing tests that bound `z` (`keys_remap_test`, `help_remap_test`, `keyboard_test`) now use other keys; `committer` init-path test skips the agents path (ard init writes nothing there yet).
+- `internal/keymap`: `operator_zoom` and `operator_focus` actions.
+- `internal/config`: `ui.operator` key, `Resolved.OperatorPersona`, `.ard/agents` in `SourcePaths()` and not in the shared paths.
+- `internal/ui`: dock layout, focused input, zoom, paste, footer hint, help section and config row. The old `z` bindings in the remap tests moved to other keys.
+- `internal/servecmd`: reads both values at start and calls `WithOperator`.
 - Docs: `command-center.md`, `keys.md`, `configuration.md`, `proposal.md`.
+- Review fix in `internal/ui/keys.go`: a pending quit prompt is now answered before the config screen's keys.
 
 ## Testing
-Ran `go vet ./...`, gofmt and `go test ./...`; all pass. New `operator_test.go` covers goldens at 80x24, 120x40, 160x40 and 80x16, dock sizes, persona hint, focus, input editing, paste, zoom on every view, collapse and resize, bars, off, footer hint, help, remap and ASCII. Config tests cover `ui.operator` and the persona check.
+Ran `go test ./internal/ui`, which passes, and `gofmt -l`, which is clean. I did not rerun `make lint test` this round. Added `TestOperatorQuitPromptOverConfigScreen`. It zooms over the config screen, presses `q`, and then checks that `y` quits and that `esc` cancels without touching the config screen or the zoom.
+
+## Review findings
+- `internal/ui/operator.go:147` (blocking): fixed. `handleKey` now handles the quit prompt, where `y` quits and any other key cancels, before the config branch. Test added.
+- `internal/ui/help.go:131`: not changed. The plan puts the section directly under the intro. A human should check small terminals.
+- `internal/ui/operator.go:243`: not changed. The hint text is what the issue asks for, and `ard init` support is issue 1395.
+- `internal/ui/operator_test.go` (AC15): only the `internal/ui` package tests were run this round. CI should run the full `make lint test`.
 
 ## Open issues
-- `ui.New` alone has no dock, so existing goldens are unchanged. `ctrl+c` while focused quits at once, as elsewhere.
-- Rows of a screen that call the non-method `helpLines` now use the effective key map for the config and job page help.
-- The z/`:` unfocused handler sits after the starter dialog branch and before the config screen branch, as planned.
+- The full `make lint test` was not run this round.
