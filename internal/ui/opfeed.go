@@ -83,7 +83,10 @@ func (f *feedState) add(r FeedRecord) {
 		if l.issue != r.Issue {
 			continue
 		}
-		if d := r.Time.Sub(l.first); d >= 0 && d <= feedJoin {
+		if d := r.Time.Sub(l.first); d >= -feedJoin && d <= feedJoin {
+			if d < 0 {
+				l.first = r.Time
+			}
 			l.records++
 			for j := range l.items {
 				if l.items[j].text == text {

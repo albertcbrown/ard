@@ -90,3 +90,15 @@ func TestFeedWrapsWithHangingIndent(t *testing.T) {
 		t.Fatalf("no hanging indent: %q", got)
 	}
 }
+
+func TestFeedJoinsEarlierRecord(t *testing.T) {
+	m := feedModel(t, true)
+	m = feed(m, 7, 10, "needs-human added")
+	m = feed(m, 7, 8, "failed: x")
+	if len(m.feed.lines) != 1 || m.feed.lines[0].records != 2 {
+		t.Fatalf("lines = %+v", m.feed.lines)
+	}
+	if !m.feed.lines[0].first.Equal(feedT0.Add(8 * time.Second)) {
+		t.Fatalf("first = %v", m.feed.lines[0].first)
+	}
+}
