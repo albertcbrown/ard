@@ -36,13 +36,15 @@ func load(fsys fs.FS, repoRoot, cfgPath string) (*Resolved, error) {
 	discovered, discoverErrs := discover(fsys)
 	errs = append(errs, discoverErrs...)
 
+	persona, personaErrs := discoverPersona(fsys)
+	errs = append(errs, personaErrs...)
+
 	res := newResolved(repoRoot)
+	res.Persona = persona
 	errs = append(errs, applyGlobals(res, raw, cfgPath)...)
 	errs = append(errs, applyOverrides(res, raw, discovered, cfgPath)...)
 
-	if fi, err := fs.Stat(fsys, AgentsPath+"/main"); err == nil && fi.IsDir() {
-		res.OperatorPersona = true
-	}
+	res.OperatorPersona = persona != nil
 
 	local, localErrs := loadLocalKeyboard(fsys)
 	errs = append(errs, localErrs...)
@@ -120,9 +122,13 @@ func applyOverrides(res *Resolved, raw rawConfig, discovered []Role, cfgPath str
 	for _, ref := range raw.overrides {
 		keyRef := overrideKeyRef(ref.key)
 		dir, name, ok := splitOverrideKey(ref.key)
+		if ok && dir == "agents" {
+			errs = append(errs, applyPersonaOverride(res, ref, name, keyRef, cfgPath)...)
+			continue
+		}
 		if !ok {
 			errs = append(errs, &Error{File: cfgPath, Key: keyRef,
-				Msg: fmt.Sprintf("invalid key: must be <scanners|triage|workers|reviewers>/%s and the name must not be all digits", roleNamePattern)})
+				Msg: fmt.Sprintf("invalid key: must be <scanners|triage|workers|reviewers>/%s or agents/main, and the name must not be all digits", roleNamePattern)})
 			continue
 		}
 		idx, found := byKey[dir+"/"+name]
@@ -592,4 +598,55 @@ func validateExclude(list []string, cfgPath, keyRef string, errs *Errors) {
 			bad(fmt.Sprintf("%q must be a clean path (no ./, trailing / or //); use %q", e, path.Clean(e)))
 		}
 	}
+}
+
+// personaOverrideKeys are the keys an agents/main override may set.
+var personaOverrideKeys = map[string]bool{
+	"model": true, "timeout": true, "max_budget_usd": true, "budget_usd_per_day": true,
+}
+
+// applyPersonaOverride applies an overrides["agents/main"] entry. Only
+// model, timeout, max_budget_usd and budget_usd_per_day are allowed; unset
+// keys stay zero, because the persona has no role defaults.
+func applyPersonaOverride(res *Resolved, ref rawOverrideRef, name, keyRef, cfgPath string) Errors {
+	if name != "main" {
+		return Errors{{File: cfgPath, Key: keyRef, Msg: "only agents/main is valid"}}
+	}
+	if res.Persona == nil {
+		return Errors{{File: cfgPath, Key: keyRef, Msg: "no such role directory"}}
+	}
+	n := ref.value
+	if n.Tag == "!!null" || n.Kind != yaml.MappingNode {
+		return Errors{{File: cfgPath, Key: keyRef, Msg: "must be a mapping of override keys"}}
+	}
+	var errs Errors
+	filtered := *n
+	filtered.Content = nil
+	for i := 0; i < len(n.Content); i += 2 {
+		field := n.Content[i].Value
+		if !personaOverrideKeys[field] {
+			errs = append(errs, &Error{File: cfgPath, Key: keyRef + "." + field,
+				Msg: "unknown override key for agents/main (want model, timeout, max_budget_usd or budget_usd_per_day)"})
+			continue
+		}
+		filtered.Content = append(filtered.Content, n.Content[i], n.Content[i+1])
+	}
+	ov, parseErrs := parseOverride(rawOverrideRef{key: ref.key, value: &filtered}, KindWorker, cfgPath)
+	errs = append(errs, parseErrs...)
+	if errs != nil {
+		return errs
+	}
+	if ov.model != nil {
+		res.Persona.Model = *ov.model
+	}
+	if ov.timeout != nil {
+		res.Persona.Timeout = time.Duration(*ov.timeout)
+	}
+	if ov.maxBudgetUSD != nil {
+		res.Persona.MaxBudgetUSD = *ov.maxBudgetUSD
+	}
+	if ov.budgetPerDay != nil {
+		res.Persona.BudgetUSDPerDay = *ov.budgetPerDay
+	}
+	return nil
 }

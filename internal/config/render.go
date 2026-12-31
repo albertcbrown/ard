@@ -47,6 +47,18 @@ type resolvedYAML struct {
 	Sidecars        map[string]sidecarYAML `yaml:"sidecars,omitempty"`
 	RolesRepo       *sidecarYAML           `yaml:"roles_repo,omitempty"`
 	Roles           []roleYAML             `yaml:"roles,omitempty"`
+	Persona         *personaYAML           `yaml:"operator_persona,omitempty"`
+}
+
+type personaYAML struct {
+	Dir             string   `yaml:"dir"`
+	Prompt          string   `yaml:"prompt"`
+	Rules           string   `yaml:"rules,omitempty"`
+	Extra           []string `yaml:"extra,omitempty"`
+	Model           string   `yaml:"model,omitempty"`
+	Timeout         Duration `yaml:"timeout,omitempty"`
+	MaxBudgetUSD    float64  `yaml:"max_budget_usd,omitempty"`
+	BudgetUSDPerDay float64  `yaml:"budget_usd_per_day,omitempty"`
 }
 
 type intervalsYAML struct {
@@ -261,6 +273,10 @@ func (r *Resolved) render() resolvedYAML {
 			ry.When = &whenYAML{Paths: role.When.Paths, Triage: role.When.Triage}
 		}
 		out.Roles = append(out.Roles, ry)
+	}
+	if p := r.Persona; p != nil {
+		out.Persona = &personaYAML{Dir: p.Dir, Prompt: p.PromptPath, Rules: p.RulesPath, Extra: p.Extra,
+			Model: p.Model, Timeout: Duration(p.Timeout), MaxBudgetUSD: p.MaxBudgetUSD, BudgetUSDPerDay: p.BudgetUSDPerDay}
 	}
 	return out
 }

@@ -9,6 +9,8 @@ A role is a directory under `.ard/`. Its type is the parent directory, its name 
 | `.ard/workers/<name>/` | worker | Implements a plan |
 | `.ard/reviewers/<name>/` | reviewer | Reviews a pull request |
 
+`.ard/agents/main/` holds the operator persona (`prompt.txt`, optional `rules.md`). It is not a fifth kind: it has no scanner, aid or Dockerfile, and no other `agents/<name>` is allowed. It is installed and validated but not yet run, and the recommended `merge.protected_paths` protects it.
+
 A role is an agent when it has a `prompt.txt`, and an executable (for scanners) when it has a `scan` script. A role with a `Dockerfile` runs in Docker; one without runs as a host subprocess.
 
 ## The four kinds

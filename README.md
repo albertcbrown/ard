@@ -41,6 +41,7 @@ A target repository opts in with an `.ard/` directory. A role exists because its
 ├── triage/<name>/       # prompt.txt; optional Dockerfile, scripts
 ├── workers/<name>/      # prompt.txt; optional Dockerfile, scripts
 ├── reviewers/<name>/    # prompt.txt; optional Dockerfile, scripts
+├── agents/main/         # operator persona (prompt.txt, rules.md); installed, not yet run
 └── <issue#>/            # per-issue output and logs, written only by ard
 ```
 

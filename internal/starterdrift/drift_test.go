@@ -159,6 +159,36 @@ func TestEnabledFrom(t *testing.T) {
 	}
 }
 
+func TestEnabledFromPersona(t *testing.T) {
+	if EnabledFrom(&config.Resolved{})("agents/main") || EnabledFrom(nil)("agents/main") {
+		t.Fatal("agents/main enabled without a persona")
+	}
+	if !EnabledFrom(&config.Resolved{Persona: &config.Persona{}})("agents/main") {
+		t.Fatal("agents/main not enabled with a persona")
+	}
+}
+
+func TestClassifyPersona(t *testing.T) {
+	starter := fstest.MapFS{
+		"agents/main/prompt.txt": {Data: []byte("p2\n")},
+		"agents/main/rules.md":   {Data: []byte("r\n")},
+	}
+	existing := fstest.MapFS{".ard/agents/main/prompt.txt": {Data: []byte("mine\n")}}
+	lock := Lock{Version: "v1.0.0", Files: map[string]string{".ard/agents/main/prompt.txt": hash("p1\n")}}
+	en := EnabledFrom(&config.Resolved{Persona: &config.Persona{}})
+	got := Classify(existing, lock, starter, "v1.0.0", en)
+	by := map[string]FileDrift{}
+	for _, f := range got.Files {
+		by[f.Path] = f
+	}
+	if f := by[".ard/agents/main/rules.md"]; f.State != StateMissing || f.Severity != Notice {
+		t.Errorf("rules.md = %+v, want missing notice", f)
+	}
+	if f := by[".ard/agents/main/prompt.txt"]; f.State != StateEditedAndStarterChanged || f.Severity != Notice {
+		t.Errorf("prompt.txt = %+v, want edited notice", f)
+	}
+}
+
 func TestSummary(t *testing.T) {
 	if got := (Result{Files: []FileDrift{{State: StateCurrent}}}).Summary(); got != "ok" {
 		t.Errorf("got %q", got)

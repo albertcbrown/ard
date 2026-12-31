@@ -109,7 +109,7 @@ The Reaper runs every minute and is not configurable.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `merge.protected_paths` | none | A pull request touching any entry waits for human approval. There is no built-in list: removing an entry removes its gate. An entry ending in `/` is a directory prefix, anything else is a glob |
+| `merge.protected_paths` | none | A pull request touching any entry waits for human approval. There is no built-in list: removing an entry removes its gate. An entry ending in `/` is a directory prefix, anything else is a glob. The list `ard init` recommends includes `.ard/agents/` (the operator persona). A repository with an existing `config.yaml` is not edited by `ard init`: add `.ard/agents/` by hand |
 | `merge.queue_depth` | `1` | How many pull requests at the front of the merge queue the merger updates from `main` and runs CI for together (at least 1). PRs always merge in queue order, so 1 is a strict serial queue |
 | `merge.head_timeout` | `30m` | How long the head of the queue may wait for pending or missing required checks (at least `5m`). The clock starts when the PR becomes the head or is updated, and a new head SHA restarts it. On expiry the PR goes to the back of its priority level, ard logs `merge.head_timeout` (WARN) once, and the next PR becomes the head |
 | `merge.update` | `on_conflict` | When the merger merges `main` into a queued PR. `on_conflict`: only when GitHub reports a conflict, or when the PR's required checks are red while it is behind `main` (CI then re-runs on current `main`); a behind PR with green checks merges as it is. `always`: whenever it is behind `main`, then wait for checks on the new head (slower: every queued PR re-runs CI after each merge, but checks always ran on the exact merge result) |
@@ -158,11 +158,13 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | --- | --- | --- |
 | `sidecars.<name>.repo` | required | `owner/repo` of the sidecar |
 | `sidecars.<name>.ref` | `main` | Branch, tag or commit to mount |
-| `roles_repo` | none | Optional shared roles repository: `{repo: owner/name, ref: <branch, tag or commit>}`. Its role directories load beneath the repo's own `.ard/`, and a local role of the same name wins. With no `ref` it follows the shared repo's default branch |
+| `roles_repo` | none | Optional shared roles repository: `{repo: owner/name, ref: <branch, tag or commit>}`. Its role directories load beneath the repo's own `.ard/`, and a local role of the same name wins. With no `ref` it follows the shared repo's default branch. The operator persona in `.ard/agents/main/` is always read from the repository's own `.ard/`, never from the shared repo |
 
 ## Overrides
 
 `overrides` maps a role path (`scanners/cve`, `triage/lead`, `workers/engineer`, `reviewers/eng-review`) to a mapping of the keys below. A role may also set `agent`, `max_budget_usd`, `budget_usd_per_day` and `tokens_per_day` to override the global values, and `network` (below). An unknown key is an error.
+
+`overrides` also accepts `agents/main`, for the operator persona in `.ard/agents/main/` (installed and validated, not yet run). It is not a role: it takes only `model`, `timeout`, `max_budget_usd` and `budget_usd_per_day`, and the sentence above about `agent`, `tokens_per_day` and `network` does not apply to it. Any other key is an error, and so is the entry when `.ard/agents/main/` does not exist. Unset keys stay unset: it gets no role defaults, and the starter `config.yaml` has no entry for it.
 
 | Key | Default | Applies to | Meaning |
 | --- | --- | --- | --- |

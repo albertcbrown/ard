@@ -1409,14 +1409,77 @@ func TestLoadUIOperator(t *testing.T) {
 	}
 }
 
+func personaFS(t *testing.T, cfg string, files map[string]string) fstest.MapFS {
+	t.Helper()
+	fsys := withConfig(t, cfg)
+	for n, d := range files {
+		fsys[".ard/agents/"+n] = &fstest.MapFile{Data: []byte(d), Mode: 0o644}
+	}
+	return fsys
+}
+
 func TestLoadOperatorPersona(t *testing.T) {
-	fsys := withConfig(t, "max_pods: 3\n")
-	if mustLoad(t, fsys).OperatorPersona {
+	r := mustLoad(t, withConfig(t, "max_pods: 3\n"))
+	if r.OperatorPersona || r.Persona != nil {
 		t.Fatal("persona found without .ard/agents/main")
 	}
-	fsys[".ard/agents/main/persona.md"] = &fstest.MapFile{Data: []byte("x"), Mode: 0o644}
-	if !mustLoad(t, fsys).OperatorPersona {
-		t.Fatal("persona not found with .ard/agents/main/")
+	r = mustLoad(t, personaFS(t, "max_pods: 3\n", map[string]string{"main/prompt.txt": "x"}))
+	if !r.OperatorPersona || r.Persona == nil || r.Persona.PromptPath != ".ard/agents/main/prompt.txt" || r.Persona.RulesPath != "" {
+		t.Fatalf("Persona = %+v", r.Persona)
+	}
+	if len(r.Roles) != len(mustLoad(t, withConfig(t, "max_pods: 3\n")).Roles) {
+		t.Error("persona changed Roles")
+	}
+	r = mustLoad(t, personaFS(t, "max_pods: 3\n", map[string]string{"main/prompt.txt": "x", "main/rules.md": "r", "main/notes/n.md": "n"}))
+	if r.Persona.RulesPath != ".ard/agents/main/rules.md" || len(r.Persona.Extra) != 1 || r.Persona.Extra[0] != "notes/n.md" {
+		t.Fatalf("Persona = %+v", r.Persona)
+	}
+}
+
+func TestLoadOperatorPersonaErrors(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"empty prompt":   {"main/prompt.txt": ""},
+		"missing prompt": {"main/rules.md": "r"},
+		"scan":           {"main/prompt.txt": "x", "main/scan": "#!/bin/sh"},
+		"aid":            {"main/prompt.txt": "x", "main/aid": "#!/bin/sh"},
+		"Dockerfile":     {"main/prompt.txt": "x", "main/Dockerfile": "FROM x"},
+		"other dir":      {"main/prompt.txt": "x", "other/prompt.txt": "x"},
+		"only other":     {"other/prompt.txt": "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			errs := loadErrs(t, personaFS(t, "max_pods: 3\n", files))
+			if !strings.Contains(errs.Error(), ".ard/agents/") {
+				t.Errorf("error lacks the path: %v", errs)
+			}
+		})
+	}
+}
+
+func TestLoadOperatorPersonaOverrides(t *testing.T) {
+	files := map[string]string{"main/prompt.txt": "x"}
+	r := mustLoad(t, personaFS(t, "overrides:\n  agents/main: {model: opus, timeout: 5m, max_budget_usd: 2, budget_usd_per_day: 9}\n", files))
+	p := r.Persona
+	if p.Model != "opus" || p.Timeout != 5*time.Minute || p.MaxBudgetUSD != 2 || p.BudgetUSDPerDay != 9 {
+		t.Fatalf("Persona = %+v", p)
+	}
+	if y := r.render().Persona; y == nil || y.Model != "opus" {
+		t.Errorf("render persona = %+v", y)
+	}
+	p = mustLoad(t, personaFS(t, "overrides:\n  agents/main: {model: opus}\n", files)).Persona
+	if p.Timeout != 0 || p.MaxBudgetUSD != 0 || p.BudgetUSDPerDay != 0 {
+		t.Fatalf("unset keys not zero: %+v", p)
+	}
+	for _, k := range []string{"agent: claude", "network: true", "sidecar: x", "tokens_per_day: 5"} {
+		errs := loadErrs(t, personaFS(t, "overrides:\n  agents/main: {"+k+"}\n", files))
+		if !strings.Contains(errs.Error(), "agents/main") || !strings.Contains(errs.Error(), strings.SplitN(k, ":", 2)[0]) {
+			t.Errorf("%s: %v", k, errs)
+		}
+	}
+	if errs := loadErrs(t, personaFS(t, "overrides:\n  agents/main: {model: x}\n", nil)); !strings.Contains(errs.Error(), "no such role directory") {
+		t.Errorf("no dir: %v", errs)
+	}
+	if errs := loadErrs(t, personaFS(t, "overrides:\n  agents/x: {model: x}\n", files)); !strings.Contains(errs.Error(), "agents/x") {
+		t.Errorf("agents/x: %v", errs)
 	}
 }
 

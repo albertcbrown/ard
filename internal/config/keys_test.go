@@ -35,7 +35,7 @@ func TestKeysCoverRenderedConfig(t *testing.T) {
 	}
 	paths := map[string]bool{}
 	yamlPaths(reflect.TypeOf(resolvedYAML{}), "", paths)
-	skip := map[string]bool{"repo": true, "sha": true, "roles": true}
+	skip := map[string]bool{"repo": true, "sha": true, "roles": true, "operator_persona": true}
 	for p := range paths {
 		if skip[p] {
 			continue

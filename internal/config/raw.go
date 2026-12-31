@@ -612,7 +612,7 @@ func splitOverrideKey(key string) (dir, name string, ok bool) {
 		return "", "", false
 	}
 	switch dir {
-	case "scanners", "triage", "workers", "reviewers":
+	case "scanners", "triage", "workers", "reviewers", "agents":
 	default:
 		return "", "", false
 	}
