@@ -78,13 +78,13 @@ func TestRemapDashboardMove(t *testing.T) {
 }
 
 func TestRemapOpenCalm(t *testing.T) {
-	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"z"}}})
+	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"Z"}}})
 	m.view = 5
 	if m = pressKey(m, "enter"); m.calmOpen {
 		t.Fatal("old key enter still opens")
 	}
-	if m = pressKey(m, "z"); !m.calmOpen {
-		t.Fatal("remapped key z does not open")
+	if m = pressKey(m, "Z"); !m.calmOpen {
+		t.Fatal("remapped key Z does not open")
 	}
 }
 
@@ -369,7 +369,7 @@ func TestRemapIssueListSortAndSearch(t *testing.T) {
 
 func TestRemapIssueListMoveAndFilters(t *testing.T) {
 	o := map[keymap.Screen]map[string][]string{keymap.ScreenIssueList: {
-		"move_down": {"n"}, "state_next": {"x"}, "filter_bar": {"w"}, "sort_reverse": {"z"}}}
+		"move_down": {"n"}, "state_next": {"x"}, "filter_bar": {"w"}, "sort_reverse": {"Z"}}}
 	m := remapped(t, listModel(120, 30), o)
 	if m = pressKey(m, "j"); m.il.sel != 0 {
 		t.Fatal("old move key moves")
@@ -386,7 +386,7 @@ func TestRemapIssueListMoveAndFilters(t *testing.T) {
 	if m = pressKey(m, "l"); m.il.bar {
 		t.Fatal("old filter key works")
 	}
-	if m = pressKey(m, "z"); !m.il.asc {
+	if m = pressKey(m, "Z"); !m.il.asc {
 		t.Fatal("new sort_reverse key does not work")
 	}
 	if m = pressKey(m, "w"); !m.il.bar {

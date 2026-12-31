@@ -110,13 +110,26 @@ Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is
 
 `p` pauses all new claims by writing the local pause file (`~/.ard/pause/<owner>/<repo>`), and `p` again, with a prompt, removes it. If something else holds the loop paused, such as `ard:pause` on the status issue or `paused: true` in the configuration, a toast says what to lift; see [Kill switch](operations.md#kill-switch).
 
+## The operator pane
+
+Under every screen the command center docks an operator pane. It is a placeholder for now: an empty conversation area and an input line. Nothing is sent yet, and `enter` does nothing.
+
+- **Size.** About 30% of the height and at least 8 rows from 20 rows up. From 9 to 19 rows it is one status line under the screen. At 8 rows or fewer, or under 20 columns, there is no pane. The `?` help hides it.
+- **Typing.** `:` (`operator_focus`) moves the keyboard to the input. Every key is then text, including `q`, `?` and `z`. Only `esc` (leave, keeping the text) and `ctrl+c` (quit) act. On the one-line pane, `:` also zooms the pane.
+- **Zoom.** `z` (`operator_zoom`) gives the pane the whole screen, and `z` or `esc` restores the screen with its selection and scroll as they were. While the pane is zoomed and not focused, only `z`, `esc`, `:`, `?`, quit, redraw and `ctrl+c` act.
+- `z` and `:` are ordinary text in the issue search box and the filter bars, and do nothing on the help overlay, the starter dialog or a y/N prompt.
+- **No persona.** Without `.ard/agents/main/`, the pane shows ``operator: run `ard init` to add the operator persona`` and still docks, zooms and takes focus.
+- **Off.** `ui.operator: off` removes the pane, its footer hints and help entries; `z` and `:` only show a message that the operator is off. See the [configuration row](configuration.md#operator-pane).
+
+The footer row of each screen shows `: operator  z zoom` (the effective keys) at the right edge when it fits; the screen's own hints give way first.
+
 ## The config screen and help
 
 `c` opens the config screen, a read-only summary of this `ard serve`: the repository, ard's version, dry-run, the executor (with a warning, and what a host job can reach, when jobs run on the host without a container), which model credential is in use (names only, never values), the pool size and pause file state, loop intervals and scanners, usage-limit thresholds and latest readings, the roles with their agent and model, and the host volumes and thresholds behind the header meters. `j`/`k` scroll, `esc` or `c` closes it.
 
 When the starter files are behind, the config screen also has a "Starter roles" section with the same drift summary and warnings as the dashboard notice (counts only; the edited files are named in the dialog), `U` opens the starter update dialog from there, and the footer hint and help list it. With no drift the section and the hint are hidden, and `U` toasts that the roles are up to date.
 
-`?` opens help for the current screen, and `?` or `esc` closes it. `q` asks before quitting and `ctrl+c` quits at once; stopping the command center stops `ard serve`.
+The config screen also shows an `operator  on` or `operator  off` row. `?` opens help for the current screen, and `?` or `esc` closes it. Every help page has an Operator section for `:`, `z` and `esc`. While the operator input is focused, `q` and `?` are text. `q` asks before quitting and `ctrl+c` quits at once; stopping the command center stops `ard serve`.
 
 ## Stuck loops
 

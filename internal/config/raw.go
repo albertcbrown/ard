@@ -44,6 +44,7 @@ type rawConfig struct {
 	rolesRepo              *rawSidecar
 	overrides              []rawOverrideRef
 	displayTimezone        *string // display.timezone
+	uiOperator             *string // ui.operator
 	keyboard               keyOverrides
 }
 
@@ -153,6 +154,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseRolesRepo(value, cfgPath)...)
 		case "overrides":
 			errs = append(errs, raw.parseOverrides(value, cfgPath)...)
+		case "ui":
+			errs = append(errs, raw.parseUI(value, cfgPath)...)
 		case "display":
 			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
 		case "keyboard":
@@ -613,4 +616,24 @@ func splitOverrideKey(key string) (dir, name string, ok bool) {
 		return "", "", false
 	}
 	return dir, name, true
+}
+
+func (raw *rawConfig) parseUI(n *yaml.Node, file string) Errors {
+	var errs Errors
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "ui", Msg: "must be a mapping"}}
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		switch key.Value {
+		case "operator":
+			errs = append(errs, decodeValue(value, file, "ui.operator", &raw.uiOperator)...)
+		default:
+			errs = append(errs, &Error{File: file, Key: "ui." + key.Value, Msg: "unknown key (want operator)"})
+		}
+	}
+	return errs
 }

@@ -97,6 +97,41 @@ func helpFor(view int) []helpSection { return Model{}.helpFor(view) }
 
 // helpFor returns the help sections of a view with the keys of m's key map.
 func (m Model) helpFor(view int) []helpSection {
+	return m.withOperatorHelp(m.helpForBase(view), helpScope(view))
+}
+
+// helpScope is the keymap screen of a help page.
+func helpScope(view int) keymap.Screen {
+	switch view {
+	case viewConfig:
+		return keymap.ScreenConfig
+	case viewJobPage:
+		return keymap.ScreenJob
+	case viewDetail:
+		return keymap.ScreenIssueDetail
+	}
+	return Model{view: view}.viewScreen()
+}
+
+// operatorHelp is the Operator section every help page shows when the pane is on.
+var operatorHelp = helpSection{Title: "Operator", Rows: []string{
+	"  {operator_focus:15}type to the operator (every key is text; ctrl+c still stops)",
+	"  {operator_zoom:15}zoom the operator pane / restore it",
+	"  esc            leave the input; restore a zoomed pane",
+}}
+
+// withOperatorHelp inserts the Operator section directly under the page's intro.
+func (m Model) withOperatorHelp(secs []helpSection, s keymap.Screen) []helpSection {
+	if !m.op.on || len(secs) == 0 {
+		return secs
+	}
+	sec := m.expandHelp(s, []helpSection{operatorHelp})[0]
+	out := append([]helpSection{}, secs[:1]...)
+	out = append(out, sec)
+	return append(out, secs[1:]...)
+}
+
+func (m Model) helpForBase(view int) []helpSection {
 	switch view {
 	case viewConfig:
 		return m.expandHelp(keymap.ScreenConfig, configHelp)
@@ -544,7 +579,7 @@ func (m Model) helpLines(view int) []string { return flattenHelp(m.helpFor(view)
 // helpLinesFor returns the help lines of what the model shows now.
 func helpLinesFor(m Model) []string {
 	if m.scPage {
-		return flattenHelp(m.expandHelp(keymap.ScreenScanner, scannerHelp()))
+		return flattenHelp(m.withOperatorHelp(m.expandHelp(keymap.ScreenScanner, scannerHelp()), keymap.ScreenScanner))
 	}
 	if m.detail && !m.jobPage && !m.cfgScreen {
 		return m.helpLines(viewDetail)

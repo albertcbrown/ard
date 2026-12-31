@@ -1,0 +1,1101 @@
+ard agent log
+issue:   #1393
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01MB3W5QJAMCH504A9EX9SKK1Q
+started: 2026-12-30 17:22:46 +01:00 CET
+
+[17:22:52] ● Bash(cat .ard/1393/plan.md; cat .ard-input/1393/issue.md | head -60)
+             ⎿  # Plan for #1393
+
+                ## Design
+
+                ### Approach
+
+                This is slice P1 of the #1388 design (`.ard/1388/plan.md`): the dock only. No `internal/operator` package, agent, feed, budget, header spend or `operator.*` config block.
+
+                **Height budget in one place.** Screens have no per-screen `View`; they all read `m.width` and `m.height` inside `ui.Render`. So do not change renderer signatures.
+                - Keep the terminal height in a new `Model.termHeight`. A new `Model.relayout()` sets `m.height` to the rows above the dock. Call it on `tea.WindowSizeMsg`. Existing renderers and scroll maths then work unchanged.
+                - `Render` draws the current screen at `m.height`, then appends the dock rows. Move today's body of `Render` into a helper for this.
+                - Dock rows, with `t` = terminal rows: `max(8, t*30/100)` when `t >= 20`; 1 status line when `minHeight < t < 20`; none when `t <= minHeight` or the width is under `minWidth`.
+                - Help is the exception: when `m.help`, `Render` uses the full `termHeight` and draws no dock. Every other screen, config and dialogs included, keeps the dock.
+                - Zoom does not change `m.height`, so the hidden screen's scroll state is untouched. `Render` draws the pane over `termHeight-1` rows plus one footer row (quit prompt, toast or status, else `esc restore  ? help  q quit`).
+
+                **Opt-in on the model.** A new `Model.WithOperator(persona bool)` enables the dock. `ui.New` alone has no dock, so existing tests and goldens stay as they are. `servecmd` calls it when `ui.operator` is on.
+
+                **Keys.**
+                - New global actions in `keymap.buildActionTable`: `operator_zoom` on `z` ("zoom or restore the operator pane") and `operator_focus` on `:` ("type to the operator"). Neither key is in the defaults today.
+                - Focused input is checked in `handleKey` directly after `ctrl+c`, before the search, filter and redraw branches. It takes every key. Only `esc` (unfocus, and restore if zoomed) and `ctrl+c` leave.
+                … +240 lines
+
+[17:22:54] ● Bash(cat .ard/1393/design/dock.md | head -80; git status --short | head; wc -l internal/ui/*.go | grep -v _test; wc -l internal/keymap/keymap.go; ls internal/ui | head -80)
+             ⎿  # Operator dock mock-ups (slice 1: placeholder, no agent)
+
+                Widths are shortened. Real rows are exactly the terminal width. No side borders.
+                With `m.ascii`, the rule is `-` and the cursor is `_`.
+
+                ## Docked, unfocused (24 rows: screen 16, pane 8)
+
+                ```
+                  ... current screen, rows 1-15 ...
+                1-6 views  tab next  ? help  c config  …  q quit        : operator  z zoom
+                ── operator ──────────────────────────────────────────── : type  z zoom ──
+
+
+
+
+                          (6 empty conversation rows)
+
+                > : to type
+                ```
+
+                … +159 lines
+
+[17:22:55] ● Start with keymap and config.
+
+[17:22:56] ● Bash(grep -n "redraw\|\"help\"" internal/keymap/keymap.go | head; grep -rn -i "timezone" internal/config/*.go | grep -v _test; grep -n "SourcePaths" -r internal --include=*.go | grep -v _test)
+             ⎿  75:		g("help", "show or hide the key help", "?"),
+                77:		g("redraw", "redraw the screen", "r", "ctrl+l"),
+                176:	"?":      "help",
+                internal/config/defaults.go:193:	if raw.displayTimezone != nil {
+                internal/config/defaults.go:194:		tz := strings.TrimSpace(*raw.displayTimezone)
+                internal/config/defaults.go:197:				errs = append(errs, &Error{File: cfgPath, Key: "display.timezone", Msg: fmt.Sprintf("unknown time zone %q (want an IANA name such as Europe/Berlin or UTC)", tz)})
+                internal/config/defaults.go:200:		res.Display.Timezone = tz
+                internal/config/keys.go:16:		"pr_watch.pending_timeout", "display.timezone", "roles_repo",
+                internal/config/raw.go:46:	displayTimezone        *string // display.timezone
+                internal/config/raw.go:385:		case "timezone":
+                internal/config/raw.go:386:			errs = append(errs, decodeValue(value, file, "display.timezone", &raw.displayTimezone)...)
+                internal/config/raw.go:388:			errs = append(errs, &Error{File: file, Key: "display." + key.Value, Msg: "unknown key (want timezone)"})
+                internal/config/render.go:79:	Timezone string `yaml:"timezone"`
+                internal/config/render.go:197:		Display:  displayYAML{Timezone: r.Display.Timezone},
+                internal/config/types.go:100:	// Timezone is an IANA name (display.timezone); empty when unset. The
+                internal/config/types.go:101:	// display zone resolves as ARD_TIMEZONE, this, the system zone, UTC.
+                internal/config/types.go:102:	Timezone string
+                (eval):1: no matches found: --include=*.go
+
+[17:22:56] ● Bash(cat internal/ui/model.go | sed -n 1,414p)
+             ⎿  package ui
+
+                import (
+                	"context"
+                	"fmt"
+                	"strings"
+                	"sync"
+                	"time"
+
+                	tea "charm.land/bubbletea/v2"
+
+                	"github.com/albertcbrown/ard/internal/keymap"
+                	"github.com/albertcbrown/ard/internal/labels"
+                	"github.com/albertcbrown/ard/internal/snapshot"
+                )
+
+                // Model is the Bubble Tea model. It is read-only: it takes snapshots and
+                // draws them.
+                type Model struct {
+                	logPrefs  logPrefs  // line wrap, shared by the three log views for the session
+                … +394 lines
+
+[17:22:57] ● Bash(cat internal/ui/keys.go | sed -n 1,330p; grep -n "func Render" -A80 internal/ui/view.go)
+             ⎿  package ui
+
+                import (
+                	"fmt"
+                	"os/exec"
+                	"runtime"
+                	"slices"
+
+                	tea "charm.land/bubbletea/v2"
+
+                	"github.com/albertcbrown/ard/internal/controller"
+                	"github.com/albertcbrown/ard/internal/keymap"
+                	"github.com/albertcbrown/ard/internal/labels"
+                	"github.com/albertcbrown/ard/internal/snapshot"
+                )
+
+                // IssueURL is the browser URL of issue n; it is built from the integer only.
+                func IssueURL(repo string, n int) string {
+                	return fmt.Sprintf("https://github.com/%s/issues/%d", repo, n)
+                }
+                … +391 lines
+
+[17:22:59] ● Bash(sed -n 330,650p internal/ui/view.go; grep -n "minWidth\|minHeight" internal/ui/*.go | grep "= \|const" | head)
+             ⎿  		} else if m.view == 6 && m.confirmApprove == nil {
+                			body = renderIssueList(m, w, bodyH)
+                		} else if m.view == 5 && m.confirmApprove == nil && m.confirmHold == nil {
+                			body = renderCalm(m, w, bodyH)
+                		} else if m.view == 3 && m.confirmApprove == nil && m.confirmHold == nil {
+                			body = renderMasterDetail(m, w, bodyH)
+                		} else {
+                			body = renderBody(m, bodyH)
+                		}
+                		if len(body) > bodyH {
+                			body = body[:bodyH]
+                		}
+                		if p := m.confirmHold; p != nil && (m.view == 2 || m.view == 6) && m.confirmApprove == nil && len(body) > 0 {
+                			body[0] = holdPromptLine(m, p, w)
+                		}
+                		if p := m.confirmRunNow; p != nil && len(body) > 0 {
+                			body[0] = runNowPromptLine(m, p, w)
+                		}
+                		rows = append(rows, body...)
+                		for len(rows) < h-1 {
+                … +303 lines
+
+[17:23:01] ● Bash(grep -n "func (m Model) footer" -B3 -A70 internal/ui/view.go; grep -n "func scannerBottomRow" -A30 internal/ui/*.go; grep -n "configFooter" -B2 -A25 internal/ui/config.go | head -120)
+             ⎿  133-// gk expands key tokens of a global-scope text.
+                134-func (m Model) gk(t string) string { return m.expandRow(keymap.ScreenGlobal, t) }
+                135-
+                136:func (m Model) footer() string {
+                137-	if m.starterDlg != nil {
+                138-		return m.starterFooter()
+                139-	}
+                140-	if m.ctlLog {
+                141-		if m.confirmQuit {
+                142-			return m.gk("quit? {confirm}/n")
+                143-		}
+                144-		return m.gk("{back} back") + "  " + m.keyLabel(keymap.ScreenLog, "scroll_page_up") + "/" + m.keyLabel(keymap.ScreenLog, "scroll_page_down") + " scroll  " +
+                145-			m.keyLabel(keymap.ScreenLog, "autoscroll") + " autoscroll  " + m.keyLabel(keymap.ScreenLog, "full_screen") + " full" + m.gk("  ? all keys  {quit} quit")
+                146-	}
+                147-	if m.scPage {
+                148-		footer := m.pageHint(keymap.ScreenScanner, "esc back  ↑/↓ run  enter log", "run", "log", false) + m.gk("  ? all keys  {quit} quit")
+                149-		if m.scLog {
+                150-			footer = m.pageHint(keymap.ScreenScanner, "esc back  pgup/pgdn scroll  s autoscroll  f full", "", "", true) + m.gk("  ? all keys  {quit} quit")
+                151-		}
+                152-		if m.confirmQuit {
+                … +143 lines
+
+[17:23:04] ● Bash(sed -n 200,236p internal/ui/view.go; sed -n 1,132p internal/ui/view.go | grep -n "func " )
+             ⎿  	if m.view == 6 {
+                		footer = m.ilFooter()
+                	}
+                	if m.toast != "" {
+                		footer = Clean(m.toast)
+                	}
+                	if m.status != "" {
+                		footer = m.status
+                	}
+                	if m.confirmUnpause {
+                		footer = m.gk("unpause? {confirm}/enter")
+                	}
+                	if m.confirmQuit {
+                		footer = m.gk("quit? {confirm}/n")
+                	}
+                	if m.view == 2 && strings.HasPrefix(footer, m.expandRow(keymap.ScreenAgents, "1-6 views  {next_view}  {help} help  {config} config  {move_down}/{move_up} select")) {
+                		footer = m.stagesFooter()
+                	}
+                	if m.confirmHold != nil {
+                		footer = m.gk("{confirm} confirm  any other key cancels")
+                … +27 lines
+
+[17:23:20] ● Bash(sed -n 55,110p internal/keymap/keymap.go; grep -n "func (k \*KeyMap)" internal/keymap/keymap.go; grep -n '"z"\|`z`\|ctrl+l' internal/ui/*_test.go internal/config/*_test.go internal/keymap/*_test.go docs/site/keys.md | head -30)
+             ⎿  	return out
+                }
+
+                func g(name, desc string, keys ...string) Action {
+                	return Action{Name: name, Screen: ScreenGlobal, Keys: keys, Desc: desc}
+                }
+
+                func sc(s Screen, name, desc string, keys ...string) Action {
+                	return Action{Name: name, Screen: s, Keys: keys, Desc: desc}
+                }
+
+                // actionTable is the registry of every command-center action. Defaults equal
+                // the keys the handlers use today. Fixed keys (see fixedKeys) and input modes
+                // (search text, filter bar, the y/N prompt's enter = cancel) are not rows.
+                var actionTable = buildActionTable()
+
+                func buildActionTable() []Action {
+                	t := []Action{
+                		g("quit", "ask to quit", "q"),
+                		g("force_quit", "quit at once", "ctrl+c"),
+                … +70 lines
+
+[17:23:23] ● Bash(sed -n 400,432p internal/keymap/keymap.go; sed -n 160,215p internal/config/defaults.go; sed -n 370,392p internal/config/raw.go; sed -n 70,82p internal/config/render.go; sed -n 190,200p internal/config/render.go; sed -n 90,110p internal/config/types.go; cat internal/config/keys.go | sed -n 1,40p; grep -n "SourcePaths" -B3 -A15 internal/config/source.go | head -60)
+             ⎿  	}
+                	return false
+                }
+
+                // Resolve returns the action a key triggers on a screen: the screen's own
+                // bindings first, then the global ones (except actions the screen rebinds).
+                func (k *KeyMap) Resolve(screen Screen, key string) (string, bool) {
+                	for _, a := range k.rows[screen] {
+                		for _, kk := range a.Keys {
+                			if kk == key {
+                				return a.Name, true
+                			}
+                		}
+                	}
+                	if screen == ScreenGlobal {
+                		return "", false
+                	}
+                	for _, a := range k.rows[ScreenGlobal] {
+                		if k.overGlobal[screen][a.Name] {
+                			continue
+                … +202 lines
+
+[17:23:25] ● Bash(cd internal/config; grep -n '"display"\|parseDisplay\|Display ' raw.go types.go defaults.go render.go load.go | head -20; grep -n "func Load" -A40 load.go | head -90; grep -n "SharedSourcePaths\|SourcePaths" -r .. ../../cmd 2>/dev/null| grep -v "^../config/source.go" | head)
+             ⎿  raw.go:156:		case "display":
+                raw.go:157:			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
+                raw.go:374:func (raw *rawConfig) parseDisplay(n *yaml.Node, file string) Errors {
+                raw.go:380:		return Errors{{File: file, Key: "display", Msg: "must be a mapping"}}
+                types.go:98:// Display holds presentation settings.
+                types.go:99:type Display struct {
+                types.go:299:	Display          Display
+                render.go:43:	Display         displayYAML            `yaml:"display"`
+                20:func Load(repoRoot string) (*Resolved, error) {
+                21-	return load(os.DirFS(repoRoot), repoRoot, ".ard/config.yaml")
+                22-}
+                23-
+                24-// LoadFS is Load over an arbitrary filesystem, with paths relative to its
+                25-// root (so ".ard/config.yaml" must exist at the FS root).
+                26:func LoadFS(fsys fs.FS, repoRoot string) (*Resolved, error) {
+                27-	return load(fsys, repoRoot, ".ard/config.yaml")
+                28-}
+                29-
+                30-func load(fsys fs.FS, repoRoot, cfgPath string) (*Resolved, error) {
+                31-	var errs Errors
+                … +45 lines
+
+[17:23:27] ● Bash(cd /work; sed -n 5,20p internal/config/source_test.go; sed -n 60,70p internal/config/source_test.go; sed -n 290,305p internal/config/types.go; sed -n 36,48p internal/config/render.go; sed -n 150,160p internal/config/raw.go; sed -n 35,60p internal/starterdrift/origin.go; sed -n 36,50p internal/committer/init_test.go; grep -n "SharedSourcePaths" -r internal cmd | grep -v _test | head)
+             ⎿  	"testing"
+                	"testing/fstest"
+                )
+
+                func TestSourcePaths(t *testing.T) {
+                	want := []string{".ard/config.yaml", ".ard/scanners", ".ard/triage", ".ard/workers", ".ard/reviewers"}
+                	if got := SourcePaths(); !reflect.DeepEqual(got, want) {
+                		t.Errorf("SourcePaths() = %v, want %v", got, want)
+                	}
+                }
+
+                func TestLocalPaused(t *testing.T) {
+                	cfg := func(s string) fstest.MapFS { return fstest.MapFS{".ard/config.yaml": {Data: []byte(s)}} }
+                	tests := []struct {
+                		name    string
+                		fs      fstest.MapFS
+                	}
+                }
+
+                func TestSharedSourcePaths(t *testing.T) {
+                … +86 lines
+
+[17:23:38] ● Bash(cd internal/config && python3 - <<'EOF'
+             import re
+             def sub(f,a,b,cnt=1):
+                 s=open(f).read()
+                 assert a in s,(f,a)
+             … +78 lines)
+             ⎿  105:// UI holds command center settings.
+                106:type UI struct {
+                112:func (u UI) OperatorOn() bool { return u.Operator != "off" }
+                go: downloading github.com/bmatcuk/doublestar/v4 v4.10.9
+                go: downloading gopkg.in/yaml.v3 v3.0.1
+                              - security-review
+                            diff_warn_lines: 800
+                            diff_max_lines: 3000
+                          - name: eng-review
+                            kind: reviewer
+                            dir: .ard/reviewers/eng-review
+                            prompt: .ard/reviewers/eng-review/prompt.txt
+                            agent: kimi
+                            timeout: 30m
+                            network: true
+                          - name: license-review
+                            kind: reviewer
+                            dir: .ard/reviewers/license-review
+                            prompt: .ard/reviewers/license-review/prompt.txt
+                            agent: kimi
+                … +15 lines
+
+[17:23:43] ● Bash(cd /work; go test ./internal/config 2>&1 | grep -E "^(---|\s+\S+_test.go)" | head -20)
+             ⎿  --- FAIL: TestRenderGolden (0.00s)
+                    render_test.go:51: rendered config differs from golden testdata/resolved.golden:
+
+[17:23:45] ● Bash(cd /work; sed -n 30,60p internal/config/render_test.go; grep -n "ui:\|display:" -B1 -A2 internal/config/testdata/resolved.golden | head; grep -rn "display.timezone" --include=*.go internal | grep _test | head)
+             ⎿  	if *updateGolden {
+                		var buf bytes.Buffer
+                		if err := res.WriteYAML(&buf); err != nil {
+                			t.Fatal(err)
+                		}
+                		if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+                			t.Fatal(err)
+                		}
+                		if err := os.WriteFile(golden, buf.Bytes(), 0o644); err != nil {
+                			t.Fatal(err)
+                		}
+                	}
+                	want, err := os.ReadFile(golden)
+                	if err != nil {
+                		t.Fatalf("read golden (run with -update to create): %v", err)
+                	}
+                	var got bytes.Buffer
+                	if err := res.WriteYAML(&got); err != nil {
+                		t.Fatal(err)
+                	}
+                … +9 lines
+
+[17:23:47] ● Update golden and add config tests.
+
+[17:23:48] ● Bash(cd /work; grep -n "updateGolden = \|flag\." internal/config/render_test.go | head -3; go test ./internal/config -run TestRenderGolden -update >/dev/null; git diff --stat internal/config/testdata; grep -n "func TestLocalPaused" -B2 internal/config/source_test.go | head -3; grep -rn "timezone" internal/config/*_test.go | head -5)
+             ⎿  11:var updateGolden = flag.Bool("update", false, "rewrite golden files")
+                 internal/config/testdata/resolved.golden | 2 ++
+                 1 file changed, 2 insertions(+)
+                14-}
+                15-
+                16:func TestLocalPaused(t *testing.T) {
+                internal/config/load_test.go:931:			name: "unknown display timezone",
+                internal/config/load_test.go:932:			yaml: "display: {timezone: Mars/Olympus}\n",
+                internal/config/load_test.go:933:			want: []wantErr{{".ard/config.yaml", "display.timezone", "unknown time zone"}},
+                internal/config/load_test.go:1371:		t.Fatalf("default timezone = %q, want empty", got)
+                internal/config/load_test.go:1373:	r := mustLoad(t, withConfig(t, "display: {timezone: Europe/Berlin}\n"))
+
+[17:23:51] ● Bash(cd /work; sed -n 1360,1385p internal/config/load_test.go; grep -n "func withConfig\|func mustLoad" -A12 internal/config/load_test.go | head -40; sed -n 925,940p internal/config/load_test.go)
+             ⎿  	err := r.HostForbiddenErr(true, only)
+                	if err == nil || !strings.Contains(err.Error(), "role a") || strings.Contains(err.Error(), "role b") {
+                		t.Fatalf("err = %v", err)
+                	}
+                	if len(r.HostForbidden(true, only)) != 0 {
+                		t.Error("HostForbidden lists k8s roles")
+                	}
+                }
+
+                func TestLoadDisplayTimezone(t *testing.T) {
+                	if got := mustLoad(t, withConfig(t, "max_pods: 3\n")).Display.Timezone; got != "" {
+                		t.Fatalf("default timezone = %q, want empty", got)
+                	}
+                	r := mustLoad(t, withConfig(t, "display: {timezone: Europe/Berlin}\n"))
+                	if r.Display.Timezone != "Europe/Berlin" {
+                		t.Fatalf("timezone = %q", r.Display.Timezone)
+                	}
+                	if d := r.render().Display; d.Timezone != "Europe/Berlin" {
+                		t.Fatalf("render display = %+v", d)
+                	}
+                … +47 lines
+
+[17:23:55] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/config/load_test.go'
+             s=open(f).read()
+             s=s.replace('''		{
+             			name: "unknown display key",''','''		{
+             … +31 lines)
+             ⎿  2026/12/30 17:24:40 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedRaceRetried2636675038/002/committer-main ms=20 ok=true
+                2026/12/30 17:24:40 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedNotMovedFailsAtOnce4090933906/002/committer-main ms=22 ok=true
+                2026/12/30 17:24:41 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedBranchLaneNoRetry2588782497/002/committer-branch-worker-engineer-12-x ms=20 ok=true
+                2026/12/30 17:24:41 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedBranchLaneNoRetry2588782497/002/committer-branch-worker-engineer-12-x ms=22 ok=true
+                2026/12/30 17:24:41 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedRaceBudget2128217672/002/committer-main ms=20 ok=true
+                2026/12/30 17:24:43 INFO gitx.worktree_add path=/ard-home/tmp/TestProtectedMixedBudgetsIndependent4109557245/002/committer-main ms=21 ok=true
+                2026/12/30 17:24:46 INFO gitx.worktree_add path=/ard-home/tmp/TestTransientRetry3392747032/002/committer-main ms=20 ok=true
+                2026/12/30 17:24:46 INFO gitx.worktree_add path=/ard-home/tmp/TestTransientPushLanded879138444/002/committer-main ms=19 ok=true
+                2026/12/30 17:24:47 INFO gitx.worktree_add path=/ard-home/tmp/TestTransientExhausted1045801006/002/committer-main ms=19 ok=true
+                2026/12/30 17:24:48 INFO gitx.worktree_add path=/ard-home/tmp/TestTransientIndependentOfRejections2687790741/002/committer-main ms=20 ok=true
+                2026/12/30 17:24:49 INFO gitx.worktree_add path=/ard-home/tmp/TestTransientCancelledInBackoff2690882504/002/committer-main ms=19 ok=true
+                2026/12/30 17:24:49 INFO gitx.worktree_add path="/ard-home/tmp/TestTransientCodeLanelanded=false2630128870/002/committer-branch-worker-engineer-12-x" ms=21 ok=true
+                2026/12/30 17:24:49 INFO gitx.worktree_add path="/ard-home/tmp/TestTransientCodeLanelanded=true4089267202/002/committer-branch-worker-engineer-12-x" ms=21 ok=true
+                2026/12/30 17:24:50 INFO gitx.worktree_add path="/ard-home/tmp/TestTransientInitLanelanded=false1565799657/002/committer-init" ms=23 ok=true
+                2026/12/30 17:24:50 INFO gitx.worktree_add path="/ard-home/tmp/TestTransientInitLanelanded=true2188948761/002/committer-init" ms=18 ok=true
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/committer	50.642s
+                ok  	github.com/albertcbrown/ard/internal/configsrc	14.370s
+                ok  	github.com/albertcbrown/ard/internal/configcmd	1.785s
+                FAIL
+
+[17:24:53] ● Bash(cd /work; go test ./internal/config ./internal/starterdrift ./internal/committer 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go)" | head; grep -n "func CheckInitPath" -A30 internal/committer/*.go | head -50)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/config	(cached)
+                ok  	github.com/albertcbrown/ard/internal/starterdrift	(cached)
+                --- FAIL: TestCheckInitPath (0.00s)
+                    init_test.go:47: CheckInitPath(".ard/agents/some-role/file.txt") from config.SourcePaths ".ard/agents" = not .ard/config.yaml, the init lock, a context doc or a file under a role directory
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/committer	47.314s
+                FAIL
+                internal/committer/init.go:40:func CheckInitPath(p string) error {
+                internal/committer/init.go-41-	if p == "" {
+                internal/committer/init.go-42-		return reason("empty path")
+                internal/committer/init.go-43-	}
+                internal/committer/init.go-44-	for _, r := range p {
+                internal/committer/init.go-45-		if r == '\\' || r < 0x20 || r == 0x7f {
+                internal/committer/init.go-46-			return reason("backslash or control character")
+                internal/committer/init.go-47-		}
+                internal/committer/init.go-48-	}
+                internal/committer/init.go-49-	if path.Clean(p) != p {
+                internal/committer/init.go-50-		return reason("not canonical")
+                internal/committer/init.go-51-	}
+                internal/committer/init.go-52-	for _, seg := range strings.Split(p, "/") {
+                … +18 lines
+
+[17:25:43] ● Bash(cd /work; grep -n "initPathRe" -B6 internal/committer/init.go | head -30)
+             ⎿  26-type InitFile struct {
+                27-	Path string // canonical repo-relative slash path; see CheckInitPath
+                28-	Data []byte
+                29-	Exec bool
+                30-}
+                31-
+                32:var initPathRe = regexp.MustCompile(`^(?:\.gitignore|\.ard/(?:config\.yaml|ard-init\.lock|PRODUCT\.md|VISION\.md|TECH_STACK\.md|(?:scanners|triage|workers|reviewers)/([a-z0-9][a-z0-9-]*)/[^/]+(?:/[^/]+)*))$`)
+                --
+                51-	}
+                52-	for _, seg := range strings.Split(p, "/") {
+                53-		if strings.EqualFold(seg, ".git") {
+                54-			return reason("contains .git")
+                55-		}
+                56-	}
+                57:	m := initPathRe.FindStringSubmatch(p)
+
+[17:25:46] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/committer/init_test.go'
+             s=open(f).read()
+             s=s.replace('''	for _, sp := range config.SourcePaths() {
+             		p := sp''','''	for _, sp := range config.SourcePaths() {
+             … +7 lines)
+             ⎿  func actionDeclared(s Screen, name string) bool {
+                	for _, a := range actionTable {
+                		if a.Screen == s && a.Name == name {
+                28:	ScreenConfig       Screen = "config"        // the config screen
+                29:	// ScreenLog is the log scroll sub-mode, used while a log has focus on view
+                31:	ScreenLog Screen = "log"
+                37:	ScreenCalm, ScreenIssueList, ScreenIssueDetail, ScreenJob, ScreenScanner, ScreenConfig, ScreenLog,
+                107:		sc(ScreenConfig, "starter_update", "apply an update of the starter .ard/ files (opens the ard-init PR)", "U"),
+
+[17:25:47] ● Config side done. Now keymap actions and fix tests.
+
+[17:25:49] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/keymap/keymap.go'
+             s=open(f).read()
+             s=s.replace('''		g("config", "show or hide the config screen", "c"),
+             ''','''		g("config", "show or hide the config screen", "c"),
+             … +6 lines)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/keymap	0.213s
+                --- FAIL: TestKeyboardMerge (0.00s)
+                        keyboard_test.go:73: .ard/config.local.yaml: keyboard.global: key "z" is bound to both quit and operator_zoom
+                        keyboard_test.go:73: .ard/config.local.yaml: keyboard.global: key "z" is bound to both quit and operator_zoom
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/config	0.256s
+                --- FAIL: TestRealDocsConfigKeysMatch (0.00s)
+                    docscheck_test.go:92: configuration.md: config key "ui.operator" is not documented
+                --- FAIL: TestRealKeysPageMatchesRegistry (0.00s)
+                    keys_test.go:57: keys.md: missing row global operator_zoom
+                    keys_test.go:57: keys.md: missing row global operator_focus
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/docscheck	0.230s
+                FAIL
+
+                func TestKeyboardMerge(t *testing.T) {
+                	repo := "keyboard:\n  global:\n    quit: x\n    pause: ['P', 'ctrl+h']\n"
+                	local := "keyboard:\n  global:\n    quit: z\n"
+                	cases := []struct {
+                		name, repo, local string
+                … +58 lines
+
+[17:25:54] ● Bash(cd /work; sed -i '81s/"z"/"Z"/;86s/"z"/"Z"/;87s/z does/Z does/;372s/"z"/"Z"/;389s/"z"/"Z"/' internal/ui/keys_remap_test.go; sed -i 's/quit: z\\n/quit: Q\\n/;65,66s/"z"/"Q"/' internal/config/keyboard_test.go; sed -n 17p internal/ui/help_remap_test.go; grep -n '"z"' internal/config/keyboard_test.go internal/ui/keys_remap_test.go; go test ./internal/config ./internal/keymap 2>&1 | tail -5; go vet ./internal/ui 2>&1 | head)
+             ⎿  sed: 1: "internal/ui/keys_remap_ ...": command i expects \ followed by text
+                sed: 1: "internal/config/keyboar ...": command i expects \ followed by text
+                	repoKeys  = "keyboard:\n  global:\n    open: 'E'\n    confirm: 'x'\n    redraw: ['ctrl+l']\n  issue_list:\n    sort: 'z'\n"
+                internal/config/keyboard_test.go:65:		{"local only", "", local, "z", "p"},
+                internal/config/keyboard_test.go:66:		{"local over repo", repo, local, "z", "P"},
+                internal/ui/keys_remap_test.go:81:	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"open": {"z"}}})
+                internal/ui/keys_remap_test.go:86:	if m = pressKey(m, "z"); !m.calmOpen {
+                internal/ui/keys_remap_test.go:372:		"move_down": {"n"}, "state_next": {"x"}, "filter_bar": {"w"}, "sort_reverse": {"z"}}}
+                internal/ui/keys_remap_test.go:389:	if m = pressKey(m, "z"); !m.il.asc {
+                        keyboard_test.go:73: .ard/config.local.yaml: keyboard.global: key "z" is bound to both quit and operator_zoom
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/config	0.152s
+                ok  	github.com/albertcbrown/ard/internal/keymap	(cached)
+                FAIL
+                go: downloading charm.land/lipgloss/v2 v2.1.2
+                go: downloading charm.land/bubbletea/v2 v2.4.2
+                go: downloading github.com/rivo/uniseg v0.4.7
+                go: downloading github.com/charmbracelet/x/ansi v0.12.4
+                go: downloading github.com/shirou/gopsutil/v4 v4.26.11
+                go: downloading golang.org/x/sys v0.51.0
+                … +4 lines
+
+[17:25:59] ● Bash(cd /work; sed -i '' '81s/"z"/"Z"/;86s/"z"/"Z"/;87s/z does/Z does/;372s/"z"/"Z"/;389s/"z"/"Z"/' internal/ui/keys_remap_test.go; sed -i '' 's/quit: z\\n/quit: Q\\n/;65,66s/"z"/"Q"/' internal/config/keyboard_test.go; go test ./internal/config ./internal/keymap 2>&1 | tail -5; go test ./internal/ui 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go)" | head -20)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/config	0.251s
+                ok  	github.com/albertcbrown/ard/internal/keymap	(cached)
+                --- FAIL: TestHelpRemappedRepoFile (0.00s)
+                    help_remap_test.go:68: .ard/config.yaml: keyboard.issue_list.sort: key "z" hides the global action operator_zoom
+                --- FAIL: TestHelpRemappedLocalFile (0.00s)
+                    help_remap_test.go:76: .ard/config.yaml: keyboard.issue_list.sort: key "z" hides the global action operator_zoom
+                --- FAIL: TestFootersRemapped (0.00s)
+                    help_remap_test.go:96: .ard/config.yaml: keyboard.issue_list.sort: key "z" hides the global action operator_zoom
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/ui	2.393s
+                FAIL
+
+[17:26:15] ● Bash(cd /work; grep -n "'z'\|\"z\"\|z sort\|\bz\b" internal/ui/help_remap_test.go | head -20)
+             ⎿  17:	repoKeys  = "keyboard:\n  global:\n    open: 'E'\n    confirm: 'x'\n    redraw: ['ctrl+l']\n  issue_list:\n    sort: 'z'\n"
+                103:	if f := m.footer(); !strings.Contains(f, "z sort") {
+
+[17:26:17] ● Bash(cd /work; sed -i '' "17s/'z'/'Z'/;103s/z sort/Z sort/" internal/ui/help_remap_test.go; go test ./internal/ui 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go)" | head -20; sed -n 60,80p internal/ui/help_remap_test.go | grep -n "z" )
+             ⎿  --- FAIL: TestHelpRemappedRepoFile (0.00s)
+                    help_remap_test.go:68: help differs from testdata/help-remap-repo.golden:
+                --- FAIL: TestHelpRemappedLocalFile (0.00s)
+                    help_remap_test.go:76: help differs from testdata/help-remap-local.golden:
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/ui	2.384s
+                FAIL
+
+[17:26:33] ● Bash(cd /work; grep -rn "func checkFrame" -A40 internal/ui/*_test.go | head -70; grep -n "func model\b\|func model(" -A12 internal/ui/*_test.go | head -30; grep -n "func pressKey" -A12 internal/ui/*_test.go; grep -rn "m.height\s*=\|\.height = " internal/ui/*.go | grep -v _test; sed -n 60,95p internal/ui/view.go; grep -n "var update\|\"update\"" internal/ui/*_test.go | head -3)
+             ⎿  internal/ui/ui_test.go:159:func checkFrame(t *testing.T, out string, w, h int) {
+                internal/ui/ui_test.go-160-	t.Helper()
+                internal/ui/ui_test.go-161-	rows := strings.Split(out, "\n")
+                internal/ui/ui_test.go-162-	if len(rows) != h {
+                internal/ui/ui_test.go-163-		t.Errorf("%d rows, want %d", len(rows), h)
+                internal/ui/ui_test.go-164-	}
+                internal/ui/ui_test.go-165-	for _, l := range rows {
+                internal/ui/ui_test.go-166-		if n := ansi.StringWidth(l); n != w {
+                internal/ui/ui_test.go-167-			t.Errorf("row width %d, want %d: %q", n, w, l)
+                internal/ui/ui_test.go-168-		}
+                internal/ui/ui_test.go-169-		if strings.ContainsAny(l, "\r\n") {
+                internal/ui/ui_test.go-170-			t.Errorf("row has a line break: %q", l)
+                internal/ui/ui_test.go-171-		}
+                internal/ui/ui_test.go-172-	}
+                internal/ui/ui_test.go-173-}
+                internal/ui/ui_test.go-174-
+                internal/ui/ui_test.go-175-func TestNoRenderBeforeSize(t *testing.T) {
+                internal/ui/ui_test.go-176-	m := New("o/r", "", "dev", nil, nil)
+                internal/ui/ui_test.go-177-	if got := Render(m); got != "" {
+                internal/ui/ui_test.go-178-		t.Errorf("rendered before WindowSizeMsg: %q", got)
+                … +84 lines
+
+[17:26:44] ● Bash(cd /work; grep -n "func (m Model) ctlLogKey" -A8 internal/ui/*.go | head -14; grep -n "dimStyle\s*=\|dimStyle =" internal/ui/*.go; grep -n "func Clean" internal/ui/sanitize.go; grep -n "func Trunc" -A3 internal/ui/*.go | head)
+             ⎿  internal/ui/ctllog.go:129:func (m Model) ctlLogKey(key string) (Model, tea.Cmd) {
+                internal/ui/ctllog.go-130-	if a := m.logAct(key); a != "" {
+                internal/ui/ctllog.go-131-		if a == "mark" {
+                internal/ui/ctllog.go-132-			m.setToast("marks are only for live job logs")
+                internal/ui/ctllog.go-133-			return m, nil
+                internal/ui/ctllog.go-134-		}
+                internal/ui/ctllog.go-135-		if m.wrapAct(a, &m.ctlVP, func() int { return maxTextW(m.ctlText) }) {
+                internal/ui/ctllog.go-136-			return m, nil
+                internal/ui/ctllog.go-137-		}
+                internal/ui/view.go:27:	dimStyle   = lipgloss.NewStyle().Faint(true)
+                17:func Clean(s string) string {
+                internal/ui/sanitize.go:57:func Trunc(s string, width int) string {
+                internal/ui/sanitize.go-58-	s = Clean(s)
+                internal/ui/sanitize.go-59-	if width <= 0 {
+                internal/ui/sanitize.go-60-		return ""
+
+[17:27:10] ● Bash(cd /work; cat > internal/ui/operator.go <<'EOF'
+             package ui
+
+             import (
+             	"slices"
+             … +371 lines)
+             ⎿  (Bash completed with no output)
+
+[17:27:19] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/ui/operator.go'
+             s=open(f).read()
+             a=s.index('	hints := ": type  z zoom"')
+             b=s.index('	bar := "─"')
+             … +54 lines)
+             ⎿  /ard-home/go/pkg/mod/charm.land/bubbletea/v2@v2.4.2/input.go:37:		return PasteMsg(e)
+                /ard-home/go/pkg/mod/charm.land/bubbletea/v2@v2.4.2/paste.go:3:// PasteMsg is an message that is emitted when a terminal receives pasted text
+                /ard-home/go/pkg/mod/charm.land/bubbletea/v2@v2.4.2/paste.go:5:type PasteMsg struct {
+
+[17:27:34] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/ui/view.go'
+             s=open(f).read()
+             s=s.replace('dimStyle.Render(m.footer())','m.footerRow(w)')
+             s=s.replace('''		return dimStyle.Render(Trunc(Clean(m.toast), w))
+             … +60 lines)
+             ⎿  internal/config/types.go
+                internal/roles/testdata/docs/skips/src/_x.go:3:8: expected ')', found 'EOF'
+                --- FAIL: TestHelpRemappedRepoFile (0.00s)
+                    help_remap_test.go:68: help differs from testdata/help-remap-repo.golden:
+                --- FAIL: TestHelpRemappedLocalFile (0.00s)
+                    help_remap_test.go:76: help differs from testdata/help-remap-local.golden:
+                --- FAIL: TestNoKeyLiteralsInHandlers (0.01s)
+                    keyliterals_test.go:139: operator.go:170:7: operatorKey uses key literal "esc": resolve an action with m.act instead, or allowlist it with a reason
+                    keyliterals_test.go:139: operator.go:173:7: operatorKey uses key literal "backspace": resolve an action with m.act instead, or allowlist it with a reason
+                    keyliterals_test.go:139: operator.go:178:7: operatorKey uses key literal "delete": resolve an action with m.act instead, or allowlist it with a reason
+                    keyliterals_test.go:139: operator.go:182:7: operatorKey uses key literal "left": resolve an action with m.act instead, or allowlist it with a reason
+                    keyliterals_test.go:139: operator.go:184:7: operatorKey uses key literal "right": resolve an action with m.act instead, or allowlist it with a reason
+
+[17:27:43] ● Bash(cd /work; gofmt -w internal/config/types.go; grep -n "literalAllow" -B2 -A25 internal/ui/keyliterals_test.go | head -70)
+             ⎿  16-)
+                17-
+                18:// literalAllow lists the key literals a handler may switch on. Everything
+                19-// else must go through the key map (m.act), so a remapped key works and help
+                20-// shows it. Key is "function:literal"; the value says why it is fixed.
+                21:var literalAllow = map[string]string{
+                22-	"key:enter":              "log filter input mode: enter keeps the pattern",
+                23-	"key:esc":                "log filter input mode: esc cancels typing",
+                24-	"key:tab":                "log filter input mode: tab switches filter and search",
+                25-	"key:backspace":          "log filter input mode: backspace edits the typed text",
+                26-	"issueListKey:enter":     "search input mode: enter accepts the query",
+                27-	"issueListKey:esc":       "search input mode: esc cancels, and the filter bar closes on esc",
+                28-	"issueListKey:backspace": "search input mode: backspace edits the typed text",
+                29-	"issueListKey:j":         "filter bar is an input mode with fixed navigation keys",
+                30-	"issueListKey:k":         "filter bar is an input mode with fixed navigation keys",
+                31-	"issueListKey:up":        "filter bar is an input mode with fixed navigation keys",
+                32-	"issueListKey:down":      "filter bar is an input mode with fixed navigation keys",
+                33-	"issueListKey:space":     "filter bar is an input mode with fixed toggle keys",
+                34-	"issueListKey: ":         "filter bar is an input mode with fixed toggle keys",
+                35-	"issueListKey:x":         "filter bar is an input mode with fixed toggle keys",
+                … +40 lines
+
+[17:27:46] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/ui/keyliterals_test.go'
+             s=open(f).read()
+             add=''.join('	"operatorKey:%s": "operator input mode: fixed editing key",\n'%k for k in ["esc","backspace","delete","left","right","home","end","ctrl+u","space"])
+             s=s.replace('	"helpKey:pgdown":',add+'	"helpKey:pgdown":',1)
+             … +3 lines)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/ui	2.379s
+                ?? .ard-input/
+                ?? internal/ui/operator.go
+
+[17:27:56] ● Bash(cd /work; git diff --stat internal/ui/testdata; git diff internal/ui/testdata | head -40)
+             ⎿   internal/ui/testdata/help-remap-local.golden | 2 +-
+                 internal/ui/testdata/help-remap-repo.golden  | 2 +-
+                 2 files changed, 2 insertions(+), 2 deletions(-)
+                diff --git a/internal/ui/testdata/help-remap-local.golden b/internal/ui/testdata/help-remap-local.golden
+                index b537c08..b0269e9 100644
+                --- a/internal/ui/testdata/help-remap-local.golden
+                +++ b/internal/ui/testdata/help-remap-local.golden
+                @@ -85,7 +85,7 @@ Search and filter
+                   f / F          show open, closed or all issues (next / previous; starts at open)
+                   l              filter bar: pick statuses and one label (space toggles, c clears, esc closes)
+                 Sort
+                -  z              next sort column: #, Title, Status, Cost, Updated (arrow in the header)
+                +  Z              next sort column: #, Title, Status, Cost, Updated (arrow in the header)
+                   S              reverse the order (the default is number, newest first)
+                 Change the issue (asks y/N)
+                   h              needs a person: toggle ard:needs-human
+                diff --git a/internal/ui/testdata/help-remap-repo.golden b/internal/ui/testdata/help-remap-repo.golden
+                index 1cbc0a8..9692304 100644
+                --- a/internal/ui/testdata/help-remap-repo.golden
+                +++ b/internal/ui/testdata/help-remap-repo.golden
+                … +9 lines
+
+[17:27:58] ● Bash(cd /work; grep -n "func helpLines\|func helpLinesFor\|func (m Model) helpRow\|expandRow\|intro" internal/ui/help.go | head -30)
+             ⎿  144:			out[i].Rows = append(out[i].Rows, m.expandRow(s, row))
+                150:func (m Model) expandRow(s keymap.Screen, row string) string {
+                540:func helpLines(view int) []string { return flattenHelp(helpFor(view)) }
+                545:func helpLinesFor(m Model) []string {
+
+[17:28:00] ● Bash(cd /work; sed -n 20,60p internal/ui/help.go; sed -n 100,200p internal/ui/help.go; sed -n 500,553p internal/ui/help.go)
+             ⎿  	"Keys act on the selected issue. Anything that changes GitHub asks first.",
+                	"",
+                	"Navigate",
+                	"  j/k  down/up      move selection (1: box; 5: Do next)",
+                	"  enter             open the issue detail (view 1: the focused box's pick; 5: expand)",
+                	"  [ / ]             view 3: previous / next detail tab (Why, Plan, Jobs, Log, Labels)",
+                	"  Log tab           view 3: v raw/parsed, s autoscroll, up/down/pgup/pgdn scroll, g/G top/bottom, w wrap, left/right scroll sideways (wrap off); the job page and scanner log too",
+                	"  esc               close help; back to the list; collapse the card (detail: up/down row, left/right panel, enter open, pgup/pgdn text)",
+                	"  scanner page      view 1 Next tick: enter on a scanner row; up/down run, enter its log (finished: redacted copy only)",
+                	"  job page          up/down file, enter view the file (read-only), esc back; the log is the committed redacted copy only",
+                	"",
+                	"Views",
+                	"  1-6  tab/shift+tab   switch to view 1-6 / next or previous view",
+                	"                       1 Dashboard  2 Agents  3 Master-detail  4 Timeline  5 Calm  6 Issue list",
+                	"",
+                	"Header meters (top right)",
+                	"  cpu, mem and disk free of this machine; green ok, ? yellow warn, ! red critical, - unknown",
+                	"  disk shows the fullest volume; c config lists the thresholds; none are shown under executor k8s",
+                	"",
+                	"Act on the selected issue",
+                … +176 lines
+
+[17:28:05] ● Bash(cd /work; sed -n 62,100p internal/ui/help.go; grep -n "func flattenHelp" -A16 internal/ui/help.go; grep -n "helpFor(" internal/ui/*.go | grep -v _test)
+             ⎿  // viewJobPage selects the help of the job detail page. Like viewConfig it
+                // is not a switchable view.
+                const viewJobPage = -1
+
+                // viewDetail selects the help of the issue detail page. Not a switchable view.
+                const viewDetail = -2
+
+                // configHelp lists exactly the keys the config screen handles. There are no
+                // keys here that change an issue, filter or run anything, so those groups
+                // are left out.
+                var configHelp = []helpSection{
+                	{Rows: []string{
+                		"Config (c): how this serve is set up. Read-only except U, which asks first.",
+                		"",
+                	}},
+                	{Title: "Move", Rows: []string{
+                		"  {move_down}/{move_up}  down/up   scroll the rows",
+                	}},
+                	{Title: "Starter", Rows: []string{
+                		"  {starter_update:15}apply a starter update (opens the ard-init PR; needs drift)",
+                … +41 lines
+
+[17:28:14] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/ui/help.go'
+             s=open(f).read()
+             s=s.replace('''func (m Model) helpFor(view int) []helpSection {
+             	switch view {''','''func (m Model) helpFor(view int) []helpSection {
+             … +44 lines)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/ui	2.454s
+
+[17:28:25] ● Bash(cd /work; grep -n -i "timezone\|keys\b" internal/ui/config.go | head; grep -n "WithKeyMap\|Keyboard\|res.Display\|cfg\b" internal/servecmd/ui.go | head -20; grep -n "runWithUI" internal/servecmd/*.go | head)
+             ⎿  208:	return m.expandRow(keymap.ScreenConfig, " {move_down}/{move_up} scroll"+hint+"  esc close  {redraw} redraw  ? all keys ")
+                37:	model := ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs).WithKeyMap(keys)
+                internal/servecmd/serve.go:89:	runUI      = runWithUI
+                internal/servecmd/ui.go:15:// program is the part of a Bubble Tea program runWithUI needs; tests fake it.
+                internal/servecmd/ui.go:26:// runWithUI runs the controller and the read-only UI side by side. The UI
+                internal/servecmd/ui.go:28:// controller; runWithUI returns once run has stopped, so shutdown is the same
+                internal/servecmd/ui.go:30:func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, label string, release bool) (string, error), runNow func(kind, name string) (string, error), jobs ui.JobSource, keys *keymap.KeyMap,
+                internal/servecmd/uilog_test.go:108:	err := runWithUI(ctx, func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
+                internal/servecmd/uilog_test.go:118:		done <- runWithUI(context.Background(), func(c context.Context) error { <-c.Done(); stopped.Store(true); return nil }, take, nil, nil, nil, nil, nil, nil, "o/r", "", "dev", nil, io.Discard)
+
+[17:28:27] ● Bash(cd /work; sed -n 28,45p internal/servecmd/ui.go; grep -n "runUI(" -B12 internal/servecmd/serve.go | head -60; grep -n "func configRows" -A40 internal/ui/config.go | grep -n "Pool\|section\|add(" | head -20; grep -n "cfg\b.*Resolved\|res \*config\|\.Keyboard" internal/servecmd/serve.go | head)
+             ⎿  // controller; runWithUI returns once run has stopped, so shutdown is the same
+                // graceful path as without a UI.
+                func runWithUI(ctx context.Context, run func(context.Context) error, take func(context.Context) snapshot.Snapshot, ctl ui.Controls, approve func(n int) (string, error), hold func(n int, label string, release bool) (string, error), runNow func(kind, name string) (string, error), jobs ui.JobSource, keys *keymap.KeyMap,
+                	repo, logPath, version string, in io.Reader, out io.Writer) error {
+                	rctx, cancel := context.WithCancel(ctx)
+                	defer cancel()
+                	done := make(chan error, 1)
+                	go func() { done <- run(rctx) }()
+
+                	model := ui.New(repo, logPath, version, take, ui.OpenBrowser).WithControls(ctl).WithApprove(approve).WithHold(hold).WithRunNow(runNow).WithJobs(jobs).WithKeyMap(keys)
+                	if sc, ok := jobs.(ui.ScannerSource); ok {
+                		model = model.WithScanners(sc)
+                	}
+                	if rs, ok := jobs.(ui.RelatedSource); ok {
+                		model = model.WithRelated(rs)
+                	}
+                	if st, ok := jobs.(ui.StarterSource); ok {
+                		model = model.WithStarterUpdate(st)
+                465-	if cfg != nil {
+                466-		startSHA = cfg.SHA
+                … +21 lines
+
+[17:28:30] ● Bash(cd /work; grep -rn "runUI\b" internal/servecmd | grep -v "^internal/servecmd/serve.go:477"; sed -n 55,75p internal/ui/config.go)
+             ⎿  internal/servecmd/serve.go:89:	runUI      = runWithUI
+                internal/servecmd/uiserve_test.go:26:	oldW, oldR := uiWantedFn, runUI
+                internal/servecmd/uiserve_test.go:28:	runUI = func(ctx context.Context, _ func(context.Context) error, take func(context.Context) snapshot.Snapshot, _ ui.Controls, _ func(int) (string, error), _ func(int, string, bool) (string, error), _ func(string, string) (string, error), _ ui.JobSource, _ *keymap.KeyMap, _, _, _ string, _ io.Reader, _ io.Writer) error {
+                internal/servecmd/uiserve_test.go:32:	t.Cleanup(func() { uiWantedFn, runUI = oldW, oldR })
+                	var r []string
+                	add := func(rows ...string) { r = append(r, rows...) }
+                	section := func(name string) { add("", headStyle.Render(name)) }
+
+                	rev := ""
+                	if c.Revision != "" {
+                		rev = " (" + Clean(c.Revision) + ")"
+                	}
+                	ver := "unknown"
+                	if c.Version != "" {
+                		ver = "v" + strings.TrimPrefix(Clean(c.Version), "v")
+                	}
+                	add(headStyle.Render("Instance"),
+                		fmt.Sprintf("  repo %s   ard %s%s   dry-run %s", Clean(c.Repo), ver, rev, onOff(c.DryRun)),
+                		"  config file "+orNone(c.ConfigPath))
+
+                … +5 lines
+
+[17:28:38] ● Bash(cd /work; python3 - <<'EOF'
+             f='internal/ui/config.go'
+             s=open(f).read()
+             s=s.replace('''		"  config file "+orNone(c.ConfigPath))
+             ''','''		"  config file "+orNone(c.ConfigPath))
+             … +44 lines)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/servecmd	67.937s
+                ok  	github.com/albertcbrown/ard/internal/ui	2.449s
+
+[17:29:57] ● Bash(cd /work; grep -n "golden" internal/ui/ui_test.go | head -12; grep -n "func fixed()" internal/ui/*_test.go; grep -n "func remapped" -A14 internal/ui/keys_remap_test.go)
+             ⎿  21:var update = flag.Bool("update", false, "rewrite golden files")
+                117:				p := filepath.Join("testdata", name+".golden")
+                137:		p := filepath.Join("testdata", name+".golden")
+                453:	p := filepath.Join("testdata", "approve.golden")
+                internal/ui/ui_test.go:45:func fixed() snapshot.Snapshot {
+                14:func remapped(t *testing.T, m Model, o map[keymap.Screen]map[string][]string) Model {
+                15-	t.Helper()
+                16-	k, err := keymap.NewKeyMap(o)
+                17-	if err != nil {
+                18-		t.Fatal(err)
+                19-	}
+                20-	return m.WithKeyMap(k)
+                21-}
+                22-
+                23-func TestRemapGlobalQuit(t *testing.T) {
+                24-	m := remapped(t, model(100, 30, snapshot.Snapshot{}), map[keymap.Screen]map[string][]string{keymap.ScreenGlobal: {"quit": {"x"}}})
+                25-	if m = pressKey(m, "q"); m.confirmQuit {
+                26-		t.Fatal("old key q still asks to quit")
+                27-	}
+                28-	if m = pressKey(m, "x"); !m.confirmQuit {
+
+[17:29:59] ● Bash(cd /work; sed -n 105,150p internal/ui/ui_test.go)
+             ⎿  				case "-help":
+                					m.help = true
+                				case "-approve":
+                					m.selected = 0
+                					m, _ = press(m, "a")
+                					if m.confirmApprove == nil {
+                						t.Fatal("confirm not open")
+                					}
+                				}
+                				out := Render(m)
+                				checkFrame(t, out, w, h)
+                				got := ansi.Strip(out) + "\n"
+                				p := filepath.Join("testdata", name+".golden")
+                				if *update {
+                					if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+                						t.Fatal(err)
+                					}
+                				}
+                				want, err := os.ReadFile(p)
+                				if err != nil {
+                … +26 lines
+
+[17:30:00] ● Now the tests.
+
+[17:30:37] ● Bash(cd /work; cat > internal/ui/operator_test.go <<'EOF'
+             package ui
+
+             import (
+             	"fmt"
+             … +412 lines)
+             ⎿  	internal/ui/jobpage_log_test.go:56:6: other declaration of plain
+                internal/ui/operator_test.go:81:42: cannot use rows[16] (value of type byte) as string value in argument to strings.HasPrefix
+                internal/ui/operator_test.go:126:41: cannot use rows[23] (value of type byte) as string value in argument to strings.Contains
+                internal/ui/operator_test.go:126:87: cannot use rows[15] (value of type byte) as string value in argument to strings.HasPrefix
+                internal/ui/operator_test.go:127:51: cannot use rows[14:] (value of type string) as []string value in argument to strings.Join
+                --
+                FAIL	github.com/albertcbrown/ard/internal/ui [build failed]
+                FAIL
+
+[17:30:40] ● Bash(cd /work; sed -i '' 's/\bplain(/opRows(/g' internal/ui/operator_test.go; sed -i '' '/if f := opRows(m)\[len(opRows(m))-1-0\]; f == "" {/,+2d' internal/ui/operator_test.go; go test ./internal/ui -run Operator -update 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go|panic)" -A6 | head -80)
+             ⎿  	internal/ui/jobpage_log_test.go:56:6: other declaration of plain
+                internal/ui/operator_test.go:81:42: cannot use rows[16] (value of type byte) as string value in argument to strings.HasPrefix
+                internal/ui/operator_test.go:126:41: cannot use rows[23] (value of type byte) as string value in argument to strings.Contains
+                internal/ui/operator_test.go:126:87: cannot use rows[15] (value of type byte) as string value in argument to strings.HasPrefix
+                internal/ui/operator_test.go:127:51: cannot use rows[14:] (value of type string) as []string value in argument to strings.Join
+                internal/ui/operator_test.go:133:41: cannot use rows[23] (value of type byte) as string value in argument to strings.Contains
+                internal/ui/operator_test.go:227:45: cannot use got (variable of type byte) as string value in argument to strings.HasPrefix
+                --
+                FAIL	github.com/albertcbrown/ard/internal/ui [build failed]
+                FAIL
+
+[17:30:42] ● Function definition line still reads `plain`; fix.
+
+[17:30:43] ● Bash(cd /work; sed -i '' 's/^func plain(m Model)/func opRows(m Model)/' internal/ui/operator_test.go; go test ./internal/ui -run Operator -update 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go|panic)" -A6 | head -80)
+             ⎿  FAIL	github.com/albertcbrown/ard/internal/ui [build failed]
+                FAIL
+
+[17:30:45] ● Bash(cd /work; go vet ./internal/ui 2>&1 | head)
+             ⎿  # github.com/albertcbrown/ard/internal/ui
+                # [github.com/albertcbrown/ard/internal/ui]
+                vet: internal/ui/operator_test.go:81:42: cannot use rows[16] (value of type byte) as string value in argument to strings.HasPrefix
+
+[17:30:49] ● Bash(cd /work; grep -n "func opRows\|func plain" internal/ui/*_test.go)
+             ⎿  internal/ui/jobpage_log_test.go:56:func plain(m Model) string { return ansi.Strip(Render(m)) }
+                internal/ui/operator_test.go:42:func opRows(m Model) []string { return strings.Split(ansi.Strip(Render(m)), "\n") }
+                internal/ui/stages_test.go:216:func plainRows(c stageCard, fw fieldWidths, W int, sel bool) []string {
+                internal/ui/transcript_test.go:40:func plainLines(ls []string) string { return ansi.Strip(strings.Join(ls, "\n")) + "\n" }
+
+[17:30:50] ● My sed also renamed calls of the existing `plain` elsewhere? Check git diff of other test files.
+
+[17:30:51] ● Bash(cd /work; git status --short internal/ui | grep test; sed -n 79,83p internal/ui/operator_test.go)
+             ⎿   M internal/ui/help_remap_test.go
+                 M internal/ui/keyliterals_test.go
+                 M internal/ui/keys_remap_test.go
+                 M internal/ui/testdata/help-remap-local.golden
+                 M internal/ui/testdata/help-remap-repo.golden
+                ?? internal/ui/operator_test.go
+                		t.Errorf("screen height = %d, want 16", m.height)
+                	}
+                	if rows := plain(m); !strings.HasPrefix(rows[16], "── operator ") {
+                		t.Errorf("pane title row = %q", rows[16])
+                	}
+
+[17:30:55] ● Bash(cd /work; perl -pi -e 's/\bplain\(/opRows(/g' internal/ui/operator_test.go; perl -0pi -e 's/\tif f := opRows\(m\)\[len\(opRows\(m\)\)-1-0\]; f == "" \{\n\t\tt.Skip\(\)\n\t\}\n//' internal/ui/operator_test.go; go test ./internal/ui -run Operator -update 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go|panic)" -A6 | head -80)
+             ⎿  --- FAIL: TestOperatorRemap (0.00s)
+                    operator_test.go:394: hint = "╚══════════════════════════════════════════════════════════════════════════════════════════════════╝"
+                FAIL
+                FAIL	github.com/albertcbrown/ard/internal/ui	0.341s
+                FAIL
+
+[17:31:00] ● Bash(cd /work; sed -i '' 's/opRows(m)\[19\]/opRows(m)[20]/' internal/ui/operator_test.go; go test ./internal/ui 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go|panic)" -A6 | head -30; cat internal/ui/testdata/operator-80x24.golden; tail -10 internal/ui/testdata/operator-80x16.golden; git status --short | grep golden)
+             ⎿  ok  	github.com/albertcbrown/ard/internal/ui	2.510s
+                Ard  o/r  [3 Master-detail]
+                paused  04:00 PST  today $3.50/$20                                as of 04:00:00
+                ┏━ Issues 60 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ enter: details ━┓
+                ┃ ▸ + #1    done                                                               ┃
+                ┃   + #2    done                                                               ┃
+                ┃   + #3    done                                                               ┃
+                ┃   + #4    done                                                               ┃
+                ┃   + #5    done                                                               ┃
+                ┃   + #6    done                                                               ┃
+                ┃   + #7    done                                                               ┃
+                ┃╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┃
+                ┃ #1 done                                                                      ┃
+                ┃ do: enter for full detail                                                    ┃
+                ┃ cost $1.25 over 1 jobs · j/k move  enter detail  [/] tab                     ┃
+                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+                j/k move  enter detail  [ ] tabs  ? all keys                  : operator  z zoom
+                ── operator ────────────────────────────────────────────────── : type  z zoom ──
+
+
+                … +22 lines
+
+[17:31:07] ● Bash(cd /work; grep -n "config\b.*show or hide\|^## \|^### \|cannot be remapped\|Errors" docs/site/keys.md | head -30; grep -n "display.timezone" docs/site/configuration.md docs/proposal.md; grep -n "^## \|^### " docs/site/command-center.md; grep -n "Command center, view\|Key map actions\|display:\|timezone" docs/proposal.md | head)
+             ⎿  <persisted-output>
+                Output too large (66.3KB). Full output saved to: /ard-home/.claude/projects/-Users-al--ard-work-albertcbrown-ard-01MB3W5QJAMCH504A9EX9SKK1Q/bbd98ffb-2b02-4db5-9f32-85cd3daa2d0b/tool-results/bh7a26cqh.txt
+
+                Preview (first 2KB):
+                5:## Where remaps live
+                23:## Key names
+                31:## Keys that cannot be remapped
+                37:## Per-screen overrides
+                43:## Errors
+                56:## See the effective keys
+                68:## All actions
+                97:| global | `config` | `c` | show or hide the config screen |
+                docs/site/configuration.md:25:| `display.timezone` | unset | IANA name (`America/Los_Angeles`, `Europe/Berlin`, `UTC`) for every time ard shows a person |
+                docs/site/configuration.md:27:The zone resolves in this order: the `ARD_TIMEZONE` environment variable (one machine), `display.timezone`, the system zone (`TZ`, then `/etc/localtime`), then UTC. An unknown name is a config error and `ard serve` refuses to start. `ard serve` logs the choice once as `display.timezone source=env|config|system|fallback zone=<name>`, and keeps that zone until restarted. If serve starts paused because the config could not be loaded, the zone is taken from the first config that loads. A later change to `display.timezone` logs `display.timezone.changed restart_required=true` once. `ARD_TIMEZONE` is described under [Environment variables](#environment-variables).
+                docs/site/configuration.md:37:| `ARD_TIMEZONE` | unset | Display time zone for this machine. It wins over `display.timezone` |
+                docs/proposal.md:502:#  timezone: Europe/Berlin    # unset by default. IANA name; display only. Order: ARD_TIMEZONE env, this key, the system zone, UTC. Validated at load. Set by the first config ard serve loads (a serve that starts paused on an unloadable config takes it at the first good reload), then fixed for the run: a change warns display.timezone.changed and needs a restart.
+                ...
+                </persisted-output>
+
+[17:31:09] ● Bash(cd /work; sed -n 29,55p docs/site/keys.md; sed -n 20,26p docs/site/configuration.md; grep -n "^## \|^### " docs/site/command-center.md; sed -n 498,504p docs/proposal.md | cut -c1-120; grep -n "Command center, view\|^- global\|global:" docs/proposal.md | cut -c1-160 | head)
+             ⎿  - Names and `ctrl+`/`alt+` combinations are case-insensitive. Give one key, or a list in square brackets. A repeated key in a list is dropped.
+
+                ## Keys that cannot be remapped
+
+                `esc` (back), `ctrl+c` (force quit) and `?` (help) always mean what they mean. You cannot give them to another action or unbind them. Rebinding one gives an error such as `keyboard.agents.hold: "esc" can't be rebound: it always means back`; removing one from its own action gives `keyboard.global.back: "esc" can't be unbound`.
+
+                Two more things are not mapped. `enter` on a y/N prompt always cancels; only `confirm` (default `y`) can be remapped. While you type in the search box or the filter bar, keys are not mapped: `enter` accepts, `esc` cancels and the rest is text.
+
+                ## Per-screen overrides
+
+                A screen entry named like a global action rebinds that action for that screen only. In the example above, `hold` is rebound on the agents screen alone. A screen key that is also a global key, without overriding that global action, is an error, because it would hide the global action.
+
+                `starter_update` is a dashboard and config screen action, default `U`, remappable under `keyboard.dashboard` and `keyboard.config`. It does nothing when there is no starter drift, and when the ard binary is older than `.ard/ard-init.lock` it only shows a toast. `starter_toggle` is keyed on the dashboard only, default `space`, and applies in the starter update dialog wherever it was opened: in the dialog it toggles the selected edited file between keep mine and replace with the starter. It cannot toggle `.ard/config.yaml` or the context docs. In the dialog, `y` applies (opens the PR) and `esc`, `n` or `q` cancel; any other key shows a toast instead of closing it. See [the command center](command-center.md#1-dashboard) and [Upgrades](operations.md#upgrades).
+
+                ## Errors
+
+                A bad key map is a config error that names the key path. The formats are:
+
+                | Problem | Message |
+                | --- | --- |
+                … +38 lines
+
+[17:31:12] ● Bash(cd /work; sed -n 108,121p docs/site/command-center.md | cut -c1-300; grep -n "Key map actions" docs/proposal.md | head -3; grep -n "\`config\`" docs/proposal.md | head -5 | cut -c1-200; sed -n 621,624p docs/proposal.md | cut -c1-80; grep -n "Display time zone" -B2 docs/site/configuration.md | head)
+             ⎿  Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is closed`. The issue page is described in [Issue detail, jobs and logs](command-center/issue-and-job-pages.md#the-issue-page).
+
+                `p` pauses all new claims by writing the local pause file (`~/.ard/pause/<owner>/<repo>`), and `p` again, with a prompt, removes it. If something else holds the loop paused, such as `ard:pause` on the status issue or `paused: true` in the configuration, a toast says what to lift; see [Kill switch](o
+
+                ## The config screen and help
+
+                `c` opens the config screen, a read-only summary of this `ard serve`: the repository, ard's version, dry-run, the executor (with a warning, and what a host job can reach, when jobs run on the host without a container), which model credential is in use (names only, never values), the pool size and pa
+
+                When the starter files are behind, the config screen also has a "Starter roles" section with the same drift summary and warnings as the dashboard notice (counts only; the edited files are named in the dialog), `U` opens the starter update dialog from there, and the footer hint and help list it. With
+
+                `?` opens help for the current screen, and `?` or `esc` closes it. `q` asks before quitting and `ctrl+c` quits at once; stopping the command center stops `ard serve`.
+
+                ## Stuck loops
+                551:**Key map actions.** Names by scope (defaults and descriptions: docs/site/keys.md). A screen entry overrides a global action of the same name for that screen only.
+                261:**The lts scanner** (`scanners/lts`, a `sh` script plus `jq` programs and `yq` for Helm, Python TOML, Maven and .NET XML, Gradle catalog and Cargo manifests, no build step) flags components at or
+                553:- `global`: `quit`, `force_quit`, `help`, `back`, `redraw`, `confirm`, `open`, `next_view`, `prev_view`, `view_dashboard`, `view_agents`, `view_master_detail`, `view_timeline`, `view_calm`, `view_
+                563:- `config`: `move_down`, `move_up`
+                - **Kill switch.** Four sources stop new claims, scanner runs (filing and autocl
+                - **Command center, view 6 (Issue list, #780). Its header row 2 carries the issu
+                - **Observability.** Every claim, close-out and failure is an event in local sta
+                … +8 lines
+
+[17:31:24] ● Bash(cd /work; python3 - <<'EOF'
+             def rw(f,fn):
+                 s=open(f).read(); s2=fn(s); assert s!=s2,f; open(f,'w').write(s2)
+
+             def keys(s):
+             … +48 lines)
+             ⎿  [error] Exit code 143
+                Command timed out after 2m 0s
+
+[17:33:27] ● Bash(cd /work; grep -n "^lint\|^test" -A4 Makefile | head -20; (timeout 550 go test ./internal/docscheck ./internal/config ./internal/ui ./internal/keymap ./internal/servecmd ./internal/starterdrift ./internal/committer 2>&1 | grep -E "^(---|ok|FAIL|\s+\S+_test.go|panic)" | head -20))
+             ⎿  9:test:
+                10-	go test ./...
+                11-
+                12:test-race:
+                13-	go test -race ./...
+                14-
+                15:lint:
+                16-	go vet ./...
+                17-	@out="$$(find . -name '*.go' -not -path '*/testdata/*' -print0 | xargs -0 gofmt -l)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+                18-
+                19-fmt:
+                --
+                75:lint-scanner-fixtures:
+                76-	docker build -t ard-lint-fixtures internal/roles/scanners/lint
+                77-	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
+                78-	  -v "$$PWD/internal/roles:/roles" -w /roles ard-lint-fixtures sh testdata/lint/regen.sh
+                79-
+                ok  	github.com/albertcbrown/ard/internal/docscheck	(cached)
+                ok  	github.com/albertcbrown/ard/internal/config	(cached)
+                ok  	github.com/albertcbrown/ard/internal/ui	(cached)
+                … +4 lines
+
+[17:33:29] ● Now vet, gofmt, and the full test suite in the background-safe way.
+
+[17:33:31] ● Bash(cd /work; go vet ./... 2>&1 | tail -5; find . -name '*.go' -not -path '*/testdata/*' -print0 | xargs -0 gofmt -l; (timeout 540 go test ./... 2>&1 | grep -E "^(---|FAIL|panic)" | head -20))
+             ⎿  (Bash completed with no output)
+
+[17:35:45] ● Bash(cd /work; git -c core.excludesFile=/dev/null status --porcelain --untracked-files=all)
+             ⎿   M docs/proposal.md
+                 M docs/site/command-center.md
+                 M docs/site/configuration.md
+                 M docs/site/keys.md
+                 M internal/committer/init_test.go
+                 M internal/config/defaults.go
+                 M internal/config/keyboard_test.go
+                 M internal/config/keys.go
+                 M internal/config/load.go
+                 M internal/config/load_test.go
+                 M internal/config/raw.go
+                 M internal/config/render.go
+                 M internal/config/source.go
+                 M internal/config/source_test.go
+                 M internal/config/testdata/resolved.golden
+                 M internal/config/types.go
+                 M internal/keymap/keymap.go
+                 M internal/servecmd/serve.go
+                 M internal/servecmd/ui.go
+                 M internal/servecmd/uilog_test.go
+                … +19 lines
+
+[17:35:53] ● Bash(cd /work; cat > .ard/1393/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +19 lines)
+             ⎿  (Bash completed with no output)
+
+[17:35:58] ● The operator dock is in. It's a placeholder pane under every screen, with `z` to zoom and `:` to focus, and `ui.operator: on|off` (default `on`) to switch it. `go vet ./...`, gofmt and `go test ./...` all pass. I didn't run `make lint test` as one command because it timed out in the sandbox.
+
+             The changes by area:
+             - **Keys:** `operator_zoom` (`z`) and `operator_focus` (`:`) are new global actions. The existing tests that bound `z` (`keys_remap_test`, `help_remap_test`, `keyboard_test`) now use other keys.
+             - **Config:** `ui.operator` is validated, and `Resolved.OperatorPersona` is true when `.ard/agents/main` is a directory. `.ard/agents` is added to `SourcePaths()` but not `SharedSourcePaths()`.
+             - **UI:** the new `internal/ui/operator.go` holds the dock sizing, the focused input, paste and the pane rendering. `Model.relayout()` sets `m.height` to the rows above the dock, so existing renderers are unchanged. `Render` draws the screen plus the pane, or the zoomed pane.
+             - **Help and footers:** every help page has an Operator section, and the `: operator  z zoom` hint appears in footers when it fits. The config screen has an `operator on|off` row.
+             - **Serve:** `servecmd` reads `ui.operator` and the persona once at start.
+             - **Docs:** `command-center.md`, `keys.md`, `configuration.md` and `proposal.md` are updated.
+             - **Tests:** goldens at 80x24, 120x40, 160x40 and 80x16, plus tests for focus, input editing, paste, zoom on every view, resize, off, footer hints, help and remap.
+
+             Two things you might not expect:
+             - `internal/committer/init_test.go` now skips `.ard/agents`. `ard init` writes nothing there yet, so its path guard rightly rejects it.
+             - The config and job-page help now use the effective key map instead of the defaults.
+
+             The report is in `.ard/1393/worker-engineer.md`.
+
+[17:35:58] ✻ Done: success · 61 turns · 13m6s
+             tokens: 120 in · 40235 out · 5112289 cache · $1.39
+             The operator dock is in. It's a placeholder pane under every screen, with `z` to zoom and `:` to focus, and `ui.operator: on|off` (default `on`) to switch it. `go vet ./...`, gofmt and `go test ./...` all pass. I didn't run `make lint test` as one command because it timed out in the sandbox.
+
+             The changes by area:
+             - **Keys:** `operator_zoom` (`z`) and `operator_focus` (`:`) are new global actions. The existing tests that bound `z` (`keys_remap_test`, `help_remap_test`, `keyboard_test`) now use other keys.
+             - **Config:** `ui.operator` is validated, and `Resolved.OperatorPersona` is true when `.ard/agents/main` is a directory. `.ard/agents` is added to `SourcePaths()` but not `SharedSourcePaths()`.
+             - **UI:** the new `internal/ui/operator.go` holds the dock sizing, the focused input, paste and the pane rendering. `Model.relayout()` sets `m.height` to the rows above the dock, so existing renderers are unchanged. `Render` draws the screen plus the pane, or the zoomed pane.
+             - **Help and footers:** every help page has an Operator section, and the `: operator  z zoom` hint appears in footers when it fits. The config screen has an `operator on|off` row.
+             - **Serve:** `servecmd` reads `ui.operator` and the persona once at start.
+             - **Docs:** `command-center.md`, `keys.md`, `configuration.md` and `proposal.md` are updated.
+             - **Tests:** goldens at 80x24, 120x40, 160x40 and 80x16, plus tests for focus, input editing, paste, zoom on every view, resize, off, footer hints, help and remap.
+
+             Two things you might not expect:
+             - `internal/committer/init_test.go` now skips `.ard/agents`. `ard init` writes nothing there yet, so its path guard rightly rejects it.
+             - The config and job-page help now use the effective key map instead of the defaults.
+
+             The report is in `.ard/1393/worker-engineer.md`.

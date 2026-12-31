@@ -17,12 +17,20 @@ func SourcePaths() []string {
 	for _, k := range kindOrder {
 		paths = append(paths, ".ard/"+kindDir[k])
 	}
-	return paths
+	// The operator persona directory is read for ui.operator's first-run
+	// hint; a shared roles repo does not contribute it.
+	return append(paths, AgentsPath)
 }
 
+// AgentsPath is the directory that holds the operator persona (.ard/agents/main).
+const AgentsPath = ".ard/agents"
+
 // SharedSourcePaths lists the role-directory trees a shared roles repo
-// contributes: SourcePaths without the config file.
-func SharedSourcePaths() []string { return SourcePaths()[1:] }
+// contributes: SourcePaths without the config file and the agents path.
+func SharedSourcePaths() []string {
+	p := SourcePaths()
+	return p[1 : len(p)-1]
+}
 
 // SharedRoles reads only the roles_repo key of the config file in fsys. A
 // missing file or an unset key returns nil, nil. The repo and ref are not

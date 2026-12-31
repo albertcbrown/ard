@@ -246,7 +246,12 @@ func scannerBottomRow(m Model, w int) string {
 	case m.toast != "":
 		return dimStyle.Render(Trunc(Clean(m.toast), w))
 	}
-	return ""
+	return dimStyle.Render(m.withOpHint("", w))
+}
+
+// footerRow is the screen's footer with the operator hint at the right.
+func (m Model) footerRow(w int) string {
+	return dimStyle.Render(m.withOpHint(m.footer(), w))
 }
 
 // Render draws the model into exactly height rows, each exactly width cells
@@ -254,6 +259,37 @@ func scannerBottomRow(m Model, w int) string {
 // draws nothing before the first WindowSizeMsg. Every string that came from
 // outside the process goes through Clean or Trunc, and fit is the last step.
 func Render(m Model) string {
+	t := m.termHeight
+	if !m.op.on || !m.sized || m.width <= 0 || t <= 0 {
+		return renderScreen(m)
+	}
+	if m.help {
+		m.height = t // help hides the dock
+		return renderScreen(m)
+	}
+	d := dockRows(t, m.width)
+	w := m.width
+	if m.op.zoom && d > 0 {
+		rows := m.opPaneRows(t-1, w)
+		rows = append(rows, dimStyle.Render(m.opZoomFooter()))
+		for i, r := range rows {
+			rows[i] = fit(r, w)
+		}
+		return strings.Join(rows, "\n")
+	}
+	screen := renderScreen(m)
+	if d == 0 {
+		return screen
+	}
+	rows := m.opPaneRows(d, w)
+	for i, r := range rows {
+		rows[i] = fit(r, w)
+	}
+	return screen + "\n" + strings.Join(rows, "\n")
+}
+
+// renderScreen draws the current screen in m.height rows.
+func renderScreen(m Model) string {
 	w, h := m.width, m.height
 	if !m.sized || w <= 0 || h <= 0 {
 		return ""
@@ -269,7 +305,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
-		rows = append(rows[:min(len(rows), h-1)], dimStyle.Render(m.footer()))
+		rows = append(rows[:min(len(rows), h-1)], m.footerRow(w))
 	case m.cfgScreen:
 		rows = renderConfig(m)
 	case m.ctlLog:
@@ -281,7 +317,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
-		rows = append(rows, dimStyle.Render(m.footer()))
+		rows = append(rows, m.footerRow(w))
 	case m.scPage:
 		bodyH := h - 3
 		rows = renderScannerPage(m, bodyH)
@@ -301,7 +337,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
-		rows = append(rows, dimStyle.Render(m.footer()))
+		rows = append(rows, m.footerRow(w))
 	case m.detail:
 		bodyH := h - 3
 		rows = renderDetail(m, bodyH)
@@ -314,7 +350,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
-		rows = append(rows, dimStyle.Render(m.footer()))
+		rows = append(rows, m.footerRow(w))
 	default:
 		rows = frameTop(m, w)
 		bodyH := h - 3
@@ -349,7 +385,7 @@ func Render(m Model) string {
 		for len(rows) < h-1 {
 			rows = append(rows, "")
 		}
-		rows = append(rows, dimStyle.Render(m.footer()))
+		rows = append(rows, m.footerRow(w))
 	}
 	if len(rows) > h {
 		rows = rows[:h]
@@ -376,9 +412,9 @@ func renderHelp(m Model) []string {
 	brand, ver := brandRows(m, w)
 	text0 := helpLinesFor(m)
 	if m.cfgScreen {
-		text0 = helpLines(viewConfig) // the config page has no blocking reasons
+		text0 = m.helpLines(viewConfig) // the config page has no blocking reasons
 	} else if m.jobPage {
-		text0 = helpLines(viewJobPage) // nor has the job page
+		text0 = m.helpLines(viewJobPage) // nor has the job page
 	} else {
 		text0 = append(text0, "", "Blocking reasons")
 		for _, g := range snapshot.Glossary {

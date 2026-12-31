@@ -32,7 +32,7 @@ Keys merge per action. The local file wins, then `.ard/config.yaml`, then the bu
 
 `esc` (back), `ctrl+c` (force quit) and `?` (help) always mean what they mean. You cannot give them to another action or unbind them. Rebinding one gives an error such as `keyboard.agents.hold: "esc" can't be rebound: it always means back`; removing one from its own action gives `keyboard.global.back: "esc" can't be unbound`.
 
-Two more things are not mapped. `enter` on a y/N prompt always cancels; only `confirm` (default `y`) can be remapped. While you type in the search box or the filter bar, keys are not mapped: `enter` accepts, `esc` cancels and the rest is text.
+Two more things are not mapped. `enter` on a y/N prompt always cancels; only `confirm` (default `y`) can be remapped. While you type in the search box or the filter bar, keys are not mapped: `enter` accepts, `esc` cancels and the rest is text. In the focused operator input every key is text too, and only `esc` and `ctrl+c` leave.
 
 ## Per-screen overrides
 
@@ -52,6 +52,8 @@ A bad key map is a config error that names the key path. The formats are:
 | A screen key shadows a global key | `keyboard.<screen>.<action>: key "<key>" hides the global action <action>` |
 | Unknown action | `keyboard.<screen>.<action>: unknown action` |
 | Unknown screen | `keyboard.<screen>: unknown screen` |
+
+The operator pane added `z` and `:` as default keys. An existing key map that binds either one to another action is now a conflict, and one of the two must be rebound.
 
 ## See the effective keys
 
@@ -95,6 +97,8 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | global | `approve` | `a` | approve the selected plan |
 | global | `open_browser` | `o` | open the selected issue or pull request in the browser |
 | global | `config` | `c` | show or hide the config screen |
+| global | `operator_zoom` | `z` | zoom or restore the operator pane |
+| global | `operator_focus` | `:` | type to the operator |
 | dashboard | `move_left` | `left` | move focus to the box on the left |
 | dashboard | `move_right` | `right` | move focus to the box on the right |
 | dashboard | `run_now` | `n` | run the scanner of the selected loop row now |

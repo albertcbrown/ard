@@ -85,7 +85,7 @@ Search and filter
   f / F          show open, closed or all issues (next / previous; starts at open)
   l              filter bar: pick statuses and one label (space toggles, c clears, esc closes)
 Sort
-  z              next sort column: #, Title, Status, Cost, Updated (arrow in the header)
+  Z              next sort column: #, Title, Status, Cost, Updated (arrow in the header)
   S              reverse the order (the default is number, newest first)
 Change the issue (asks y/N)
   h              needs a person: toggle ard:needs-human

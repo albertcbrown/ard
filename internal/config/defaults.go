@@ -200,6 +200,16 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		res.Display.Timezone = tz
 	}
 
+	res.UI.Operator = "on"
+	if raw.uiOperator != nil {
+		switch v := strings.TrimSpace(*raw.uiOperator); v {
+		case "on", "off":
+			res.UI.Operator = v
+		default:
+			errs = append(errs, &Error{File: cfgPath, Key: "ui.operator", Msg: fmt.Sprintf("ui.operator must be on or off, got %q", *raw.uiOperator)})
+		}
+	}
+
 	if raw.prWatchPendingTimeout != nil {
 		res.PRWatch.PendingTimeout = *raw.prWatchPendingTimeout
 	}

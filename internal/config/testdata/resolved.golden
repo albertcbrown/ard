@@ -42,6 +42,8 @@ pr_watch:
   pending_timeout: 3h
 display:
   timezone: ""
+ui:
+  operator: "on"
 redact:
   gitleaks:
     enabled: false

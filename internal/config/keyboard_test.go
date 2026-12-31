@@ -55,15 +55,15 @@ func TestKeyboardErrors(t *testing.T) {
 
 func TestKeyboardMerge(t *testing.T) {
 	repo := "keyboard:\n  global:\n    quit: x\n    pause: ['P', 'ctrl+h']\n"
-	local := "keyboard:\n  global:\n    quit: z\n"
+	local := "keyboard:\n  global:\n    quit: Q\n"
 	cases := []struct {
 		name, repo, local string
 		quit, pause       string
 	}{
 		{"neither", "", "", "q", "p"},
 		{"repo only", repo, "", "x", "P"},
-		{"local only", "", local, "z", "p"},
-		{"local over repo", repo, local, "z", "P"},
+		{"local only", "", local, "Q", "p"},
+		{"local over repo", repo, local, "Q", "P"},
 		{"empty local block", repo, "keyboard:\n", "x", "P"},
 	}
 	for _, c := range cases {

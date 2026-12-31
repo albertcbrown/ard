@@ -94,6 +94,8 @@ func buildActionTable() []Action {
 		g("approve", "approve the selected plan", "a"),
 		g("open_browser", "open the selected issue or pull request in the browser", "o"),
 		g("config", "show or hide the config screen", "c"),
+		g("operator_zoom", "zoom or restore the operator pane", "z"),
+		g("operator_focus", "type to the operator", ":"),
 
 		sc(ScreenDashboard, "move_left", "move focus to the box on the left", "left"),
 		sc(ScreenDashboard, "move_right", "move focus to the box on the right", "right"),

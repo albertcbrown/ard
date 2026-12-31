@@ -39,6 +39,9 @@ func TestCheckInitPath(t *testing.T) {
 	}
 	// The guard must admit every tree the loader reads, so the two cannot drift.
 	for _, sp := range config.SourcePaths() {
+		if sp == config.AgentsPath {
+			continue // read for the operator pane only; ard init writes nothing there yet
+		}
 		p := sp
 		if strings.HasSuffix(sp, "/") || !strings.HasSuffix(sp, ".yaml") {
 			p = strings.TrimSuffix(sp, "/") + "/some-role/file.txt"

@@ -933,6 +933,11 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", "display.timezone", "unknown time zone"}},
 		},
 		{
+			name: "bad ui operator",
+			yaml: "ui: {operator: maybe}\n",
+			want: []wantErr{{".ard/config.yaml", "ui.operator", `ui.operator must be on or off, got "maybe"`}},
+		},
+		{
 			name: "unknown display key",
 			yaml: "display: {nope: x}\n",
 			want: []wantErr{{".ard/config.yaml", "display.nope", "unknown key"}},
@@ -1390,5 +1395,26 @@ func TestMirrorIntervalAndDeprecatedIssues(t *testing.T) {
 	res = mustLoad(t, withConfig(t, "intervals: {issues: 10m}\n"))
 	if !res.IssuesIntervalDeprecated || res.Intervals.Mirror != Duration(30*time.Second) {
 		t.Errorf("deprecated=%v mirror=%s", res.IssuesIntervalDeprecated, res.Intervals.Mirror)
+	}
+}
+
+func TestLoadUIOperator(t *testing.T) {
+	if got := mustLoad(t, withConfig(t, "max_pods: 3\n")).UI; got.Operator != "on" || !got.OperatorOn() {
+		t.Fatalf("default ui = %+v, want on", got)
+	}
+	r := mustLoad(t, withConfig(t, "ui: {operator: off}\n"))
+	if r.UI.OperatorOn() || r.render().UI.Operator != "off" {
+		t.Fatalf("ui = %+v", r.UI)
+	}
+}
+
+func TestLoadOperatorPersona(t *testing.T) {
+	fsys := withConfig(t, "max_pods: 3\n")
+	if mustLoad(t, fsys).OperatorPersona {
+		t.Fatal("persona found without .ard/agents/main")
+	}
+	fsys[".ard/agents/main/persona.md"] = &fstest.MapFile{Data: []byte("x"), Mode: 0o644}
+	if !mustLoad(t, fsys).OperatorPersona {
+		t.Fatal("persona not found with .ard/agents/main/")
 	}
 }

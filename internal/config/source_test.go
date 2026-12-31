@@ -7,7 +7,7 @@ import (
 )
 
 func TestSourcePaths(t *testing.T) {
-	want := []string{".ard/config.yaml", ".ard/scanners", ".ard/triage", ".ard/workers", ".ard/reviewers"}
+	want := []string{".ard/config.yaml", ".ard/scanners", ".ard/triage", ".ard/workers", ".ard/reviewers", ".ard/agents"}
 	if got := SourcePaths(); !reflect.DeepEqual(got, want) {
 		t.Errorf("SourcePaths() = %v, want %v", got, want)
 	}

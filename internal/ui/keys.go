@@ -83,6 +83,9 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.op.on && m.op.focus {
+		return m.operatorKey(k), nil // the operator input takes every key
+	}
 	if m.view == 6 && (m.il.searching || m.il.bar) && !m.cfgScreen && !m.help && !m.detail && !m.jobPage && !m.scPage &&
 		!m.confirmQuit && m.confirmHold == nil && m.confirmApprove == nil && m.confirmRunNow == nil && !m.confirmUnpause {
 		m.issueListKey(k) // search and the filter bar swallow every key: q and digits are text
@@ -100,6 +103,16 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	if m.starterDlg != nil && !m.help {
 		return m.starterDialogKey(key) // also over the config screen
+	}
+	if m.confirmQuit && !m.help && m.cfgScreen { // answered before the config screen's own keys
+		if m.act(keymap.ScreenGlobal, key) == "confirm" {
+			return m, tea.Quit
+		}
+		m.confirmQuit = false
+		return m, nil
+	}
+	if nm, ok := m.operatorGlobalKey(key); ok {
+		return nm, nil
 	}
 	if m.cfgScreen {
 		ga := m.act(keymap.ScreenGlobal, key)

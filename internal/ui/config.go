@@ -67,6 +67,11 @@ func configRows(m Model, inner int) []string {
 	add(headStyle.Render("Instance"),
 		fmt.Sprintf("  repo %s   ard %s%s   dry-run %s", Clean(c.Repo), ver, rev, onOff(c.DryRun)),
 		"  config file "+orNone(c.ConfigPath))
+	if m.op.on {
+		add("  operator  on")
+	} else if m.op.off {
+		add("  operator  off")
+	}
 
 	section("Executor")
 	switch c.ExecutorMode {
@@ -235,6 +240,9 @@ func renderConfig(m Model) []string {
 	}
 	bottom := "╚" + strings.Repeat("═", max(w-2, 0)) + "╝"
 	cf := m.configFooter()
+	if m.toast == "" && m.status == "" {
+		cf = " " + m.withOpHint(strings.TrimSpace(cf), w-5) + " "
+	}
 	switch { // results of U and y show here: this screen has no footer row
 	case m.toast != "":
 		cf = " " + Trunc(Clean(m.toast), max(w-6, 0)) + " "

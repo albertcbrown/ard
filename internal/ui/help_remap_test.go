@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	repoKeys  = "keyboard:\n  global:\n    open: 'E'\n    confirm: 'x'\n    redraw: ['ctrl+l']\n  issue_list:\n    sort: 'z'\n"
+	repoKeys  = "keyboard:\n  global:\n    open: 'E'\n    confirm: 'x'\n    redraw: ['ctrl+l']\n  issue_list:\n    sort: 'Z'\n"
 	localKeys = "keyboard:\n  global:\n    open: 'ctrl+e'\n  agents:\n    reload: 'Z'\n"
 )
 
@@ -100,7 +100,7 @@ func TestFootersRemapped(t *testing.T) {
 		}
 	}
 	m := remapModel(t, repoKeys, "", 6)
-	if f := m.footer(); !strings.Contains(f, "z sort") {
+	if f := m.footer(); !strings.Contains(f, "Z sort") {
 		t.Errorf("view 6 footer %q lacks the remapped sort key", f)
 	}
 	m = remapModel(t, repoKeys, "", 1)
