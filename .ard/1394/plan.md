@@ -159,7 +159,7 @@ Document only what this PR ships: a feed written to disk, no agent, no model cal
 - `CLAUDE.md`, `.ard/PRODUCT.md`, `.ard/config.yaml`: human-owned; the default needs no config entry.
 ## Implementation
 
-Follows `## Design`, `## UX` and `## Docs` above. The dock (#1393) is not on the default branch at triage time (no `internal/ui` dock files). Check again when starting: if it has not landed, skip step 9 and the command-center doc line.
+Follows `## Design`, `## UX` and `## Docs` above. The dock (#1393/#1422) is now on the default branch (`internal/ui/operator.go`, `ui.operator` key, `Model.WithOperator`, `opPaneRows`). Step 9 and the command-center doc line therefore apply.
 
 ### Steps
 
@@ -171,7 +171,7 @@ Follows `## Design`, `## UX` and `## Docs` above. The dock (#1393) is not on the
 6. `docs/site/configuration.md`: `operator.wake` row in Global keys.
 7. `docs/site/operations.md`: "Operator event feed" bullet under Logs and state.
 8. `docs/proposal.md` (Configuration YAML, Guardrails "Operator event feed" bullet and Observability bullet) and `docs/layout.md` (`internal/operator/` line).
-9. Only if the dock has landed: `internal/ui` small interface for cleaned `shown` and `wake` records, dim batched lines per `## UX` (30 s per issue, `×N`, at most 3 distinct items, `· +N more`, ascii fallbacks), wired from `servecmd`; add a paragraph to `docs/site/command-center.md`.
+9. `internal/ui/operator.go` (conversation area in `opPaneRows`; the pane shows the persona hint when there is no persona, so feed lines stay hidden then) and a new `internal/ui` feed file: small interface for cleaned `shown` and `wake` records, dim batched lines per `## UX` (30 s per issue, `×N`, at most 3 distinct items, `· +N more`, ascii fallbacks), wired from `servecmd`; add a paragraph to `docs/site/command-center.md`.
 10. Run `make fmt lint test`.
 
 ### Network inputs
@@ -190,7 +190,7 @@ Command: `make lint test` (or `go test ./internal/operator/... ./internal/state/
 - `internal/snapshot`: `Seq` monotonic, `Since`. `internal/state`: `AfterID`, `MaxEventID` empty and non-empty.
 - `internal/config`: defaults, null, `[]`, duplicates, the four error messages, render, reload. `internal/docscheck` passes with the new key.
 - `internal/servecmd`: feed not started without command center or with non-local executor; started otherwise.
-- If step 9 applies: UI tests for batching, ×N, +N more, ascii, hidden when dock shows the hint.
+- Step 9 UI tests for batching, ×N, +N more, ascii, hidden when dock shows the hint.
 
 ### Risk
 Medium. New package that writes redacted untrusted data to disk (security-sensitive; the redaction path is the key control), a new config key (public interface), and a background goroutine tied to serve lifetime (concurrency, shutdown before store close). No migration and no protected paths (nothing under `.github/`, `CLAUDE.md` or the `merge.protected_paths` list).
