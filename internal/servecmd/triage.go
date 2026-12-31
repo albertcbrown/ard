@@ -39,7 +39,7 @@ func triageLoop(w *wiring) controller.Loop {
 		Pool: func() triage.Offerer { return w.Pool() },
 		Wake: w.wakeLoops, Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Log: w.Log,
-		PlanExists: planExists(w),
+		PlanText:   planText(w),
 		OpenIssues: openIssues(w),
 		MainSHA:    mainSHA(w), MainEntry: mainEntry(w),
 		Approvals: &w.approvals, ReleaseParked: w.releaseParked(),
@@ -48,16 +48,15 @@ func triageLoop(w *wiring) controller.Loop {
 
 const planRef = "refs/ard/gate/main"
 
-// planExists returns the triage gate's plan check: it fetches main into a
-// private ref and reports whether .ard/<issue>/plan.md is in that tree.
-func planExists(w *wiring) func(context.Context, int) (bool, error) {
-	return func(ctx context.Context, n int) (bool, error) {
+// planText returns the triage gate's plan read: it fetches main into a
+// private ref and returns .ard/<issue>/plan.md from that tree.
+func planText(w *wiring) func(context.Context, int) ([]byte, bool, error) {
+	return func(ctx context.Context, n int) ([]byte, bool, error) {
 		g := gitx.New("")
 		if err := g.FetchRef(ctx, w.Root, w.RemoteURL, "+refs/heads/main:"+planRef, w.Token); err != nil {
-			return false, fmt.Errorf("fetch main: %w", err)
+			return nil, false, fmt.Errorf("fetch main: %w", err)
 		}
-		_, ok, err := g.FileAt(ctx, w.Root, planRef, fmt.Sprintf(".ard/%d/plan.md", n), closeout.MaxRoleFileBytes)
-		return ok, err
+		return g.FileAt(ctx, w.Root, planRef, fmt.Sprintf(".ard/%d/plan.md", n), closeout.MaxRoleFileBytes)
 	}
 }
 

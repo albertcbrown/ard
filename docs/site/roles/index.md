@@ -58,7 +58,7 @@ Anything else in the frontmatter fails the job. The body, after the closing `---
 An agent cannot push or edit GitHub. The controller commits a role's output only if every changed path is allowed:
 
 - every role may write its own role file;
-- a triage role may also write its own `## <section>` of `plan.md` (the heading named by its `plan_section`); the designer may also write under `.ard/<issue#>/design/`;
+- a triage role may also write its own `## <section>` of `plan.md` (the heading named by its `plan_section`); the starter `lead` and `engineer` may also write the shared `## Tests` section; the designer may also write under `.ard/<issue#>/design/`;
 - a worker may change code in its worktree, but never `.github/`, `.ard/` (other than its report), secret-shaped files, symlinks, binaries or files over 1 MiB, and never more changed lines than `diff_max_lines`.
 
 Any other change is rejected and the job ends `needs-human`. Nobody may change `issue.md`, another role's file or delete `plan.md`.

@@ -632,6 +632,11 @@ func TestLoadErrors(t *testing.T) {
 			want: []wantErr{{".ard/config.yaml", `overrides["triage/lead"].plan_section`, "must not start with #"}},
 		},
 		{
+			name: "plan_section Tests is reserved",
+			yaml: "overrides: {triage/architect: {plan_section: Tests}}\n",
+			want: []wantErr{{".ard/config.yaml", `overrides["triage/architect"].plan_section`, "Tests is reserved"}},
+		},
+		{
 			name: "plan_section on several lines",
 			yaml: "overrides: {triage/lead: {plan_section: \"a\\nb\"}}\n",
 			want: []wantErr{{".ard/config.yaml", `overrides["triage/lead"].plan_section`, "single line"}},

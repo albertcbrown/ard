@@ -3,6 +3,7 @@ package closeout
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 type Writable struct {
 	RoleFile string   // .ard/<n>/<stage>-<role>.md
 	Prefixes []string // directory prefixes ending in "/", e.g. ".ard/7/design/"
-	Section  string   // the plan.md heading this role owns, without "## "; "" = plan.md not writable
+	Sections []string // the plan.md headings this role owns, without "## "; none = plan.md not writable
 }
 
 // WritableFor returns the write allowlist of a job. n must already be
@@ -27,29 +28,42 @@ func WritableFor(n int, stage, role, section string) Writable {
 	if stage != StageTriage {
 		return w
 	}
-	w.Section = section
+	if section != "" {
+		w.Sections = []string{section}
+	}
+	if role == "lead" || role == "engineer" {
+		// The one shared section, granted by role name (not by config).
+		w.Sections = append(w.Sections, config.TestsSection)
+	}
 	if role == "designer" {
 		w.Prefixes = []string{fmt.Sprintf(".ard/%d/design/", n)}
 	}
 	return w
 }
 
-// sectionOf finds the plan.md section of a triage role in the loaded config.
-func sectionOf(rs RoleSet, stage, role string) string {
-	if stage != StageTriage || rs == nil {
-		return ""
+// sectionsOf finds the plan.md sections of a triage role: its configured
+// section plus the shared Tests section for the starter lead and engineer.
+func sectionsOf(rs RoleSet, stage, role string) []string {
+	if stage != StageTriage {
+		return nil
 	}
-	r, ok := rs.Role(config.KindTriage, role)
-	if !ok {
-		return ""
+	sec := ""
+	if rs != nil {
+		if r, ok := rs.Role(config.KindTriage, role); ok {
+			sec = r.PlanSection
+		}
 	}
-	return r.PlanSection
+	return WritableFor(0, stage, role, sec).Sections
 }
 
 // checkWrites returns "" when every candidate is allowed, or a reason that
 // names the first denied paths. Only a context error is returned as an error.
 func checkWrites(ctx context.Context, j Job, d Deps, n int, cands []candidate) (string, error) {
-	w := WritableFor(n, j.Stage, j.Role, sectionOf(d.Roles, j.Stage, j.Role))
+	own := sectionsOf(d.Roles, j.Stage, j.Role)
+	w := Writable{RoleFile: agent.RoleFilePath(n, j.Stage, j.Role), Sections: own}
+	if j.Stage == StageTriage {
+		w.Prefixes = WritableFor(n, j.Stage, j.Role, "").Prefixes
+	}
 	planPath := fmt.Sprintf(".ard/%d/plan.md", n)
 	sorted := append([]candidate(nil), cands...)
 	sort.Slice(sorted, func(a, b int) bool { return sorted[a].path < sorted[b].path })
@@ -63,7 +77,7 @@ func checkWrites(ctx context.Context, j Job, d Deps, n int, cands []candidate) (
 		switch {
 		case c.path == w.RoleFile:
 		case underPrefix(c.path, w.Prefixes):
-		case c.path == planPath && w.Section != "":
+		case c.path == planPath && len(w.Sections) > 0:
 			if c.delete {
 				denied = append(denied, denial{c.path, "deleted"})
 				continue
@@ -76,7 +90,7 @@ func checkWrites(ctx context.Context, j Job, d Deps, n int, cands []candidate) (
 				denied = append(denied, denial{c.path, "could not read it at base: " + err.Error()})
 				continue
 			}
-			if why := checkPlan(base, ok, c.data, w.Section); why != "" {
+			if why := checkPlan(base, ok, c.data, w.Sections); why != "" {
 				denied = append(denied, denial{c.path, why})
 			}
 		default:
@@ -118,19 +132,21 @@ func underPrefix(p string, prefixes []string) bool {
 // checkPlan compares plan.md at base (baseOK false: absent at base) with the
 // worktree copy. It returns "" or why the change is not allowed for a role
 // that owns section own.
-func checkPlan(base []byte, baseOK bool, cur []byte, own string) string {
+func checkPlan(base []byte, baseOK bool, cur []byte, own []string) string {
 	c := parsePlan(cur)
-	n := 0
-	for _, s := range c.sections {
-		if s.heading == own {
-			n++
+	for _, o := range own {
+		n := 0
+		for _, s := range c.sections {
+			if s.heading == o {
+				n++
+			}
+		}
+		if n > 1 {
+			return fmt.Sprintf("section ## %s appears twice", clip(o, 80))
 		}
 	}
-	if n > 1 {
-		return fmt.Sprintf("section ## %s appears twice", clip(own, 80))
-	}
 	for _, s := range c.sections {
-		if s.heading == own && hasSetext(s.text) {
+		if slices.Contains(own, s.heading) && hasSetext(s.text) {
 			return "heading-like line in own section"
 		}
 	}
@@ -172,6 +188,36 @@ func checkPlan(base []byte, baseOK bool, cur []byte, own string) string {
 	return ""
 }
 
+// PlanSection returns the text (heading line included) of the first "## "
+// section of plan whose heading is heading, and how many sections match.
+// Fenced code and closing "#" runs are handled as in the close-out checks.
+func PlanSection(plan []byte, heading string) (text string, count int) {
+	for _, s := range parsePlan(plan).sections {
+		if s.heading == heading {
+			if count == 0 {
+				text = s.text
+			}
+			count++
+		}
+	}
+	return text, count
+}
+
+// PlanSectionLines returns the 1-based line in plan of each "## heading"
+// section's heading, in file order.
+func PlanSectionLines(plan []byte, heading string) []int {
+	d := parsePlan(plan)
+	line := 1 + len(splitLines(d.pre))
+	var out []int
+	for _, s := range d.sections {
+		if s.heading == heading {
+			out = append(out, line)
+		}
+		line += len(splitLines(s.text))
+	}
+	return out
+}
+
 func hasHeading(ss []planSection, h string) bool {
 	for _, s := range ss {
 		if s.heading == h {
@@ -181,10 +227,10 @@ func hasHeading(ss []planSection, h string) bool {
 	return false
 }
 
-func others(d planDoc, own string) []planSection {
+func others(d planDoc, own []string) []planSection {
 	var out []planSection
 	for _, s := range d.sections {
-		if s.heading != own {
+		if !slices.Contains(own, s.heading) {
 			out = append(out, s)
 		}
 	}

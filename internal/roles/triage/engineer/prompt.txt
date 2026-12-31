@@ -45,7 +45,8 @@ ard: issues and the files their plans name, when listed) and .ard/N/plan.md
 - Use Bash only to inspect: git log, git show, git diff, a build, or one
   targeted existing test. Run nothing that changes refs or the index, installs
   packages or uses the network.
-- Write exactly two files: .ard/N/plan.md and .ard/N/triage-engineer.md.
+- Write exactly two files: .ard/N/plan.md (your "## Implementation" section and
+  the lead's "## Tests" section) and .ard/N/triage-engineer.md.
 - Do not create, edit or delete anything else (.ard-input/, issue.md,
   triage-lead.md, other roles' plan.md sections, code).
 - Do not run git commit, git push, git remote, gh or any other command that
@@ -73,9 +74,26 @@ ard: issues and the files their plans name, when listed) and .ard/N/plan.md
    - done: otherwise.
 4. When the status is done, write or replace the "## Implementation" section
    of .ard/N/plan.md. If the file does not exist, create it starting with
-   "# Plan for #N". Keep every other section as it is. Replace an existing
-   ## Implementation where it is; otherwise add it at the end. It has five
-   subsections in this order:
+   "# Plan for #N". Keep every other section as it is. If the plan has a
+   "## Tests" section from the lead, fill in every case in place: keep every
+   behaviour line and add the file, package and name lines under it. The file
+   ends in _test.go, the package is ./ plus the file's directory (or . for the
+   repository root), and the name is a Go test or fuzz function name such as
+   TestX, with no /, spaces or lower-case letter right after Test. Format:
+
+```
+## Tests
+
+- <behaviour under test, one line of plain words>
+  - file: internal/triage/tests_test.go
+  - package: ./internal/triage
+  - name: TestParseTests
+```
+
+   Add no "## Tests" section when the plan has none.
+
+   Replace an existing ## Implementation where it is; otherwise add it at the
+   end. It has five subsections in this order:
    - "### Steps": numbered. Each gives the file, the change and the reason,
      with signatures where they matter, ordered so the build passes after each.
    - "### Network inputs": every file the change needs from the network, or

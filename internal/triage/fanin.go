@@ -48,6 +48,7 @@ const (
 	rApprovalBad    = "approval-refused"
 	rStart          = "start"
 	rNoPlan         = "no-plan"
+	rBadTests       = "bad-tests"
 )
 
 type fanInInput struct {
@@ -63,6 +64,7 @@ type fanInResult struct {
 	Reason  string
 	Role    string // the triage role a wait or unknown-role names
 	Worker  string // fReady and worker-gone only
+	Line    int    // bad-tests only: the line in plan.md
 }
 
 // decideFanIn is the gate. Pure; the first matching check wins.
@@ -302,13 +304,21 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 		t.log.Info("triage.would_gate", "issue", n, "verdict", res.Verdict.String(), "reason", res.Reason, "worker", res.Worker)
 		return nil
 	}
-	if res.Verdict == fReady && l.d.PlanExists != nil {
-		ok, err := l.d.PlanExists(ctx, n)
+	if res.Verdict == fReady && l.d.PlanText != nil {
+		plan, ok, err := l.d.PlanText(ctx, n)
 		if err != nil {
 			return fmt.Errorf("triage gate issue %d: check plan: %w", n, err)
 		}
 		if !ok {
 			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rNoPlan, Worker: res.Worker})
+		}
+		if _, terr := CheckPlanTests(plan); terr != nil {
+			var te *TestsError
+			line := 0
+			if errors.As(terr, &te) {
+				line = te.Line
+			}
+			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rBadTests, Worker: res.Worker, Line: line})
 		}
 	}
 	if res.Verdict == fHuman {
@@ -345,6 +355,11 @@ func (t *tick) gateHuman(ctx context.Context, n int, jobID string, res fanInResu
 		text = fmt.Sprintf("Triage finished but `.ard/%d/plan.md` does not exist, so ard will not ask for approval or start a worker. "+
 			"A maintainer can re-run triage (remove `%s` and `%s`, re-apply the intake label) or write the plan by hand.",
 			n, labels.Done(labels.StageTriage, leadRole), labels.NeedsHuman)
+	case rBadTests:
+		marker = fmt.Sprintf("<!-- %striage gate=bad-tests job=%s -->", labels.Prefix, jobID)
+		text = fmt.Sprintf("The `## Tests` section in `.ard/%d/plan.md` is invalid, incomplete or duplicated at line %d, so ard will not ask for approval or start a worker. "+
+			"A maintainer can fix `plan.md` on `main` and remove `%s`. Otherwise: %s",
+			n, res.Line, labels.NeedsHuman, options)
 	case rWorkerGone:
 		marker = fmt.Sprintf("<!-- %striage gate=worker-gone worker=%s -->", labels.Prefix, res.Worker)
 		text = fmt.Sprintf("The lead chose the `%s` worker, but no such worker role exists now. %s", res.Worker, options)
