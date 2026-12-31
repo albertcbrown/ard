@@ -18,6 +18,7 @@ func TestCheckInitPath(t *testing.T) {
 	ok := []string{
 		".gitignore", ".ard/config.yaml", ".ard/ard-init.lock", ".ard/PRODUCT.md", ".ard/VISION.md", ".ard/TECH_STACK.md", ".ard/scanners/cve/scan", ".ard/triage/lead/prompt.txt",
 		".ard/workers/engineer/sub/x", ".ard/reviewers/eng-review/prompt.txt",
+		".ard/agents/main/prompt.txt", ".ard/agents/main/rules.md",
 	}
 	bad := []string{
 		"", ".ard/OTHER.md", ".ard/product.md", ".ard/sub/PRODUCT.md", ".ard/12/PRODUCT.md", ".ard/PRODUCT.md/x", ".ard/12/issue.md", ".ard/config.yml", ".ard/scanners/cve", ".ard/scanners/Bad/x",
@@ -26,6 +27,7 @@ func TestCheckInitPath(t *testing.T) {
 		".ard/scanners//cve/x", "/.ard/config.yaml", ".ard/config.yaml/x", ".ard/ard-init.lock/x", ".ard/ard-init.lockx", ".ard/ard-init.LOCK", ".ard/sub/ard-init.lock",
 		".ARD/config.yaml", ".ard/Config.yaml", ".ard/Scanners/cve/x", ".ard/scanners/cve/.GIT/x",
 		".ard/scanners/cve/.Git", ".github/x",
+		".ard/agents/main", ".ard/agents/../x", ".ard/agents/main/../x", ".ard/agents/main/.git/x", ".ard/agents/other/prompt.txt",
 	}
 	for _, p := range ok {
 		if err := CheckInitPath(p); err != nil {
@@ -39,11 +41,10 @@ func TestCheckInitPath(t *testing.T) {
 	}
 	// The guard must admit every tree the loader reads, so the two cannot drift.
 	for _, sp := range config.SourcePaths() {
-		if sp == config.AgentsPath {
-			continue // read for the operator pane only; ard init writes nothing there yet
-		}
 		p := sp
-		if strings.HasSuffix(sp, "/") || !strings.HasSuffix(sp, ".yaml") {
+		if sp == config.AgentsPath {
+			p = sp + "/main/file.txt"
+		} else if strings.HasSuffix(sp, "/") || !strings.HasSuffix(sp, ".yaml") {
 			p = strings.TrimSuffix(sp, "/") + "/some-role/file.txt"
 		}
 		if err := CheckInitPath(p); err != nil {

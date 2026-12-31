@@ -317,11 +317,14 @@ type Resolved struct {
 	Operator         Operator
 	// OperatorPersona is true when .ard/agents/main is a directory in the loaded tree.
 	OperatorPersona bool
-	Redact          Redact
-	Sidecars        map[string]Sidecar
-	RolesRepo       *Sidecar // roles_repo: shared role directories; nil = none
-	RolesSHA        string   // commit of RolesRepo merged into the snapshot; set by configsrc
-	Roles           []Role   // sorted by Kind then Name
+	// Persona is the operator persona read from .ard/agents/main; nil when
+	// the directory is absent. It is not a Role: nothing runs it yet.
+	Persona   *Persona
+	Redact    Redact
+	Sidecars  map[string]Sidecar
+	RolesRepo *Sidecar // roles_repo: shared role directories; nil = none
+	RolesSHA  string   // commit of RolesRepo merged into the snapshot; set by configsrc
+	Roles     []Role   // sorted by Kind then Name
 }
 
 // Role returns the role of the given kind and name.
@@ -500,4 +503,19 @@ func matchWhen(entry, p string) bool {
 		return false
 	}
 	return m
+}
+
+// Persona is the operator persona in .ard/agents/main. It is config that is
+// loaded and validated with the roles, but it is not a role kind: it gets no
+// role defaults, so an unset override stays zero.
+type Persona struct {
+	Dir        string   // ".ard/agents/main"
+	PromptPath string   // Dir + "/prompt.txt"
+	RulesPath  string   // Dir + "/rules.md"; "" when absent
+	Extra      []string // other files, relative to Dir, sorted
+
+	Model           string
+	Timeout         time.Duration
+	MaxBudgetUSD    float64
+	BudgetUSDPerDay float64
 }

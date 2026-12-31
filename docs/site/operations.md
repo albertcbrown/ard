@@ -150,6 +150,8 @@ Build the new `ard`, stop `ard serve` and start the new binary. Run `ard config 
 
 The pull request updates only starter files you have not edited, leaves edited files alone (it prints a diff against the starter instead) and never deletes. The context docs (`PRODUCT.md`, `VISION.md`, `TECH_STACK.md`) are created only when missing and never drift.
 
+The same pull request adds any missing operator persona files in `.ard/agents/main/` (installed and validated, not yet run); drift reports them as `missing`, with a notice, never a warning. It does not edit an existing `config.yaml`, so add `.ard/agents/` to `merge.protected_paths` by hand. Upgrade every `ard` that loads the config before you add an `agents/main` override, because an older binary rejects it.
+
 To replace an edited file with the starter, for example one you hand-synced once without updating the lock, press `space` on it in the `U` dialog, or run `ard init --pr --replace <path>` (repeatable; needs `--pr`). The file is written as the starter and its hash in the lock is updated, so later starter changes apply to it automatically. The PR body lists each replaced file with its diff. `.ard/config.yaml` and the context docs are always yours: `--replace` refuses them with an error. A path that is not edited on main is ignored with a note.
 
 ### Drift states

@@ -66,3 +66,10 @@ func TestSharedSourcePaths(t *testing.T) {
 		t.Errorf("SharedSourcePaths() = %v, want %v", got, want)
 	}
 }
+
+func TestSharedSourcePathsExcludesAgents(t *testing.T) {
+	want := []string{".ard/scanners", ".ard/triage", ".ard/workers", ".ard/reviewers"}
+	if got := SharedSourcePaths(); !reflect.DeepEqual(got, want) {
+		t.Errorf("SharedSourcePaths() = %v, want %v", got, want)
+	}
+}

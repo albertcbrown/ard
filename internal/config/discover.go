@@ -173,3 +173,87 @@ func inspectRole(fsys fs.FS, kind Kind, name, dir string, errs *Errors) (Role, b
 func isExecutable(info fs.FileInfo) bool { return info.Mode().Perm()&0o111 != 0 }
 
 func nonEmpty(info fs.FileInfo) bool { return info.Size() > 0 }
+
+// discoverPersona reads .ard/agents/main. A missing .ard/agents is fine.
+// prompt.txt is required and non-empty, rules.md is optional, other plain
+// files are allowed; scan, aid, Dockerfile and any other directory under
+// .ard/agents are errors.
+func discoverPersona(fsys fs.FS) (*Persona, Errors) {
+	entries, err := fs.ReadDir(fsys, AgentsPath)
+	if err != nil {
+		return nil, nil
+	}
+	var errs Errors
+	hasMain := false
+	for _, e := range entries {
+		switch {
+		case e.IsDir() && e.Name() == "main":
+			hasMain = true
+		case e.IsDir() && !strings.HasPrefix(e.Name(), "."):
+			errs = append(errs, &Error{File: AgentsPath + "/" + e.Name(), Msg: "only .ard/agents/main is allowed"})
+		}
+	}
+	if !hasMain {
+		return nil, errs
+	}
+	dir := AgentsPath + "/main"
+	p := &Persona{Dir: dir}
+	files := map[string]fs.FileInfo{}
+	var walk func(rel string) bool
+	walk = func(rel string) bool {
+		ents, err := fs.ReadDir(fsys, path.Join(dir, rel))
+		if err != nil {
+			errs = append(errs, &Error{File: dir, Key: rel, Msg: fmt.Sprintf("cannot read directory: %v", err)})
+			return false
+		}
+		for _, e := range ents {
+			name := path.Join(rel, e.Name())
+			if e.IsDir() {
+				if !walk(name) {
+					return false
+				}
+				continue
+			}
+			info, err := e.Info()
+			if err != nil {
+				errs = append(errs, &Error{File: dir, Key: name, Msg: fmt.Sprintf("cannot stat: %v", err)})
+				return false
+			}
+			files[name] = info
+		}
+		return true
+	}
+	if !walk(".") {
+		return nil, errs
+	}
+	bad := false
+	for _, n := range []string{"scan", "aid", "Dockerfile"} {
+		if _, ok := files[n]; ok {
+			errs = append(errs, &Error{File: dir, Key: n, Msg: "the operator persona has no " + n})
+			bad = true
+		}
+	}
+	info, ok := files["prompt.txt"]
+	switch {
+	case !ok:
+		errs = append(errs, &Error{File: dir, Msg: "needs a prompt.txt"})
+		bad = true
+	case !nonEmpty(info):
+		errs = append(errs, &Error{File: dir, Key: "prompt.txt", Msg: "must not be empty"})
+		bad = true
+	}
+	if bad {
+		return nil, errs
+	}
+	p.PromptPath = dir + "/prompt.txt"
+	if _, ok := files["rules.md"]; ok {
+		p.RulesPath = dir + "/rules.md"
+	}
+	for n := range files {
+		if n != "prompt.txt" && n != "rules.md" {
+			p.Extra = append(p.Extra, n)
+		}
+	}
+	sort.Strings(p.Extra)
+	return p, errs
+}

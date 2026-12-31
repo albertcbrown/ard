@@ -229,6 +229,9 @@ func EnabledFrom(res *config.Resolved) func(string) bool {
 			set[dirs[r.Kind]+"/"+r.Name] = true
 		}
 	}
+	if res != nil && res.Persona != nil {
+		set["agents/main"] = true // the operator persona is not a role
+	}
 	return func(role string) bool { return set[role] }
 }
 
