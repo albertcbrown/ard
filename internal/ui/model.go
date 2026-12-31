@@ -41,6 +41,7 @@ type Model struct {
 	width, height  int // height: rows above the operator dock
 	termHeight     int // terminal rows
 	op             operatorState
+	feed           *feedState // operator feed lines; nil = none
 	selected       int
 	help           bool
 	cfgScreen      bool           // the full-screen config view is open
@@ -290,7 +291,7 @@ func (m Model) fetch() tea.Cmd {
 }
 
 // Init takes the first snapshot at once.
-func (m Model) Init() tea.Cmd { return m.fetch() }
+func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), m.waitFeed()) }
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -304,6 +305,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.op.on && m.op.focus {
 			m = m.operatorPaste(msg.Content)
 		}
+	case feedMsg:
+		if m.feed != nil {
+			m.feed.add(FeedRecord(msg))
+		}
+		return m, m.waitFeed()
 	case tickMsg:
 		if m.toast != "" && !m.clock().Before(m.toastUntil) {
 			m.toast = ""

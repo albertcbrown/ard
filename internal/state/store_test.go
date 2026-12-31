@@ -565,3 +565,27 @@ func TestScannerJobs(t *testing.T) {
 		t.Fatalf("ScannerJobs unknown = %+v, %v", got, err)
 	}
 }
+
+func TestEventsAfterIDAndMax(t *testing.T) {
+	ctx := tctx(t)
+	s := newStore(t)
+	if id, err := s.MaxEventID(ctx); err != nil || id != 0 {
+		t.Fatalf("empty max = %d, %v", id, err)
+	}
+	for range 3 {
+		if err := s.AppendEvent(ctx, Event{Kind: EventRetry}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := s.MaxEventID(ctx)
+	if err != nil || id < 3 {
+		t.Fatalf("max = %d, %v", id, err)
+	}
+	got, err := s.Events(ctx, EventFilter{AfterID: id - 1})
+	if err != nil || len(got) != 1 || got[0].ID != id {
+		t.Fatalf("after = %v, %v", got, err)
+	}
+	if got, _ := s.Events(ctx, EventFilter{AfterID: id}); len(got) != 0 {
+		t.Fatalf("after max = %v", got)
+	}
+}

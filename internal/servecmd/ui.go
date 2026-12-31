@@ -52,6 +52,9 @@ func runWithUI(ctx context.Context, run func(context.Context) error, take func(c
 	if st, ok := jobs.(ui.StarterSource); ok {
 		model = model.WithStarterUpdate(st)
 	}
+	if fs, ok := jobs.(ui.FeedSource); ok && fs.Feed() != nil {
+		model = model.WithFeed(fs)
+	}
 	if al, ok := jobs.(ui.AgentLogSource); ok {
 		model = model.WithAgentLog(al)
 	}

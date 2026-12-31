@@ -23,6 +23,7 @@ Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `ui.operator` | `on` | `on` or `off`; anything else is a config error. `off` hides the [operator pane](command-center.md#the-operator-pane), its footer hints and its help entries. Read when `ard serve` starts, so a change needs a restart |
+| `operator.wake` | `[failure, needs_human]` | A list of `failure` (a failed job) and `needs_human` (`ard:needs-human` added); these are the only two values. They set which feed events are marked to wake the operator. **Nothing wakes an agent yet:** the marks are only written to the [operator event feed](operations.md#logs-and-state). `[]` marks none, an omitted or null key gives the default, and a duplicate counts once. An unknown value or an unknown key under `operator` is a config error. A config reload applies it |
 
 ## Display time zone
 

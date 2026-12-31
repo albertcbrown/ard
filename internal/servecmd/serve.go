@@ -466,6 +466,13 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		startSHA = cfg.SHA
 	}
 	log.Info("serve.start", "repo", repo.String(), "dry_run", e.DryRun, "identity", identityOf(ctx, d.Reader), "pause_file", pausePath, "config_sha", startSHA)
+	var feed *operatorFeed
+	if useUI {
+		feed = newOperatorFeed()
+	}
+	stopFeed := w.startOperatorFeed(ctx, useUI, w.executorModeAtStart(cfg), events, feed)
+	// Deferred after the store's close, so it runs first: the feed stops before the store closes.
+	defer stopFeed()
 	if useUI {
 		var keys *keymap.KeyMap
 		op := operatorOpts{On: true} // no config: the pane is on and the persona missing
@@ -476,6 +483,7 @@ func serveLoops(ctx context.Context, e *cli.Env, build builder, wantLoops []stri
 		src := newUISources(store, gitx.New(""), clone, newScannerInfoSource(store, w.Scanners, issueTitles(mir), mirrorScope(mir, func() *config.Resolved { return w.cfg.Load() }, e.DryRun, w.Scanners)))
 		src.relatedSource = newRelatedSource(w.Reader, w.mirror)
 		src.starterSource = &starterSource{w: w}
+		src.operatorFeed = feed
 		return runUI(ctx, cc.Run, w.snap.Take, &controls{w: w, pausePath: pausePath, loops: loopNames(selected)}, approveFn(w.Effects, w.wakeLoops, repo.String(), ui.OpenBrowser), holdFn(w.Effects, d.Reader, w.wakeLoops), runNowFn(w.forceScanner, w.wakeLoops, loopNames(selected)), src, keys, op, repo.String(), logPath, version, os.Stdin, e.Stdout)
 	}
 	return cc.Run(ctx)

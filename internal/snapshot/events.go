@@ -14,6 +14,8 @@ type Event struct {
 	Level slog.Level
 	Msg   string
 	Attrs string // flattened "k=v k=v", groups as "g.k=v"
+	// Seq is set by Ring.Append: 1 for the first event, then increasing.
+	Seq uint64
 }
 
 // Ring is a fixed-size, concurrency-safe buffer of the newest events.
@@ -22,6 +24,7 @@ type Ring struct {
 	buf  []Event
 	next int
 	full bool
+	seq  uint64
 }
 
 // NewRing returns a ring holding the newest n events (n < 1 is treated as 1).
@@ -31,6 +34,8 @@ func NewRing(n int) *Ring { return &Ring{buf: make([]Event, max(1, n))} }
 func (r *Ring) Append(e Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.seq++
+	e.Seq = r.seq
 	r.buf[r.next] = e
 	r.next = (r.next + 1) % len(r.buf)
 	if r.next == 0 {
@@ -48,6 +53,18 @@ func (r *Ring) Events() []Event {
 	out := make([]Event, 0, len(r.buf))
 	out = append(out, r.buf[r.next:]...)
 	return append(out, r.buf[:r.next]...)
+}
+
+// Since returns the buffered events with Seq greater than seq, oldest first.
+// Events the ring already dropped are not returned.
+func (r *Ring) Since(seq uint64) []Event {
+	var out []Event
+	for _, e := range r.Events() {
+		if e.Seq > seq {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 type tee struct {

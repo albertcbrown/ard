@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -43,8 +44,9 @@ type rawConfig struct {
 	sidecars               map[string]rawSidecar
 	rolesRepo              *rawSidecar
 	overrides              []rawOverrideRef
-	displayTimezone        *string // display.timezone
-	uiOperator             *string // ui.operator
+	displayTimezone        *string   // display.timezone
+	uiOperator             *string   // ui.operator
+	operatorWake           *[]string // operator.wake; nil = default
 	keyboard               keyOverrides
 }
 
@@ -156,6 +158,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseOverrides(value, cfgPath)...)
 		case "ui":
 			errs = append(errs, raw.parseUI(value, cfgPath)...)
+		case "operator":
+			errs = append(errs, raw.parseOperator(value, cfgPath)...)
 		case "display":
 			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
 		case "keyboard":
@@ -616,6 +620,45 @@ func splitOverrideKey(key string) (dir, name string, ok bool) {
 		return "", "", false
 	}
 	return dir, name, true
+}
+
+// WakeValues are the values operator.wake accepts.
+var WakeValues = []string{"failure", "needs_human"}
+
+func (raw *rawConfig) parseOperator(n *yaml.Node, file string) Errors {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "operator", Msg: "must be a mapping with wake"}}
+	}
+	var errs Errors
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		if key.Value != "wake" {
+			errs = append(errs, &Error{File: file, Key: "operator." + key.Value, Msg: "unknown key (want wake)"})
+			continue
+		}
+		list, lerrs := decodeStringList(value, file, "operator.wake")
+		errs = append(errs, lerrs...)
+		if len(lerrs) > 0 || value.Tag == "!!null" {
+			continue
+		}
+		seen := map[string]bool{}
+		out := []string{}
+		for j, v := range list {
+			if !slices.Contains(WakeValues, v) {
+				errs = append(errs, &Error{File: file, Key: fmt.Sprintf("operator.wake[%d]", j), Msg: fmt.Sprintf("unknown value %q (want failure or needs_human)", v)})
+				continue
+			}
+			if !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+		raw.operatorWake = &out
+	}
+	return errs
 }
 
 func (raw *rawConfig) parseUI(n *yaml.Node, file string) Errors {

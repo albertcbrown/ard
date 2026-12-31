@@ -108,6 +108,13 @@ type UI struct {
 	Operator string
 }
 
+// Operator holds the operator settings other than ui.operator.
+type Operator struct {
+	// Wake is operator.wake: which of "failure" and "needs_human" mark a feed
+	// record as waking the operator. Nothing wakes an agent yet.
+	Wake []string
+}
+
 // OperatorOn reports whether the operator pane is enabled.
 func (u UI) OperatorOn() bool { return u.Operator != "off" }
 
@@ -307,6 +314,7 @@ type Resolved struct {
 	PRWatch          PRWatch
 	Display          Display
 	UI               UI
+	Operator         Operator
 	// OperatorPersona is true when .ard/agents/main is a directory in the loaded tree.
 	OperatorPersona bool
 	Redact          Redact
