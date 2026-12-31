@@ -112,12 +112,13 @@ Each asks `y/N` before it touches GitHub, and a closed issue refuses with `#N is
 
 ## The operator pane
 
-Under every screen the command center docks an operator pane. It is a placeholder for now: an empty conversation area and an input line. Nothing is sent yet, and `enter` does nothing.
+Under every screen the command center docks an operator pane. It is a placeholder for now: a conversation area that shows the event feed when the persona is present, and an input line. Nothing can be sent yet, and `enter` does nothing.
 
 - **Size.** About 30% of the height and at least 8 rows from 20 rows up. From 9 to 19 rows it is one status line under the screen. At 8 rows or fewer, or under 20 columns, there is no pane. The `?` help hides it.
 - **Typing.** `:` (`operator_focus`) moves the keyboard to the input. Every key is then text, including `q`, `?` and `z`. Only `esc` (leave, keeping the text) and `ctrl+c` (quit) act. On the one-line pane, `:` also zooms the pane.
 - **Zoom.** `z` (`operator_zoom`) gives the pane the whole screen, and `z` or `esc` restores the screen with its selection and scroll as they were. While the pane is zoomed and not focused, only `z`, `esc`, `:`, `?`, quit, redraw and `ctrl+c` act.
 - `z` and `:` are ordinary text in the issue search box and the filter bars, and do nothing on the help overlay, the starter dialog or a y/N prompt.
+- **Event feed.** With the operator persona present, the pane shows the controller's [event feed](operations.md#logs-and-state) as dim lines: `HH:MM  #1342  closed out`. Records for one issue within 30 seconds of a line's first record join that line (`3 events: a · b · c`), identical items merge as `×3`, and at most 3 distinct items show, then `· +N more`. `silent` events are never shown, and the history starts empty on each serve start.
 - **No persona.** Without `.ard/agents/main/`, the pane shows ``operator: run `ard init` to add the operator persona`` and still docks, zooms and takes focus.
 - **Off.** `ui.operator: off` removes the pane, its footer hints and help entries; `z` and `:` only show a message that the operator is off. See the [configuration row](configuration.md#operator-pane).
 

@@ -44,6 +44,10 @@ display:
   timezone: ""
 ui:
   operator: "on"
+operator:
+  wake:
+    - failure
+    - needs_human
 redact:
   gitleaks:
     enabled: false

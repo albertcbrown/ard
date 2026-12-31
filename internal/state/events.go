@@ -74,6 +74,7 @@ type EventFilter struct {
 	Issue        int    // 0 = any
 	Stage, Role  string // "" = any
 	Limit        int
+	AfterID      int64 // only events with a greater id; 0 = all
 }
 
 type execer interface {
@@ -148,6 +149,10 @@ func (s *Store) Events(ctx context.Context, f EventFilter) ([]Event, error) {
 		q += ` AND role = ?`
 		args = append(args, f.Role)
 	}
+	if f.AfterID > 0 {
+		q += ` AND id > ?`
+		args = append(args, f.AfterID)
+	}
 	q += ` ORDER BY id`
 	if f.Limit > 0 {
 		q += ` LIMIT ?`
@@ -179,4 +184,13 @@ func (s *Store) Events(ctx context.Context, f EventFilter) ([]Event, error) {
 		return nil, fmt.Errorf("query events: %w", err)
 	}
 	return out, nil
+}
+
+// MaxEventID returns the highest event id, or 0 when there are no events.
+func (s *Store) MaxEventID(ctx context.Context) (int64, error) {
+	var id sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(id) FROM events`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("max event id: %w", err)
+	}
+	return id.Int64, nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -1416,5 +1417,44 @@ func TestLoadOperatorPersona(t *testing.T) {
 	fsys[".ard/agents/main/persona.md"] = &fstest.MapFile{Data: []byte("x"), Mode: 0o644}
 	if !mustLoad(t, fsys).OperatorPersona {
 		t.Fatal("persona not found with .ard/agents/main/")
+	}
+}
+
+func TestLoadOperatorWake(t *testing.T) {
+	def := []string{"failure", "needs_human"}
+	for _, tc := range []struct {
+		name, yaml string
+		want       []string
+	}{
+		{"omitted", "max_pods: 3\n", def},
+		{"null", "operator:\n", def},
+		{"null wake", "operator:\n  wake:\n", def},
+		{"empty", "operator:\n  wake: []\n", []string{}},
+		{"one", "operator:\n  wake: [failure]\n", []string{"failure"}},
+		{"dups", "operator:\n  wake: [failure, failure, needs_human]\n", def},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := mustLoad(t, withConfig(t, tc.yaml))
+			if !slices.Equal(r.Operator.Wake, tc.want) {
+				t.Fatalf("wake = %#v, want %#v", r.Operator.Wake, tc.want)
+			}
+			if got := r.render().Operator.Wake; !slices.Equal(got, tc.want) {
+				t.Fatalf("render wake = %#v", got)
+			}
+		})
+	}
+}
+
+func TestLoadOperatorWakeErrors(t *testing.T) {
+	for _, tc := range []struct{ yaml, key, msg string }{
+		{"operator: on\n", "operator", "must be a mapping with wake"},
+		{"operator: {budget: 1}\n", "operator.budget", "unknown key (want wake)"},
+		{"operator:\n  wake: failure\n", "operator.wake", "must be a list of strings"},
+		{"operator:\n  wake: [failure, retry]\n", "operator.wake[1]", `unknown value "retry" (want failure or needs_human)`},
+	} {
+		errs := loadErrs(t, withConfig(t, tc.yaml))
+		if len(errs) != 1 || errs[0].Key != tc.key || errs[0].Msg != tc.msg {
+			t.Errorf("%q: errs = %v, want %s: %s", tc.yaml, errs, tc.key, tc.msg)
+		}
 	}
 }

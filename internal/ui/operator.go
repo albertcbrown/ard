@@ -290,6 +290,16 @@ func (m Model) opPaneRows(n, w int) []string {
 	var body []string
 	if !m.op.persona {
 		body = strings.Split(ansi.Wrap(personaHint, max(w, 1), " "), "\n")
+	} else if fr := m.feedRows(w); len(fr) > 0 {
+		// The newest feed lines, already dim; the hint shows instead when there is no persona.
+		if len(fr) > conv {
+			fr = fr[len(fr)-conv:]
+		}
+		rows = append(rows, fr...)
+		for i := len(fr); i < conv; i++ {
+			rows = append(rows, "")
+		}
+		return append(rows, m.opInputRow(w))
 	}
 	for i := 0; i < conv; i++ {
 		l := ""

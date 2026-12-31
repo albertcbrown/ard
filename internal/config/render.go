@@ -42,6 +42,7 @@ type resolvedYAML struct {
 	PRWatch         prWatchYAML            `yaml:"pr_watch"`
 	Display         displayYAML            `yaml:"display"`
 	UI              uiYAML                 `yaml:"ui"`
+	Operator        operatorYAML           `yaml:"operator"`
 	Redact          redactYAML             `yaml:"redact"`
 	Sidecars        map[string]sidecarYAML `yaml:"sidecars,omitempty"`
 	RolesRepo       *sidecarYAML           `yaml:"roles_repo,omitempty"`
@@ -78,6 +79,10 @@ type staleYAML struct {
 
 type displayYAML struct {
 	Timezone string `yaml:"timezone"`
+}
+
+type operatorYAML struct {
+	Wake []string `yaml:"wake"`
 }
 
 type uiYAML struct {
@@ -201,6 +206,7 @@ func (r *Resolved) render() resolvedYAML {
 		PRWatch:  prWatchYAML{PendingTimeout: r.PRWatch.PendingTimeout},
 		Display:  displayYAML{Timezone: r.Display.Timezone},
 		UI:       uiYAML{Operator: r.UI.Operator},
+		Operator: operatorYAML{Wake: append([]string{}, r.Operator.Wake...)},
 		Redact:   redactYAML{Gitleaks: gitleaksYAML{Enabled: r.Redact.Gitleaks.Enabled, Path: r.Redact.Gitleaks.Path, BlockAutocloseWhenMissing: r.Redact.Gitleaks.BlockAutocloseWhenMissing}},
 		Sidecars: map[string]sidecarYAML{},
 	}

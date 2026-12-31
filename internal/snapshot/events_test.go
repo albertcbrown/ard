@@ -91,3 +91,20 @@ func TestTeeRedactsRecordedTextOnly(t *testing.T) {
 		t.Errorf("downstream output was altered: %s", out.String())
 	}
 }
+
+func TestRingSeqAndSince(t *testing.T) {
+	r := NewRing(3)
+	for i := 1; i <= 5; i++ {
+		r.Append(Event{Msg: fmt.Sprint(i)})
+	}
+	got := r.Since(0)
+	if len(got) != 3 || got[0].Seq != 3 || got[2].Seq != 5 {
+		t.Fatalf("Since(0) = %+v", got)
+	}
+	if got := r.Since(4); len(got) != 1 || got[0].Msg != "5" {
+		t.Fatalf("Since(4) = %+v", got)
+	}
+	if got := r.Since(5); len(got) != 0 {
+		t.Fatalf("Since(5) = %+v", got)
+	}
+}

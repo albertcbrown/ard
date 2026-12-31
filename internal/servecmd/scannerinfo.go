@@ -117,6 +117,7 @@ type uiSources struct {
 	*agentLogSource
 	*relatedSource
 	*starterSource
+	*operatorFeed
 }
 
 func runKey(r scannerdb.Run) string {

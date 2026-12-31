@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -200,6 +201,10 @@ func applyGlobals(res *Resolved, raw rawConfig, cfgPath string) Errors {
 		res.Display.Timezone = tz
 	}
 
+	res.Operator.Wake = []string{"failure", "needs_human"}
+	if raw.operatorWake != nil {
+		res.Operator.Wake = slices.Clone(*raw.operatorWake)
+	}
 	res.UI.Operator = "on"
 	if raw.uiOperator != nil {
 		switch v := strings.TrimSpace(*raw.uiOperator); v {
