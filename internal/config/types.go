@@ -193,11 +193,14 @@ type Role struct {
 	Name string
 	Dir  string // ".ard/<type>/<name>", repo-relative slash form
 
-	PromptPath string   // Dir + "/prompt.txt"; "" for a deterministic scanner
-	ScanPath   string   // Dir + "/scan"; "" for LLM roles
-	AidPath    string   // Dir + "/aid"; reviewers only, "" = none
-	Dockerfile string   // Dir + "/Dockerfile"; "" => default ard-agent image
-	Extra      []string // other files, relative to Dir, sorted, mounted read-only
+	PromptPath string // Dir + "/prompt.txt"; "" for a deterministic scanner
+	ScanPath   string // Dir + "/scan"; "" for LLM roles
+	AidPath    string // Dir + "/aid"; reviewers only, "" = none
+	Dockerfile string // Dir + "/Dockerfile"; "" => default ard-agent image
+	// NeedsAgentImage: a FROM in the Dockerfile uses the plain AGENT_IMAGE
+	// build arg, so the build needs an agent image (ARD_AGENT_IMAGE).
+	NeedsAgentImage bool
+	Extra           []string // other files, relative to Dir, sorted, mounted read-only
 
 	Agent   string        // role > global
 	Model   string        // optional
@@ -277,6 +280,10 @@ func (r Role) LLMScanner() bool { return r.Kind == KindScanner && r.ScanPath == 
 // Resolved is the fully merged configuration: built-in defaults, then the
 // global config, then per-role overrides.
 type Resolved struct {
+	// Skipped holds roles moved out of Roles because they cannot run on this
+	// host (see WithoutAgentImageRoles). Only a filtered copy sets it.
+	Skipped []Role
+
 	// IssuesIntervalDeprecated is set when the config still carries the
 	// deprecated intervals.issues key; it is accepted and ignored.
 	IssuesIntervalDeprecated bool
@@ -518,4 +525,43 @@ type Persona struct {
 	Timeout         time.Duration
 	MaxBudgetUSD    float64
 	BudgetUSDPerDay float64
+}
+
+// AgentImageUnrunnable returns the roles whose Dockerfile needs an agent image
+// while none is set (agentImage false), in canonical order. Nothing on k8s,
+// which defaults the agent base when it builds role images.
+func (r *Resolved) AgentImageUnrunnable(agentImage bool) []Role {
+	if r.Executor == "k8s" || agentImage {
+		return nil
+	}
+	var out []Role
+	for _, role := range r.Roles {
+		if role.NeedsAgentImage {
+			out = append(out, role)
+		}
+	}
+	sortRoles(out)
+	return out
+}
+
+// WithoutAgentImageRoles returns r itself when no role is unrunnable, else a
+// copy with those roles moved from Roles to Skipped. It never mutates r.
+func (r *Resolved) WithoutAgentImageRoles(agentImage bool) *Resolved {
+	bad := r.AgentImageUnrunnable(agentImage)
+	if len(bad) == 0 {
+		return r
+	}
+	skip := map[string]bool{}
+	for _, b := range bad {
+		skip[string(b.Kind)+"/"+b.Name] = true
+	}
+	cp := *r
+	cp.Roles = nil
+	for _, role := range r.Roles {
+		if !skip[string(role.Kind)+"/"+role.Name] {
+			cp.Roles = append(cp.Roles, role)
+		}
+	}
+	cp.Skipped = bad
+	return &cp
 }

@@ -335,3 +335,19 @@ func TestStarterDoneNoPR(t *testing.T) {
 		t.Errorf("toast = %q", m.toast)
 	}
 }
+
+func TestStarterDialogNeedsAgentImage(t *testing.T) {
+	f := &fakeStarter{prev: StarterPreview{Update: []string{"a"}, NeedsAgentImage: []string{"reviewers/security-review"}}}
+	m, cmd := press(starterModel(driftView, f), "U")
+	m = runCmd(m, cmd)
+	want := "reviewers/security-review needs ARD_AGENT_IMAGE: skipped until set"
+	if p := ansi.Strip(Render(m)); !strings.Contains(p, want) {
+		t.Errorf("dialog lacks %q:\n%s", want, p)
+	}
+	g := &fakeStarter{prev: StarterPreview{Update: []string{"a"}, NeedsAgentImage: []string{"x/y"}, Existing: "branch ard-init exists"}}
+	m, cmd = press(starterModel(driftView, g), "U")
+	m = runCmd(m, cmd)
+	if p := ansi.Strip(Render(m)); strings.Contains(p, "needs ARD_AGENT_IMAGE") {
+		t.Errorf("shown while ard-init exists:\n%s", p)
+	}
+}

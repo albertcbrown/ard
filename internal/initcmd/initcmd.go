@@ -213,6 +213,9 @@ func run(ctx context.Context, e *cli.Env, o cli.InitOpts, open func(ctx context.
 	printDetected(e, prep)
 	printOps(e, ops)
 	printLeftAlone(e, pl)
+	for _, r := range agentImageRoles(pl, pp.res, os.Getenv("ARD_AGENT_IMAGE") != "") {
+		_, _ = fmt.Fprintf(e.Stdout, "note: %s needs ARD_AGENT_IMAGE; ard serve skips it until that is set\n", roleRef(r))
+	}
 
 	// 8. Open the PR.
 	pr, err = d.Effects.CreatePR(ctx, github.NewPR{

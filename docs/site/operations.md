@@ -148,6 +148,8 @@ Build the new `ard`, stop `ard serve` and start the new binary. Run `ard config 
 
 `ard init --pr`, or the `U` key in the [command center](command-center.md#1-dashboard), opens a pull request from the `ard-init` branch. ard never writes `main`: a human must merge the pull request, using Squash or a merge commit (never fast-forward or rebase, as in [Getting started](getting-started.md)). Nothing takes effect until it is merged, because `ard serve` reads `origin/main`.
 
+`ard init`, the pull request body and the `U` dialog say when a proposed role needs `ARD_AGENT_IMAGE` (it is skipped on the `local` executor until that is set).
+
 The pull request updates only starter files you have not edited, leaves edited files alone (it prints a diff against the starter instead) and never deletes. The context docs (`PRODUCT.md`, `VISION.md`, `TECH_STACK.md`) are created only when missing and never drift.
 
 The same pull request adds any missing operator persona files in `.ard/agents/main/` (installed and validated, not yet run); drift reports them as `missing`, with a notice, never a warning. It does not edit an existing `config.yaml`, so add `.ard/agents/` to `merge.protected_paths` by hand. Upgrade every `ard` that loads the config before you add an `agents/main` override, because an older binary rejects it.

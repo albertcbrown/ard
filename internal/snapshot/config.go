@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/config"
@@ -56,6 +57,15 @@ type Config struct {
 	Scanners  []ScannerConfig
 	Limits    []LimitThreshold
 	Stages    []StageRoles
+	// Skipped lists the roles left out because their Dockerfile needs an
+	// agent image and none is set; sorted by kind then name.
+	Skipped []SkippedRole
+}
+
+// SkippedRole is a role ard serve skips (reason agent_image_required).
+// Dir is "<plural kind>/<name>".
+type SkippedRole struct {
+	Kind, Name, Dir string
 }
 
 // NamedDuration is one loop interval.
@@ -100,6 +110,9 @@ func (t *Taker) configView(snap *Snapshot, cfg *config.Resolved, hostSeen bool) 
 	}
 	if cfg != nil {
 		c.Loaded = true
+		for _, r := range cfg.Skipped {
+			c.Skipped = append(c.Skipped, SkippedRole{Kind: string(r.Kind), Name: r.Name, Dir: strings.TrimPrefix(r.Dir, ".ard/")})
+		}
 		if cfg.Executor == "k8s" {
 			c.ExecutorMode = ModeK8s
 		}

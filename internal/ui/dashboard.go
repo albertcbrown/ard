@@ -467,6 +467,10 @@ func tickRows(m Model, g dashGlyphs, w, h int) []string {
 		sel = m.boxSelClamped(boxTick)
 	}
 	var out []string
+	// One warning per role skipped for want of an agent image.
+	for _, r := range s.Config.Skipped {
+		out = append(out, warnStyle.Render(Trunc(fmt.Sprintf("! %s skipped: needs ARD_AGENT_IMAGE", Clean(r.Name)), w)))
+	}
 	// One warning for the first scanner that has failed repeatedly; it goes
 	// when the scanner next succeeds.
 	for _, sc := range s.Scanners {

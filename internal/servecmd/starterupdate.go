@@ -33,6 +33,7 @@ func (s *starterSource) deps(replace ...string) initcmd.UpgradeDeps {
 	return initcmd.UpgradeDeps{
 		Root: w.Root, Repo: w.Repo, Reader: w.Reader, Effects: w.Effects,
 		RemoteURL: w.RemoteURL, Token: w.Token, AuthKind: kind, Version: w.Version, Log: w.Log, Replace: replace,
+		AgentImage: w.AgentImage != "",
 	}
 }
 
@@ -46,7 +47,7 @@ func (s *starterSource) StarterPreview(ctx context.Context) (ui.StarterPreview, 
 }
 
 func toUIPreview(pv initcmd.Preview) ui.StarterPreview {
-	out := ui.StarterPreview{Update: pv.Update, Create: pv.Create, Dropped: pv.Dropped}
+	out := ui.StarterPreview{Update: pv.Update, Create: pv.Create, Dropped: pv.Dropped, NeedsAgentImage: pv.NeedsAgentImage}
 	for _, l := range pv.Left {
 		out.Left = append(out.Left, ui.StarterFile{Path: l.Path, Diff: l.Diff, Locked: l.Locked})
 	}

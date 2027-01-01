@@ -20,6 +20,7 @@
 # mounts this role directory read-only, so the mounted files are the ones that
 # run. The aid runs under --network none, so semgrep never fetches rules.
 
+ARG AGENT_IMAGE
 ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 
 FROM ${GO_IMAGE} AS gotools
@@ -47,8 +48,9 @@ RUN set -eu; \
 # The final image is the default ard-agent image (it holds the claude CLI the
 # review agent needs; build it with `make agent-image`), plus the pinned tools.
 # Pass the image's ID or digest: docker build --build-arg AGENT_IMAGE=<id> ...
+# (the ARG is declared above the first FROM: an ARG inside a stage is blank in
+# a later FROM).
 # gosec needs a Go toolchain to load packages, so it is copied from GO_IMAGE.
-ARG AGENT_IMAGE=ard-agent:dev
 FROM ${AGENT_IMAGE}
 ARG SEMGREP_VERSION=1.185.0
 USER root

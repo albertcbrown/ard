@@ -73,7 +73,7 @@ Looks for security problems the change introduces, first:
 
 Weak cryptography or randomness, disabled certificate checks, unsafe temporary files and missing input limits are findings too. Its [aid](#the-aid) runs gitleaks, gosec and semgrep first. If the aid fails, it runs the tools itself, and the review can't approve.
 
-The role runs in Docker, and its `Dockerfile` builds on `ARD_AGENT_IMAGE`. Until that is set, the image build fails and so does every review it is requested on. Remove the role directory, or set the image, before relying on it.
+The role runs in Docker, and its `Dockerfile` builds on `ARD_AGENT_IMAGE`. On the `local` executor, until that is set the role is skipped: `ard config check` fails, and pull requests merge without a security review if the other requirements pass. Set the image, or remove the role directory. See [A role is skipped](../troubleshooting.md#a-role-is-skipped-agent_image_required).
 
 ### license-review
 

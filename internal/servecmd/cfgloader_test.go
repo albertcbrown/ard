@@ -180,3 +180,42 @@ func TestLoadRejectsKimiWithoutContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestCfgLoaderSkipsAgentImageRole(t *testing.T) {
+	needs := config.Role{Kind: config.KindReviewer, Name: "security-review", Dir: ".ard/reviewers/security-review", Dockerfile: ".ard/reviewers/security-review/Dockerfile", NeedsAgentImage: true}
+	plain := config.Role{Kind: config.KindReviewer, Name: "eng-review"}
+	in := &config.Resolved{Executor: "local", Roles: []config.Role{needs, plain}}
+	for _, image := range []bool{false, true} {
+		var logs bytes.Buffer
+		c := &cfgLoader{
+			src:        fakeSrc{in},
+			fx:         &captureCommenter{},
+			issue:      func() int { return 5 },
+			log:        slog.New(slog.NewTextHandler(&logs, nil)),
+			agentImage: image,
+		}
+		var out *config.Resolved
+		for range 2 {
+			var err error
+			if out, err = c.Load(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(in.Roles) != 2 || len(in.Skipped) != 0 {
+			t.Fatalf("the loaded config was mutated: %+v", in)
+		}
+		n := strings.Count(logs.String(), "role.skipped")
+		if image {
+			if n != 0 || len(out.Roles) != 2 || len(out.Skipped) != 0 {
+				t.Errorf("image set: skipped %d, roles %d, logs %q", len(out.Skipped), len(out.Roles), logs.String())
+			}
+			continue
+		}
+		if len(out.Roles) != 1 || out.Roles[0].Name != "eng-review" || len(out.Skipped) != 1 || out.Skipped[0].Name != "security-review" {
+			t.Errorf("roles %+v skipped %+v", out.Roles, out.Skipped)
+		}
+		if n != 1 || !strings.Contains(logs.String(), "reason=agent_image_required") {
+			t.Errorf("want one role.skipped log, got:\n%s", logs.String())
+		}
+	}
+}

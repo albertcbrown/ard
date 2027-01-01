@@ -99,6 +99,14 @@ func configRows(m Model, inner int) []string {
 		add("  fix: " + orNone(c.HostFix) + " (ARD_AGENT_IMAGE)")
 	}
 
+	for _, r := range c.Skipped {
+		add(warnStyle.Render("  WARNING: " + Clean(r.Dir) + " is skipped: its Dockerfile needs an agent image"))
+		if r.Kind == "reviewer" {
+			add("  pull requests get no review from it")
+		}
+		add("  fix: set ARD_AGENT_IMAGE and restart ard serve, or remove the role")
+	}
+
 	hostRows(m, add, section)
 
 	section("Model credentials")

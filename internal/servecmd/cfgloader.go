@@ -53,6 +53,10 @@ type cfgLoader struct {
 	warned map[string]bool
 	// badIntake holds the invalid intake labels already logged.
 	badIntake map[string]bool
+	// skipWarned holds the roles already logged as role.skipped.
+	skipWarned map[string]bool
+	// fIn and fOut cache the filtered copy of the last loaded config.
+	fIn, fOut *config.Resolved
 	// warnedIssues: intervals.issues deprecation already logged.
 	warnedIssues bool
 }
@@ -74,7 +78,34 @@ func (c *cfgLoader) Load(ctx context.Context) (*config.Resolved, error) {
 	c.drift.Observe(res)
 	c.warnIntake(res)
 	c.warnDeprecated(res)
-	return res, nil
+	return c.filtered(res), nil
+}
+
+// filtered returns res without the roles that need an agent image none is set
+// for, logging each once. The copy is reused while res is the same pointer, and
+// res itself is never mutated.
+func (c *cfgLoader) filtered(res *config.Resolved) *config.Resolved {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fIn == res && c.fOut != nil {
+		return c.fOut
+	}
+	out := res.WithoutAgentImageRoles(c.agentImage)
+	for _, r := range out.Skipped {
+		key := string(r.Kind) + "/" + r.Name
+		if c.skipWarned[key] {
+			continue
+		}
+		if c.skipWarned == nil {
+			c.skipWarned = map[string]bool{}
+		}
+		c.skipWarned[key] = true
+		if c.log != nil {
+			c.log.Warn("role.skipped", "kind", string(r.Kind), "role", r.Name, "reason", "agent_image_required", "hint", "set ARD_AGENT_IMAGE and restart ard serve")
+		}
+	}
+	c.fIn, c.fOut = res, out
+	return out
 }
 
 // warnHost logs executor.host_untrusted once per role per process, and writes

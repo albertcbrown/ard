@@ -38,6 +38,12 @@ func initBody(pl Result, prep Prepared, res *config.Resolved, kind github.AuthKi
 		}
 		b.WriteString(".\n")
 	}
+	if need := agentImageRoles(pl, res, false); len(need) > 0 {
+		b.WriteString("\n## Needs an agent image\n\nThese roles build on the agent image. On the `local` executor, `ard serve` skips them until `ARD_AGENT_IMAGE` is set:\n\n")
+		for _, r := range need {
+			fmt.Fprintf(&b, "- `%s`\n", roleRef(r))
+		}
+	}
 	if len(prep.Skipped) > 0 {
 		b.WriteString("\n## Skipped\n\nNo `go.mod` at the repository root, so these Go-only scanners were not written:\n\n")
 		for _, r := range prep.Skipped {
@@ -120,3 +126,27 @@ func fence(text string) string {
 	f := strings.Repeat("`", n)
 	return f + "diff\n" + strings.TrimSuffix(text, "\n") + "\n" + f
 }
+
+// agentImageRoles returns the roles of res that the plan creates, updates or
+// replaces and that ard serve would skip for want of an agent image.
+func agentImageRoles(pl Result, res *config.Resolved, agentImage bool) []config.Role {
+	if res == nil {
+		return nil
+	}
+	proposed := map[string]bool{}
+	for _, o := range pl.Ops {
+		if o.Act == actCreate || o.Act == actUpdate || o.Act == actReplace {
+			proposed[o.File.Path] = true
+		}
+	}
+	var out []config.Role
+	for _, r := range res.AgentImageUnrunnable(agentImage) {
+		if proposed[r.Dockerfile] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// roleRef is "<plural kind dir>/<name>".
+func roleRef(r config.Role) string { return strings.TrimPrefix(r.Dir, ".ard/") }
