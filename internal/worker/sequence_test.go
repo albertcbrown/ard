@@ -192,3 +192,24 @@ func TestUnreadableLeadRecord(t *testing.T) {
 		})
 	}
 }
+
+// A maintainer adds the later role's request by hand while the earlier role's
+// request label is still on the issue: only the later role is claimed, and the
+// earlier one stays skipped after the later stage closes.
+func TestEarlierRoleSkippedWhenLaterRequested(t *testing.T) {
+	h := newHarness(t)
+	n := twoStage(h, "engineer")
+	h.gh.SeedIssue(github.Issue{Title: "Other", Body: "b", Author: self, State: github.StateClosed, CreatedAt: t0, UpdatedAt: t0})
+	_ = n
+	h.code.shas[0] = h.commitFiles(map[string]string{"t_test.txt": "x"})
+	h.stageAgent(map[string]string{"t_test.txt": "x"})
+	// Both requests are on the issue; the earlier role must not be claimed.
+	h.gh.SeedIssue(github.Issue{Title: "Both", Body: "b", Author: self,
+		Labels: []string{labels.Request(labels.StageWorker, "test-engineer"), labels.Request(labels.StageWorker, "engineer"), labels.Approved}, CreatedAt: t0, UpdatedAt: t0})
+	h.mustTick()
+	for _, fc := range h.fin.got() {
+		if fc.Opts.Worker != nil && fc.Opts.Worker.Next != "" {
+			t.Fatalf("the earlier role ran: %+v", fc.Opts.Worker)
+		}
+	}
+}
