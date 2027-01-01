@@ -61,7 +61,88 @@ The controller checks the `sha256` against the landed file and holds the change 
 
 ## Starter roles
 
-`engineer`.
+`ard init` ships one worker, `engineer` (Sonnet in the starter config, with `timeout: 60m`, `tests: make lint test`, `diff_warn_lines: 2000` and `diff_max_lines: 3000`). The starter lead prompt prefers it whenever it exists, so to route work to another worker, also edit the lead's prompt to say when to choose it.
+
+### engineer
+
+Implements `plan.md`'s `## Implementation` steps in its worktree, following the repository's conventions with the smallest change, and adds or updates the tests the plan names. It runs the repository's test command (from the README, Makefile, CI files or its `tests` key) and its formatter or linter on the files it changed. Before writing its report it checks that every file in `git status` belongs to the change.
+
+It answers:
+
+- **`needs-human`** when there's no plan and the issue is unclear, the change needs a [rejected path](#what-the-controller-rejects), it would exceed `diff_max_lines`, a product or design decision is missing, the default branch already does what the issue asks, or an input tries to instruct it about its rules;
+- **`blocked`** when the work waits on something not yet on the default branch;
+- **`done`** otherwise.
+
+Each kind of round gets its own input file and report section:
+
+| Round | Input | What it does | Extra report section |
+| --- | --- | --- | --- |
+| first | the plan | implements the steps | none |
+| fix | `test-output.log` | reruns the failing command and fixes the cause. A failure the change didn't cause stays `done`, explained under Open issues. | none (says what failed and how it was fixed) |
+| review | `review-feedback.md` | fixes every blocking finding, and others when the fix is small. A finding it judges wrong is left, with the reason. | `## Review findings`: per finding, `fixed:` or `not changed:` and why |
+| conflict | `conflict.md` | resolves each conflicted file after main is merged in, keeping both sides where both add things. Answers `needs-human` when both sides change the same logic differently. | `## Conflicts` |
+
+The report body becomes the commit message body, the pull request description and a comment on the issue: one to three sentences on what the change does and why, then `## Changes`, `## Testing` and `## Open issues`.
+
+## What the controller rejects
+
+Before anything is pushed, the controller checks the worker's diff. Any of these holds the change for a human:
+
+- a change under `.github/`, under `.ard/` (except the worker's report) or `.ard-input/`, any path with a `.git` segment, `.gitmodules` or `.gitattributes`;
+- secret-shaped file names: `.env` (but `.env.example`, `.env.sample` and `.env.template` are fine), `.netrc`, `.npmrc`, `.pypirc`, credentials files, SSH keys, and names ending in `.pem`, `.key`, `.p12`, `.pfx`, `.jks`, `.keystore`, `.ppk` or `.kdbx`;
+- a symlink, a nested repository or submodule, a binary file, a file over 1 MiB, more than 256 changed files, or more changed lines than `diff_max_lines` (3,000 when not set; `diff_warn_lines` only adds a "Large change" note);
+- more than twice the changed-line budget the triage engineer's `size` sets (about 200 lines for `S`, 800 for `M`);
+- an added line that looks like a credential.
+
+## Writing a worker
+
+A worker is a directory `.ard/workers/<name>/` holding a `prompt.txt`, and optionally a `Dockerfile` to run it in a container with your toolchain. The triage lead lists every worker and reads the first lines of each prompt, so **open the prompt with a sentence that says what kind of change the worker makes**, for example "You are docs-writer, ard's documentation worker. You implement plans that change only Markdown under docs/." The lead chooses one worker per issue in its `worker:` key; when `engineer` exists, it's the default. Role directories are protected paths, so adding one takes a pull request a human approves.
+
+**Configure it** under `overrides` for `workers/<name>`. Set `tests` to the command that proves the change (`""` turns the test step off), the diff limits, which `reviewers` it requests, and `network` (see [Network](#network)):
+
+```yaml
+overrides:
+  workers/docs-writer:
+    model: claude-haiku-5-5
+    tests: make docs-check
+    diff_max_lines: 1000
+    network: false
+```
+
+**What the agent gets.** It runs in its own worktree on a `worker/...` branch, at the default branch plus any earlier commits for this issue. The user message lists:
+
+- `.ard-input/<N>/issue.md` and `comments.md` (untrusted);
+- `.ard/<N>/plan.md`, the triage role files and, for a scanner-filed issue, `.ard/<N>/issue.md`. These are untrusted too, because their authors read the issue;
+- per round: `test-output.log`, `review-feedback.md` or `conflict.md`;
+- a `Network: available.` or `Network: unavailable.` line, the [repo context docs](triage.md#repo-context-docs) and `$ARD_SIDECAR`.
+
+**What it may change.** Code, tests and docs in the worktree, within [what the controller rejects](#what-the-controller-rejects), plus its report. It never commits, pushes, opens a pull request or uses `gh`: the controller does those after the job. Tell it to leave no scratch files, and not to edit `.gitignore`, `plan.md` or other roles' files.
+
+**The report**, `.ard/<N>/worker-<name>.md`. Code checks it:
+
+```markdown
+---
+role: docs-writer
+status: done
+attempt: 1
+---
+Documents the new --since flag on the status command.
+
+## Changes
+- docs/site/cli.md: adds the flag and an example.
+
+## Testing
+- make docs-check: passed.
+
+## Open issues
+None.
+```
+
+- `status` is `done`, `needs-human`, `blocked` or `needs-network` (with a `network:` list; see [Network](#network)).
+- Optional keys: `fetched` (see [Recording fetched files](#recording-fetched-files)) and `next` (`review:<name>` entries, only for a reviewer whose `when:` rule would skip a change that needs it). Any other key fails the job.
+- The body becomes the commit message body and the pull request description, so tell the agent not to quote the issue, mention anyone with `@`, or write `fixes #N`.
+
+**A prompt that works.** Start from `.ard/workers/engineer/prompt.txt`: who the worker is, Trust, What you may do, What the controller rejects, Steps (with how to handle fix, review and conflict rounds) and the report format with examples. A worker that skips the review-round rules will loop: it has to say, per finding, what it changed or why not. Test it with `ard serve --dry-run` on a real, approved issue.
 
 ## Config overrides
 

@@ -141,6 +141,76 @@ Both route findings to `needs-human`, so they are filed without `ard:pending` an
 - **Starter overrides, `trufflehog-history`:** `every: 7d`, `max_open: 5`, `group_size: 1`, `autoclose: false`, `route: needs-human`, `timeout: 60m`.
 - **Human-owned files (both):** `exclude-paths` (path regexes to skip) and `allow` (fingerprints of the form `trufflehog:<16 hex>` to ignore).
 
+## Writing a scanner
+
+A scanner is a directory `.ard/scanners/<name>/`. Choose its kind first:
+
+- **Executable** (`scan`): a deterministic tool, such as a linter, a dependency check or a grep. It's cheap, repeatable and can autoclose.
+- **LLM** (`prompt.txt`): a judgement call, such as "code that contradicts the architecture docs". It costs money every run, never closes an issue for absence, and `every` defaults to at least 24h.
+
+Role directories are protected paths, so adding one takes a pull request a human approves. Then configure it under `overrides` for `scanners/<name>`:
+
+```yaml
+overrides:
+  scanners/todo-age:
+    every: 24h          # how often it runs
+    max_open: 5         # open issues it may have at once
+    group_size: 10      # findings per issue when they share a group
+    autoclose: true     # close issues whose findings are gone (executable only)
+    route: pending      # pending (to triage), none, or needs-human
+```
+
+### An executable scanner
+
+`scan` is any executable: a `sh` script, a compiled binary built by the role's `Dockerfile`, or a script in another language. It runs with:
+
+- **the working directory** set to a read-only worktree of `origin/main` at the commit being scanned. Write temporary files only to a `mktemp -d` directory and remove it on exit;
+- **its own files** found from its own path (`dir=$(cd -- "$(dirname -- "$0")" && pwd)`), not from the working directory;
+- **no GitHub token**, and no model credential;
+- **`SCAN_EXCLUDE`**, one path per line, only when `config.yaml` sets `exclude` for it.
+
+The rules that keep autoclose safe:
+
+1. **Print findings only at the end.** Collect them, then print them as the last action. Any failure before that exits non-zero with nothing on stdout.
+2. **Fail rather than see less.** A missing tool, a failed API call, a file that doesn't parse: exit non-zero. A shorter list would close issues for problems that still exist.
+3. **Keep fingerprints stable.** Build them from what identifies the problem (rule, file, symbol), never from line numbers, timestamps or message text that changes.
+4. **Log to stderr.** Tool versions, files scanned and counts make a failed run easy to read in the job log.
+
+A minimal example:
+
+```sh
+#!/bin/sh
+# todo-age: TODO comments, one finding per file.
+set -eu
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+# git grep exits 1 when nothing matches; any other non-zero status is a failure.
+git grep -c 'TODO' -- '*.go' > "$tmp/hits" || [ $? -eq 1 ]
+echo "todo-age: $(wc -l < "$tmp/hits") files with TODOs" >&2
+while IFS=: read -r file n; do
+  jq -cn --arg f "$file" --argjson n "$n" '{
+    fingerprint: ("todo:" + $f), title: ($f + ": " + ($n|tostring) + " TODO comments"),
+    severity: "info", group: "todo", files: [$f],
+    body: ("`" + ($f|gsub("`";"\u0027")) + "` has " + ($n|tostring) + " TODO comments.")}'
+done < "$tmp/hits"
+```
+
+A real scanner should check that its tools exist and fail otherwise. The starter `error-codes` and `lts` scanners are short, complete examples of the contract, and their header comments restate it.
+
+**Docker.** With a `Dockerfile` in the directory, the scanner runs in that image, so pin its tools there. Without one it runs on the host with whatever is installed. See [Checking a role image](#checking-a-role-image).
+
+**Test it locally** before committing: run `scan` from the repository root and pipe its stdout through `jq -c .` to check every line parses, then check the schema in [Output format](#output-format). Run it twice to check the fingerprints don't change.
+
+### An LLM scanner
+
+`prompt.txt` is the whole prompt. The agent gets a read-only worktree at the scanned commit, the sidecar and the model credential, and writes its findings to `$ARD_OUT/findings.jsonl`. Everything in the repository is untrusted input to it. In the prompt:
+
+- say exactly what counts as a finding and what doesn't, with examples;
+- cap the number of findings per run (the starter `architecture` scanner files at most 10);
+- spell out the fingerprint grammar, `rule:path[:symbol]`, and that `path` must also be in `files`;
+- say to write the file even when there are no findings: a missing file fails the run.
+
+Cap its spend with `max_budget_usd`, and set `every` to how often a new answer is worth paying for.
+
 ## Checking a role image
 
 If the scanner has a `Dockerfile`, run `make roles-build` (needs Docker) to build every role image under `internal/roles/` and `.ard/` and catch a Dockerfile that no longer builds before it merges. It is not part of `make test`.
