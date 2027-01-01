@@ -167,13 +167,22 @@ func TestCandidates(t *testing.T) {
 		}
 	})
 	t.Run("excluded labels", func(t *testing.T) {
-		for _, ex := range []string{labels.NeedsHuman, labels.Hold, labels.ExecutorFailed, labels.Running(labels.StageTriage, "lead")} {
+		for _, ex := range []string{labels.NeedsHuman, labels.Hold, labels.Waiting, labels.ExecutorFailed, labels.Running(labels.StageTriage, "lead")} {
 			h := newHarness(t)
 			h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead, ex}, CreatedAt: t0})
 			h.mustTick()
 			if len(h.ex.prepared) != 0 {
 				t.Errorf("%s: claimed", ex)
 			}
+		}
+	})
+	t.Run("ard:waiting is not claimed from the mirror either", func(t *testing.T) {
+		h := newHarness(t)
+		h.gh.SeedIssue(github.Issue{Title: "t", Author: self, Labels: []string{lead, labels.Waiting}, CreatedAt: t0})
+		mirrorOf(h, nil)
+		h.mustTick()
+		if len(h.ex.prepared) != 0 {
+			t.Error("claimed")
 		}
 	})
 	t.Run("a closed issue and a PR are never claimed", func(t *testing.T) {

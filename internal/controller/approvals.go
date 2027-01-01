@@ -107,7 +107,6 @@ func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
 			}
 		}
 		switch {
-		case open:
 		case dropped && labels.TriageWaiting(it.Labels):
 			// The triage gate never sees this issue, so the watch escalates it.
 			if w.Dropped != nil {
@@ -115,6 +114,7 @@ func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
 					return fmt.Errorf("approval watch: dropped blocker of %d: %w", it.Number, err)
 				}
 			}
+		case open:
 		case dropped:
 			wake = true // the gate escalates it
 		default:

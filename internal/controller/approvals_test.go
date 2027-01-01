@@ -172,8 +172,8 @@ func TestApprovalWatchDroppedTriageWaiting(t *testing.T) {
 	if err := watchTick(t, w); err != nil {
 		t.Fatal(err)
 	}
-	// Issue 1 still has an open blocker; 2 is gate-waiting (left to the gate); 3 is escalated.
-	if !reflect.DeepEqual(dropped, []int{3}) {
+	// 1 and 3 are triage-waiting with a dropped blocker (1 still has another open); 2 is gate-waiting (left to the gate).
+	if !reflect.DeepEqual(dropped, []int{1, 3}) {
 		t.Errorf("dropped = %v", dropped)
 	}
 	if rec.call != 1 { // the gate-waiting drop still wakes triage

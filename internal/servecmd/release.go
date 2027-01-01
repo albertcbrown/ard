@@ -69,6 +69,21 @@ func appendEventFn(s *state.Store) func(context.Context, state.Event) error {
 	return s.AppendEvent
 }
 
+// approvalRelease picks the release for an ard:waiting issue: the triage
+// kind when its labels say a triage role is outstanding, else the gate kind.
+// Without a live blocker reader a triage-waiting issue is left waiting.
+func approvalRelease(e releaseEffects, blockedBy func(context.Context, int) ([]github.IssueRef, error), labelsOf func(int) ([]string, bool)) func(context.Context, int) error {
+	return func(ctx context.Context, n int) error {
+		if ls, ok := labelsOf(n); ok && labels.TriageWaiting(ls) {
+			if blockedBy == nil {
+				return nil
+			}
+			return releaseTriageWaiting(ctx, e, blockedBy, n, ls)
+		}
+		return releaseWaiting(ctx, e, n)
+	}
+}
+
 // releaseTriageWaiting releases a triage-waiting issue (a triage role ended
 // blocked on open links). A live read must show no open blocker; a stale
 // mirror or a failed read does nothing. The approval is cleared, the

@@ -3,11 +3,11 @@ package servecmd
 import (
 	"context"
 	"errors"
-	"github.com/albertcbrown/ard/internal/controller"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/github/fake"
 )
@@ -117,5 +117,43 @@ func TestDropTriageWaiting(t *testing.T) {
 	cs, _ := f.ListComments(ctx, n, time.Time{})
 	if len(cs) != 1 || !strings.Contains(cs[0].Body, "#7 was closed as not planned") {
 		t.Errorf("comments: %+v", cs)
+	}
+}
+
+func TestApprovalReleaseChoosesByLabels(t *testing.T) {
+	ctx := context.Background()
+	closed := func(context.Context, int) ([]github.IssueRef, error) {
+		return []github.IssueRef{{Number: 5, State: github.StateClosed}}, nil
+	}
+	run := func(ls []string, blockedBy func(context.Context, int) ([]github.IssueRef, error)) map[string]bool {
+		f := fake.New()
+		n := f.SeedIssue(github.Issue{Title: "t", Labels: ls})
+		rel := approvalRelease(f, blockedBy, func(int) ([]string, bool) { return ls, true })
+		if err := rel(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+		is, err := f.GetIssue(ctx, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]bool{}
+		for _, l := range is.Labels {
+			m[l] = true
+		}
+		return m
+	}
+	// Triage-waiting: the lead is re-requested (ard:pending kept), waiting removed.
+	got := run([]string{"ard:waiting", "ard:pending"}, closed)
+	if got["ard:waiting"] || !got["ard:pending"] {
+		t.Errorf("triage release labels = %v", got)
+	}
+	// Triage-waiting without a reader is left alone, and does not panic.
+	if got := run([]string{"ard:waiting", "ard:pending"}, nil); !got["ard:waiting"] {
+		t.Errorf("no reader: labels = %v", got)
+	}
+	// Gate-waiting takes the gate release, which needs no reader.
+	got = run([]string{"ard:waiting", "ard:approved", "ard:triage:engineer:done", "ard:triage:lead:done"}, nil)
+	if got["ard:waiting"] || got["ard:approved"] || !got["ard:triage:engineer"] {
+		t.Errorf("gate release labels = %v", got)
 	}
 }
