@@ -26,9 +26,9 @@ Put `bin/ard` on your `PATH`.
 
 Each release is tagged `v<version>` on the [releases page](https://github.com/albertcbrown/ard/releases). `gh release list -R albertcbrown/ard` lists them, newest first.
 
-### Prebuilt archive (not attached yet, #177)
+### Prebuilt archive
 
-Releases don't carry binaries yet, so these steps fail today. Once they do, each release has one `tar.gz` per platform, named `ard_<version>_<os>_<arch>.tar.gz` (`<version>` without the leading `v`; `<os>` is `darwin` or `linux`, `<arch>` is `arm64` or `amd64`), plus `checksums.txt`.
+Each release from the first one after #1419 has one `tar.gz` per platform (earlier releases have no files and can't get them, because published releases are immutable), named `ard_<version>_<os>_<arch>.tar.gz` (`<version>` without the leading `v`; `<os>` is `darwin` or `linux`, `<arch>` is `arm64` or `amd64`), plus `checksums.txt`.
 
 ```sh
 VERSION=0.1.618 OS=darwin ARCH=arm64   # pick your release and platform

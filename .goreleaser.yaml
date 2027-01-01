@@ -28,11 +28,15 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# version.yml already created the (notes-only) release; add files to it.
-# A rerun of a release that already uploaded some files replaces them instead
-# of failing on "already exists" (the archives are reproducible, see above).
+# version.yml creates each release as a draft (releases are immutable once
+# published, #1419). Upload into that draft and leave it a draft: the release
+# workflow publishes it after the attestation. A rerun of a release that
+# already uploaded some files replaces them instead of failing on "already
+# exists" (the archives are reproducible, see above).
 release:
   mode: keep-existing
+  draft: true
+  use_existing_draft: true
   replace_existing_artifacts: true
   github:
     owner: albertcbrown
@@ -43,7 +47,10 @@ homebrew_casks:
     directory: Casks
     homepage: https://github.com/albertcbrown/ard
     description: Autonomous repository development agents driven by GitHub issues
-    # The token comes from the environment of the release workflow.
+    # The token comes from the environment of the release workflow. Without
+    # it (TAP_GITHUB_TOKEN empty) the archives are still released and only the
+    # cask update is skipped.
+    skip_upload: '{{ if .Env.TAP_GITHUB_TOKEN }}false{{ else }}true{{ end }}'
     repository:
       owner: albertcbrown
       name: homebrew-tap

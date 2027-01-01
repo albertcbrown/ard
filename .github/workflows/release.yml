@@ -1,19 +1,22 @@
-# Release: build ard with GoReleaser and attach the archives and checksums to
-# the notes-only release version.yml created for a v* tag, then update the
-# Homebrew cask in albertcbrown/homebrew-tap, then attest the archives' build
-# provenance.
+# Release: build ard with GoReleaser, attach the archives and checksums to the
+# draft release version.yml created for a v* tag, update the Homebrew cask in
+# albertcbrown/homebrew-tap, attest the archives' build provenance, and only
+# then publish the draft. Releases are immutable once published, so nothing can
+# be attached afterwards: publishing is the last step (#1419).
 #
 # Inert until switched on: it does nothing unless the repository variable
-# ARD_VERSIONING is "on" and the release environment holds TAP_GITHUB_TOKEN
-# (a token that can push to albertcbrown/homebrew-tap only). Without the token
-# it says so and stops; it never half-publishes.
+# ARD_VERSIONING is "on". The release environment's TAP_GITHUB_TOKEN (a token
+# that can push to albertcbrown/homebrew-tap only) is needed for the cask alone:
+# without it the archives are still released, with a notice that the cask was
+# skipped.
 #
-# Only the newest v* tag is released on a tag push, so version.yml's backfill
-# of many historical tags does not publish one release per tag. Use
-# workflow_dispatch with a tag to build an older one on purpose.
+# Only the newest v* tag is built on a tag push, so version.yml's backfill of
+# many historical tags does not build one release per tag; an older tag's
+# draft is published without files. Use workflow_dispatch with a tag to build
+# an older draft on purpose; a published release can't take files any more.
 #
 # Settings and recovery: docs/runbooks/release.md. Design: docs/proposal.md
-# (Delivery) and #177.
+# (Delivery), #177 and #1419.
 name: release
 
 on:
@@ -22,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to release (vX.Y.Z); must already have a release
+        description: Tag to release (vX.Y.Z); must have a draft release
         required: true
         type: string
 
@@ -40,7 +43,7 @@ jobs:
     timeout-minutes: 30
     environment: release
     permissions:
-      contents: write # upload assets to the existing release only
+      contents: write # upload assets to the draft release, then publish it
       id-token: write # sign the build provenance attestation (Sigstore OIDC)
       attestations: write # store the attestation on this repository
     env:
@@ -57,7 +60,9 @@ jobs:
           set -euo pipefail
           skip() { echo "::notice title=release::$1"; echo "run=false" >>"$GITHUB_OUTPUT"; exit 0; }
           [[ "${ENABLED:-}" == on ]] || skip "ARD_VERSIONING is not on; nothing to release"
-          [[ "${HAS_TAP_TOKEN:-}" == true ]] || skip "the release environment has no TAP_GITHUB_TOKEN; create the tap token first (docs/runbooks/release.md)"
+          if [[ "${HAS_TAP_TOKEN:-}" != true ]]; then
+            echo "::notice title=release::the release environment has no TAP_GITHUB_TOKEN; releasing the archives without updating the Homebrew cask (docs/runbooks/release.md)"
+          fi
           if [[ "$EVENT" == workflow_dispatch ]]; then tag=$INPUT_TAG; else tag=$PUSHED_TAG; fi
           [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error title=release::not a vX.Y.Z tag: $tag"; exit 2; }
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
@@ -71,32 +76,53 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
-      - name: Newest tag only on push
-        id: newest
+      # version.yml pushes the tag before it creates the draft, so a tag push
+      # can start this run first: wait up to two minutes for the release.
+      # gh release view finds a draft by its tag (the REST lookup by tag does not).
+      - name: Draft release exists
+        id: draft
         if: steps.decide.outputs.run == 'true'
-        shell: bash
-        env:
-          TAG: ${{ steps.decide.outputs.tag }}
-        run: |
-          set -euo pipefail
-          newest=$(git tag -l 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)
-          if [[ "$EVENT" == push && "$TAG" != "$newest" ]]; then
-            echo "::notice title=release::$TAG is not the newest tag ($newest); skipping (dispatch with tag=$TAG to build it)"
-            echo "run=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "run=true" >>"$GITHUB_OUTPUT"
-          fi
-
-      - name: Release exists
-        if: steps.newest.outputs.run == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json tagName >/dev/null \
-            || { echo "::error title=release::no release for $TAG; version.yml creates it first"; exit 2; }
+          for i in $(seq 1 12); do
+            if draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null); then
+              break
+            fi
+            [[ $i -lt 12 ]] || { echo "::error title=release::no release for $TAG after 2 minutes; version.yml creates it first"; exit 2; }
+            sleep 10
+          done
+          if [[ "$draft" != true ]]; then
+            echo "::notice title=release::$TAG is already published, and a published release is immutable; nothing to attach"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # On a tag push only the newest tag is built. An older tag's draft (from
+      # a backfill of many tags) is published as notes only, so no draft is
+      # left behind; dispatch with its tag before that to build it instead.
+      - name: Newest tag only on push
+        id: newest
+        if: steps.draft.outputs.run == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          set -euo pipefail
+          newest=$(git tag -l 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)
+          if [[ "$EVENT" == push && "$TAG" != "$newest" ]]; then
+            echo "::notice title=release::$TAG is not the newest tag ($newest); publishing its draft without files"
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest=false >/dev/null
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          fi
+          if [[ "$TAG" == "$newest" ]]; then echo "latest=true" >>"$GITHUB_OUTPUT"; else echo "latest=false" >>"$GITHUB_OUTPUT"; fi
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.newest.outputs.run == 'true'
@@ -122,3 +148,20 @@ jobs:
         if: steps.newest.outputs.run == 'true'
         with:
           subject-checksums: dist/checksums.txt
+
+      # Last: publish the draft. From here the release and its files are
+      # immutable. A failure above leaves the draft unpublished; rerun with
+      # workflow_dispatch and the tag to finish it.
+      - name: Publish the release
+        if: steps.newest.outputs.run == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          LATEST: ${{ steps.newest.outputs.latest }}
+        run: |
+          set -euo pipefail
+          n=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets | length')
+          [[ "$n" -ge 5 ]] || { echo "::error title=release::$TAG has $n files, expected 4 archives and checksums.txt; not publishing"; exit 2; }
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST" >/dev/null
+          echo "published $TAG with $n files"

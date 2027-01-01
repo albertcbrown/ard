@@ -451,7 +451,7 @@ func TestRerunsAndResume(t *testing.T) {
 	if got := git(t, f.clone, nil, "for-each-ref", "--format=%(taggername)", "refs/tags/v0.1.1"); got != "Release Bot" {
 		t.Errorf("tagger %q", got)
 	}
-	if rl := f.releases(); !strings.Contains(rl, "create v0.1.1 --verify-tag") {
+	if rl := f.releases(); !strings.Contains(rl, "create v0.1.1 --draft --verify-tag") {
 		t.Errorf("release log %q", rl)
 	}
 	// Replan once the release exists: nothing to do.
@@ -560,11 +560,34 @@ func TestBackfillRow(t *testing.T) {
 	if tr := f.tag(r.raw, nil); tr.code != 0 {
 		t.Fatalf("exit %d\n%s", tr.code, tr.out)
 	}
-	if rl := f.releases(); !strings.Contains(rl, "create v0.1.0 --verify-tag") {
+	if rl := f.releases(); !strings.Contains(rl, "create v0.1.0 --draft --verify-tag") {
 		t.Errorf("release log %q", rl)
 	}
 	if got := git(t, f.clone, nil, "tag", "-l"); got != "v0.1.0" {
 		t.Errorf("tags %q", got)
+	}
+}
+
+// A draft release is not found by tag (404), so the plan also looks for a
+// draft of the base tag before it backfills; finding one means no backfill,
+// and no duplicate draft (#1419).
+func TestBackfillSkipsExistingDraft(t *testing.T) {
+	f := newFx(t, "v0.1.0", "example.com/ard")
+	if err := os.Remove(filepath.Join(f.state, "api", "repos_o_r_releases_tags_v0.1.0.json")); err != nil {
+		t.Fatal(err)
+	}
+	drafts := `[{"tag_name":"v0.1.0","draft":true},{"tag_name":"v0.0.9","draft":false}]`
+	if err := os.WriteFile(filepath.Join(f.state, "api", "repos_o_r_releases?per_page=100.json"), []byte(drafts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := f.plan(nil)
+	for _, row := range r.rows {
+		if len(row) > 0 && row[0] == "backfill" {
+			t.Fatalf("backfill row %q with a draft release present\n%s", row, r.out)
+		}
+	}
+	if strings.Contains(r.out, "release backfill") {
+		t.Errorf("plan output mentions a backfill:\n%s", r.out)
 	}
 }
 
