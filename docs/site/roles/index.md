@@ -41,17 +41,34 @@ Tell the agent to treat the input files as data and to write only its own output
 Each agent job ends by writing one file, `.ard/<issue#>/<stage>-<role>.md`. The stage is `triage`, `worker` or `review`, so the files are for example `triage-lead.md`, `worker-engineer.md` and `review-eng-review.md`. It begins with frontmatter that code checks:
 
 - the first line is exactly `---`, and the frontmatter ends at the next line that is exactly `---`;
-- `role` is the role's name; `attempt` is a number; `next` is an optional list of roles to run next;
+- `role` is the role's name and `attempt` is a number;
 - `status` is `done`, `needs-human`, `blocked` or `needs-network`. Only a [worker](workers.md#network) may use `needs-network`, and it must then list what it needs under `network:`. A reviewer's status is `done`, and its result is a `verdict` (see [Reviewers](reviewers.md#verdict-and-findings)).
 
 Some keys belong to one kind of role, and a role file that uses one elsewhere fails the job:
 
-- reviewers: `verdict` and `findings`;
-- workers: `fetched` and `network` (see [Workers](workers.md#network));
-- the triage engineer: `inputs` and `blocked_by`;
-- the triage lead: `worker`.
+| Key | Allowed on | What it is |
+| --- | --- | --- |
+| `verdict` | reviewers | `approve` or `changes`; required on a `done` review (see [Reviewers](reviewers.md#verdict-and-findings)) |
+| `findings` | reviewers | up to 50 findings, each with `file`, `severity`, `message` and optional `line` and `blocking` |
+| `fetched` | workers | files the worker fetched from the network (see [Workers](workers.md#recording-fetched-files)) |
+| `network` | workers, only with `status: needs-network` | 1 to 10 inputs the worker couldn't fetch (see [Workers](workers.md#network)) |
+| `worker` | the triage lead | the one worker that implements the plan; required when the lead is `done` |
+| `size` | the triage engineer | `S`, `M`, `L` or `XL`; required when `done`. It sets the worker's changed-line budget and is checked by the [escalation rules](triage.md#size-risk-and-areas) |
+| `risk` | the triage engineer | `low`, `medium` or `high`; required when `done` |
+| `areas` | the triage engineer | optional, from `security`, `privacy`, `credentials`, `data-loss` and `protected-paths` |
+| `files` | the triage engineer | optional globs of the files the change should touch; reviewers are told about changes outside them |
+| `blocked_by` | the triage engineer | up to 5 other open issues this one waits on, each with `issue`, `kind` and `why`; ard turns them into **Blocked by** links |
+| `inputs` | the triage engineer | up to 10 network inputs, each with `path`, `provider` (`human` or `worker`) and optional `url` (see [Triage](triage.md#the-engineers-network-round)) |
 
-Anything else in the frontmatter fails the job. The body, after the closing `---`, becomes the comment the controller posts.
+`next` is an optional list, on a `done` role file, of up to 8 roles to request next, each `triage:<name>` or `review:<name>`:
+
+- a triage role may request other triage roles (never `triage:lead` or itself) and reviewers;
+- a worker may request reviewers;
+- a reviewer's `next` is ignored.
+
+An entry for a role that doesn't exist, a duplicate or one past the limit is skipped, not an error. A `review:` entry is applied once the pull request exists. The starter prompts use it only for the lead's routing and for a reviewer whose `when:` rule would skip a change that needs it.
+
+Any other key in the frontmatter fails the job. The body, after the closing `---`, becomes the comment the controller posts.
 
 ## The write allowlist
 
