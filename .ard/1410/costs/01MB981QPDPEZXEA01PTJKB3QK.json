@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "job": "01MB981QPDPEZXEA01PTJKB3QK",
+  "issue": 1410,
+  "pr": 1436,
+  "stage": "worker",
+  "role": "engineer",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "clone_failed",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input": 48,
+    "output": 12680,
+    "cache_write": 39121,
+    "cache_read": 799244
+  },
+  "cost_usd": 0.3633043999999999,
+  "steps": 1,
+  "started_at": "2027-01-01T18:26:30Z",
+  "ended_at": "2027-01-01T18:44:19Z"
+}
