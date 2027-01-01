@@ -82,9 +82,12 @@ var (
 // RoleFile is the parsed .ard/<issue#>/<stage>-<role>.md.
 type RoleFile struct {
 	Role, Status, Verdict, Worker string
-	Attempt                       int
-	Next                          []string // raw entries; see next.go
-	Summary                       string
+	// WorkerList is the lead's worker: when it was a YAML list (1 to 4
+	// different names). Worker is "" then.
+	WorkerList []string
+	Attempt    int
+	Next       []string // raw entries; see next.go
+	Summary    string
 	// Findings are a review's findings, in file order. Only a review may have
 	// them (check).
 	Findings []Finding
@@ -218,12 +221,12 @@ type rawInput struct {
 }
 
 type rawFront struct {
-	Role    *string   `yaml:"role"`
-	Status  *string   `yaml:"status"`
-	Attempt *int      `yaml:"attempt"`
-	Next    *[]string `yaml:"next"`
-	Verdict *string   `yaml:"verdict"`
-	Worker  *string   `yaml:"worker"`
+	Role    *string     `yaml:"role"`
+	Status  *string     `yaml:"status"`
+	Attempt *int        `yaml:"attempt"`
+	Next    *[]string   `yaml:"next"`
+	Verdict *string     `yaml:"verdict"`
+	Worker  *workerNode `yaml:"worker"`
 
 	Findings *[]rawFinding `yaml:"findings"`
 	Fetched  *[]rawFetched `yaml:"fetched"`
@@ -309,7 +312,13 @@ func Parse(b []byte) (RoleFile, error) {
 		rf.Verdict = *raw.Verdict
 	}
 	if raw.Worker != nil {
-		rf.Worker = *raw.Worker
+		if raw.Worker.Kind == yaml.SequenceNode {
+			for _, e := range raw.Worker.Content {
+				rf.WorkerList = append(rf.WorkerList, e.Value)
+			}
+		} else {
+			rf.Worker = raw.Worker.Value
+		}
 	}
 	if raw.Next != nil {
 		rf.Next = *raw.Next
@@ -412,7 +421,7 @@ func (rf RoleFile) check(j Job) error {
 	if rf.Status == StatusNeedsNetwork && j.Stage != StageWorker {
 		return malformed("needs-network is allowed only on a worker")
 	}
-	if rf.Worker != "" && (j.Stage != StageTriage || j.Role != "lead") {
+	if (rf.Worker != "" || len(rf.WorkerList) > 0) && (j.Stage != StageTriage || j.Role != "lead") {
 		return malformed("worker is allowed only for triage:lead")
 	}
 	return nil
@@ -900,8 +909,21 @@ func checkTypes(front string) error {
 		key, v := m.Content[i].Value, m.Content[i+1]
 		ok := true
 		switch key {
-		case "role", "status", "verdict", "worker":
+		case "role", "status", "verdict":
 			ok = v.Kind == yaml.ScalarNode && v.Tag == "!!str"
+		case "worker":
+			ok = v.Kind == yaml.ScalarNode && v.Tag == "!!str"
+			if v.Kind == yaml.SequenceNode {
+				ok = true
+				for _, e := range v.Content {
+					if e.Kind != yaml.ScalarNode || e.Tag != "!!str" {
+						ok = false
+					}
+				}
+				if ok && !workerListOK(len(v.Content), v.Content) {
+					return malformed("field worker: a list needs 1 to 4 different names")
+				}
+			}
 		case "attempt":
 			ok = v.Kind == yaml.ScalarNode && v.Tag == "!!int"
 		case "findings":
@@ -931,5 +953,33 @@ func checkTypes(front string) error {
 			return malformed("field %s: wrong type", key)
 		}
 	}
+	return nil
+}
+
+// MaxWorkerList is the longest worker list a lead may name.
+const MaxWorkerList = 4
+
+// workerListOK reports whether a worker list has 1 to MaxWorkerList different
+// names.
+func workerListOK(n int, nodes []*yaml.Node) bool {
+	if n < 1 || n > MaxWorkerList {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, e := range nodes {
+		if seen[e.Value] {
+			return false
+		}
+		seen[e.Value] = true
+	}
+	return true
+}
+
+// workerNode keeps the worker field as its YAML node: text or a list.
+type workerNode struct{ yaml.Node }
+
+// UnmarshalYAML keeps the node; checkTypes has already judged its type.
+func (w *workerNode) UnmarshalYAML(n *yaml.Node) error {
+	w.Node = *n
 	return nil
 }

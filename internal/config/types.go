@@ -8,6 +8,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -315,6 +316,9 @@ type Resolved struct {
 	Display          Display
 	UI               UI
 	Operator         Operator
+	// WorkerOrder is workers.order: worker roles that run one after another
+	// on one issue. Nil when unset.
+	WorkerOrder []string
 	// OperatorPersona is true when .ard/agents/main is a directory in the loaded tree.
 	OperatorPersona bool
 	// Persona is the operator persona read from .ard/agents/main; nil when
@@ -518,4 +522,29 @@ type Persona struct {
 	Timeout         time.Duration
 	MaxBudgetUSD    float64
 	BudgetUSDPerDay float64
+}
+
+// WorkerSequence returns the worker roles to run for one issue, in order.
+// lead is the lead's worker choice; leadList says it was a YAML list. claimed
+// is the role being claimed. With no lead record (lead empty) the order is
+// used when it holds claimed, else just claimed.
+func (r *Resolved) WorkerSequence(lead []string, leadList bool, claimed string) []string {
+	var seq []string
+	switch {
+	case len(lead) == 0:
+		if slices.Contains(r.WorkerOrder, claimed) {
+			return slices.Clone(r.WorkerOrder)
+		}
+		return []string{claimed}
+	case leadList:
+		seq = slices.Clone(lead)
+	case len(r.WorkerOrder) > 0 && lead[0] == r.WorkerOrder[len(r.WorkerOrder)-1]:
+		seq = slices.Clone(r.WorkerOrder)
+	default:
+		seq = []string{lead[0]}
+	}
+	if !slices.Contains(seq, claimed) {
+		return []string{claimed}
+	}
+	return seq
 }

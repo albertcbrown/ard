@@ -2,6 +2,7 @@ package closeout
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/albertcbrown/ard/internal/labels"
@@ -54,14 +55,16 @@ type FileRef struct {
 
 // Plan is everything close-out will do, decided before any side effect.
 type Plan struct {
-	Outcome     Outcome
-	Status      string // raw status of the role file, for the comment header
-	Reason      string // failure or withhold reason; never secret text
-	Requests    []Label
-	Terminal    []Label // added in order
-	Remove      []Label // removed in order; Running is last
-	Deferred    []NextReq
-	Worker      string // the lead's validated worker choice, for the Phase 1 gate
+	Outcome  Outcome
+	Status   string // raw status of the role file, for the comment header
+	Reason   string // failure or withhold reason; never secret text
+	Requests []Label
+	Terminal []Label // added in order
+	Remove   []Label // removed in order; Running is last
+	Deferred []NextReq
+	Worker   string // the lead's validated worker choice, for the Phase 1 gate
+	// WorkerList is the lead's validated worker list; Worker is its first name.
+	WorkerList  []string `json:",omitempty"`
 	Skipped     []Skip
 	Files       []FileRef
 	LogWithheld bool
@@ -194,7 +197,18 @@ func Build(j Job, rf RoleFile, rs RoleSet) Plan {
 			}
 			p.Requests = append(p.Requests, Label{num, labels.Request(labels.Stage(r.Stage), r.Role)})
 		}
-		if rf.Worker != "" {
+		if len(rf.WorkerList) > 0 {
+			ok := true
+			for _, w := range rf.WorkerList {
+				if !hasRole(rs, StageWorker, w) {
+					ok = false
+					p.Skipped = append(p.Skipped, Skip{"worker:" + clip(w, 60), "no such role"})
+				}
+			}
+			if ok {
+				p.Worker, p.WorkerList = rf.WorkerList[0], slices.Clone(rf.WorkerList)
+			}
+		} else if rf.Worker != "" {
 			if hasRole(rs, StageWorker, rf.Worker) {
 				p.Worker = rf.Worker
 			} else {

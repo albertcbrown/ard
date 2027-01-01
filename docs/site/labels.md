@@ -86,3 +86,17 @@ You can do each of these in the command center or by editing labels in GitHub. T
 | Hold an issue | `H`: toggles `ard:hold` | Add `ard:hold`; remove it to release |
 
 Removing `ard:executor:failed` starts a new job at attempt 1. The App itself never adds `ard:approved`.
+
+### Hand-off between workers
+
+When several workers run in order (see [Worker order](configuration.md#worker-order)), a worker's close-out hands the issue to the next worker through the same labels:
+
+| Moment | Labels added or removed |
+| --- | --- |
+| Gate starts | `+ard:worker:test-engineer` (first role only) |
+| Stage 1 claimed | `+ard:worker:test-engineer:running` |
+| Stage 1 closes | `+ard:worker:test-engineer:done`, `+ard:worker:engineer`, `-ard:worker:test-engineer:running`; no pull request |
+| Stage 2 claimed | `+ard:worker:engineer:running` |
+| Stage 2 closes | `+ard:worker:engineer:done`, `-ard:worker:engineer:running`; draft pull request, `ard:review:*` on the pull request |
+
+One approval covers every stage; there is nothing to click between them. A stage that ends needs-human or failed hands off nothing, and you clear or retry it as usual. If you add `ard:worker:<role>` by hand for a role in the sequence, the sequence starts there and the earlier workers are skipped. For a role outside the sequence, only that role runs.

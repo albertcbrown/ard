@@ -77,7 +77,7 @@ The engineer's role file frontmatter carries `size:` (`S`, `M`, `L` or `XL`), `r
 
 - `ard:pending` is the lead's request label. It is removed when the lead finishes.
 - `ard:triage:<role>` requests a triage role; `:running` and `:done` follow the claim and the close-out.
-- `ard:worker:<role>` is set once the plan is complete.
+- `ard:worker:<role>` is set once the plan is complete, for the first worker of the sequence (see [Worker order](../configuration.md#worker-order)).
 - `ard:approved` is the human go-ahead before a worker starts.
 - `ard:needs-human` stops automation when a role reports it is blocked, when the plan's `## Tests` section is invalid or incomplete (see [Tests section](#tests-section)), or when the gate's `triage.needs_human` rules match the plan.
 

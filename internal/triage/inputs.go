@@ -157,8 +157,9 @@ type cachedEntry struct {
 
 // gateInputs applies the inputs gate for a network round. It returns true when
 // the gate may go on to approval.
-func (t *tick) gateInputs(ctx context.Context, n int, jobID, worker string, rounds int) (bool, error) {
+func (t *tick) gateInputs(ctx context.Context, n int, jobID string, seq []string, rounds int) (bool, error) {
 	l := t.l
+	worker := seq[0]
 	inputs, _, err := closeout.InputsOf(ctx, l.d.Store, n)
 	if err != nil {
 		return false, fmt.Errorf("triage gate issue %d: inputs: %w", n, err)
@@ -173,6 +174,14 @@ func (t *tick) gateInputs(ctx context.Context, n int, jobID, worker string, roun
 	}
 	wr, have := workerRole(t.cfg, worker)
 	res := decideInputs(inputs, wr, have, lookup)
+	offender := worker
+	// The network check applies to every role in the sequence.
+	for _, name := range seq[1:] {
+		wr, have := workerRole(t.cfg, name)
+		if r := decideInputs(inputs, wr, have, lookup); r.Verdict == fHuman && r.Reason == rWorkerNoNet && res.Verdict != fHuman {
+			res, offender = r, name
+		}
+	}
 	if res.Verdict == fWait {
 		// The gate waits for main to change: the next tick must see a fresh SHA.
 		l.mu.Lock()
@@ -184,7 +193,7 @@ func (t *tick) gateInputs(ctx context.Context, n int, jobID, worker string, roun
 		t.inputsLanded(ctx, n, worker)
 		return true, nil
 	case fHuman:
-		return false, t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: res.Reason, Worker: worker})
+		return false, t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: res.Reason, Worker: worker, Role: offender, Seq: seq})
 	}
 	if len(res.Missing) == 0 {
 		return false, nil

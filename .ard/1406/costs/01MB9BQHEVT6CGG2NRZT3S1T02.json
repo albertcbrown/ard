@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "job": "01MB9BQHEVT6CGG2NRZT3S1T02",
+  "issue": 1406,
+  "pr": 1439,
+  "stage": "review",
+  "role": "license-review",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-6"
+  ],
+  "tokens": {
+    "input": 8,
+    "output": 769,
+    "cache_write": 47218,
+    "cache_read": 141118
+  },
+  "cost_usd": 0.21068979999999998,
+  "steps": 1,
+  "started_at": "2027-01-01T19:30:50Z",
+  "ended_at": "2027-01-01T19:31:07Z"
+}

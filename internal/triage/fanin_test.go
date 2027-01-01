@@ -716,3 +716,32 @@ func TestGateApprovedSkipLogsReason(t *testing.T) {
 		t.Errorf("unapproved wait logged at info: %s", out)
 	}
 }
+
+func TestDecideFanInSequence(t *testing.T) {
+	triage := map[string]bool{"lead": true}
+	workers := map[string]bool{"test-engineer": true, "engineer": true}
+	done := labels.Done(labels.StageTriage, "lead")
+	got := decideFanIn(fanInInput{Labels: []string{done}, Triage: triage, Workers: workers, Worker: "test-engineer", Sequence: []string{"test-engineer", "engineer"}})
+	if got.Verdict != fReady || got.Worker != "test-engineer" || len(got.Seq) != 2 {
+		t.Errorf("ready: %+v", got)
+	}
+	got = decideFanIn(fanInInput{Labels: []string{done}, Triage: triage, Workers: map[string]bool{"test-engineer": true}, Worker: "test-engineer", Sequence: []string{"test-engineer", "engineer"}})
+	if got.Verdict != fHuman || got.Reason != rWorkerGone || got.Worker != "engineer" {
+		t.Errorf("later role missing: %+v", got)
+	}
+}
+
+func TestApprovalText(t *testing.T) {
+	one := approvalText(5, []string{"engineer"})
+	if !strings.Contains(one, "to start the `engineer` worker. An approval given") || strings.Contains(one, "One approval") {
+		t.Errorf("one: %q", one)
+	}
+	two := approvalText(5, []string{"test-engineer", "engineer"})
+	if !strings.Contains(two, "to start the `test-engineer` worker, then the `engineer` worker. One approval covers both.") {
+		t.Errorf("two: %q", two)
+	}
+	three := approvalText(5, []string{"a", "b", "c"})
+	if !strings.Contains(three, "to start the `a`, `b` and `c` workers, in that order. One approval covers all of them.") {
+		t.Errorf("three: %q", three)
+	}
+}

@@ -682,6 +682,8 @@ func TestDashRows(t *testing.T) {
 		{"idle", snapshot.OpenIssue{Number: 3, Labels: []string{"ard:approved"}}, kIdle, "idle", true},
 		{"done", snapshot.OpenIssue{Number: 4, Labels: []string{"ard:worker:engineer:done"}}, kDone, "worker:engineer:done", true},
 		{"furthest", snapshot.OpenIssue{Number: 5, Labels: []string{"ard:worker:engineer:done", "ard:review:eng-review"}}, kIdle, "review:eng-review", true},
+		{"between worker stages", snapshot.OpenIssue{Number: 9, Labels: []string{"ard:worker:test-engineer:done", "ard:worker:engineer"}}, kIdle, "worker:engineer", true},
+		{"between stages, review outranks", snapshot.OpenIssue{Number: 10, Labels: []string{"ard:worker:test-engineer:done", "ard:worker:engineer", "ard:review:eng-review"}}, kIdle, "review:eng-review", true},
 		{"unlabelled", snapshot.OpenIssue{Number: 6, Labels: []string{"bug"}}, 0, "", false},
 		{"upper", snapshot.OpenIssue{Number: 7, Labels: []string{"ARD:hold"}}, kIdle, "idle", true},
 		{"empty", snapshot.OpenIssue{Number: 8}, 0, "", false},

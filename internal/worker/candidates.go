@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/albertcbrown/ard/internal/agentjob"
+	"github.com/albertcbrown/ard/internal/closeout"
 	"github.com/albertcbrown/ard/internal/config"
 	"github.com/albertcbrown/ard/internal/controller"
 	"github.com/albertcbrown/ard/internal/github"
@@ -43,7 +45,9 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 		return nil, []error{fmt.Errorf("worker: list open closeouts: %w", err)}
 	}
 	for _, j := range closing {
-		if j.Stage == "triage" {
+		// An open worker close-out keeps the issue busy so the next stage of a
+		// sequence cannot start from a half-closed hand-off.
+		if j.Stage == "triage" || j.Stage == stageWorker {
 			busy[j.Issue] = true
 		}
 	}
@@ -92,6 +96,9 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 		hasAny(is.Labels, excludedLabels(role.Name)) {
 		return candidate{}, false, nil
 	}
+	if t.laterStageStarted(ctx, role.Name, n, is.Labels) {
+		return candidate{}, false, nil
+	}
 	if t.cfg.RequireApproval && !hasLabel(is.Labels, labels.Approved) {
 		t.log.Info("worker.awaiting_approval", "issue", n, "role", role.Name)
 		l.out.Skip(n, controller.SkipAwaitingApproval)
@@ -102,6 +109,34 @@ func (t *tick) consider(ctx context.Context, role config.Role, n int) (candidate
 		return candidate{}, false, err
 	}
 	return candidate{role: role, issue: is, priority: labels.Priority(is.Labels)}, true, nil
+}
+
+// laterStageStarted reports whether a role after the claimed one in its
+// sequence is requested, running or done on the issue (a maintainer added its
+// label by hand). The earlier role is then skipped, so it cannot run on the
+// branch after, or in the middle of, the later stages.
+func (t *tick) laterStageStarted(ctx context.Context, role string, n int, have []string) bool {
+	lead, leadList, _, _, err := closeout.LeadWorkers(ctx, t.l.d.Store, n)
+	if err != nil {
+		if len(t.cfg.WorkerOrder) > 0 {
+			return false
+		}
+		lead, leadList = nil, false
+	}
+	seq := t.cfg.WorkerSequence(lead, leadList, role)
+	i := slices.Index(seq, role)
+	if i < 0 {
+		return false
+	}
+	for _, later := range seq[i+1:] {
+		if hasLabel(have, labels.Request(labels.StageWorker, later)) ||
+			hasLabel(have, labels.Running(labels.StageWorker, later)) ||
+			hasLabel(have, labels.Done(labels.StageWorker, later)) {
+			t.log.Info("worker.earlier_stage_skipped", "issue", n, "role", role, "later", later)
+			return true
+		}
+	}
+	return false
 }
 
 // recheck is the admission re-check, shared with the reviewer (package agentjob).

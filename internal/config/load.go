@@ -43,6 +43,7 @@ func load(fsys fs.FS, repoRoot, cfgPath string) (*Resolved, error) {
 	res.Persona = persona
 	errs = append(errs, applyGlobals(res, raw, cfgPath)...)
 	errs = append(errs, applyOverrides(res, raw, discovered, cfgPath)...)
+	errs = append(errs, applyWorkerOrder(res, raw, discovered, cfgPath)...)
 
 	res.OperatorPersona = persona != nil
 
@@ -656,4 +657,37 @@ func applyPersonaOverride(res *Resolved, ref rawOverrideRef, name, keyRef, cfgPa
 		res.Persona.BudgetUSDPerDay = *ov.budgetPerDay
 	}
 	return nil
+}
+
+// applyWorkerOrder validates workers.order against the discovered worker
+// roles and stores it. An unset or empty order leaves WorkerOrder nil.
+func applyWorkerOrder(res *Resolved, raw rawConfig, discovered []Role, cfgPath string) Errors {
+	if len(raw.workerOrder) == 0 {
+		return nil
+	}
+	workers := map[string]bool{}
+	for _, r := range discovered {
+		if r.Kind == KindWorker {
+			workers[r.Name] = true
+		}
+	}
+	var errs Errors
+	seen := map[string]bool{}
+	var order []string
+	for i, name := range raw.workerOrder {
+		key := fmt.Sprintf("workers.order[%d]", i)
+		switch {
+		case !workers[name]:
+			errs = append(errs, &Error{File: cfgPath, Key: key, Msg: fmt.Sprintf("unknown worker role %q (no .ard/workers/%s/ directory)", name, name)})
+		case seen[name]:
+			errs = append(errs, &Error{File: cfgPath, Key: key, Msg: fmt.Sprintf("%q is listed twice", name)})
+		default:
+			seen[name] = true
+			order = append(order, name)
+		}
+	}
+	if len(errs) == 0 {
+		res.WorkerOrder = order
+	}
+	return errs
 }
