@@ -173,6 +173,12 @@ func (m Model) footer() string {
 		if m.hold != nil {
 			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  {panel_left}/{panel_right} panel  ↑/↓ row  {open} open  {hold} hold  {open_browser}/{open_pr} browser  ? all keys")
 		}
+		if m.detailFocus == focusDesc {
+			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  {panel_left}/{panel_right} panel  ↑/↓ scroll  {scroll_top}/{scroll_bottom}  enter full page  ? all keys")
+		}
+		if m.descFull {
+			footer = m.expandRow(keymap.ScreenIssueDetail, "esc back  ↑/↓ scroll  {page_up}/{page_down} page  {scroll_top}/{scroll_bottom} top/bottom  {open_browser} browser  ? all keys")
+		}
 		if m.confirmHold != nil {
 			footer = m.gk("{confirm} confirm  any other key cancels")
 		}
@@ -340,7 +346,11 @@ func renderScreen(m Model) string {
 		rows = append(rows, m.footerRow(w))
 	case m.detail:
 		bodyH := h - 3
-		rows = renderDetail(m, bodyH)
+		if m.descFull {
+			rows = renderDescPage(m, bodyH)
+		} else {
+			rows = renderDetail(m, bodyH)
+		}
 		if p := m.confirmHold; p != nil && len(rows) > 0 {
 			rows[0] = holdPromptLine(m, p, w)
 		}

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/albertcbrown/ard/internal/keymap"
+	"github.com/albertcbrown/ard/internal/mirror"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ func (m *Model) closeDetail() {
 	}
 	m.detailJobs, m.detailJobsFor, m.detailJobsErr = nil, 0, ""
 	m.detailRelated, m.detailRelatedFor, m.detailRelatedErr = nil, 0, ""
+	m.descFull, m.descFullScroll = false, 0
 	if e.detail {
 		m.detailIssue, m.detailScroll, m.detailJob = e.issue, e.scroll, e.job
 		m.detailFocus, m.relatedSel = e.focus, e.relatedSel
@@ -222,6 +224,14 @@ func detailTitle(s snapshot.Snapshot, n int, oi *snapshot.OpenIssue) string {
 // renderDetail draws the full-screen detail of m.detailIssue from the
 // snapshot only. It returns the two header rows and bodyH body rows.
 func renderDetail(m Model, bodyH int) []string {
+	rows, _ := renderDetailW(m, bodyH)
+	return rows
+}
+
+// renderDetailW is renderDetail that also returns the number of Description
+// rows it drew, so scrolling can clamp against what is on screen.
+func renderDetailW(m Model, bodyH int) ([]string, int) {
+	m.fixFocus()
 	s, w, n := m.snap, m.width, m.detailIssue
 	g := mdGlyphs(m.ascii)
 	oi := findOpen(s, n)
@@ -240,6 +250,9 @@ func renderDetail(m Model, bodyH int) []string {
 		}
 	}
 	hint := m.expandRow(keymap.ScreenIssueDetail, "esc back  {panel_left}/{panel_right} panel  ↑/↓ row  enter open  {next_blocked}/{prev_blocked} next blocked") + pos
+	if m.detailFocus == focusDesc {
+		hint = m.expandRow(keymap.ScreenIssueDetail, "esc back  {panel_left}/{panel_right} panel  ↑/↓ scroll  enter full page  {next_blocked}/{prev_blocked} next blocked") + pos
+	}
 	if w < 100 {
 		hint = "esc back" + pos
 	}
@@ -289,7 +302,7 @@ func renderDetail(m Model, bodyH int) []string {
 	cl, hasClosed := s.ClosedIssue(n)
 	if oi == nil && queued == nil && !hasClosed && fin == nil && len(jl) == 0 {
 		body := []string{"", "  #" + fmt.Sprint(n) + " is no longer open. Press esc to go back."}
-		return append(head, padTo(body, bodyH)...)
+		return append(head, padTo(body, bodyH)...), 0
 	}
 	closed := oi == nil && queued == nil
 	outside := closed && !hasClosed
@@ -396,14 +409,25 @@ func renderDetail(m Model, bodyH int) []string {
 
 	// Description and jobs.
 	descH := panelRows(bodyH)
-	desc := descLines(descBody, descWidth(w), m.detailScroll, descH)
+	allDesc := m.descText(descBody, descWidth(w))
+	focusD := m.detailFocus == focusDesc
+	dwin := descH
+	if focusD {
+		if wide {
+			factsH := len(facts) + 2
+			dwin = max(bodyH-factsH-2, 1)
+		} else {
+			dwin = max(min(len(allDesc)+2, bodyH-6), 5) - 2
+		}
+	}
+	descTitle, descRight, desc := descWindow(allDesc, m.detailScroll, dwin, g, focusD, m.ascii)
 	var jobs []string
 	switch {
 	case m.detailJobsErr != "":
 		jobs = []string{dimStyle.Render("jobs not loaded: " + Trunc(m.detailJobsErr, inner(cw)-18))}
 	case len(jl) > 0:
 		jmark := g.ptr
-		if m.detailFocus == focusRelated {
+		if m.detailFocus != focusJobs {
 			jmark = " "
 		}
 		jobs = jobRows(jl, m.jobSel(), inner(cw), descH, jmark, m.clock())
@@ -436,7 +460,10 @@ func renderDetail(m Model, bodyH int) []string {
 	pSaid := panel{"What ard said", "", g.light, said}
 	pDo := panel{"What you should do", "", g.double, steps}
 	pFacts := panel{"Facts", "", g.light, facts}
-	pDesc := panel{"Description", "", g.light, desc}
+	pDesc := panel{descTitle, descRight, g.light, desc}
+	if focusD {
+		pDesc.set = g.heavy
+	}
 	pJobs := panel{"Jobs & cost", right, g.light, jobs}
 	relRows := m.relatedRows()
 	pRel := panel{"Related", "", g.light, relatedLines(m, relRows, inner(cw), descH, m.detailFocus == focusRelated, g.ptr)}
@@ -446,6 +473,10 @@ func renderDetail(m Model, bodyH int) []string {
 
 	var body []string
 	switch {
+	case focusD && !wide && closed:
+		body = pack(append([]panel{pDesc}, withRelated([]panel{pFacts, pJobs}, pRel)...), w, bodyH)
+	case focusD && !wide:
+		body = pack(append([]panel{pDesc}, withRelated([]panel{pWhy, pDo, pJobs}, pRel, pFacts, pSaid)...), w, bodyH)
 	case closed && wide:
 		body = joinCols(pack(withRelated([]panel{pJobs}, pRel), cw, bodyH), pack(descPanels(outside, pFacts, pDesc), rw, bodyH))
 	case closed:
@@ -455,7 +486,7 @@ func renderDetail(m Model, bodyH int) []string {
 	default:
 		body = pack(withRelated([]panel{pWhy, pDo, pJobs}, pRel, pFacts, pDesc, pSaid), w, bodyH)
 	}
-	return append(head, body...)
+	return append(head, body...), dwin
 }
 
 // sortLabels returns the labels with the ard: ones first, otherwise in order.
@@ -485,32 +516,91 @@ func descWidth(w int) int {
 // descAll is the cleaned, wrapped description. It keeps line breaks, blank
 // lines, headings and list items (with a hanging indent); text only.
 func descAll(body string, w int) []string {
+	out, _ := descAllCut(body, w)
+	return out
+}
+
+// descRaw is the screen lines of one source line of the description.
+func descRaw(raw string, w int) []string {
+	l := strings.TrimRight(Clean(raw), " ")
+	if strings.TrimSpace(l) == "" {
+		return []string{""}
+	}
+	var out []string
+	hang := listIndent(l)
+	for i, p := range wrapText(l, w-hang, "") {
+		if i > 0 {
+			p = strings.Repeat(" ", hang) + p
+		}
+		out = append(out, p)
+	}
+	if strings.HasPrefix(strings.TrimSpace(l), "#") {
+		out[len(out)-1] = titleStyle.Render(out[len(out)-1])
+	}
+	return out
+}
+
+// descMaxLines is how many screen lines the page draws of a description.
+const descMaxLines = 2000
+
+// descAllCut is descAll, and whether the line limit cut the text.
+func descAllCut(body string, w int) ([]string, bool) {
 	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
 	var out []string
+	cut := false
 	for _, raw := range strings.Split(body, "\n") {
-		if len(out) >= 2000 {
+		if len(out) >= descMaxLines {
+			cut = true
 			break
 		}
-		l := strings.TrimRight(Clean(raw), " ")
-		if strings.TrimSpace(l) == "" {
-			out = append(out, "")
-			continue
-		}
-		hang := listIndent(l)
-		for i, p := range wrapText(l, w-hang, "") {
-			if i > 0 {
-				p = strings.Repeat(" ", hang) + p
-			}
-			out = append(out, p)
-		}
-		if strings.HasPrefix(strings.TrimSpace(l), "#") {
-			out[len(out)-1] = titleStyle.Render(out[len(out)-1])
-		}
+		out = append(out, descRaw(raw, w)...)
 	}
 	for len(out) > 0 && out[len(out)-1] == "" {
 		out = out[:len(out)-1]
 	}
+	return out, cut
+}
+
+// descText is descAll plus, when the stored body was cut at the storage or
+// line limit, a last line saying so.
+func (m Model) descText(body string, w int) []string {
+	out, cut := descAllCut(body, w)
+	if len(out) == 0 {
+		return out
+	}
+	if len(body) >= mirror.MaxBodyBytes-3 {
+		cut = true
+	}
+	if cut {
+		out = append(out, dimStyle.Render("… the rest is not kept here; "+m.keyLabel(keymap.ScreenIssueDetail, "open_browser")+" opens the issue on GitHub"))
+	}
 	return out
+}
+
+// sourceLine is the index of the body line shown at screen line scroll when
+// the text is wrapped to w, and screenLine the reverse at another width.
+func sourceLine(body string, w, scroll int) int {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	at := 0
+	for i, raw := range strings.Split(body, "\n") {
+		at += len(descRaw(raw, w))
+		if at > scroll {
+			return i
+		}
+	}
+	return 0
+}
+
+func screenLine(body string, w, src int) int {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	at := 0
+	for i, raw := range strings.Split(body, "\n") {
+		if i >= src {
+			break
+		}
+		at += len(descRaw(raw, w))
+	}
+	return at
 }
 
 // listIndent is the hanging indent of a list item line: the leading spaces
@@ -533,20 +623,32 @@ func listIndent(l string) int {
 	return 0
 }
 
-// descLines is a window of h lines of the description from scroll, with
-// markers for the lines above and below.
-func descLines(body string, w, scroll, h int) []string {
-	all := descAll(body, w)
+// descWindow is the title, right label and rows of the Description panel
+// for h rows of all from scroll. The title carries the position when not
+// everything fits.
+func descWindow(all []string, scroll, h int, g glyphs, focused, ascii bool) (string, string, []string) {
+	title := "Description"
+	if focused {
+		title = g.ptr + " " + title
+	}
 	if len(all) == 0 {
-		return []string{dimStyle.Render("no description")}
+		return title, "", []string{dimStyle.Render("no description")}
 	}
-	scroll = min(max(scroll, 0), max(len(all)-h, 0))
+	if len(all) <= h {
+		return title, "", all
+	}
+	scroll = min(max(scroll, 0), len(all)-h)
 	end := min(scroll+h, len(all))
-	out := append([]string{}, all[scroll:end]...)
-	if scroll > 0 || end < len(all) {
-		out = append(out, dimStyle.Render(fmt.Sprintf("↑ %d more / ↓ %d more", scroll, len(all)-end)))
+	dot, dash, more := " · ", "–", "↓ more"
+	if ascii {
+		dot, dash, more = " - ", "-", "v more"
 	}
-	return out
+	title += fmt.Sprintf("%s%d%s%d of %d", dot, scroll+1, dash, end, len(all))
+	right := ""
+	if end < len(all) {
+		right = more
+	}
+	return title, right, append([]string{}, all[scroll:end]...)
 }
 
 // jobRows is the job table, oldest first, with the selected row marked and at
@@ -592,9 +694,80 @@ func (m *Model) detailJobMove(d int) {
 
 // detailScrollBy scrolls the description by d lines, clamped.
 func (m *Model) detailScrollBy(d int) {
-	n := len(descAll(detailBody(m.snap, m.detailIssue), descWidth(m.width)))
-	h := panelRows(m.height - 3)
+	n := len(m.descText(detailBody(m.snap, m.detailIssue), descWidth(m.width)))
+	_, h := renderDetailW(*m, m.height-3)
 	m.detailScroll = min(max(m.detailScroll+d, 0), max(n-h, 0))
+}
+
+// detailScrollTo scrolls the description to its top or bottom.
+func (m *Model) detailScrollTo(top bool) {
+	if top {
+		m.detailScroll = 0
+		return
+	}
+	m.detailScrollBy(1 << 30)
+}
+
+// descWin is how many description rows the page draws now.
+func (m Model) descWin() int {
+	_, h := renderDetailW(m, m.height-3)
+	return h
+}
+
+// descAvailable reports whether the open page has a description to focus.
+func (m Model) descAvailable() bool {
+	n := m.detailIssue
+	if oi := findOpen(m.snap, n); oi != nil {
+		return strings.TrimSpace(oi.Body) != ""
+	}
+	for i := range m.snap.Queue {
+		if m.snap.Queue[i].Issue == n {
+			return false // queued but not open: no body is kept
+		}
+	}
+	if c, ok := m.snap.ClosedIssue(n); ok {
+		return strings.TrimSpace(c.Body) != ""
+	}
+	return false
+}
+
+// focusOrder is the focus stops that exist now, in screen order.
+func (m Model) focusOrder() []int {
+	out := []int{focusJobs}
+	if m.related != nil || hasLinked(m.relatedRows()) {
+		out = append(out, focusRelated)
+	}
+	if m.descAvailable() {
+		out = append(out, focusDesc)
+	}
+	return out
+}
+
+// fixFocus moves the focus to Jobs when its panel is gone, and closes the
+// full-page reader when there is nothing to read.
+func (m *Model) fixFocus() {
+	ok := false
+	for _, f := range m.focusOrder() {
+		ok = ok || f == m.detailFocus
+	}
+	if !ok {
+		m.detailFocus = focusJobs
+	}
+	if m.descFull && m.detailFocus != focusDesc {
+		m.descFull = false
+	}
+}
+
+// focusStep moves the focus d stops through focusOrder, wrapping.
+func (m *Model) focusStep(d int) {
+	o := m.focusOrder()
+	i := 0
+	for k, f := range o {
+		if f == m.detailFocus {
+			i = k
+		}
+	}
+	m.detailFocus = o[(i+d+len(o))%len(o)]
 }
 
 // panelRows is how many description or job rows the page shows for a body of

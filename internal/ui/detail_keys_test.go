@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/albertcbrown/ard/internal/snapshot"
 )
 
@@ -136,5 +139,150 @@ func TestListHoldRefusesClosed(t *testing.T) {
 	m, _ = press(m, "H")
 	if m.confirmHold != nil || !strings.HasSuffix(m.toast, " is closed") {
 		t.Errorf("toast %q", m.toast)
+	}
+}
+
+func kp(m Model, codes ...rune) Model {
+	for _, c := range codes {
+		k := tea.KeyPressMsg{Code: c}
+		if c >= 'a' && c <= 'z' {
+			k.Text = string(c)
+		}
+		m, _ = press2(m, k)
+	}
+	return m
+}
+
+func TestDescFocusCycle(t *testing.T) {
+	m := pageModel(120, 40, 2, longBody())
+	m.related = nil
+	if got := m.focusOrder(); len(got) != 2 {
+		t.Fatalf("no related rows: order %v", got)
+	}
+	m = kp(m, tea.KeyRight)
+	if m.detailFocus != focusDesc {
+		t.Fatalf("right: focus %d", m.detailFocus)
+	}
+	m = kp(m, tea.KeyRight)
+	if m.detailFocus != focusJobs {
+		t.Fatalf("wrap: focus %d", m.detailFocus)
+	}
+	m = kp(m, tea.KeyLeft)
+	if m.detailFocus != focusDesc {
+		t.Fatalf("left wrap: focus %d", m.detailFocus)
+	}
+	empty := pageModel(120, 40, 2, "  ")
+	if got := empty.focusOrder(); len(got) != 1 {
+		t.Fatalf("empty body focusable: %v", got)
+	}
+}
+
+func TestDescScrollKeys(t *testing.T) {
+	m := kp(pageModel(120, 40, 0, longBody()), tea.KeyRight)
+	win := m.descWin()
+	m = kp(m, tea.KeyDown)
+	if m.detailScroll != 1 {
+		t.Fatalf("down: %d", m.detailScroll)
+	}
+	m = kp(m, tea.KeyUp, tea.KeyUp)
+	if m.detailScroll != 0 {
+		t.Fatalf("up clamp: %d", m.detailScroll)
+	}
+	m = kp(m, tea.KeyPgDown)
+	if m.detailScroll != win-1 {
+		t.Fatalf("page: %d want %d", m.detailScroll, win-1)
+	}
+	m = kp(m, tea.KeyEnd)
+	n := len(m.descText(longBody(), descWidth(m.width)))
+	if m.detailScroll != n-win {
+		t.Fatalf("end: %d want %d", m.detailScroll, n-win)
+	}
+	out := ansi.Strip(Render(m))
+	if !strings.Contains(out, "line 40 ") || strings.Contains(out, "↓ more") {
+		t.Errorf("last line not reachable:\n%s", out)
+	}
+	m = kp(m, tea.KeyHome)
+	if m.detailScroll != 0 {
+		t.Fatalf("home: %d", m.detailScroll)
+	}
+	// Jobs focused: paging is five lines; home, end and f are inert.
+	j := pageModel(120, 40, 0, longBody())
+	j = kp(j, tea.KeyPgDown)
+	if j.detailScroll != 5 {
+		t.Fatalf("jobs focus paging: %d", j.detailScroll)
+	}
+	j = kp(j, tea.KeyEnd, tea.KeyHome, 'f')
+	if j.detailScroll != 5 || j.descFull {
+		t.Fatalf("inert keys moved: %d %v", j.detailScroll, j.descFull)
+	}
+}
+
+func TestDescScrolledTitle(t *testing.T) {
+	m := kp(pageModel(80, 24, 2, longBody()), tea.KeyRight, tea.KeyPgDown)
+	out := ansi.Strip(Render(m))
+	if !strings.Contains(out, "▸ Description · ") || !strings.Contains(out, " of ") || !strings.Contains(out, "↓ more") {
+		t.Errorf("title:\n%s", out)
+	}
+	m.ascii = true
+	out = ansi.Strip(Render(m))
+	if !strings.Contains(out, "> Description - ") || !strings.Contains(out, "v more") {
+		t.Errorf("ascii title:\n%s", out)
+	}
+}
+
+func TestDescFullPage(t *testing.T) {
+	m := kp(pageModel(80, 24, 2, longBody()), tea.KeyRight, tea.KeyPgDown)
+	at := m.detailScroll
+	for _, open := range []rune{tea.KeyEnter, 'f'} {
+		o := kp(m, open)
+		if !o.descFull {
+			t.Fatalf("%q did not open", open)
+		}
+		out := ansi.Strip(Render(o))
+		checkFrame(t, Render(o), 80, 24)
+		if !strings.Contains(out, "esc back") {
+			t.Errorf("no hint:\n%s", out)
+		}
+		s := o.descFullScroll
+		o = kp(o, tea.KeyLeft, tea.KeyRight, tea.KeyEnter, 'j', 'k', 'a', 't', 'h')
+		if !o.descFull || o.descFullScroll != s || o.detailFocus != focusDesc || o.confirmHold != nil || o.confirmApprove != nil {
+			t.Fatalf("keys not inert in reader")
+		}
+		o = kp(o, tea.KeyEnd)
+		if !strings.Contains(ansi.Strip(Render(o)), "line 40 ") {
+			t.Error("end does not show the last line")
+		}
+		for _, back := range []rune{tea.KeyEscape, 'f'} {
+			c := kp(o, back)
+			if c.descFull || c.detailFocus != focusDesc || c.detailScroll != at || !c.detail {
+				t.Fatalf("%q: back state full=%v focus=%d scroll=%d", back, c.descFull, c.detailFocus, c.detailScroll)
+			}
+		}
+	}
+}
+
+func TestDescFocusFallbackOnRefresh(t *testing.T) {
+	m := kp(pageModel(120, 40, 1, longBody()), tea.KeyRight)
+	m = kp(m, tea.KeyEnter)
+	m.snap.Open[0].Body = ""
+	m = kp(m, tea.KeyDown)
+	if m.detailFocus != focusJobs || m.descFull {
+		t.Fatalf("focus %d full %v", m.detailFocus, m.descFull)
+	}
+}
+
+func TestDescCutBodyAndHostile(t *testing.T) {
+	body := strings.Repeat("x\n", 2100) + "\x1b[31mred\x1b]0;evil\x07"
+	m := kp(pageModel(80, 24, 0, body), tea.KeyRight, tea.KeyEnter, tea.KeyEnd)
+	out := Render(m)
+	if !strings.Contains(ansi.Strip(out), "the rest is not kept here; o opens the issue on GitHub") {
+		t.Errorf("no cut line:\n%s", ansi.Strip(out))
+	}
+	if strings.Contains(out, "\x1b]0;") || strings.Contains(out, "evil") {
+		t.Error("escape sequence in reader")
+	}
+	big := strings.Repeat("a", 16*1024)
+	if got := pageModel(80, 24, 0, big).descText(big, 70); !strings.Contains(ansi.Strip(got[len(got)-1]), "not kept") {
+		t.Error("16 KB cut not reported")
 	}
 }

@@ -2,16 +2,19 @@
 ║ Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.                           Ard ║
 ║                                                                                                               v0.1.2 ║
 ║ Move                                                                                                                 ║
-║   left/right            focus Jobs / Related                                                                         ║
-║   up/down            select a row in the focused panel                                                               ║
-║   pgup/pgdn  ctrl+u/ctrl+d   scroll the text                                                                         ║
+║   left/right            previous / next panel: Jobs, Related, Description                                            ║
+║   up/down            select a row; on Description, scroll a line                                                     ║
+║   pgup/pgdn  ctrl+u/ctrl+d   scroll the Description (a page when it is focused)                                      ║
+║   home/end             Description focused: top / bottom                                                             ║
 ║   j/k                next / previous blocked issue: replaces the page, no back entry                                 ║
 ║                      does nothing when no issue is blocked                                                           ║
 ║ Look                                                                                                                 ║
 ║   enter              open the selected job's page, or the selected related issue (a PR or other repo opens the brow… ║
+║   enter / f          Description focused: read it full page                                                          ║
+║                      there: scroll keys and o work; esc or f returns                                                 ║
 ║   o                  open the issue in the browser                                                                   ║
 ║   O                  open the pull request in the browser (needs a PR)                                               ║
-║   esc                back one page: the issue you came from, then the list                                           ║
+║   esc                back one page: full page, the issue you came from, then the list                                ║
 ║ Change the issue (asks y/N)                                                                                          ║
 ║   h                  needs a person: toggle ard:needs-human                                                          ║
 ║   H                  hold: toggle ard:hold                                                                           ║
@@ -34,7 +37,4 @@
 ║ waiting: waiting on issues it is blocked by -> close the blocking issues or remove the dependency                    ║
 ║ needs-human: ard gave up and needs a person -> read ard's last comment, fix the cause, remove ard:needs-human        ║
 ║ executor-failed: the executor failed (host or image) -> fix the executor, remove ard:executor:failed                 ║
-║ tests-failed: the tests failed on the branch -> fix the tests, remove ard:tests:failed                               ║
-║ needs-approval: the PR touches a protected path -> review the PR and approve it                                      ║
-║ awaiting-approval: plan ready, waiting for approval -> add ard:approved                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

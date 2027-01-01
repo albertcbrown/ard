@@ -66,6 +66,8 @@ type Model struct {
 	detail         bool                // full-screen issue detail is open
 	detailIssue    int                 // issue shown in the detail
 	detailScroll   int                 // first visible line of the description
+	descFull       bool                // the full-page description reader is open
+	descFullScroll int                 // first visible line in the reader
 	detailJob      int                 // selected job row in the detail, oldest first; -1 until chosen
 	detailJobs     []IssueJob          // every job of detailIssue, oldest first; nil until loaded
 	detailJobsFor  int                 // issue detailJobs was requested for; 0 when none
@@ -77,7 +79,7 @@ type Model struct {
 	detailRelatedFor int           // issue the related rows were requested for; 0 when none
 	detailRelatedErr string
 	relatedSel       int // selected Related row
-	detailFocus      int // focusJobs or focusRelated
+	detailFocus      int // focusJobs, focusRelated or focusDesc
 
 	jobs          JobSource // job page data; nil keeps enter inert
 	jobPage       bool      // the job page is open

@@ -11,7 +11,7 @@ closed as completed · closed 21m 30s ago
 │   1   18:00 triage:lead     1   done    3m00s  $0.25                         │
 │ ▸ 2   19:00 worker:engineer 1   failed  12m00s $0.25                         │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Description ────────────────────────────────────────────────────────────────┐
+┌─ Description · 1–7 of 9 ──────────────────────────────────────────── ↓ more ─┐
 │ Intro line.                                                                  │
 │                                                                              │
 │ ## Steps                                                                     │
@@ -19,6 +19,6 @@ closed as completed · closed 21m 30s ago
 │ - second item that is long enough to wrap around the description panel at    │
 │   narrow widths                                                              │
 │ 1. numbered                                                                  │
-│ ↑ 0 more / ↓ 2 more                                                          │
 └──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
 esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys        

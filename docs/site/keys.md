@@ -144,10 +144,13 @@ Every action, as the built-in registry defines it. The `log` scope holds the scr
 | issue_detail | `open_pr` | `O` | open the pull request in the browser |
 | issue_detail | `next_blocked` | `j` | go to the next blocked issue |
 | issue_detail | `prev_blocked` | `k` | go to the previous blocked issue |
-| issue_detail | `panel_left` | `left` | focus the Jobs panel |
-| issue_detail | `panel_right` | `right` | focus the Related panel |
-| issue_detail | `move_down` | `down` | select the next row of the focused panel |
-| issue_detail | `move_up` | `up` | select the previous row of the focused panel |
+| issue_detail | `panel_left` | `left` | focus the previous panel |
+| issue_detail | `panel_right` | `right` | focus the next panel |
+| issue_detail | `move_down` | `down` | select the next row, or scroll the Description down a line |
+| issue_detail | `move_up` | `up` | select the previous row, or scroll the Description up a line |
+| issue_detail | `scroll_top` | `home` | scroll to the top of the Description |
+| issue_detail | `scroll_bottom` | `end` | scroll to the end of the Description |
+| issue_detail | `full_screen` | `f` | open or close the full-page Description |
 | issue_detail | `page_down` | `pgdown`, `ctrl+d` | scroll a page down |
 | issue_detail | `page_up` | `pgup`, `ctrl+u` | scroll a page up |
 | job | `raw_log` | `v` | cycle the log view (transcript, parsed, raw) |

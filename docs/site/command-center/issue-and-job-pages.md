@@ -13,22 +13,32 @@ Open it with `enter` on an issue in any view. The title row shows `ard › <repo
 | Panel | Shows |
 | --- | --- |
 | **Facts** | The issue link, the plan link when a plan waits for approval, the reporter and the pull request (`no PR` if none), the labels (`ard:` labels first) and totals for the issue's jobs. |
-| **Description** | The issue body. `pgup`/`pgdn` (or `ctrl+u`/`ctrl+d`) scroll it five lines at a time. |
+| **Description** | The issue body as plain text. Focus it to scroll it or read it full page; see [Reading the description](#reading-the-description). |
 | **Jobs & cost** | One row per job, oldest first. The right of the title shows the issue's lifetime cost; below the rows, lifetime cost and this session's cost across all issues. |
 | **Related** | Issues and pull requests tied to this one (see below). |
 | **Why ard stopped**, **What you should do**, **What ard said** | Open issues only: the rule that holds the issue, the step that clears it, and what ard recorded (close-out and blocking reason). |
 
-On wide terminals (140 columns and up) the panels sit in two columns; otherwise they stack and the lower ones are cut off with `…` when the terminal is short. A closed issue shows no Why/Do/Said panels. An issue older than the closed-issue cache (7 days or 200 issues) shows only what ard still has, with a note that the description, labels and reporter are not kept.
+On wide terminals (120 columns and up) the panels sit in two columns; otherwise they stack and the lower ones are cut off with `…` when the terminal is short. A closed issue shows no Why/Do/Said panels. An issue older than the closed-issue cache (7 days or 200 issues) shows only what ard still has, with a note that the description, labels and reporter are not kept.
 
 ### The jobs table
 
 Columns are `#`, `start`, `stage:role`, `try`, `status`, `took` and `cost`. A running job shows its live duration and `—` for cost until it finishes. `up`/`down` move the selection, and `enter` opens the selected job's [job page](#the-job-page).
 
+### Reading the description
+
+- `right` moves focus Jobs → Related → Description and wraps around; `left` goes the other way. A panel that is not there (no Related rows, no description) is skipped.
+- On the focused Description, `up`/`down` scroll one line, `pgup`/`pgdn` (or `ctrl+u`/`ctrl+d`) one window less one line, and `home`/`end` go to the top and the bottom.
+- With another panel focused, `pgup`/`pgdn` still scroll the Description five lines; `home`, `end` and `f` do nothing.
+- When not all of it fits, the title reads like `Description · 12–31 of 140` (wrapped screen lines), with `↓ more` while lines remain below.
+- The focused Description gets more room: the rest of its column on wide terminals, and on stacked layouts it moves to the top until focus leaves.
+- `enter` or `f` opens it full page. The scroll keys, `o` and `?` work there; `esc` or `f` returns with the Description focused and the panel scrolled as before.
+- ard keeps only the first 16 KB of a body, and the page shows at most 2000 lines. A cut body ends with a line saying so; `o` opens the issue on GitHub.
+
 ### Related issues
 
 The Related panel lists, in this order, what the issue is **blocked by**, what it is **blocking**, its **parent**, its **sub-issues** and its **PR**. Closed ones are dimmed, and a blocker shows its state and reason.
 
-- `right` focuses the Related panel and `left` returns to the jobs table. The marker shows which panel has the cursor.
+- `left`/`right` move focus between the panels (see [Reading the description](#reading-the-description)). The marker shows which of Jobs and Related has the cursor.
 - `up`/`down` select a row. `enter` opens a same-repository issue on its own page, and opens a pull request or an issue of another repository in the browser.
 - `esc` goes back one page, so after following a related issue `esc` returns to the issue you came from, then to the list.
 - `loading…` shows while the panel reads GitHub. `related not loaded: <reason>` means the read failed, and `partly loaded: <reason>` means some rows are missing. Until the read finishes, or if it fails, the panel shows only the blockers and PR ard already knows. `No related issues.` means there are none.
