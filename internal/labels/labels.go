@@ -49,7 +49,7 @@ const (
 	TestsFailed    = "ard:tests:failed"
 	Keep           = "ard:keep"
 	Pause          = "ard:pause"
-	Waiting        = "ard:waiting" // approved but blocked by an open dependency
+	Waiting        = "ard:waiting" // triage or the worker start is waiting on an open blocking issue
 )
 
 // The priority labels. Humans set them; ard never does. Unlabelled counts as

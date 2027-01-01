@@ -79,7 +79,8 @@ The engineer's role file frontmatter carries `size:` (`S`, `M`, `L` or `XL`), `r
 - `ard:triage:<role>` requests a triage role; `:running` and `:done` follow the claim and the close-out.
 - `ard:worker:<role>` is set once the plan is complete, for the first worker of the sequence (see [Worker order](../configuration.md#worker-order)).
 - `ard:approved` is the human go-ahead before a worker starts.
-- `ard:needs-human` stops automation when a role reports it is blocked, when the plan's `## Tests` section is invalid or incomplete (see [Tests section](#tests-section)), or when the gate's `triage.needs_human` rules match the plan.
+- `ard:waiting`: a role that ends `blocked` on an open "Blocked by" issue waits and re-runs when the blockers close; otherwise it gets `ard:needs-human`.
+- `ard:needs-human` stops automation when a role reports it is blocked with no open "Blocked by" link to wait for, when the plan's `## Tests` section is invalid or incomplete (see [Tests section](#tests-section)), or when the gate's `triage.needs_human` rules match the plan.
 
 ## Starter roles
 

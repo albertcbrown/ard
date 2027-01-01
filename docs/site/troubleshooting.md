@@ -38,7 +38,7 @@ Run `ard setup`. It creates and updates labels and reports stale ones, but never
 
 ## An issue has `ard:waiting`
 
-The issue has an open blocker in GitHub's native Blocked by field. ard adds the label and posts one comment naming the blockers (see [Blocked by](labels.md#blocked-by)). Close or unlink the blocker. The approvals watch (`intervals.approvals`, every minute) removes the label and plans the issue again. The new plan needs a fresh `ard:approved`. A blocker closed as not planned or as a duplicate, or a blocking cycle, gives `ard:needs-human` instead.
+The issue has an open blocker in GitHub's native Blocked by field. ard adds the label and posts one comment naming the blockers (see [Blocked by](labels.md#blocked-by)). Two cases exist. A **triage-waiting** issue (a triage role ended `blocked`) re-runs triage on its own when every blocker closes; unlinking the last blocker does not release it, so remove `ard:waiting` yourself. A **gate-waiting** issue (a finished plan waits for the worker start): close or unlink the blocker. The approvals watch (`intervals.approvals`, every minute) removes the label and plans the issue again. The new plan needs a fresh `ard:approved`. A blocker closed as not planned or as a duplicate, or a blocking cycle, gives `ard:needs-human` instead.
 
 ## A card says `pending · budget` or `pending · limit`
 

@@ -371,7 +371,7 @@ func (t *tick) event(ctx context.Context, issue int, action string, outcome, rea
 func excluded(role string) []string {
 	return []string{
 		labels.Running(labels.StageTriage, role), labels.Done(labels.StageTriage, role),
-		labels.ExecutorFailed, labels.NeedsHuman, labels.Hold,
+		labels.ExecutorFailed, labels.NeedsHuman, labels.Hold, labels.Waiting,
 	}
 }
 

@@ -284,3 +284,19 @@ func TestTick(t *testing.T) {
 		}
 	})
 }
+
+func TestRunSkipsWaiting(t *testing.T) {
+	f, c := newEnv(t)
+	withPending := f.SeedIssue(old(labels.Waiting))
+	scannerOnly := f.SeedIssue(github.Issue{Title: "x", State: github.StateOpen, Author: bot, CreatedAt: t0.Add(-40 * day),
+		Labels: []string{labels.Scanner("cve"), labels.Waiting}})
+	plain := f.SeedIssue(old())
+	if err := run(c); err != nil {
+		t.Fatal(err)
+	}
+	for n, want := range map[int]bool{withPending: false, scannerOnly: false, plain: true} {
+		if got := closedState(t, f, n).State == github.StateClosed; got != want {
+			t.Errorf("#%d closed = %v, want %v", n, got, want)
+		}
+	}
+}

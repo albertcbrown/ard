@@ -62,7 +62,7 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 	for _, role := range roles {
 		hits := l.d.Mirror.Candidates(mirror.Filter{
 			Has:     []string{labels.Request(labels.StageTriage, role.Name)},
-			Without: []string{labels.Running(labels.StageTriage, role.Name), labels.Done(labels.StageTriage, role.Name), labels.ExecutorFailed, labels.NeedsHuman, labels.Hold},
+			Without: []string{labels.Running(labels.StageTriage, role.Name), labels.Done(labels.StageTriage, role.Name), labels.ExecutorFailed, labels.NeedsHuman, labels.Hold, labels.Waiting},
 		})
 		for _, hit := range hits {
 			if busy[hit.Number] {

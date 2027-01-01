@@ -886,8 +886,14 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	loops = append(loops, digestLoop(w), newSummaryLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{
 		Waiting: waitingFromMirror(w.mirror),
-		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
-		Wake:    w.wakeLoops, Paused: w.Paused})
+		Release: approvalRelease(w.Effects, blockedByReader(w.Reader), func(n int) ([]string, bool) {
+			it, ok := w.mirror.Get(n)
+			return it.Labels, ok
+		}),
+		Dropped: func(ctx context.Context, n int, drops []controller.Drop) error {
+			return dropTriageWaiting(ctx, w.Effects, n, drops)
+		},
+		Wake: w.wakeLoops, Paused: w.Paused})
 	loops = append(loops, mirrorLoop(w))
 	return loops
 }

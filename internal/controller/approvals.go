@@ -29,6 +29,7 @@ const (
 
 // BlockerState is what the mirror knows of one blocker of a waiting issue.
 type BlockerState struct {
+	Number int
 	Closed bool
 	Reason github.StateReason
 }
@@ -36,7 +37,14 @@ type BlockerState struct {
 // WaitingItem is an open ard:waiting issue and the state of its blockers.
 type WaitingItem struct {
 	Number   int
+	Labels   []string
 	Blockers []BlockerState
+}
+
+// Drop is a blocker that closed as not planned or as a duplicate.
+type Drop struct {
+	Number int
+	Reason github.StateReason
 }
 
 // ApprovalWatch releases ard:waiting issues whose blockers have all closed.
@@ -54,6 +62,11 @@ type ApprovalWatch struct {
 	// closed as completed, clears its approval and removes ard:waiting. It
 	// must be safe to call again after a partial failure.
 	Release func(ctx context.Context, n int) error
+	// Dropped escalates a triage-waiting issue (see labels.TriageWaiting) one
+	// of whose blockers closed as not planned or a duplicate: it comments per
+	// blocker, adds ard:needs-human and removes ard:waiting. nil leaves such
+	// an issue alone. Gate-waiting issues are left to the triage gate.
+	Dropped func(ctx context.Context, n int, drops []Drop) error
 	// Paused, when non-nil and true, skips the poll (the kill switch).
 	Paused func(ctx context.Context) bool
 }
@@ -83,15 +96,24 @@ func (w *ApprovalWatch) Tick(ctx context.Context, env Env) error {
 	var wake bool
 	for _, it := range w.Waiting() {
 		open, dropped := false, false
+		var drops []Drop
 		for _, b := range it.Blockers {
 			switch {
 			case !b.Closed:
 				open = true
 			case b.Reason == github.ReasonNotPlanned || b.Reason == github.ReasonDuplicate:
 				dropped = true
+				drops = append(drops, Drop{b.Number, b.Reason})
 			}
 		}
 		switch {
+		case dropped && labels.TriageWaiting(it.Labels):
+			// The triage gate never sees this issue, so the watch escalates it.
+			if w.Dropped != nil {
+				if err := w.Dropped(ctx, it.Number, drops); err != nil {
+					return fmt.Errorf("approval watch: dropped blocker of %d: %w", it.Number, err)
+				}
+			}
 		case open:
 		case dropped:
 			wake = true // the gate escalates it

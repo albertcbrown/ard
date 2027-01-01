@@ -818,3 +818,26 @@ func TestStagesMergeCardKeys(t *testing.T) {
 		t.Errorf("title %q", c.Title)
 	}
 }
+
+func TestStagesTriageWaitingIsIntakeCard(t *testing.T) {
+	s := idleStages()
+	s.Open = []snapshot.OpenIssue{{Number: 810, Title: "parked by triage",
+		Labels:   []string{"ard:waiting", "ard:pending"},
+		Block:    &snapshot.BlockReason{Code: "waiting", Text: "waiting", Clear: "wait"},
+		Blockers: []snapshot.Blocker{{Name: "#5", State: "open"}}}}
+	cols := buildStages(s, s.TakenAt)
+	has := func(c stageCol) bool {
+		for _, cd := range c.Cards {
+			if cd.Issue == 810 {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(cols[stIntake]) {
+		t.Errorf("issue 810 not in Intake: %+v", cols[stIntake].Cards)
+	}
+	if has(cols[stYou]) {
+		t.Errorf("issue 810 under Waiting on you: %+v", cols[stYou].Cards)
+	}
+}

@@ -12,7 +12,7 @@ ard keeps all of its state in GitHub labels. This page lists every label, explai
 | --- | --- | --- |
 | `ard:pending` | Scanner or human | Ready for triage: the lead's request label. Removed when the lead finishes, so it means "not yet triaged". |
 | `ard:approved` | Human | Your go-ahead before a worker starts. It counts only when a collaborator with triage permission or higher added it after triage finished. An older approval is ignored: remove and re-add the label. |
-| `ard:waiting` | Controller | Planned (and approved) but blocked by an open issue. See [Blocked by](#blocked-by). |
+| `ard:waiting` | Controller | A triage role or the worker start is waiting on an open issue. See [Blocked by](#blocked-by). |
 | `ard:needs-human` | Controller, from an agent's result, a scanner, the merger or the PR watch | An agent or a gate stopped and automation on the issue stops until you clear it. |
 | `ard:needs-approval` | Merger | The pull request touches a protected path. It merges after a write-access human approves its head with a GitHub review. |
 | `ard:hold` | Human | ard ignores the issue or pull request entirely. |
@@ -34,11 +34,13 @@ ard keeps all of its state in GitHub labels. This page lists every label, explai
 
 ## Blocked by
 
-An issue can wait for other issues. Triage plans a blocked issue as usual. Only the worker start waits.
+An issue can wait for other issues. Two cases wait: a triage role ends `blocked` while the issue has an open link, or a finished plan waits for the worker start.
 
 ard reads GitHub's native **Blocked by** field. While any blocker is open, ard adds `ard:waiting` and posts one comment naming the open blockers. It posts a new comment only when that set changes.
 
 The approvals watch runs every minute by default (`intervals.approvals`). When every blocker has closed as completed, it removes `ard:waiting` and re-plans the issue. The new plan needs a fresh `ard:approved`.
+
+A **triage-waiting** issue (a triage role ended `blocked`) pauses its triage. When every blocker closes as completed, ard re-runs the blocked role; no human action is needed. `ard:approved`, if present, is cleared, and a fresh one is needed after triage finishes. A triage `blocked` with no open link, or with a prerequisite that is not linked, gets `ard:needs-human`. After you remove the last link, remove `ard:waiting` yourself. If a blocker of a triage-waiting issue closes as not planned or as a duplicate, ard adds `ard:needs-human`; remove that blocker from "Blocked by" and remove `ard:needs-human`, and triage runs again.
 
 Two cases give `ard:needs-human` instead, with a comment naming the cause: a blocker closed as not planned or as a duplicate, and a dependency cycle. The gate also adds it when a [`triage.needs_human` rule](configuration.md#triage-escalation) matches the plan's size, risk or areas.
 

@@ -387,6 +387,12 @@ type Deps struct {
 	Network interface {
 		CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
 	}
+	// BlockedBy reads the issues that block n live (github.Reader.BlockedBy).
+	// Optional: with nil a blocked triage role ends needs-human as before.
+	BlockedBy func(ctx context.Context, n int) ([]github.IssueRef, error)
+	// AppendEvent records the triage_blocked event. Optional; a failure only
+	// logs.
+	AppendEvent func(ctx context.Context, e state.Event) error
 }
 
 func (d Deps) log() *slog.Logger {
@@ -923,6 +929,14 @@ func (c *Closer) finish(ctx context.Context, rec Record) error {
 				continue
 			}
 			return fmt.Errorf("remove %s on #%d: %w", l.Name, l.Number, err)
+		}
+	}
+	if p.Outcome == OutcomeWaiting && c.d.AppendEvent != nil && !c.d.Effects.DryRun() {
+		data, _ := json.Marshal(map[string][]int{"blockers": p.Blockers})
+		ev := state.Event{Kind: state.EventTriageBlocked, JobID: rec.Job.ID, Issue: rec.Job.Issue,
+			Stage: rec.Job.Stage, Role: rec.Job.Role, Data: data}
+		if err := c.d.AppendEvent(ctx, ev); err != nil {
+			c.d.log().Warn("closeout.event_failed", "job", rec.Job.ID, "error", err)
 		}
 	}
 	var cost *float64
