@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/albertcbrown/ard/internal/keymap"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -92,7 +93,16 @@ func idleReason(o snapshot.OpenIssue) (string, bool) {
 		case labels.StageReview:
 			sg = 2
 		}
-		return sg*3 + st
+		r := (sg*3 + st) * 2
+		// Between worker stages the issue has one role's :done and a request
+		// for the next role. A request with no :done or :running of its own
+		// outranks another worker's :done, so the row shows the waiting worker.
+		if p.Stage == labels.StageWorker && p.State == labels.StateRequest &&
+			!slices.Contains(o.Labels, labels.Done(labels.StageWorker, p.Role)) &&
+			!slices.Contains(o.Labels, labels.Running(labels.StageWorker, p.Role)) {
+			r = (sg*3+2)*2 + 1
+		}
+		return r
 	}
 	best, bestRank, found := labels.Parsed{}, -1, false
 	for _, l := range o.Labels {

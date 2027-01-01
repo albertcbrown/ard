@@ -41,7 +41,9 @@
 //   - A worker job closes out with Job.Worker (the loop's PR, reviewers and
 //     test result, passed through reaper.Finisher.FinishWith) and Job.ExtraLogs
 //     (its earlier agent steps' logs). A done worker without Worker, or with
-//     Worker.Hold, needs a human; it is never :done without a PR. A worker
+//     Worker.Hold, needs a human; it is never :done without a PR, with one
+//     exception: a non-final stage of a worker sequence (Worker.Next) ends
+//     :done, requests the next worker and opens no PR. A worker
 //     that stops before its first push has no Branch: its role file and log
 //     go to main, as triage's do.
 //   - A review job closes out with Job.Review (the added lines of the PR and

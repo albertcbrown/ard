@@ -25,6 +25,28 @@ Durations are Go-style strings such as `30m` or `4h`; units are `ns`, `us`, `ms`
 | `ui.operator` | `on` | `on` or `off`; anything else is a config error. `off` hides the [operator pane](command-center.md#the-operator-pane), its footer hints and its help entries. Read when `ard serve` starts, so a change needs a restart |
 | `operator.wake` | `[failure, needs_human]` | A list of `failure` (a failed job) and `needs_human` (`ard:needs-human` added); these are the only two values. They set which feed events are marked to wake the operator. **Nothing wakes an agent yet:** the marks are only written to the [operator event feed](operations.md#logs-and-state). `[]` marks none, an omitted or null key gives the default, and a duplicate counts once. An unknown value or an unknown key under `operator` is a config error. A config reload applies it |
 
+## Worker order
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `workers.order` | unset | A list of worker role names that run one after another on one issue, on one branch, ending in one pull request. Unset or empty means one worker, as before |
+
+```yaml
+workers:
+  order: [test-engineer, engineer]
+```
+
+`test-engineer` here is a role you create under `.ard/workers/`. An unknown role, a name listed twice, or any other key under `workers` is a config load error that names the entry, for example `workers.order[1]: unknown worker role "x" (no .ard/workers/x/ directory)`. `ard config check` lists `workers.order` when it is set.
+
+The lead chooses the workers for one issue with `worker:` in its role file:
+
+- A list (`worker: [test-engineer, engineer]`, 1 to 4 different names) is the exact sequence and overrides `workers.order`.
+- One name as text that is last in the order runs the whole order.
+- Any other single name as text runs alone.
+- `[name]` always runs that worker alone.
+
+A list with an unknown role starts no worker and the issue ends `needs-human`. The triage gate requests only the first worker, and one `ard:approved` covers all of them. Every role must exist, and when the plan needs an input a worker must fetch, every role in the sequence needs `network: true`. Only the last worker runs tests and opens the draft pull request; an earlier worker runs no tests. Review fix and conflict rounds go to the last worker. See [Hand-off between workers](labels.md#hand-off-between-workers).
+
 ## Display time zone
 
 | Key | Default | Meaning |
@@ -181,10 +203,10 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `sidecar` | none | agents | Name of a `sidecars` entry to mount |
 | `after` | none | triage | Roles whose plan sections must exist first |
 | `plan_section` | none | triage | The `plan.md` heading the role owns. `Tests` is reserved for the starter `lead` and `engineer`; config load rejects it, including in an existing custom role |
-| `tests` | `make test` | workers | Command the worker runs before opening a PR. `tests: ""` runs no tests |
-| `max_test_fixes` | `2` | workers | Fix attempts after a red test run |
+| `tests` | `make test` | workers | Command the worker runs before opening a PR. Applies only to the last worker of a sequence. `tests: ""` runs no tests |
+| `max_test_fixes` | `2` | workers | Fix attempts after a red test run. Applies only to the last worker of a sequence |
 | `max_review_rounds` | `3` | workers | Review rounds before `needs-human` |
-| `reviewers` | all reviewer roles | workers | Reviewer roles requested for this worker's PRs |
+| `reviewers` | all reviewer roles | workers | Reviewer roles requested for this worker's PRs. Applies only to the last worker of a sequence |
 | `diff_warn_lines` | `2000` | workers | Changed lines above which the PR carries a large-change note |
 | `diff_max_lines` | `3000` | workers | Changed lines above which the change is held for a human |
 | `size_budget` | S 200, M 800, L `diff_max_lines` | workers | Map of `S`, `M`, `L` to the changed-line budget of a plan of that size; each at least 1 and at most `diff_max_lines`. A PR over its budget carries a "larger than planned" note; over twice the budget it is held (`over_plan_budget`) |

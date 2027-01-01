@@ -47,6 +47,8 @@ type rawConfig struct {
 	displayTimezone        *string   // display.timezone
 	uiOperator             *string   // ui.operator
 	operatorWake           *[]string // operator.wake; nil = default
+	workerOrder            []string  // workers.order
+	workerOrderSet         bool
 	keyboard               keyOverrides
 }
 
@@ -160,6 +162,8 @@ func parseConfigDoc(doc *yaml.Node, cfgPath string) (rawConfig, Errors) {
 			errs = append(errs, raw.parseUI(value, cfgPath)...)
 		case "operator":
 			errs = append(errs, raw.parseOperator(value, cfgPath)...)
+		case "workers":
+			errs = append(errs, raw.parseWorkers(value, cfgPath)...)
 		case "display":
 			errs = append(errs, raw.parseDisplay(value, cfgPath)...)
 		case "keyboard":
@@ -657,6 +661,30 @@ func (raw *rawConfig) parseOperator(n *yaml.Node, file string) Errors {
 			}
 		}
 		raw.operatorWake = &out
+	}
+	return errs
+}
+
+func (raw *rawConfig) parseWorkers(n *yaml.Node, file string) Errors {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		return Errors{{File: file, Key: "workers", Msg: "must be a mapping with order"}}
+	}
+	var errs Errors
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		if key.Value != "order" {
+			errs = append(errs, &Error{File: file, Key: "workers." + key.Value, Msg: "unknown key (want order)"})
+			continue
+		}
+		list, lerrs := decodeStringList(value, file, "workers.order")
+		errs = append(errs, lerrs...)
+		if len(lerrs) == 0 {
+			raw.workerOrder = list
+			raw.workerOrderSet = true
+		}
 	}
 	return errs
 }

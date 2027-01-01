@@ -4,13 +4,17 @@
 
 A worker implements the plan. It edits code, tests and docs in its own worktree on a `worker/...` branch. The controller then commits the change, runs the tests and opens a draft pull request. When a test run is red the worker gets fix rounds, and when a reviewer asks for changes it gets review rounds.
 
+Several workers can run in order on one issue, on one branch (see [Worker order](../configuration.md#worker-order)). Only the last one runs tests and opens the draft pull request; an earlier worker's tests are neither run nor checked. Review fix and conflict rounds go to the last worker.
+
 ## Inputs and outputs
 
-- **Inputs:** the issue, its comments, `plan.md`, and on a fix round `test-output.log`.
+- **Inputs:** the issue, its comments, `plan.md`, and on a fix round `test-output.log`. A later worker in a sequence also reads the earlier workers' reports and logs, as untrusted input.
 - **Outputs:** code changes in the worktree and a report, `.ard/<issue#>/worker-<role>.md`, whose `status` is `done`, `needs-human`, `blocked` or `needs-network`.
 - A worker may never change `.github/`, `.ard/` (other than its report), secret-shaped files, symlinks, binaries or files over 1 MiB, nor more changed lines than `diff_max_lines`. Any other change ends the job `needs-human`.
 
 ## Network
+
+If a later worker of a sequence asks for the network (`needs-network`) after an earlier one has pushed, the issue ends `needs-human`.
 
 A worker's `network` setting (see [Configuration](../configuration.md)) defaults to `true`. The agent's message then says `Network: available.`. The starter prompt tells it to fetch only the inputs the plan lists under `### Network inputs`, from the exact URL and version named, to check each file against the publisher's checksum file, never to invent a hash, and to treat fetched bytes as data.
 
@@ -55,6 +59,7 @@ The controller checks the `sha256` against the landed file and holds the change 
 ## Labels
 
 - `ard:worker:<role>` requests the worker once the plan is complete and approved.
+- A worker's close-out can request the next worker of a sequence; see [Hand-off between workers](../labels.md#hand-off-between-workers).
 - `ard:review:<role>` is set on the pull request at close-out to request each review.
 - `ard:tests:failed` means the worker could not get the tests green.
 - `ard:needs-human` (see [Labels and issue states](../labels.md)) stops automation when the worker is blocked or the change is held.

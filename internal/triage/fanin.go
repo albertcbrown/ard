@@ -57,6 +57,9 @@ type fanInInput struct {
 	Workers map[string]bool // configured worker role names
 	Busy    bool            // a triage job of this issue is running in state
 	Worker  string          // the lead's validated choice from LeadWorker; "" = none or no record
+	// Sequence is the worker roles to run, in order (config WorkerSequence of
+	// the lead's choice). When empty, Worker alone is the sequence.
+	Sequence []string
 }
 
 type fanInResult struct {
@@ -65,6 +68,8 @@ type fanInResult struct {
 	Role    string // the triage role a wait or unknown-role names
 	Worker  string // fReady and worker-gone only
 	Line    int    // bad-tests only: the line in plan.md
+	// Seq is the worker sequence (fReady and the gate's human reasons).
+	Seq []string
 }
 
 // decideFanIn is the gate. Pure; the first matching check wins.
@@ -111,13 +116,20 @@ func decideFanIn(in fanInInput) fanInResult {
 	if wait != "" {
 		return fanInResult{Verdict: fWait, Reason: rWaiting, Role: wait}
 	}
-	if in.Worker == "" {
+	seq := in.Sequence
+	if len(seq) == 0 && in.Worker != "" {
+		seq = []string{in.Worker}
+	}
+	if len(seq) == 0 {
 		return fanInResult{Verdict: fHuman, Reason: rNoWorker}
 	}
-	if !in.Workers[in.Worker] {
-		return fanInResult{Verdict: fHuman, Reason: rWorkerGone, Worker: in.Worker}
+	for _, w := range seq {
+		if !in.Workers[w] {
+			return fanInResult{Verdict: fHuman, Reason: rWorkerGone, Worker: w, Seq: seq}
+		}
 	}
-	return fanInResult{Verdict: fReady, Reason: rReady, Worker: in.Worker}
+	// Only the first worker is requested; each hands off to the next.
+	return fanInResult{Verdict: fReady, Reason: rReady, Worker: seq[0], Seq: seq}
 }
 
 // approvalEvent returns the labeled event behind the current ard:approved: the
@@ -243,16 +255,22 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 		l.d.Approvals.Remove(n)
 		return nil
 	}
-	worker, jobID, ok, err := closeout.LeadWorker(ctx, l.d.Store, n)
+	lead, leadList, jobID, ok, err := closeout.LeadWorkers(ctx, l.d.Store, n)
 	if err != nil {
 		return fmt.Errorf("triage gate: %w", err)
 	}
 	if !ok && hasLabel(is.Labels, labels.Done(labels.StageTriage, leadRole)) {
 		t.log.Warn("triage.gate_no_record", "issue", n, "hint", "no closed lead close-out in local state")
 	}
+	var seq []string
+	worker := ""
+	if len(lead) > 0 {
+		worker = lead[0]
+		seq = t.cfg.WorkerSequence(lead, leadList, worker)
+	}
 	in := fanInInput{
 		Labels: is.Labels, Triage: names(t.cfg.RolesOf(config.KindTriage)), Workers: names(t.cfg.RolesOf(config.KindWorker)),
-		Busy: busy, Worker: worker,
+		Busy: busy, Worker: worker, Sequence: seq,
 	}
 	// ard:pending with the lead's :done is a stale re-applied label (the
 	// regate instructions cause it): the lead is never claimed again, so
@@ -310,7 +328,7 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 			return fmt.Errorf("triage gate issue %d: check plan: %w", n, err)
 		}
 		if !ok {
-			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rNoPlan, Worker: res.Worker})
+			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rNoPlan, Worker: res.Worker, Seq: res.Seq})
 		}
 		if _, terr := CheckPlanTests(plan); terr != nil {
 			var te *TestsError
@@ -318,7 +336,7 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 			if errors.As(terr, &te) {
 				line = te.Line
 			}
-			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rBadTests, Worker: res.Worker, Line: line})
+			return t.gateHuman(ctx, n, jobID, fanInResult{Verdict: fHuman, Reason: rBadTests, Worker: res.Worker, Line: line, Seq: res.Seq})
 		}
 	}
 	if res.Verdict == fHuman {
@@ -332,12 +350,12 @@ func (t *tick) gateIssue(ctx context.Context, n int, busy bool) error {
 		return fmt.Errorf("triage gate issue %d: network rounds: %w", n, err)
 	}
 	if rounds > 0 {
-		ok, err := t.gateInputs(ctx, n, jobID, res.Worker, rounds)
+		ok, err := t.gateInputs(ctx, n, jobID, res.Seq, rounds)
 		if err != nil || !ok {
 			return err
 		}
 	}
-	return t.gateReady(ctx, is, jobID, res.Worker, rounds)
+	return t.gateReady(ctx, is, jobID, res.Seq, rounds)
 }
 
 const needsHumanHead = "**ard · triage · needs a human**\n\n"
@@ -370,6 +388,9 @@ func (t *tick) gateHuman(ctx context.Context, n int, jobID string, res fanInResu
 			rInputTooBig:  "An input file on `main` is over the size cap, so ard will not start a worker.",
 			rWorkerNoNet:  "The plan has an input the worker must fetch, but the chosen worker role has `network: false`, so ard will not start it.",
 		}[res.Reason] + " " + options
+		if res.Reason == rWorkerNoNet && len(res.Seq) > 1 {
+			text = fmt.Sprintf("The plan has an input a worker must fetch, but the `%s` worker role has `network: false`, so ard will not start any of the chosen workers. %s", res.Role, options)
+		}
 	default: // rUnknownRole
 		marker = fmt.Sprintf("<!-- %striage gate=unknown-role role=%s -->", labels.Prefix, res.Role)
 		text = fmt.Sprintf("`ard:triage:%s` is requested but there is no `.ard/triage/%s/` role, so triage can never finish. A maintainer can remove the label and `%s`.",
@@ -388,8 +409,9 @@ func (t *tick) gateHuman(ctx context.Context, n int, jobID string, res fanInResu
 
 // gateReady runs the checks that need a read of the issue's history, then
 // starts the worker.
-func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker string, rounds int) error {
+func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID string, seq []string, rounds int) error {
 	l := t.l
+	worker := seq[0]
 	n := is.Number
 	if !strings.EqualFold(is.Author, t.self) {
 		stored, err := l.d.Store.Admission(ctx, n)
@@ -407,7 +429,7 @@ func (t *tick) gateReady(ctx context.Context, is github.Issue, jobID, worker str
 	// A network round always needs a fresh approval, whatever require_approval
 	// says and even when the engineer removed every network need.
 	if t.cfg.RequireApproval || rounds > 0 {
-		ok, err := t.approved(ctx, is, jobID, worker, rounds)
+		ok, err := t.approved(ctx, is, jobID, seq, rounds)
 		if err != nil || !ok {
 			return err
 		}
@@ -451,12 +473,13 @@ func (t *tick) regateAfterTriage(ctx context.Context, is github.Issue, hash, wor
 // triage permission or higher (not the App) and comes after the last triage
 // :done. A stale approval is left in place and waited on; an approval from
 // anyone else sends the issue to a human.
-func (t *tick) approved(ctx context.Context, is github.Issue, jobID, worker string, rounds int) (bool, error) {
+func (t *tick) approved(ctx context.Context, is github.Issue, jobID string, seq []string, rounds int) (bool, error) {
 	l := t.l
+	worker := seq[0]
 	n := is.Number
 	if !hasLabel(is.Labels, labels.Approved) {
 		t.queueApproval(is, worker)
-		return false, t.askApproval(ctx, n, jobID, worker, rounds)
+		return false, t.askApproval(ctx, n, jobID, seq, rounds)
 	}
 	tl, err := l.d.Reader.ListTimeline(ctx, n)
 	if err != nil {
@@ -510,7 +533,7 @@ func (t *tick) approved(ctx context.Context, is github.Issue, jobID, worker stri
 	if !ev.CreatedAt.After(doneAt) {
 		t.log.Info("triage.approval_stale", "issue", n)
 		t.queueApproval(is, worker)
-		return false, t.askApproval(ctx, n, jobID, worker, rounds)
+		return false, t.askApproval(ctx, n, jobID, seq, rounds)
 	}
 	l.d.Approvals.Remove(n)
 	return true, nil
@@ -534,12 +557,31 @@ func (t *tick) queueApproval(is github.Issue, worker string) {
 
 // askApproval posts the one-per-lead-job "ready for approval" comment. It
 // changes no label and records no event.
-func (t *tick) askApproval(ctx context.Context, n int, jobID, worker string, rounds int) error {
+func (t *tick) askApproval(ctx context.Context, n int, jobID string, seq []string, rounds int) error {
 	marker := fmt.Sprintf("<!-- %striage gate=approval job=%s -->", labels.Prefix, jobID)
 	if rounds > 0 {
 		marker = fmt.Sprintf("<!-- %striage gate=approval job=%s round=%d -->", labels.Prefix, jobID, rounds)
 	}
-	text := fmt.Sprintf("**ard · triage · ready for approval**\n\nTriage is complete; the plan is in `.ard/%d/plan.md`. A maintainer adds `%s` to start the `%s` worker. "+
-		"An approval given before triage finished does not count: remove and re-add the label.", n, labels.Approved, worker)
+	text := approvalText(n, seq)
 	return t.postOnce(ctx, n, marker, text)
+}
+
+// approvalText is the "ready for approval" comment for the worker sequence.
+func approvalText(n int, seq []string) string {
+	start := fmt.Sprintf("the `%s` worker", seq[0])
+	tail := "An approval given before triage finished does not count: remove and re-add the label."
+	switch len(seq) {
+	case 1:
+	case 2:
+		start = fmt.Sprintf("the `%s` worker, then the `%s` worker", seq[0], seq[1])
+		tail = "One approval covers both. " + tail
+	default:
+		q := make([]string, len(seq))
+		for i, w := range seq {
+			q[i] = "`" + w + "`"
+		}
+		start = fmt.Sprintf("the %s and %s workers, in that order", strings.Join(q[:len(q)-1], ", "), q[len(q)-1])
+		tail = "One approval covers all of them. " + tail
+	}
+	return fmt.Sprintf("**ard · triage · ready for approval**\n\nTriage is complete; the plan is in `.ard/%d/plan.md`. A maintainer adds `%s` to start %s. %s", n, labels.Approved, start, tail)
 }

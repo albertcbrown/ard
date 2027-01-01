@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -249,21 +250,42 @@ func Deferred(ctx context.Context, s interface {
 func LeadWorker(ctx context.Context, s interface {
 	CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
 }, issue int) (worker, jobID string, ok bool, err error) {
+	names, _, jobID, ok, err := LeadWorkers(ctx, s, issue)
+	if len(names) > 0 {
+		worker = names[0]
+	}
+	return worker, jobID, ok, err
+}
+
+// LeadWorkers is LeadWorker for a lead that may name several workers: it
+// returns the validated names and whether the lead wrote them as a list. The
+// names are empty when that lead named no valid worker. Old records with only
+// Plan.Worker read as one name, not a list.
+func LeadWorkers(ctx context.Context, s interface {
+	CloseoutsOf(ctx context.Context, issue int, stage string) ([]state.Job, error)
+}, issue int) (names []string, list bool, jobID string, ok bool, err error) {
 	jobs, err := s.CloseoutsOf(ctx, issue, StageTriage)
 	if err != nil {
-		return "", "", false, fmt.Errorf("lead worker of issue %d: %w", issue, err)
+		return nil, false, "", false, fmt.Errorf("lead worker of issue %d: %w", issue, err)
 	}
 	for _, sj := range jobs {
 		rec, err := decode(sj)
 		if err != nil {
-			return "", "", false, fmt.Errorf("lead worker of issue %d: %w", issue, err)
+			return nil, false, "", false, fmt.Errorf("lead worker of issue %d: %w", issue, err)
 		}
 		if rec.Job.Role != "lead" || rec.Phase != PhaseClosed || rec.Plan.Outcome != OutcomeDone {
 			continue
 		}
-		worker, jobID, ok = rec.Plan.Worker, rec.Job.ID, true
+		names, list = nil, false
+		switch {
+		case len(rec.Plan.WorkerList) > 0:
+			names, list = slices.Clone(rec.Plan.WorkerList), true
+		case rec.Plan.Worker != "":
+			names = []string{rec.Plan.Worker}
+		}
+		jobID, ok = rec.Job.ID, true
 	}
-	return worker, jobID, ok, nil
+	return names, list, jobID, ok, nil
 }
 
 // ReviewPassed returns the commit the newest closed review close-out of role

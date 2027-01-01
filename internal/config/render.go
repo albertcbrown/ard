@@ -2,6 +2,7 @@ package config
 
 import (
 	"io"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -43,6 +44,7 @@ type resolvedYAML struct {
 	Display         displayYAML            `yaml:"display"`
 	UI              uiYAML                 `yaml:"ui"`
 	Operator        operatorYAML           `yaml:"operator"`
+	Workers         workersYAML            `yaml:"workers,omitempty"`
 	Redact          redactYAML             `yaml:"redact"`
 	Sidecars        map[string]sidecarYAML `yaml:"sidecars,omitempty"`
 	RolesRepo       *sidecarYAML           `yaml:"roles_repo,omitempty"`
@@ -91,6 +93,10 @@ type staleYAML struct {
 
 type displayYAML struct {
 	Timezone string `yaml:"timezone"`
+}
+
+type workersYAML struct {
+	Order []string `yaml:"order,omitempty"`
 }
 
 type operatorYAML struct {
@@ -221,6 +227,9 @@ func (r *Resolved) render() resolvedYAML {
 		Operator: operatorYAML{Wake: append([]string{}, r.Operator.Wake...)},
 		Redact:   redactYAML{Gitleaks: gitleaksYAML{Enabled: r.Redact.Gitleaks.Enabled, Path: r.Redact.Gitleaks.Path, BlockAutocloseWhenMissing: r.Redact.Gitleaks.BlockAutocloseWhenMissing}},
 		Sidecars: map[string]sidecarYAML{},
+	}
+	if len(r.WorkerOrder) > 0 {
+		out.Workers = workersYAML{Order: slices.Clone(r.WorkerOrder)}
 	}
 	if nh := r.TriageNeedsHuman; nh.Any() {
 		out.Triage = triageYAML{NeedsHuman: needsHumanYAML(nh)}

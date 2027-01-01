@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -95,6 +96,11 @@ type job struct {
 	mergePending bool
 
 	reopened *state.PendingPR // the record this job reopens the PR from, if any
+
+	// next is the next worker role of the sequence; "" for the last (or only)
+	// worker. A job with next set is a non-final stage: it runs no tests and
+	// opens no PR, and closes out handing off to next.
+	next string
 }
 
 // run claims one granted candidate and watches the job to the end, following
@@ -115,7 +121,23 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 		log.Error("worker.claim_failed", "step", "list_comments", "error", err)
 		return
 	}
-	branch, exists, err := l.resolveBranch(ctx, role.Name, n, c.issue.Title)
+	lead, leadList, _, _, err := closeout.LeadWorkers(ctx, d.Store, n)
+	if err != nil {
+		if len(cfg.WorkerOrder) > 0 {
+			log.Error("worker.claim_failed", "step", "lead_worker", "error", err)
+			return
+		}
+		// With no workers.order only a lead list could make a sequence; a
+		// record that cannot be read must not block a single-worker claim.
+		log.Warn("worker.lead_worker_unreadable", "error", err)
+		lead, leadList = nil, false
+	}
+	seq := cfg.WorkerSequence(lead, leadList, role.Name)
+	owner, next := seq[len(seq)-1], ""
+	if i := slices.Index(seq, role.Name); i >= 0 && i < len(seq)-1 {
+		next = seq[i+1]
+	}
+	branch, exists, err := l.resolveBranch(ctx, owner, n, c.issue.Title)
 	if err != nil {
 		if errors.Is(err, errAmbiguousBranch) {
 			l.ambiguous(ctx, log, n)
@@ -190,7 +212,7 @@ func (l *Loop) run(ctx context.Context, env controller.Env, cfg *config.Resolved
 	log.Info("worker.claim", "branch", branch, "branch_exists", exists)
 
 	jb := &job{l: l, env: env, cfg: cfg, role: role, is: c.issue, log: log, sj: sj,
-		branch: branch, exists: exists, inputs: inputs, untrusted: untrusted}
+		branch: branch, exists: exists, inputs: inputs, untrusted: untrusted, next: next}
 	if cround.input != nil {
 		jb.mainTip, jb.conflicted, jb.mergePending = cround.mainTip, cround.conflicted, true
 	}
@@ -261,6 +283,12 @@ func (jb *job) exec(ctx context.Context) {
 	// An existing branch with no new code goes straight to the tests.
 	head, _, done := jb.round(ctx, cur)
 	if done {
+		return
+	}
+	if jb.next != "" {
+		// A non-final stage: no tests, no fix loop, no PR.
+		res := jb.handOff()
+		jb.finish(ctx, jb.final, &res, closeout.Cause{})
 		return
 	}
 	res := closeout.WorkerResult{Tests: closeout.TestsNone}
@@ -541,6 +569,9 @@ func (jb *job) triageInputs(wt string) []string {
 		sort.Strings(names)
 		for _, name := range names {
 			rel := dir + "/" + name
+			if prefix == "worker-" && jb.ownFile(name) {
+				continue
+			}
 			if strings.HasPrefix(name, prefix) && regular(rel) && len(out) < triageInputCap {
 				out = append(out, rel)
 			}
@@ -548,9 +579,21 @@ func (jb *job) triageInputs(wt string) []string {
 	}
 	list(fmt.Sprintf(".ard/%d", n), "triage-")
 	list(fmt.Sprintf(".ard/%d/logs", n), "triage-")
+	list(fmt.Sprintf(".ard/%d", n), "worker-")
+	list(fmt.Sprintf(".ard/%d/logs", n), "worker-")
 	list(fmt.Sprintf(".ard/%d", n), "review-")
 	list(fmt.Sprintf(".ard/%d/logs", n), "review-")
 	return out
+}
+
+// ownFile reports whether name is this role's own role file or log, which is
+// scrubbed rather than handed over as an earlier worker's.
+func (jb *job) ownFile(name string) bool {
+	rest, ok := strings.CutPrefix(name, "worker-"+jb.role.Name)
+	if !ok {
+		return false
+	}
+	return rest == ".md" || (len(rest) > 1 && rest[0] == '-' && rest[1] >= '0' && rest[1] <= '9')
 }
 
 // peekRole reads the role file the agent wrote, the way close-out will, to
@@ -1054,6 +1097,12 @@ func (jb *job) changedPaths(ctx context.Context) []string {
 	return out
 }
 
+// handOff is the result of a non-final stage: no tests ran and no PR exists.
+func (jb *job) handOff() closeout.WorkerResult {
+	return closeout.WorkerResult{Tests: closeout.TestsNone, Next: jb.next, Large: jb.large, Lines: jb.lines,
+		Scope: jb.scope.Note(), Outside: jb.scope.Outside, Fetched: jb.fetched}
+}
+
 // openPR creates or updates the draft PR and records it. The PR stays a draft:
 // the reviewer loop marks it ready once every requested review passes. It reports false after finishing the job.
 func (jb *job) openPR(ctx context.Context, res *closeout.WorkerResult) bool {
@@ -1173,6 +1222,19 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // one. hold, when set, turns the result into needs-human with that reason. The
 // tests are reported as failed: they did not finish.
 func (jb *job) finishWithPR(ctx context.Context, s step, hold string, cause closeout.Cause) {
+	if jb.next != "" {
+		// A non-final stage never opens a PR, even after a push.
+		var w *closeout.WorkerResult
+		switch {
+		case hold != "":
+			w = &closeout.WorkerResult{Hold: hold}
+		case jb.pushed:
+			r := jb.handOff()
+			w = &r
+		}
+		jb.finish(ctx, s, w, cause)
+		return
+	}
 	if !jb.pushed {
 		var w *closeout.WorkerResult
 		if hold != "" {

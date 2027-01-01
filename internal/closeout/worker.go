@@ -62,6 +62,10 @@ type WorkerResult struct {
 	// comes from the controller's own fetch. Close-out's write guard does not
 	// judge a path whose content equals its content at this commit.
 	MainTip string `json:",omitempty"`
+	// Next, when set, is the next worker role of a sequence: this result is
+	// a non-final stage. Close-out then needs no pull request, runs no
+	// reviewers and requests the next worker instead.
+	Next string `json:",omitempty"`
 }
 
 // buildWorker maps a done worker role file and the loop's result to a plan.
@@ -72,6 +76,8 @@ func buildWorker(j Job, rf RoleFile, rs RoleSet) Plan {
 		return needsHumanPlan(j, rf.Status, "worker ended without the loop's result")
 	case w.Hold != "":
 		return needsHumanPlan(j, rf.Status, w.Hold)
+	case w.Next != "":
+		return buildHandOff(j, rf, rs)
 	case j.PR <= 0:
 		return needsHumanPlan(j, rf.Status, "worker finished without a pull request")
 	}
@@ -114,6 +120,37 @@ func buildWorker(j Job, rf RoleFile, rs RoleSet) Plan {
 	return p
 }
 
+// buildHandOff is the plan for a non-final worker stage that finished done:
+// the role ends :done without a pull request and the next worker is
+// requested. It is the one case where a worker ends :done with no PR.
+func buildHandOff(j Job, rf RoleFile, rs RoleSet) Plan {
+	w := j.Worker
+	if !hasRole(rs, StageWorker, w.Next) {
+		return needsHumanPlan(j, rf.Status, fmt.Sprintf("next worker %s is not a worker role", clip(w.Next, 60)))
+	}
+	n := j.Issue
+	p := Plan{Status: rf.Status, Outcome: OutcomeDone}
+	p.Clear = []Label{{n, labels.Done(labels.StageWorker, w.Next)}}
+	p.Requests = []Label{{n, labels.Request(labels.StageWorker, w.Next)}}
+	p.Terminal = []Label{{n, labels.Done(labels.StageWorker, j.Role)}}
+	p.Remove = []Label{{n, labels.Running(labels.StageWorker, j.Role)}}
+	now, deferred, skipped := resolveNext(j, rf.Next, rs)
+	p.Deferred = deferred
+	for _, sk := range skipped {
+		if sk.Why == "no PR yet" {
+			sk.Why = "not the last worker"
+		}
+		p.Skipped = append(p.Skipped, sk)
+	}
+	for _, r := range now {
+		p.Skipped = append(p.Skipped, Skip{r.String(), "not the last worker"})
+	}
+	if rf.Worker != "" {
+		p.Skipped = append(p.Skipped, Skip{"worker:" + clip(rf.Worker, 60), "wrong stage"})
+	}
+	return p
+}
+
 // workerLines are the PR and Tests lines of a worker's close-out comment.
 func workerLines(j Job) []string {
 	w := j.Worker
@@ -121,6 +158,19 @@ func workerLines(j Job) []string {
 		return nil
 	}
 	var out []string
+	if w.Next != "" {
+		out = append(out, fmt.Sprintf("Handed off to the `%s` worker, which continues on the same branch. No pull request is open yet, and this stage ran no tests.", sanitize(w.Next)))
+		if w.Large != "" {
+			out = append(out, sanitize(w.Large))
+		}
+		if w.Scope != "" {
+			out = append(out, "Scope: "+sanitize(w.Scope))
+		}
+		if len(w.Outside) > 0 {
+			out = append(out, "Files outside the plan: "+sanitize(strings.Join(w.Outside, ", ")))
+		}
+		return out
+	}
 	if j.PR > 0 {
 		if strings.HasPrefix(w.PRURL, "https://github.com/") && !strings.ContainsAny(w.PRURL, " ()[]<>\n") {
 			out = append(out, fmt.Sprintf("PR: [#%d](%s)", j.PR, w.PRURL))

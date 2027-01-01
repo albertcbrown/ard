@@ -43,7 +43,9 @@ func (t *tick) candidates(ctx context.Context) ([]candidate, []error) {
 		return nil, []error{fmt.Errorf("worker: list open closeouts: %w", err)}
 	}
 	for _, j := range closing {
-		if j.Stage == "triage" {
+		// An open worker close-out keeps the issue busy so the next stage of a
+		// sequence cannot start from a half-closed hand-off.
+		if j.Stage == "triage" || j.Stage == stageWorker {
 			busy[j.Issue] = true
 		}
 	}

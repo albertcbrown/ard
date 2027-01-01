@@ -52,7 +52,7 @@ Some keys belong to one kind of role, and a role file that uses one elsewhere fa
 | `findings` | reviewers | up to 50 findings, each with `file`, `severity`, `message` and optional `line` and `blocking` |
 | `fetched` | workers | files the worker fetched from the network (see [Workers](workers.md#recording-fetched-files)) |
 | `network` | workers, only with `status: needs-network` | 1 to 10 inputs the worker couldn't fetch (see [Workers](workers.md#network)) |
-| `worker` | the triage lead | the one worker that implements the plan; required when the lead is `done` |
+| `worker` | the triage lead | the worker that implements the plan: one name, or a list of 1 to 4 different names run in order (see [Worker order](../configuration.md#worker-order)); required when the lead is `done` |
 | `size` | the triage engineer | `S`, `M`, `L` or `XL`; required when `done`. It sets the worker's changed-line budget and is checked by the [escalation rules](triage.md#size-risk-and-areas) |
 | `risk` | the triage engineer | `low`, `medium` or `high`; required when `done` |
 | `areas` | the triage engineer | optional, from `security`, `privacy`, `credentials`, `data-loss` and `protected-paths` |
