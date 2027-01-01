@@ -150,3 +150,43 @@ Help, `Operator` section (`operatorHelp` in `internal/ui/help.go`):
 
 ### Design files
 none (the layout mock-up is `.ard/1388/design/operator-pane.md`; where it differs, this section wins)
+## Docs
+
+All changes ship in the same pull request as the code. Describe what is built, and link to one place for detail: sandbox in `security.md`, pane in `command-center.md`, keys of config in `configuration.md`.
+
+### Docs to change
+- `docs/site/command-center.md`
+  - "The operator pane": drop the placeholder text. Cover: what it does (reads and recommends, never changes GitHub); start conditions and unavailable messages; `enter`, the 3-message queue, history scrolling, draft blocks; wakes, and that global pause stops wakes but not typed messages; title row states and costs; collapsed line; failed turns; history is empty after a restart while the session resumes; when a new session starts and that `notes.md` carries over.
+  - "The header": row 2 gains `op $X`, which is also counted inside `today`.
+  - "The config screen and help": the new `operator` row, and the Operator help section's added keys.
+- `docs/site/security.md`: new operator bullets.
+  - Both modes: tools are Read, Grep, Glob, Edit, Write; no Bash, no MCP, no GitHub token; the only writable file is `notes/notes.md`; environment built from scratch with one model credential.
+  - `ARD_AGENT_IMAGE` set: Docker with the listed mounts, no fallback to host. Unset: runs on the host, and the read and write limits are enforced by the `claude` CLI, not by an OS sandbox.
+  - Redaction of context files, replies and notes, and what happens to a flagged one.
+  - The existing "Host jobs can reach more" and "Host mode and Docker" bullets are about job roles; say the operator differs (it has no Bash) so they are not read as covering it.
+  - The isolation test: `go test -tags integration ./internal/agent/claude`, not part of `make test`, run before merge and on each CLI version bump. Name the test with `-run` once it exists.
+- `docs/site/operations.md`
+  - "Logs and state", event feed bullet: replace "nothing is woken" and "nothing acts on it yet" (the feed itself still makes no model call; `wake` records now start an operator turn). Add the `agents/main/` files: `data/`, `data/notes/notes.md`, `claude/`, `transcript.jsonl`, `archive/`, and which are safe to delete.
+  - "Usage limits": operator spend counts in the repo `budget_usd_per_day` and against its own daily cap (default $10, $1 per turn); the usage limit also pauses it; an unreported cost counts as $0.
+- `docs/site/configuration.md`
+  - `operator.wake` row: remove "Nothing wakes an agent yet"; say the listed tiers start automatic wakes, and `[]` means none.
+  - `ui.operator` row: `off` also means no operator runs.
+  - "Overrides", `agents/main` paragraph: remove "not yet run"; give the effective defaults (repo model, 5m, $1 per turn, $10 per day). No new keys.
+- `docs/site/troubleshooting.md`: one new entry for the operator: `operator unavailable: …`, `operator paused: budget (…)`, and `operator turn failed` or `timed out`, each with what to do.
+- `docs/site/getting-started.md`, `docs/site/roles/index.md`: remove "not yet run"; say the operator runs in the command center (link to the pane section).
+- `docs/site/kubernetes.md`: add to the command-center differences that there is no operator.
+- `README.md`: the `agents/main/` tree comment drops "installed, not yet run".
+- `docs/layout.md`: `internal/operator/` describes the feed plus the session, turns, wakes, notes and context export (drop "no agent, nothing wakes yet"); `internal/executor/local/` gains the worktree-less session runner; `internal/budget/` gains the operator gate.
+- `docs/proposal.md`
+  - `.ard/` contract: remove "not yet run"; in the config example, drop "placeholder dock" and say what `operator.wake` triggers.
+  - `agents/main` overrides paragraph: effective defaults.
+  - "Agent CLIs plug in through adapters": the operator stage is the exception to the common tool profile; give its flags, path rules, resumed session and message.
+  - "Guardrails" Budgets: the `operator_usage` table, its gate and how it counts in the repo cap. Add the sandbox and its host-mode residual risk.
+  - Replace the "operator pane (placeholder, #1393)" bullet with the built behaviour (service outside stages, pool and job table; session id and new-session rules; no headless or Kubernetes). In "Operator event feed", remove "nothing acts on the `wake` tier yet".
+
+### Docs not changed
+- `docs/site/keys.md`: no new or renamed actions, and the text about the focused input still holds.
+- `docs/site/install.md`, `docs/site/index.md`: no operator statements to correct.
+- `docs/TODO.md`: no operator entry found.
+- `CLAUDE.md`, `.ard/PRODUCT.md`: owner-maintained; not edited by this change.
+- `internal/roles` starter persona: already merged; no wording change needed for docs.
