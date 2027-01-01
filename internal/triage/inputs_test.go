@@ -316,3 +316,20 @@ func TestStatusEventsWaitingForInputs(t *testing.T) {
 		t.Errorf("events = %+v", es)
 	}
 }
+
+func TestGateNoNetworkOnLaterRole(t *testing.T) {
+	h := gateHarness(t, false)
+	// The first role may fetch; the last role (from the lead's text) may not.
+	h.cfg.Roles = append(h.cfg.Roles, config.Role{Kind: config.KindWorker, Name: "test-engineer", Dir: ".ard/workers/test-engineer", Agent: "claude", Timeout: time.Minute, Network: true})
+	h.cfg.WorkerOrder = []string{"test-engineer", "engineer"}
+	n := h.ready("ard:triage:engineer", "ard:triage:engineer:done")
+	h.seedWorkerCloseout(n, true)
+	h.seedEngineerDone(n, []closeout.Input{{Path: "data/spec.txt", Provider: "worker"}})
+	h.mustTick()
+	if !h.has(n, "ard:needs-human") || h.has(n, "ard:worker:test-engineer") || h.has(n, "ard:worker:engineer") {
+		t.Fatalf("labels %v", h.issue(n).Labels)
+	}
+	if commentsWith(h, n, "`engineer` worker role has `network: false`") != 1 {
+		t.Errorf("comments = %+v", h.comments(n))
+	}
+}

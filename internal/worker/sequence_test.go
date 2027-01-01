@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/albertcbrown/ard/internal/executor"
 	"github.com/albertcbrown/ard/internal/github"
 	"github.com/albertcbrown/ard/internal/labels"
+	"github.com/albertcbrown/ard/internal/state"
 )
 
 // twoStage configures workers.order [test-engineer, engineer] and seeds an
@@ -84,5 +86,109 @@ func TestFirstStageHoldHandsOffNothing(t *testing.T) {
 	h.mustTick()
 	if w := h.only().Opts.Worker; w == nil || w.Next != "" || w.Hold == "" || len(h.prs()) != 0 {
 		t.Errorf("worker result = %+v, prs %d", w, len(h.prs()))
+	}
+}
+
+// TestNonFinalFinishWithPRNeverOpensPR covers the paths that end a job after a
+// push: a non-final stage hands off (no hold) or holds, and opens no PR.
+func TestNonFinalFinishWithPRNeverOpensPR(t *testing.T) {
+	for _, tc := range []struct {
+		name, hold string
+		pushed     bool
+		wantNext   string
+		wantNil    bool
+		wantHold   bool
+	}{
+		{"pushed, no hold hands off", "", true, "engineer", false, false},
+		{"pushed, hold hands off nothing", "diff guard: x", true, "", false, true},
+		{"not pushed, no hold", "", false, "", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			n := twoStage(h, "test-engineer")
+			jb := &job{l: h.loop, cfg: h.cfg, role: h.cfg.Roles[0], log: quiet, next: "engineer", pushed: tc.pushed,
+				is: h.getIssue(n), sj: state.Job{ID: "j1", Issue: n}}
+			jb.finishWithPR(context.Background(), step{}, tc.hold, closeout.Cause{})
+			w := h.only().Opts.Worker
+			switch {
+			case tc.wantNil:
+				if w != nil {
+					t.Fatalf("worker result = %+v, want nil", w)
+				}
+			case w == nil || w.Next != tc.wantNext || (w.Hold != "") != tc.wantHold || w.PR != 0:
+				t.Fatalf("worker result = %+v", w)
+			}
+			if len(h.prs()) != 0 {
+				t.Errorf("PR opened: %+v", h.prs())
+			}
+		})
+	}
+}
+
+// A conflict round (the branch exists) of a two-role sequence is claimed by the
+// final role only, on the branch named for it, and hands off to nobody.
+func TestConflictRoundClaimedByFinalRoleOnly(t *testing.T) {
+	h := newHarness(t, noTests)
+	tw := config.Role{Kind: config.KindWorker, Name: "test-engineer", Dir: ".ard/workers/test-engineer", Agent: "claude", Timeout: h.cfg.Roles[0].Timeout, DiffWarnLines: 1000, DiffMaxLines: 2000}
+	h.cfg.Roles = append(h.cfg.Roles, tw)
+	h.cfg.WorkerOrder = []string{"test-engineer", "engineer"}
+	n, _, _ := conflictSetup(t, h, []string{"a.txt"}, true)
+	requestConflictRound(t, h, n)
+	h.agentWrites(map[string]string{"a.txt": "resolved\n"}, roleDone, nil)
+	h.code.shas[0] = h.commitFiles(map[string]string{"a.txt": "resolved\n"})
+	// Both roles are requested: only the final one may claim the round.
+	if err := h.gh.AddLabels(context.Background(), n, labels.Request(labels.StageWorker, "test-engineer")); err != nil {
+		t.Fatal(err)
+	}
+	h.mustTick()
+	for _, f := range h.fin.got() {
+		if f.Opts.Worker != nil && f.Opts.Worker.Next != "" {
+			t.Errorf("a fix round handed off: %+v", f.Opts.Worker)
+		}
+	}
+	if len(h.ex.jobs) == 0 {
+		t.Fatal("nothing ran")
+	}
+	for _, j := range h.ex.jobs {
+		if j.Role == "test-engineer" {
+			t.Errorf("the first role claimed a conflict round")
+		}
+	}
+}
+
+// An unreadable lead record blocks a claim when workers.order is set, and is
+// ignored (single worker) when it is not.
+func TestUnreadableLeadRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		order bool
+		runs  bool
+	}{{"with order", true, false}, {"without order", false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, noTests)
+			var n int
+			if tc.order {
+				n = twoStage(h, "engineer")
+			} else {
+				n = h.issue("Crash on start")
+			}
+			ctx := context.Background()
+			sj, err := h.store.CreateJob(ctx, state.NewJob{Stage: "triage", Role: "lead", Issue: n})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.SetCloseout(ctx, sj.ID, "closed", []byte(`{"Version":1,"Phase":"closed","Plan":{"Worker":5}}`)); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.store.Complete(ctx, sj.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+			h.code.shas[0] = h.commitFiles(map[string]string{"a.txt": "x"})
+			h.agentWrites(map[string]string{"a.txt": "x"}, roleDone, nil)
+			h.mustTick()
+			if ran := len(h.fin.got()) == 1; ran != tc.runs {
+				t.Errorf("job ran = %v, want %v", ran, tc.runs)
+			}
+		})
 	}
 }
