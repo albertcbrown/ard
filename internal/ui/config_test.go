@@ -319,3 +319,35 @@ func TestConfigBudgetRow(t *testing.T) {
 		t.Errorf("plain row wrong:\n%s", p)
 	}
 }
+
+func TestSkippedRoleWarnings(t *testing.T) {
+	s := cfgSnap(false)
+	s.Config.Skipped = []snapshot.SkippedRole{
+		{Kind: "reviewer", Name: "security-review", Dir: "reviewers/security-review"},
+		{Kind: "scanner", Name: "x", Dir: "scanners/x"},
+	}
+	m := model(160, 60, s)
+	m.cfgScreen = true
+	p := ansi.Strip(Render(m))
+	for _, want := range []string{
+		"WARNING: reviewers/security-review is skipped: its Dockerfile needs an agent image",
+		"pull requests get no review from it",
+		"WARNING: scanners/x is skipped: its Dockerfile needs an agent image",
+		"fix: set ARD_AGENT_IMAGE and restart ard serve, or remove the role",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("config screen lacks %q:\n%s", want, p)
+		}
+	}
+	if n := strings.Count(p, "pull requests get no review"); n != 1 {
+		t.Errorf("reviewer line %d times, want 1", n)
+	}
+	d := ansi.Strip(Render(dashModel(120, 40, func() snapshot.Snapshot { x := dashIdle(); x.Config.Skipped = s.Config.Skipped; return x }())))
+	if !strings.Contains(d, "! security-review skipped: needs ARD_AGENT_IMAGE") || !strings.Contains(d, "! x skipped: needs ARD_AGENT_IMAGE") {
+		t.Errorf("dashboard lacks the skipped lines:\n%s", d)
+	}
+	none := ansi.Strip(Render(dashModel(120, 40, dashIdle())))
+	if strings.Contains(none, "skipped: needs") {
+		t.Error("warning shown with nothing skipped")
+	}
+}

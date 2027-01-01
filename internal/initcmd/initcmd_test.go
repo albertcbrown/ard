@@ -154,6 +154,7 @@ func snapshot(t *testing.T, dir string) map[string]string {
 var starterTree = []string{".ard/PRODUCT.md", ".ard/TECH_STACK.md", ".ard/VISION.md", ".ard/agents/main/prompt.txt", ".ard/agents/main/rules.md", ".ard/config.yaml", ".ard/reviewers/eng-review/prompt.txt", ".ard/reviewers/license-review/allowlist.txt", ".ard/reviewers/license-review/prompt.txt", ".ard/reviewers/product-manager-review/prompt.txt", ".ard/reviewers/security-review/Dockerfile", ".ard/reviewers/security-review/aid", ".ard/reviewers/security-review/normalize.jq", ".ard/reviewers/security-review/prompt.txt", ".ard/reviewers/security-review/rules/security.yml", ".ard/scanners/architecture/prompt.txt", ".ard/scanners/cve/Dockerfile", ".ard/scanners/cve/merge.jq", ".ard/scanners/cve/scan", ".ard/scanners/docs/Dockerfile", ".ard/scanners/docs/docscan.go", ".ard/scanners/docs/scan", ".ard/scanners/error-codes/Dockerfile", ".ard/scanners/error-codes/errcodes.jq", ".ard/scanners/error-codes/scan", ".ard/scanners/lint/Dockerfile", ".ard/scanners/lint/normalize.jq", ".ard/scanners/lint/scan", ".ard/scanners/lts/Dockerfile", ".ard/scanners/lts/cargo.jq", ".ard/scanners/lts/cargodeps.jq", ".ard/scanners/lts/composer-packagist.jq", ".ard/scanners/lts/composer.jq", ".ard/scanners/lts/eol.jq", ".ard/scanners/lts/gemlock.jq", ".ard/scanners/lts/gomod.jq", ".ard/scanners/lts/gradle.jq", ".ard/scanners/lts/gradlescript.jq", ".ard/scanners/lts/maven.jq", ".ard/scanners/lts/mavenlatest.jq", ".ard/scanners/lts/npm.jq", ".ard/scanners/lts/npmlock.jq", ".ard/scanners/lts/nuget.jq", ".ard/scanners/lts/nugetlatest.jq", ".ard/scanners/lts/outdated.jq", ".ard/scanners/lts/products.json", ".ard/scanners/lts/pylock.jq", ".ard/scanners/lts/pymanifest.jq", ".ard/scanners/lts/pypi.jq", ".ard/scanners/lts/refs.jq", ".ard/scanners/lts/rubygems.jq", ".ard/scanners/lts/scan", ".ard/scanners/missing-tests/Dockerfile", ".ard/scanners/missing-tests/missingtests.go", ".ard/scanners/missing-tests/scan", ".ard/scanners/trufflehog-history/Dockerfile", ".ard/scanners/trufflehog-history/exclude-paths", ".ard/scanners/trufflehog-history/findings.jq", ".ard/scanners/trufflehog-history/history", ".ard/scanners/trufflehog-history/scan", ".ard/scanners/trufflehog/Dockerfile", ".ard/scanners/trufflehog/exclude-paths", ".ard/scanners/trufflehog/findings.jq", ".ard/scanners/trufflehog/scan", ".ard/triage/architect/prompt.txt", ".ard/triage/designer/prompt.txt", ".ard/triage/documentation-planner/prompt.txt", ".ard/triage/engineer/prompt.txt", ".ard/triage/lead/prompt.txt", ".ard/triage/product-manager/prompt.txt", ".ard/workers/engineer/prompt.txt"}
 
 func TestInitOpensPR(t *testing.T) {
+	t.Setenv("ARD_AGENT_IMAGE", "")
 	h := newHarness(t)
 	before := snapshot(t, h.clone)
 	out, err := h.run(t, false)
@@ -181,6 +182,7 @@ func TestInitOpensPR(t *testing.T) {
 		t.Errorf("main has %s commits, want 2", n)
 	}
 
+	t.Setenv("ARD_AGENT_IMAGE", "sha256:"+strings.Repeat("0", 64))
 	// Done when: ard config check passes on the proposed branch.
 	gittest.Run(t, h.clone, "fetch", "-q", "origin", "+refs/heads/ard-init:refs/ard/upstream/ard-init")
 	ce := &cli.Env{Globals: cli.Globals{ConfigPath: filepath.Join(h.clone, ".ard", "config.yaml")}, Log: quiet, Stdout: io.Discard, Stderr: &bytes.Buffer{}}
@@ -228,6 +230,14 @@ func TestInitOpensPR(t *testing.T) {
 	}
 	if !strings.Contains(pr.Body, "The lint scanner fails until you commit `.ard/scanners/lint/baseline`") {
 		t.Errorf("PR body lacks the lint baseline bullet:\n%s", pr.Body)
+	}
+	for _, s := range []string{"## Needs an agent image", "- `reviewers/security-review`"} {
+		if !strings.Contains(pr.Body, s) {
+			t.Errorf("PR body lacks %q", s)
+		}
+	}
+	if !strings.Contains(out, "note: reviewers/security-review needs ARD_AGENT_IMAGE; ard serve skips it until that is set\n") {
+		t.Errorf("stdout lacks the agent image note:\n%s", out)
 	}
 	for _, s := range []string{"add  .ard/scanners/cve/scan (0755)", "add  .ard/config.yaml", "opened PR #"} {
 		if !strings.Contains(out, s) {

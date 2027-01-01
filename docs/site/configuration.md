@@ -37,12 +37,12 @@ It applies to the command center, close-out and digest comments, reaper notes an
 
 ## Environment variables
 
-Set these in the environment of `ard serve` (and of `ard config check`, for `ARD_AGENT_IMAGE`).
+Set these in the environment of `ard serve` (and of `ard config check` and `ard init`, for `ARD_AGENT_IMAGE`).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ARD_TIMEZONE` | unset | Display time zone for this machine. It wins over `display.timezone` |
-| `ARD_AGENT_IMAGE` | unset | Default container image for agent jobs on the `local` executor. A job that reads untrusted input and has no role Dockerfile runs in this image instead of on the host. Unset, such a job runs as a host subprocess, and a role whose agent needs a container (`kimi`) is a config error |
+| `ARD_AGENT_IMAGE` | unset | Default container image for agent jobs on the `local` executor. A job that reads untrusted input and has no role Dockerfile runs in this image instead of on the host. Unset, such a job runs as a host subprocess, and a role whose agent needs a container (`kimi`) is a config error. It is required on the `local` executor for a role whose Dockerfile builds on `AGENT_IMAGE` (the starter `security-review`): unset, the role is skipped and `ard config check` fails (see [A role is skipped](troubleshooting.md#a-role-is-skipped-agent_image_required)). Use a digest-pinned reference or a local image ID (`make agent-image`), not a tag |
 
 ## Keyboard
 

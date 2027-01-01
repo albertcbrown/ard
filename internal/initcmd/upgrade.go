@@ -35,6 +35,8 @@ type UpgradeDeps struct {
 	Log       *slog.Logger
 	// Replace lists edited starter files to write as the starter.
 	Replace []string
+	// AgentImage is true when ARD_AGENT_IMAGE is set for this process.
+	AgentImage bool
 }
 
 // LeftFile is an edited file the upgrade leaves alone.
@@ -58,6 +60,9 @@ type Preview struct {
 	Left                    []LeftFile
 	Replace                 []string // edited files the PR replaces with the starter
 	Existing                *ExistingBranch
+	// NeedsAgentImage lists "<dir>/<name>" of proposed roles that ard serve
+	// skips while no agent image is set.
+	NeedsAgentImage []string
 }
 
 // Files is the number of files the PR adds or updates.
@@ -120,7 +125,11 @@ func prepareUpgrade(ctx context.Context, u UpgradeDeps) (prepared, Preview, func
 		cleanup()
 		return prepared{}, Preview{}, nil, err
 	}
-	return pp, previewOf(pp.pl), cleanup, nil
+	pv := previewOf(pp.pl)
+	for _, r := range agentImageRoles(pp.pl, pp.res, u.AgentImage) {
+		pv.NeedsAgentImage = append(pv.NeedsAgentImage, roleRef(r))
+	}
+	return pp, pv, cleanup, nil
 }
 
 // Plan reports what an upgrade would do. It writes nothing. When ard-init is

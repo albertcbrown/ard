@@ -32,6 +32,20 @@ The worker could not get `tests` green within `max_test_fixes` rounds. Read the 
 
 `ard config check` names the file and key. Common causes are an unknown key, a duration written in days, or an `intake.label` that is one of ard's own labels.
 
+## A role is skipped: agent_image_required
+
+A role whose Dockerfile builds on `AGENT_IMAGE` (the starter `security-review` does) needs an agent image on the `local` executor. With `ARD_AGENT_IMAGE` unset, `ard config check` fails:
+
+```
+.ard/reviewers/security-review/Dockerfile: needs an agent image (FROM uses AGENT_IMAGE), but ARD_AGENT_IMAGE is not set; set it, or remove .ard/reviewers/security-review/
+```
+
+`ard serve` keeps running but skips the role: it logs `role.skipped ... reason=agent_image_required` once, and the command center shows `! security-review skipped: needs ARD_AGENT_IMAGE`. A skipped reviewer means pull requests get no review from it.
+
+Fix: set `ARD_AGENT_IMAGE` for `ard serve` and `ard config check` and restart serve, or remove the role directory. A pull request that already has `ard:executor:failed` needs the label removed to retry.
+
+If the build fails with `base name (${AGENT_IMAGE}) should not be blank` while the variable is set, the Dockerfile declares `ARG AGENT_IMAGE` after the first `FROM`. Take the starter update (`U`, or `ard init --pr`; an edited file needs `--replace`), or move the `ARG` above the first `FROM`.
+
 ## Labels are missing or stale
 
 Run `ard setup`. It creates and updates labels and reports stale ones, but never deletes them.

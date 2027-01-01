@@ -104,6 +104,9 @@ func inspectRole(fsys fs.FS, kind Kind, name, dir string, errs *Errors) (Role, b
 	if _, hasDockerfile := files["Dockerfile"]; hasDockerfile {
 		role.Dockerfile = dir + "/Dockerfile"
 		delete(extras, "Dockerfile")
+		if b, err := fs.ReadFile(fsys, role.Dockerfile); err == nil {
+			role.NeedsAgentImage = dockerfileNeedsAgentImage(b)
+		}
 	}
 
 	switch kind {

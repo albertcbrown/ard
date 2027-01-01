@@ -405,6 +405,33 @@ func TestCheckAgentImage(t *testing.T) {
 	}
 }
 
+func TestCheckAgentImageRequired(t *testing.T) {
+	root := writeRepo(t, "max_pods: 5\n")
+	d := filepath.Join(root, ".ard", "reviewers", "sec")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "prompt.txt"), []byte("review"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "Dockerfile"), []byte("ARG AGENT_IMAGE\nFROM ${AGENT_IMAGE}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func() error {
+		e, _, _ := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))
+		return Check(context.Background(), e, cli.ConfigCheckOpts{})
+	}
+	t.Setenv("ARD_AGENT_IMAGE", "")
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), ".ard/reviewers/sec/Dockerfile: needs an agent image (FROM uses AGENT_IMAGE), but ARD_AGENT_IMAGE is not set; set it, or remove .ard/reviewers/sec/") {
+		t.Fatalf("err = %v", err)
+	}
+	t.Setenv("ARD_AGENT_IMAGE", "sha256:0123456789ab")
+	if err := run(); err != nil {
+		t.Errorf("image set: %v", err)
+	}
+}
+
 func TestCheckNetworkFalseNoNetworkWarning(t *testing.T) {
 	root := writeRepo(t, "max_pods: 5\noverrides: {triage/lead: {network: false}}\n")
 	e, stdout, stderr := testEnv(t, filepath.Join(root, ".ard", "config.yaml"))

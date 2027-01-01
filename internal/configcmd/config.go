@@ -57,6 +57,12 @@ func Check(ctx context.Context, e *cli.Env, o cli.ConfigCheckOpts) error {
 		if reg, rerr := agent.NewRegistry(claude.New(claude.Options{}), kimi.New(kimi.Options{})); rerr == nil {
 			loadErr = errors.Join(loadErr, res.HostForbiddenErr(agentImage != "", reg.DockerOnlyNames()))
 		}
+		for _, r := range res.AgentImageUnrunnable(agentImage != "") {
+			loadErr = errors.Join(loadErr, &config.Error{
+				File: r.Dockerfile,
+				Msg:  fmt.Sprintf("needs an agent image (FROM uses AGENT_IMAGE), but ARD_AGENT_IMAGE is not set; set it, or remove %s/", r.Dir),
+			})
+		}
 		if ie := intakeErr(res); ie != nil {
 			loadErr = errors.Join(loadErr, ie)
 		}

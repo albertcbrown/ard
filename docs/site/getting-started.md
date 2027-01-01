@@ -42,6 +42,8 @@ ard init
 
 Nothing takes effect until the tree is merged, because `ard serve` reads its configuration from `origin/main`. `ard init` also adds `.ard/config.local.yaml` to `.gitignore`, so a personal key map is never checked in. It adds the line only when it is not already there. It also writes the three context docs, `.ard/PRODUCT.md`, `.ard/VISION.md` and `.ard/TECH_STACK.md`, but only when they are missing; it never updates one afterwards.
 
+On the `local` executor, set `ARD_AGENT_IMAGE` (build the image with `make agent-image`) or remove `reviewers/security-review`: that role builds on the agent image and is skipped without it. `ard init` prints a note when this applies.
+
 To see what `ard init` would write without writing anything, run:
 
 ```sh

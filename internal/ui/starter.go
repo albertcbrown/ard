@@ -25,6 +25,9 @@ type StarterPreview struct {
 	// Existing, when set, says ard-init is already on the remote: nothing can
 	// be proposed and this is the message to show.
 	Existing string
+	// NeedsAgentImage lists "<dir>/<name>" of proposed roles skipped until an
+	// agent image is set.
+	NeedsAgentImage []string
 }
 
 // StarterSource runs the starter_update action in `ard serve`.
@@ -222,6 +225,9 @@ func renderStarterDialog(m Model) []string {
 	row := func(s string) string { return Trunc(Clean(s), w) }
 	rows := []string{warnStyle.Render(row("Apply the starter update (opens the ard-init PR)"))}
 	if !d.loading && d.err == "" && d.prev.Existing == "" && !d.diff {
+		for _, r := range d.prev.NeedsAgentImage {
+			rows = append(rows, warnStyle.Render(row(r+" needs ARD_AGENT_IMAGE: skipped until set")))
+		}
 		for _, l := range wrapWords(m.starterActionLine(), w) {
 			rows = append(rows, warnStyle.Render(row(l)))
 		}
