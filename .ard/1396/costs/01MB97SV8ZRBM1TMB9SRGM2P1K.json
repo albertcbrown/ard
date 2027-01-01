@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "job": "01MB97SV8ZRBM1TMB9SRGM2P1K",
+  "issue": 1396,
+  "stage": "triage",
+  "role": "architect",
+  "attempt": 1,
+  "outcome": "done",
+  "models": [
+    "claude-sonnet-5-6"
+  ],
+  "tokens": {
+    "input": 16,
+    "output": 10839,
+    "cache_write": 97325,
+    "cache_read": 361295
+  },
+  "cost_usd": 0.5338515,
+  "steps": 1,
+  "started_at": "2027-01-01T18:22:12Z",
+  "ended_at": "2027-01-01T18:23:36Z"
+}

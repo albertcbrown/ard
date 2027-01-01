@@ -1,10 +1,13 @@
 ---
 role: architect
-status: blocked
+status: done
 attempt: 1
 ---
-This work still waits on three slices that are not in the checked-out code: the docked pane (#1393), the redacted event feed with its wake tiers (#1394) and the starter persona tree with its config loading (#1395). There is no operator package, persona tree or operator config key yet, so no design section was written; the architect should run again once all three have merged.
+The operator runs as a service of the command center with one resumed claude run per message or wake, a host or Docker sandbox that can write only its notes file, and its own usage table counted in the daily cap. The section names the affected modules, takes model, timeout and budgets from the existing agents/main override with no new config keys, and says no ADR is needed.
 
 ## Open issues
-- The block is expected, and nothing found in this run calls for changing the parent operator design.
-- The latest maintainer comment answers the earlier configuration question: model, timeout and budgets go under the `agents/main` override, and only `operator.wake` and `ui.operator` stay operator-specific. The next design should follow that unless the owner changes it first, which also means checking that the loading added by #1395 covers both budget limits.
+- The three slices this waited on are now in the code, so the earlier block is cleared.
+- Run the operator isolation integration test before merging and on each CLI version bump; it is not part of `make test`. Host mode depends on the claude CLI, not an OS sandbox, to deny reads of the App private key and gh credentials.
+- This repository has no `.ard/agents/` directory, so the operator will not run here until a maintainer adds the persona and lists that path in the protected paths.
+- This design differs from the parent one in two places: the notes file sits inside the read-only data directory to match the merged persona prompt, and read permission is limited to that directory.
+- The change is large for one pull request, but the session should not ship without its sandbox.
