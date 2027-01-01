@@ -169,7 +169,7 @@ none
 7. `internal/controller/approvals.go`: add `ApprovalWatch.Dropped` hook and call it for triage-waiting issues with a blocker closed as not planned or duplicate. Wire it and the new `closeout.Deps` hooks in `internal/servecmd/serve.go` (`registerLoops`) and `reaping.go`.
 8. `internal/ui/stages.go`: a triage-waiting issue is an Intake card (mark `~`, state `waiting`, detail `waiting #741,#745 -> triage re-runs when they close`), never under Waiting on you. `internal/snapshot/blocking.go`: change the `BlockWaiting` clear action text per UX.
 9. Docs per the plan's Docs section: `docs/proposal.md` (label table, status comment, triage claim filter, Dependencies, approvals-watch text, command center view 2), `docs/site/labels.md`, `index.md`, `troubleshooting.md`, `roles/triage.md`, `getting-started.md`, `command-center.md`. Fix the proposal's status table line about close-out (line ~153). If a docs check test exists, run it.
-10. Stale closer: keep as is; note in the PR that a scanner issue waiting over the inactivity limit could be closed, for a maintainer decision.
+10. `internal/scanner/stale/stale.go` (lines ~99 and ~113): add `-label:"ard:waiting"` (`labels.Waiting`) to both search queries so a waiting issue is never closed as stale (product requirement, criterion 9). Update `docs/proposal.md`'s stale closer paragraph to match. Add a case to `internal/scanner/stale/stale_test.go`.
 
 ### Network inputs
 
@@ -187,6 +187,7 @@ Command: `go build ./... && go test ./...` (check Makefile/CLAUDE.md for the exa
 - Claim (`internal/triage`): an issue with `ard:waiting` is not claimed for any role.
 - Release (`internal/servecmd`): the last blocker closes; the lead is re-requested with `ard:pending`, a non-lead role re-requested, engineer `:done` removed, `ard:approved` cleared, `ard:waiting` removed last. A live read still showing an open blocker, or a failed read, does nothing. An engineer never requested is not requested. Existing gate-waiting tests still pass.
 - Dropped blocker: approvals watch comments once, adds `needs-human`, removes `waiting`; gate-waiting is untouched.
+- Stale closer (`internal/scanner/stale`): an inactive `ard:waiting` issue is not queried or closed.
 - `labels.TriageWaiting` table test; stage board test (Intake, not Waiting on you); docs test if present.
 
 ### Risk
@@ -195,7 +196,7 @@ Medium. Touches close-out, the triage claim filter, the release hook and the app
 
 ### Size
 
-L. About 800-1,300 changed lines including tests and docs. Files: internal/state/events.go, internal/labels/{labels,colors}.go, internal/closeout/{plan,closeout,prepare,comment,wake}.go, internal/costs/rows.go, internal/reaper/{reaper,finish}.go, internal/triage/{loop,candidates}.go, internal/servecmd/{release,serve,reaping}.go, internal/controller/approvals.go, internal/ui/stages.go, internal/snapshot/blocking.go, the docs listed, and their tests.
+L. About 800-1,300 changed lines including tests and docs. Files: internal/state/events.go, internal/labels/{labels,colors}.go, internal/closeout/{plan,closeout,prepare,comment,wake}.go, internal/costs/rows.go, internal/reaper/{reaper,finish}.go, internal/triage/{loop,candidates}.go, internal/servecmd/{release,serve,reaping}.go, internal/controller/approvals.go, internal/ui/stages.go, internal/snapshot/blocking.go, internal/scanner/stale/stale.go, the docs listed, and their tests.
 ## Requirements
 
 ### Requirements
