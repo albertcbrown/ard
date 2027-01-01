@@ -70,6 +70,15 @@ An entry for a role that doesn't exist, a duplicate or one past the limit is ski
 
 Any other key in the frontmatter fails the job. The body, after the closing `---`, becomes the comment the controller posts.
 
+When the status is `needs-human`, `blocked` or `needs-network`, the body should put four sections after the opening sentences and before any other, with exactly these headings in this order:
+
+- `## Tried`: what the agent did or checked.
+- `## Stuck at`: what stops it.
+- `## Decision needed`: one question on one line of plain text, at most 300 characters, with its options when there are any. Write `None.` when there is nothing to decide.
+- `## Smallest next step`: the smallest follow-up work that would move this forward.
+
+A `done` report has none of them. The comment shows the `Decision needed` line first, under its header, as **Decision needed:**. Without a usable line (the heading is missing, empty, repeated or `None.`) the comment is unchanged. The headings are never checked and never fail a job. The starter prompts ask for them; a custom prompt, or a starter prompt you have already customised, must add them to get the line.
+
 ## The write allowlist
 
 An agent cannot push or edit GitHub. The controller commits a role's output only if every changed path is allowed:

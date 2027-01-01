@@ -348,12 +348,13 @@ func TestLtsProductsJSON(t *testing.T) {
 // prompt. The two prompts below carry tool and dependency sections that no
 // check enforces, so they get a higher, explicit ceiling; lower it as they
 // shrink.
-const maxPromptLines = 200
+// The four report headings (#1410) added about 20 lines to each prompt.
+const maxPromptLines = 220
 
 var promptLineExceptions = map[string]int{
-	"triage/engineer/prompt.txt":           220, // carries the Tests format block
-	"reviewers/license-review/prompt.txt":  230,
-	"reviewers/security-review/prompt.txt": 260,
+	"triage/engineer/prompt.txt":           240, // carries the Tests format block
+	"reviewers/license-review/prompt.txt":  250,
+	"reviewers/security-review/prompt.txt": 280,
 }
 
 // TestStarterPromptLength keeps the embedded starter prompts from growing

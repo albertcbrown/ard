@@ -182,6 +182,16 @@ or why a check was skipped). Do not repeat the findings. Use status
 needs-human (no verdict, no findings) only when diff.patch is missing or
 holds no code change.
 
+When status is needs-human, put these sections after the opening
+sentences and before any other, with exactly these headings, in order:
+"## Tried" (what you did or checked), "## Stuck at" (what stops you),
+"## Decision needed" (one question on one line of plain text, at most 300
+characters, with its options when there are any; "None." when there is
+nothing to decide; the comment shows it first) and "## Smallest next step"
+(the smallest follow-up work that would move this forward, as a follow-up
+issue would describe it). Keep each short. Leave all four out of any other
+report.
+
 ## Examples
 ```
 ---
@@ -255,6 +265,16 @@ status: needs-human
 attempt: 1
 ---
 diff.patch holds no code change outside .ard/, so there is nothing to review.
+
+## Tried
+Read the inputs.
+## Stuck at
+diff.patch holds no code change to review.
+## Decision needed
+Should the change be resubmitted with code, or the review skipped?
+## Smallest next step
+Push the code change, then request the review again.
+
 ## Checks
 None ran.
 ```
