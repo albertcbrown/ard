@@ -68,3 +68,85 @@ Notes sit inside `data/` because the merged `prompt.txt` reads `notes/notes.md` 
 
 ### ADR
 ADR needed: no. It carries out the design of #1388 and reverses no recorded decision; `docs/proposal.md` records it in the same pull request.
+## UX
+
+This is the `## UX` of `.ard/1388/plan.md`, narrowed to this slice. The dock, focus, zoom, paste, event lines, footer hint and off toast are built and stay as they are. The points below are what this slice adds or changes.
+
+### Flows
+
+**Send.** In the focused input, `enter` sends and does nothing on empty input. Focus stays and the input clears. The message shows at once as a `you` entry. Up to 3 messages queue behind a running turn; each shows `(queued)` until its turn starts. With the queue full, the input is kept and a toast shows. Typing `status` is an ordinary message; the persona's template shapes the reply (no UI special case). No new command line flags.
+
+**History.**
+- Entries are `HH:MM  you       text` and `HH:MM  operator  text`, in time order with the event lines. Owner and operator text is not dim; event lines stay dim and unchanged.
+- Split a reply on newlines first, then `Clean` each line, because `Clean` turns newlines into spaces. Wrap with a hanging indent under the text.
+- Lines from `--- draft ---` to `--- end draft ---`, markers included, have no indent, so they copy cleanly.
+- `up`, `down`, `pgup` and `pgdown` scroll while focused or zoomed. The view follows the end; when scrolled up, the title row shows `↓ N new`.
+- Keep the last 200 entries. The pane starts empty after a serve restart, as now; the session still remembers.
+
+**Wakes.** No `you` entry. The title shows `diagnosing #N`, then one `operator` entry per wake, with one line per issue: issue, cause, log line, key to press. The wake `Message` is `Wake: diagnose events <id> (<kind>, #<issue>), ... from events.jsonl. Answer with one line per issue: cause, log line, key to press.`
+
+**Recommendations.** Plain text naming an existing key and issue. Nothing is clickable or runs.
+
+**Title row.** `-- operator · <state> · today $0.42/$10.00 · last $0.03 ---- : type  z zoom --`
+- `today` is operator spend against the operator daily cap. `last` is the last turn's cost and is omitted before the first turn.
+- Hints: unfocused `: type  z zoom`; focused `enter send  esc back`; zoomed and unfocused `: type  z restore` (effective keys).
+- When narrow, drop in this order: `last`, the hints, the word `today`, the cap. The state and `↓ N new` stay longest.
+- With `m.ascii`, `|` replaces `·` and `v` replaces `↓`.
+
+**Collapsed (one line).** `operator · <state> · op $0.42 · 3 new`, with `: open  z zoom` at the right. `N new` counts replies and diagnoses not yet seen in the full pane, and is omitted at 0.
+
+**Header.** `header2` adds `op $0.42` after the repo spend when the operator can run, including `op $0.00`. When narrow it drops after the `today` label, 7d and 5h, and before the clock zone. Operator spend is also inside the repo figure.
+
+**Unavailable.** When a start condition fails, the pane keeps its size, focus and zoom, shows the reason in place of the history hint, and shows event lines as now. `enter` keeps the input and shows the same reason as a toast. No title state, `last` or header `op`.
+
+**Failed turns.** On a failed, timed-out or budget-refused typed message, put it back in the input if the input is empty. Queued messages behind it still run, except under a budget refusal, where they are dropped and marked `(not sent)`.
+
+### Messages
+
+Title states: `idle`, `thinking 12s`, `thinking 12s · 2 queued`, `diagnosing #1342 8s` (first issue, plus ` +2` for more), `wakes paused` (global pause; typed messages still work), `paused: budget`, `error` (last turn failed; cleared by the next success).
+
+Lines in the history (`operator` entries):
+- `new session (previous archived)`, before the reply.
+- `operator paused: budget (operator cap $10.00/day reached)`
+- `operator paused: budget (repo daily cap reached)`
+- `operator paused: budget (usage limit until 16:00)`
+- `operator turn failed: <reason>. Press enter to send again.`
+- `operator turn timed out after 5m. Press enter to send again.`
+- `operator could not diagnose #1342: <reason>`
+- `operator reply withheld: it looked like it held a secret`
+- `notes.md looked like it held a secret; moved to <path under agents/main/archive>`
+
+Rules for those lines:
+- Use the configured cap and timeout values.
+- A budget pause line appears once per pause for wakes, and on every refused typed message.
+- If the input held other text, so the message was not put back, omit `Press enter to send again.`
+- `<reason>` is one line, redacted, cleaned and cut to 200 characters. It includes Docker start failures.
+
+Unavailable reasons (pane and toast):
+- `operator unavailable: needs executor local`
+- `operator unavailable: needs agent claude`
+- No persona, as built: ``operator: run `ard init` to add the operator persona``. An empty `prompt.txt` is already a config load error, so it gets no message here.
+- Headless serve, log only: `operator not started: no command center`
+
+Queue full (toast): `operator is busy: wait for a reply`
+
+Input placeholders and focused footer stay as built: `: to type`, `ask the operator (esc to leave)`, `typing to the operator  esc back  ctrl+c stop`.
+
+Config screen, replacing `operator  on`: `  operator  on · model <model> · wakes on failure, needs_human · $10.00/day, $1.00/turn`. Show effective values. With an empty `operator.wake`, use `no automatic wakes`. When unavailable: `  operator  on · unavailable: <reason without the "operator unavailable: " prefix>`. `off` is unchanged.
+
+Help, `Operator` section (`operatorHelp` in `internal/ui/help.go`):
+
+```
+  :              type to the operator (every key is text; ctrl+c still stops)
+  z              zoom the operator pane / restore it
+  enter          send the message (while typing)
+  up/down        scroll the history, also pgup/pgdn (typing or zoomed)
+  ctrl+u         clear the input (while typing)
+  esc            leave the input; restore a zoomed pane
+  It reads and recommends. It never changes GitHub.
+```
+
+`:` and `z` remain the `{operator_focus}` and `{operator_zoom}` tokens.
+
+### Design files
+none (the layout mock-up is `.ard/1388/design/operator-pane.md`; where it differs, this section wins)
