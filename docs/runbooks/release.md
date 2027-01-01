@@ -1,14 +1,17 @@
 # Release runbook
 
-`.github/workflows/version.yml` tags every first-parent merge to `main` as `vX.Y.Z` and creates a notes-only release. This runbook covers setup and recovery. Names come from the workflow.
+`.github/workflows/version.yml` tags every first-parent merge to `main` as `vX.Y.Z` and creates a draft release, which `release.yml` fills with the archives and then publishes. This runbook covers setup and recovery. Names come from the workflow.
 
 ## How a merge becomes a release
 
-1. A merge to `main` makes `version.yml` push the next `vX.Y.Z` tag and create a notes-only release for it.
-2. The `v*` tag push starts `release.yml`. GoReleaser builds four archives and `checksums.txt` and uploads them to that existing release (`release.mode: keep-existing`).
-3. GoReleaser then commits `Casks/ard.rb` to `albertcbrown/homebrew-tap`, using `TAP_GITHUB_TOKEN`.
+1. A merge to `main` makes `version.yml` push the next `vX.Y.Z` tag and create a **draft** release for it, with the notes.
+2. The `v*` tag push starts `release.yml`. It waits up to two minutes for the draft, then GoReleaser builds four archives and `checksums.txt` and uploads them into the draft (`release.mode: keep-existing`, `draft: true`, `use_existing_draft: true`).
+3. GoReleaser then commits `Casks/ard.rb` to `albertcbrown/homebrew-tap`, using `TAP_GITHUB_TOKEN`. Without the token this step is skipped with a notice, and the archives are still released.
 4. The job attests the build provenance of every archive in `checksums.txt`.
-5. Check it: `brew update && brew install --cask albertcbrown/tap/ard`, then `ard version`; and `gh attestation verify ard_<version>_darwin_arm64.tar.gz -R albertcbrown/ard` on a downloaded archive.
+5. Last, it checks the draft holds at least five files and **publishes** it.
+6. Check it: `brew update && brew install --cask albertcbrown/tap/ard`, then `ard version`; and `gh attestation verify ard_<version>_darwin_arm64.tar.gz -R albertcbrown/ard` on a downloaded archive.
+
+**Why drafts.** The repository has immutable releases turned on: once a release is published, nothing can be attached to it, changed or removed. So the files must go in while the release is still a draft, and publishing comes last. Keep the setting on: it is what makes the published checksums and attestations trustworthy. A release published before this flow (up to v0.1.6xx) has no files and can never get them.
 
 The one-time setup (release App, variables, `release` environment, tag ruleset, tap and token) is below; nothing publishes until it is done and `ARD_VERSIONING` is `on`.
 
@@ -30,7 +33,7 @@ Until it exists a dry run plans nothing and a live run fails.
 - Repository variables: `ARD_BOT_LOGIN` (ard's App login, `<slug>[bot]`), `ARD_VERSIONING` (`on` for live), `RELEASE_APP_ID`, `RELEASE_BOT_NAME`, `RELEASE_BOT_EMAIL`.
 - A `release` environment holding the secret `RELEASE_APP_PRIVATE_KEY`, whose deployment refs are limited to the `main` branch and `v*` tags. The release App needs contents: write only, and must not be ard's App.
 - A tag ruleset on `v*` that only the release App may bypass.
-- For Homebrew: the secret `TAP_GITHUB_TOKEN` in the same `release` environment, and the `albertcbrown/homebrew-tap` repository (see Homebrew release).
+- For Homebrew: the secret `TAP_GITHUB_TOKEN` in the same `release` environment, and the `albertcbrown/homebrew-tap` repository (see Homebrew release). Without it the archives are still released, and only the cask is skipped.
 
 The steps below set these up once. They use `ard-release` as the App's name; use any name that is free, and substitute it throughout.
 
@@ -119,9 +122,9 @@ The seed tag (above) must exist before the ruleset, or an admin must be added to
 
 ## Homebrew release (release.yml)
 
-`.github/workflows/release.yml` runs on each `v*` tag `version.yml` pushes (and on `workflow_dispatch` with a `tag`). It builds the four archives with GoReleaser (`.goreleaser.yaml`), uploads them and `checksums.txt` to the tag's existing release, and updates `Casks/ard.rb` in `albertcbrown/homebrew-tap`.
+`.github/workflows/release.yml` runs on each `v*` tag `version.yml` pushes (and on `workflow_dispatch` with a `tag`). It builds the four archives with GoReleaser (`.goreleaser.yaml`), uploads them and `checksums.txt` into the tag's draft release, updates `Casks/ard.rb` in `albertcbrown/homebrew-tap`, attests the archives, and then publishes the draft.
 
-- It does nothing until `ARD_VERSIONING` is `on` **and** the `release` environment holds the secret `TAP_GITHUB_TOKEN`. Without the token it logs a notice and stops.
+- It does nothing until `ARD_VERSIONING` is `on`. Without `TAP_GITHUB_TOKEN` in the `release` environment it releases the archives and skips the cask (`homebrew_casks.skip_upload`), with a notice.
 - `TAP_GITHUB_TOKEN`: a fine-grained token (or a second App's token) with **contents: read and write on `albertcbrown/homebrew-tap` only**. Store it only in the `release` environment.
 - Create `albertcbrown/homebrew-tap` (public, with a `Casks/` directory) and protect its `main`.
 
@@ -144,7 +147,7 @@ To set up the tap and its token:
 
 4. Protect the tap's `main` (Settings → Rules → New branch ruleset: block force pushes and deletions). GoReleaser commits `Casks/ard.rb` directly, so do not require pull requests there.
 5. Rotate the token before it expires: create a new one and run step 3 again, then revoke the old one.
-- On a tag push only the newest `v*` tag is released, so a backfill of many tags publishes once. To build an older tag: `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z`.
+- On a tag push only the newest `v*` tag is built, so a backfill of many tags builds once. An older tag's draft is published without files, so no drafts are left behind. To build an older tag while it is still a draft: `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z`. A published release is immutable, so the run stops with a notice.
 - One release runs at a time (`concurrency: release`, never cancelled).
 - The job also attests the build provenance of every archive in `checksums.txt` (`actions/attest-build-provenance`; it needs `id-token: write` and `attestations: write`, which only this job has). Verify a download with `gh attestation verify <archive> -R albertcbrown/ard`.
 - Check locally first: `make release-check` (snapshot, publishes nothing; with `brew` installed it also runs `brew audit --cask --strict` from a throwaway local tap).
@@ -165,12 +168,12 @@ Label a PR `semver:minor` or `semver:major`; with neither it is a patch, and wit
 
 ### A failed release.yml run
 
-`goreleaser release --clean` rebuilds everything from the tag, and with `release.mode: keep-existing` it adds files to the existing release instead of replacing its notes. The archives are reproducible, and `replace_existing_artifacts: true` replaces any file an earlier attempt already uploaded, so rerunning is the normal fix.
+`goreleaser release --clean` rebuilds everything from the tag, and with `release.mode: keep-existing` and `use_existing_draft: true` it adds files to the existing draft instead of replacing its notes. The archives are reproducible, and `replace_existing_artifacts: true` replaces any file an earlier attempt already uploaded, so rerunning is the normal fix. A failed run leaves the release a draft: it is published only by the last step.
 
-- Read the failed step. "no release for vX.Y.Z" means `version.yml` has not created the release yet; rerun `version.yml` first.
-- Rerun the failed run (`gh run rerun <run-id> -R albertcbrown/ard --failed`). If a newer tag has since been pushed, a rerun of an older tag's push run skips ("not the newest tag"); use `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z` instead.
+- Read the failed step. "no release for vX.Y.Z after 2 minutes" means `version.yml` has not created the draft; rerun `version.yml` first. "already published" means the release is immutable and can't take files; fix forward with the next version.
+- Use `gh workflow run release.yml -R albertcbrown/ard -f tag=vX.Y.Z` to finish a draft. Don't rerun an older tag's push run after a newer tag exists: it publishes that draft without files ("not the newest tag").
 - A push error on the tap means `TAP_GITHUB_TOKEN` has expired or lacks contents: write on `albertcbrown/homebrew-tap`. Replace it (see Homebrew release), then rerun.
-- If the assets uploaded but the cask did not update, or the attestation step failed, rerun the same way; the files are replaced with identical bytes, the cask is regenerated from the tag and the archives are attested again.
+- If the assets uploaded but the cask did not update, the attestation failed or the publish step failed, rerun the same way: the files are replaced with identical bytes, the cask is regenerated from the tag, the archives are attested again and the draft is published.
 - A bad release is never fixed by moving its tag. Fix forward with the next version.
 
 ### Gatekeeper

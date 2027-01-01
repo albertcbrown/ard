@@ -1,7 +1,8 @@
 # Versions every PR merge to main as vX.Y.Z (#183). Each run reconciles: it
 # tags every untagged first-parent commit after the newest version tag, oldest
-# first, with an annotated tag and a notes-only release. It never moves or
-# deletes a tag. The bump comes from the merged PR's labels: semver:major,
+# first, with an annotated tag and a draft release that release.yml fills with
+# the archives and then publishes (releases are immutable once published,
+# #1419). It never moves or deletes a tag. The bump comes from the merged PR's labels: semver:major,
 # semver:minor, else patch. ard's own main-lane commits (committer ARD_BOT_LOGIN)
 # are skipped; a direct push gets patch.
 #
@@ -235,7 +236,16 @@ jobs:
 
           # A tag without a release: the seed tag, or a run that died between
           # pushing a tag and creating its release.
+          # A draft release is not found by tag (the API returns 404 for it),
+          # so also look for a draft of the same tag before backfilling: a
+          # second create would make a duplicate draft.
           api "repos/$REPO/releases/tags/$base_tag"
+          if [[ "$API_STATUS" == 404 ]]; then
+            api "repos/$REPO/releases?per_page=100"
+            if [[ "$API_STATUS" == ok ]] && jq -e --arg t "$base_tag" 'any(.[]; .draft and .tag_name == $t)' <<<"$API_BODY" >/dev/null; then
+              API_STATUS=ok
+            fi
+          fi
           if [[ "$API_STATUS" == 404 ]]; then
             printf 'backfill\t%s\t%s\t\t\t\n' "$base" "$base_tag" >>"$plan"
             rows+=("| \`${base:0:12}\` | $base_tag | release only | |")
@@ -522,7 +532,7 @@ jobs:
               fi
               [[ -n "${body//[[:space:]]/}" ]] || body="Version $ver."
               printf '%s\n' "$body" >"$tmpd/notes"
-              gh release create "$ver" --verify-tag --title "$ver" --notes-file "$tmpd/notes" || fail "release for $ver failed; the next run retries it"
+              gh release create "$ver" --draft --verify-tag --title "$ver" --notes-file "$tmpd/notes" || fail "release for $ver failed; the next run retries it"
               echo "released $ver (backfill)"
               continue
             fi
@@ -543,6 +553,6 @@ jobs:
               git tag -a --cleanup=whitespace -F "$tmpd/msg" "$ver" "$sha" || fail "cannot create tag $ver"
             git "${auth[@]}" push origin "refs/tags/$ver" || fail "push of $ver was rejected"
             echo "tagged $sha as $ver"
-            gh release create "$ver" --verify-tag --title "$ver" --notes-file "$tmpd/notes" || fail "release for $ver failed; the next run backfills it"
+            gh release create "$ver" --draft --verify-tag --title "$ver" --notes-file "$tmpd/notes" || fail "release for $ver failed; the next run backfills it"
             echo "released $ver"
           done <"$plan"
