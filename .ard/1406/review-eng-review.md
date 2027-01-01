@@ -5,31 +5,28 @@ attempt: 1
 verdict: approve
 findings:
   - file: "internal/worker/sequence_test.go"
-    line: 1657
+    line: 1635
     severity: medium
     blocking: false
     message: |
-      plan.md's test plan lists `needs-network` in stage 2 ending needs-human, and no worker test covers it in a sequence.
-      The worker says the existing `TestBuildNetworkBounce` cases ("branch exists", "pushed") cover the rule, and plan.md says the rule is unchanged because `NetworkRound` already refuses once the branch exists. That is reasonable, so this does not block.
-      Consider one sequence-level test that exercises a stage-2 claim.
-  - file: "internal/cli/commands.go"
-    line: 17
-    severity: info
+      No worker test covers `needs-network` at stage 2 of a sequence after stage 1 has pushed.
+      The existing closeout cases ("branch exists", "pushed") cover the rule, so this does not block.
+      Consider one sequence-level test that claims stage 2.
+  - file: "internal/config/types.go"
+    line: 877
+    severity: low
     blocking: false
     message: |
-      The `InitDefaultHelpFlag` and `InitDefaultHelpCmd` calls are outside the plan. The worker explains that `docscheck` fails without them, because cobra only creates the help flag and command on Execute. Accepted.
+      `WorkerSequence` with no lead record falls back to `workers.order` when it holds the claimed role.
+      A config change between the lead's close-out and a claim can therefore change the sequence. This is rare and documented, so no action is needed.
 ---
-Approved. The previous blocking findings are fixed: the later-role `network: false` gate test, the non-final `finishWithPR` test, and the conflict-round claim and lead-read-failure tests are all present and pass. One small test gap remains, non-blocking.
+The change matches plan.md: the config key, the lead's `worker:` list, the hand-off close-out, the last-stage-only PR and tests, and the docs. The targeted tests pass, and nothing blocks approval.
 
 ## Checks
-- Lint: `make lint` ran; I saw only dependency download output in its tail, no reported problems.
+- Lint: I did not run `make lint` in this round. `gofmt -l internal` reported only a parse error in a testdata fixture (`internal/roles/testdata/docs/skips/src/_x.go`), which the change does not touch.
 - Tests: `go test` on closeout, config, triage, worker, ui and cli all pass.
 - Diff coverage: not measured. I compared the tests with plan.md's test plan by reading them.
 
 ## Previous findings
-- internal/triage/inputs.go (network: false on a later role): resolved. `TestGateNoNetworkOnLaterRole` checks the needs-human outcome and the comment naming the role.
-- internal/worker/run.go:1224 (non-final `finishWithPR`): resolved. `TestNonFinalFinishWithPRNeverOpensPR` covers a push with and without a hold.
-- internal/worker/run.go:121 (claim logic tests): mostly resolved. The conflict-round claim test and the unreadable-lead-record tests were added. The stage-2 needs-network case is covered only by the existing closeout test, so it is now a medium, non-blocking finding.
-- internal/closeout/plan.go (Prepare test with a list): still present. It was non-blocking and the worker did not change it.
-- internal/cli/commands.go: resolved. The worker's explanation is accepted.
-- docs/proposal.md (paragraph re-emitted in full): no longer applicable. It was a low finding with nothing to do.
+- internal/worker/sequence_test.go (stage-2 needs-network test): still present. It is medium and non-blocking.
+- internal/cli/commands.go (help flag and command init): resolved. The explanation was accepted in the previous round.
