@@ -54,7 +54,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"duration_m
 `
 
 // meddlingAgent is goodAgent plus a write outside the lead's allowlist.
-var meddlingAgent = strings.Replace(goodAgent, "printf '%s\\n'", "echo \"# Plan\" >> \".ard/$n/plan.md\"\nprintf '%s\\n'", 1)
+var meddlingAgent = strings.Replace(goodAgent, "printf '%s\\n'", "printf '## Design\\nx\\n' >> \".ard/$n/plan.md\"\nprintf '%s\\n'", 1)
 
 const badAgent = `#!/bin/sh
 echo "something went wrong" >&2

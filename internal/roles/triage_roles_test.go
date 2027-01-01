@@ -59,7 +59,7 @@ func TestTriageRolesSectionsUnique(t *testing.T) {
 func TestTriageRolesWritable(t *testing.T) {
 	for _, tc := range triageRoleCases {
 		w := closeout.WritableFor(7, closeout.StageTriage, tc.name, tc.section)
-		if w.RoleFile != agent.RoleFilePath(7, "triage", tc.name) || w.Section != tc.section {
+		if w.RoleFile != agent.RoleFilePath(7, "triage", tc.name) || !slices.Equal(w.Sections, wantSections(tc.name, tc.section)) {
 			t.Errorf("%s: %+v", tc.name, w)
 		}
 		wantPrefix := tc.name == "designer"
@@ -137,4 +137,15 @@ func TestTriageRolePrompts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func wantSections(role, section string) []string {
+	var out []string
+	if section != "" {
+		out = append(out, section)
+	}
+	if role == "lead" || role == "engineer" {
+		out = append(out, config.TestsSection)
+	}
+	return out
 }

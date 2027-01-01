@@ -192,3 +192,23 @@ func TestLeadExamplesNameAStarterWorker(t *testing.T) {
 		}
 	}
 }
+
+// The Tests format block is the contract of the plan.md section the lead
+// drafts and the engineer fills in; both starter prompts carry it verbatim.
+func TestStarterPromptsCarryTestsFormat(t *testing.T) {
+	const block = "## Tests\n\n- <behaviour under test, one line of plain words>\n" +
+		"  - file: internal/triage/tests_test.go\n  - package: ./internal/triage\n  - name: TestParseTests\n"
+	for _, p := range []string{leadPromptPath, "triage/engineer/prompt.txt"} {
+		b, err := FS.ReadFile(p)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if !strings.Contains(string(b), block) {
+			t.Errorf("%s: no Tests format block", p)
+		}
+	}
+	b, _ := FS.ReadFile(leadPromptPath)
+	if !strings.Contains(string(b), "[triage:engineer]") {
+		t.Error("lead prompt: no docs-only routing rule")
+	}
+}

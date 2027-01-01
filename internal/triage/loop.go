@@ -113,9 +113,10 @@ type Deps struct {
 	Poll     time.Duration // Status poll interval; default 2s
 	Now      func() time.Time
 	Log      *slog.Logger
-	// PlanExists reports whether .ard/<issue>/plan.md exists on main. The
-	// fan-in gate refuses to ask for approval without it. nil skips the check.
-	PlanExists func(ctx context.Context, issue int) (bool, error)
+	// PlanText returns .ard/<issue>/plan.md on main (ok false: absent). The
+	// fan-in gate refuses to ask for approval without it, and checks its
+	// "## Tests" section. nil skips the checks.
+	PlanText func(ctx context.Context, issue int) (text []byte, ok bool, err error)
 	// OpenIssues lists the other open ard: issues and the files their plans
 	// name, for the lead's and engineer's open-issues.md input. Optional: nil
 	// leaves the file out.

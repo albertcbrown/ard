@@ -351,6 +351,7 @@ func TestLtsProductsJSON(t *testing.T) {
 const maxPromptLines = 200
 
 var promptLineExceptions = map[string]int{
+	"triage/engineer/prompt.txt":           220, // carries the Tests format block
 	"reviewers/license-review/prompt.txt":  230,
 	"reviewers/security-review/prompt.txt": 260,
 }

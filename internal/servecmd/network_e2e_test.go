@@ -237,7 +237,7 @@ func newNetworkE2E(t *testing.T) *networkE2E {
 		Pool:   func() triage.Offerer { return w.Pool() },
 		Agents: reg, Parse: w.parseFunc(), Model: w.Model,
 		Repo: w.Repo.String(), RepoDir: w.Root, Poll: 20 * time.Millisecond, Log: w.Log,
-		PlanExists: planExists(w), MainSHA: mainSHA(w), MainEntry: mainEntry(w),
+		PlanText: planText(w), MainSHA: mainSHA(w), MainEntry: mainEntry(w),
 	})
 	e.worker = worker.New(worker.Deps{
 		Mirror: mirrortest.Live{L: w.Reader}, Reader: w.Reader, Effects: w.Effects, Store: w.Store, Executor: ex, Finisher: fin,

@@ -96,7 +96,7 @@ When stdin and stdout are a terminal, the [command center](command-center.md) op
 
 ## 7. File and label a first issue
 
-File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (1 minute by default) the lead writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.
+File an issue describing a small change. With the default `intake.mode: label`, add the `ard:pending` label to admit it. Within one triage interval (1 minute by default) triage writes `.ard/<issue#>/plan.md` and the issue gains a triage-done label. If `require_approval` is on, add `ard:approved` to let a worker start.
 
 While triage is queued or running, the issue shows in the Intake column of view 2 (Agents) of the [command center](command-center.md#2-agents). If the plan lists open blockers, ard adds `ard:waiting` once the issue is planned and approved. When the blockers close, ard removes `ard:waiting` and re-plans the issue; add `ard:approved` again to let a worker start. See [Labels and issue states](labels.md) and [Blocked by](labels.md#blocked-by).
 

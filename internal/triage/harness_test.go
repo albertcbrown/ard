@@ -191,6 +191,8 @@ type harness struct {
 	// noPlan holds issues without a plan.md; planErr fails the check.
 	noPlan  map[int]bool
 	planErr error
+	// planBody overrides the plan.md text per issue; the default has no Tests section.
+	planBody map[int][]byte
 	// mainFiles are the entries of main for the inputs gate; sha, shaCalls and
 	// entryCalls count the reads.
 	mainFiles  map[string]TreeEntry
@@ -305,7 +307,12 @@ func newHarness(t *testing.T, opts ...option) *harness {
 			h.wakes = append(h.wakes, reason+":"+strings.Join(names, ","))
 		},
 		Repo: "o/r", RepoDir: t.TempDir(), Poll: 5 * time.Millisecond, Log: quiet, Now: h.clock,
-		PlanExists: func(_ context.Context, n int) (bool, error) { return !h.noPlan[n], h.planErr },
+		PlanText: func(_ context.Context, n int) ([]byte, bool, error) {
+			if b, ok := h.planBody[n]; ok {
+				return b, !h.noPlan[n], h.planErr
+			}
+			return []byte("# Plan\n\n## Implementation\n\nsteps\n"), !h.noPlan[n], h.planErr
+		},
 		MainSHA: func(context.Context) (string, error) {
 			h.cmu.Lock()
 			h.shaCalls++

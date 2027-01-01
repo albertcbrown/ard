@@ -180,7 +180,7 @@ A sidecar is a read-only reference repository mounted for a role. `<name>` is yo
 | `network` | `true` | all roles | Network access for the job. `false` is enforced for the worker test step under Docker; see [workers](roles/workers.md) and the [security model](security.md) |
 | `sidecar` | none | agents | Name of a `sidecars` entry to mount |
 | `after` | none | triage | Roles whose plan sections must exist first |
-| `plan_section` | none | triage | The `plan.md` heading the role owns |
+| `plan_section` | none | triage | The `plan.md` heading the role owns. `Tests` is reserved for the starter `lead` and `engineer`; config load rejects it, including in an existing custom role |
 | `tests` | `make test` | workers | Command the worker runs before opening a PR. `tests: ""` runs no tests |
 | `max_test_fixes` | `2` | workers | Fix attempts after a red test run |
 | `max_review_rounds` | `3` | workers | Review rounds before `needs-human` |

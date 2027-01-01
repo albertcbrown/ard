@@ -622,14 +622,14 @@ func (c *Closer) commit(ctx context.Context, rec *Record) error {
 	}
 	req := committer.Request{Issue: rec.Job.Issue, Stage: rec.Job.Stage, Role: rec.Job.Role,
 		Summary: commitSummary(*p), JobID: rec.Job.ID}
-	sec := sectionOf(c.d.Roles, rec.Job.Stage, rec.Job.Role)
+	sec := sectionsOf(c.d.Roles, rec.Job.Stage, rec.Job.Role)
 	planPath := fmt.Sprintf(".ard/%d/plan.md", rec.Job.Issue)
 	for _, f := range p.Files {
 		cf := committer.File{Path: f.Path, Delete: f.Delete}
 		if !f.Delete {
 			cf.Src = f.Staged
-			if sec != "" && f.Path == planPath && rec.Job.Branch == "" {
-				cf.Merge = mergeOwnSection(sec)
+			if len(sec) > 0 && f.Path == planPath && rec.Job.Branch == "" {
+				cf.Merge = mergeOwnSections(c.changedSections(ctx, rec, f.Staged, planPath, sec))
 			}
 		}
 		req.Files = append(req.Files, cf)
@@ -686,6 +686,30 @@ func (c *Closer) prGone(rec *Record, why, state string) {
 	c.d.log().Warn("review.pr_gone", "job", rec.Job.ID, "pr", rec.Job.PR, "issue", rec.Job.Issue,
 		"role", rec.Job.Role, "state", state)
 	rec.Plan = stalePRPlan(rec.Plan, rec.Job, why)
+}
+
+// changedSections returns the owned plan.md headings whose text in the staged
+// file differs from the copy at the job's base (absent counts as empty). A
+// section the job did not change is left out, so the merge keeps the main
+// copy. When either copy cannot be read, every owned section is returned.
+func (c *Closer) changedSections(ctx context.Context, rec *Record, staged, planPath string, own []string) []string {
+	cur, err := os.ReadFile(staged)
+	if err != nil || c.d.BaseFile == nil {
+		return own
+	}
+	base, _, err := c.d.BaseFile(ctx, rec.Job.Worktree, rec.Job.BaseSHA, planPath, maxFileBytes)
+	if err != nil {
+		return own
+	}
+	var out []string
+	for _, h := range own {
+		ct, _ := PlanSection(cur, h)
+		bt, _ := PlanSection(base, h)
+		if trimEnd(ct) != trimEnd(bt) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // commitConflict turns a plan.md merge conflict into needs-human. Like an

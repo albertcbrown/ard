@@ -255,6 +255,39 @@ func TestGateNoPlan(t *testing.T) {
 	})
 }
 
+func TestGateTests(t *testing.T) {
+	plan := func(body string) []byte { return []byte("# Plan for #1\n\n## Tests\n\n" + body) }
+	for _, tc := range []struct {
+		name, body string
+		wantHuman  bool
+		wantLine   string
+	}{
+		{"valid", goodCase, false, ""},
+		{"invalid", "junk\n", true, "line 5"},
+		{"draft is incomplete", "- words\n", true, "line 5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := gateHarness(t, true)
+			n := h.ready()
+			h.planBody = map[int][]byte{n: plan(tc.body)}
+			h.mustTick()
+			h.mustTick()
+			if got := h.has(n, labels.NeedsHuman); got != tc.wantHuman {
+				t.Fatalf("needs-human = %v, labels %v", got, h.issue(n).Labels)
+			}
+			if !tc.wantHuman {
+				return
+			}
+			if commentsWith(h, n, "gate=bad-tests") != 1 || commentsWith(h, n, tc.wantLine) != 1 || commentsWith(h, n, "ready for approval") != 0 {
+				t.Errorf("comments = %+v", h.comments(n))
+			}
+			if es := h.events(state.EventGate); len(es) != 1 || !strings.Contains(string(es[0].Data), `"reason":"bad-tests"`) {
+				t.Errorf("events = %+v", es)
+			}
+		})
+	}
+}
+
 func TestGateWaits(t *testing.T) {
 	tests := []struct {
 		name  string

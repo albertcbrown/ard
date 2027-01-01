@@ -69,7 +69,13 @@ func TestPrepareWriteAllowlist(t *testing.T) {
 				e.write(rf(StageTriage, "lead"), roleFile("lead", "done"))
 				e.write(".ard/7/plan.md", "## Design\nx\n")
 			},
-			outcome: OutcomeNeedsHuman, reason: ".ard/7/plan.md (not writable by triage:lead)"},
+			outcome: OutcomeNeedsHuman, reason: ".ard/7/plan.md (adds section ## Design"},
+		{name: "lead writes Tests section", stage: StageTriage, role: "lead",
+			setup: func(e *env, j *Job) {
+				e.write(rf(StageTriage, "lead"), roleFile("lead", "done"))
+				e.write(".ard/7/plan.md", "# Plan for #7\n\n## Tests\n\n- a behaviour\n")
+			},
+			outcome: OutcomeDone, files: []string{".ard/7/plan.md", ".ard/7/triage-lead.md"}},
 		{name: "lead writes issue.md", stage: StageTriage, role: "lead",
 			setup: func(e *env, j *Job) {
 				e.write(rf(StageTriage, "lead"), roleFile("lead", "done"))

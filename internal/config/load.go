@@ -187,6 +187,11 @@ var BuiltinPlanSections = map[string]string{
 	"engineer":              "Implementation",
 }
 
+// TestsSection is the plan.md section shared by the starter lead and engineer
+// triage roles. It is granted by role name, so no role may claim it with
+// plan_section.
+const TestsSection = "Tests"
+
 // checkPlanSection reports why s cannot be a plan.md section heading, or "".
 func checkPlanSection(s string) string {
 	switch {
@@ -200,6 +205,8 @@ func checkPlanSection(s string) string {
 		return "must not start with # (ard writes the \"## \" itself)"
 	case strings.HasSuffix(s, "#"):
 		return "must not end with #"
+	case s == TestsSection:
+		return "Tests is reserved for the starter lead and engineer"
 	}
 	return ""
 }

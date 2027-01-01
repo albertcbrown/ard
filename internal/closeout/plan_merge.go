@@ -6,35 +6,40 @@ import (
 	"strings"
 )
 
-// mergeOwnSection returns a committer merge func that puts the job's own
-// plan.md section (own, without "## ") into the copy at the latest head and
+// mergeOwnSections returns a committer merge func that puts the job's own
+// plan.md sections (own, without "## ") into the copy at the latest head and
 // keeps every other part of that copy, so a section another role committed
-// after the job's base is not reverted. It fails closed when the head copy
-// is ambiguous.
-func mergeOwnSection(own string) func(cur []byte, exists bool, mine []byte) ([]byte, error) {
+// after the job's base is not reverted. The caller lists only the sections
+// the job changed; an owned section left out keeps the head copy. It fails
+// closed when the head copy is ambiguous.
+func mergeOwnSections(own []string) func(cur []byte, exists bool, mine []byte) ([]byte, error) {
 	return func(cur []byte, exists bool, mine []byte) ([]byte, error) {
 		if !exists {
 			return mine, nil
 		}
-		var mineSec string
+		mineSec := map[string]string{}
+		for _, o := range own {
+			mineSec[o] = "" // listed and absent from the job's copy: removed
+		}
 		for _, s := range parsePlan(mine).sections {
-			if s.heading == own {
-				mineSec = s.text
-				break
+			if t, ok := mineSec[s.heading]; ok && t == "" {
+				mineSec[s.heading] = s.text
 			}
 		}
 		c := parsePlan(cur)
-		n := 0
-		for _, s := range c.sections {
-			if s.heading == own {
-				n++
-				if hasSetext(s.text) {
-					return nil, errors.New("heading-like line in own section on main")
+		for _, o := range own {
+			n := 0
+			for _, s := range c.sections {
+				if s.heading == o {
+					n++
+					if hasSetext(s.text) {
+						return nil, errors.New("heading-like line in own section on main")
+					}
 				}
 			}
-		}
-		if n > 1 {
-			return nil, fmt.Errorf("section ## %s appears twice on main", clip(own, 80))
+			if n > 1 {
+				return nil, fmt.Errorf("section ## %s appears twice on main", clip(o, 80))
+			}
 		}
 		var b strings.Builder
 		emit := func(t string) {
@@ -45,16 +50,19 @@ func mergeOwnSection(own string) func(cur []byte, exists bool, mine []byte) ([]b
 		}
 		emit(c.pre)
 		for _, s := range c.sections {
-			switch {
-			case s.heading != own:
+			if t, ok := mineSec[s.heading]; ok {
+				if t != "" {
+					emit(t)
+				}
+				delete(mineSec, s.heading)
+			} else {
 				emit(s.text)
-			case mineSec != "":
-				emit(mineSec)
-				mineSec = ""
 			}
 		}
-		if mineSec != "" {
-			emit(mineSec)
+		for _, o := range own { // sections new on main, in the role's order
+			if t := mineSec[o]; t != "" {
+				emit(t)
+			}
 		}
 		return []byte(b.String()), nil
 	}
