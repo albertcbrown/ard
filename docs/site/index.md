@@ -60,7 +60,7 @@ GitHub labels prefixed `ard:` are the queue and the state machine. Most follow `
 | `ard:approved` | Human go-ahead for a worker to start |
 | `ard:needs-approval` | The pull request touches a protected path and waits for a human |
 | `ard:needs-human` | Blocked; automation stops until a human acts |
-| `ard:waiting` | Planned and approved but blocked by an open issue. ard removes it when every blocker closes; the issue then needs a fresh `ard:approved` (see [Blocked by](labels.md#blocked-by)) |
+| `ard:waiting` | Triage or the worker start is waiting on an open issue. ard resumes when every blocker closes (see [Blocked by](labels.md#blocked-by)) |
 | `ard:p0`, `ard:p1`, `ard:p2`, `ard:p3` | Priority, `p0` highest. Only humans set them |
 | `ard:hold` | The controller ignores this issue or pull request |
 | `ard:executor:failed` | A job died or ran over time; remove the label to retry |

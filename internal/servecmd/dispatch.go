@@ -111,7 +111,7 @@ func waitingFromMirror(m *mirror.Mirror) func() []controller.WaitingItem {
 				// not "all closed", so the issue is not released.
 				continue
 			}
-			wi := controller.WaitingItem{Number: it.Number}
+			wi := controller.WaitingItem{Number: it.Number, Labels: it.Labels}
 			for _, e := range it.BlockedBy {
 				state, reason := e.State, e.Reason
 				if e.Repo == "" {
@@ -120,7 +120,7 @@ func waitingFromMirror(m *mirror.Mirror) func() []controller.WaitingItem {
 					}
 				}
 				wi.Blockers = append(wi.Blockers, controller.BlockerState{
-					Closed: state == string(github.StateClosed), Reason: github.StateReason(reason)})
+					Number: e.Number, Closed: state == string(github.StateClosed), Reason: github.StateReason(reason)})
 			}
 			out = append(out, wi)
 		}

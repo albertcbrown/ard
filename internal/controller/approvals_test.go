@@ -147,3 +147,36 @@ func TestOwners(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalWatchDroppedTriageWaiting(t *testing.T) {
+	rec := &wakeRec{}
+	var dropped []int
+	gate := WaitingItem{Number: 2, Labels: []string{labels.Waiting, labels.Done(labels.StageTriage, "lead")},
+		Blockers: []BlockerState{{Number: 9, Closed: true, Reason: github.ReasonNotPlanned}}}
+	triage := WaitingItem{Number: 1, Labels: []string{labels.Waiting, labels.Pending},
+		Blockers: []BlockerState{{Number: 8, Closed: true, Reason: github.ReasonDuplicate}, {Number: 9}}}
+	triageAll := WaitingItem{Number: 3, Labels: []string{labels.Waiting, labels.Pending},
+		Blockers: []BlockerState{{Number: 8, Closed: true, Reason: github.ReasonDuplicate}}}
+	w := &ApprovalWatch{
+		Waiting: func() []WaitingItem { return []WaitingItem{gate, triage, triageAll} },
+		Wake:    rec.wake,
+		Release: func(context.Context, int) error { t.Error("release called"); return nil },
+		Dropped: func(_ context.Context, n int, drops []Drop) error {
+			dropped = append(dropped, n)
+			if len(drops) != 1 || drops[0].Number != 8 {
+				t.Errorf("drops %+v", drops)
+			}
+			return nil
+		},
+	}
+	if err := watchTick(t, w); err != nil {
+		t.Fatal(err)
+	}
+	// Issue 1 still has an open blocker; 2 is gate-waiting (left to the gate); 3 is escalated.
+	if !reflect.DeepEqual(dropped, []int{3}) {
+		t.Errorf("dropped = %v", dropped)
+	}
+	if rec.call != 1 { // the gate-waiting drop still wakes triage
+		t.Errorf("wakes = %v", rec.got)
+	}
+}

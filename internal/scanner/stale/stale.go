@@ -96,7 +96,7 @@ func (c *Closer) run(ctx context.Context, log *slog.Logger, cfg *config.Resolved
 		bot: id.Login, scanners: scanners,
 		inactiveFor: time.Duration(cfg.Stale.InactiveFor), now: c.now(),
 	}
-	q := fmt.Sprintf(`is:open label:"%s" -label:"%s" -label:"%s"`, labels.Pending, labels.NeedsHuman, labels.Hold)
+	q := fmt.Sprintf(`is:open label:"%s" -label:"%s" -label:"%s" -label:"%s"`, labels.Pending, labels.NeedsHuman, labels.Hold, labels.Waiting)
 	issues, err := c.gh.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 1000})
 	if err != nil {
 		return fmt.Errorf("stale: search: %w", err)
@@ -110,7 +110,7 @@ func (c *Closer) run(ctx context.Context, log *slog.Logger, cfg *config.Resolved
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		q := fmt.Sprintf(`is:open label:"%s" -label:"%s" -label:"%s"`, labels.Scanner(name), labels.NeedsHuman, labels.Hold)
+		q := fmt.Sprintf(`is:open label:"%s" -label:"%s" -label:"%s" -label:"%s"`, labels.Scanner(name), labels.NeedsHuman, labels.Hold, labels.Waiting)
 		more, err := c.gh.SearchIssues(ctx, q, github.SearchOpts{Sort: "created", Order: "asc", Max: 1000})
 		if err != nil {
 			return fmt.Errorf("stale: search %s: %w", name, err)

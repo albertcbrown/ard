@@ -76,6 +76,8 @@ func headerWord(p Plan) string {
 			return "blocked"
 		}
 		return "needs-human"
+	case OutcomeWaiting:
+		return "blocked"
 	case OutcomeRetry:
 		return "retrying"
 	case OutcomeLimited:
@@ -226,7 +228,28 @@ func RenderComment(r Record, repo github.Repo, dryRun bool) string {
 	if tail != "" {
 		b.WriteString("\n" + tail + "\n")
 	}
+	if p.WaitNote != "" {
+		b.WriteString("\n" + p.WaitNote + "\n")
+	}
+	if p.Outcome == OutcomeWaiting && len(p.Blockers) > 0 {
+		b.WriteString("\n" + waitLine(p.Blockers) + "\n")
+	}
 	return b.String()
+}
+
+// waitLine is the last line of a waiting comment.
+func waitLine(blockers []int) string {
+	ns := slices.Clone(blockers)
+	slices.Sort(ns)
+	parts := make([]string, len(ns))
+	for i, n := range ns {
+		parts[i] = fmt.Sprintf("#%d", n)
+	}
+	verb := "close"
+	if len(ns) == 1 {
+		verb = "closes"
+	}
+	return "ard re-triages this when " + strings.Join(parts, ", ") + " " + verb + "."
 }
 
 func outputLine(r Record, repo github.Repo, dryRun bool) string {

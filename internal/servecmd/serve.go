@@ -44,6 +44,7 @@ import (
 	"github.com/albertcbrown/ard/internal/gitx"
 	"github.com/albertcbrown/ard/internal/janitor"
 	"github.com/albertcbrown/ard/internal/keymap"
+	"github.com/albertcbrown/ard/internal/labels"
 	"github.com/albertcbrown/ard/internal/limits"
 	"github.com/albertcbrown/ard/internal/limits/notify"
 	"github.com/albertcbrown/ard/internal/mirror"
@@ -886,8 +887,16 @@ var registerLoops = func(w *wiring) []controller.Loop {
 	loops = append(loops, digestLoop(w), newSummaryLoop(w))
 	loops = append(loops, &controller.ApprovalWatch{
 		Waiting: waitingFromMirror(w.mirror),
-		Release: func(ctx context.Context, n int) error { return releaseWaiting(ctx, w.Effects, n) },
-		Wake:    w.wakeLoops, Paused: w.Paused})
+		Release: func(ctx context.Context, n int) error {
+			if it, ok := w.mirror.Get(n); ok && labels.TriageWaiting(it.Labels) {
+				return releaseTriageWaiting(ctx, w.Effects, w.Reader.BlockedBy, n, it.Labels)
+			}
+			return releaseWaiting(ctx, w.Effects, n)
+		},
+		Dropped: func(ctx context.Context, n int, drops []controller.Drop) error {
+			return dropTriageWaiting(ctx, w.Effects, n, drops)
+		},
+		Wake: w.wakeLoops, Paused: w.Paused})
 	loops = append(loops, mirrorLoop(w))
 	return loops
 }

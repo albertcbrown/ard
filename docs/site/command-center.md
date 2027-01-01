@@ -60,7 +60,7 @@ Everything at once, in boxes: open issues that carry an `ard:` label, a summary 
 
 ### 2 Agents
 
-What each agent is doing, by stage, as six columns: **Waiting on you**, **Intake** (scanners above triage), **Work**, **Review**, **Merge · CI** and **Done · 24h**. Each card is an issue (or a pull request, shown as `PR#n`) with its role, status, cost and title. Work that is ready but waiting shows its place in line, such as `pending 1st`, or `pending · limit` / `pending · budget` when a usage limit or the budget holds it.
+What each agent is doing, by stage, as six columns: **Waiting on you**, **Intake** (scanners above triage; it also holds triage-waiting issues, which are not under **Waiting on you**), **Work**, **Review**, **Merge · CI** and **Done · 24h**. Each card is an issue (or a pull request, shown as `PR#n`) with its role, status, cost and title. Work that is ready but waiting shows its place in line, such as `pending 1st`, or `pending · limit` / `pending · budget` when a usage limit or the budget holds it.
 
 `left` and `right` move between stages, `j`/`k` between cards, `w` shows why a card sits where it does, and `n` wakes the selected column's loop (or runs the selected scanner after a prompt). `enter` opens the issue. Below 100 columns the columns collapse to a one-line stage strip.
 

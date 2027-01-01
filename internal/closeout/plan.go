@@ -16,7 +16,12 @@ const (
 	OutcomeDone       Outcome = "done"
 	OutcomeChanges    Outcome = "changes"
 	OutcomeNeedsHuman Outcome = "needs-human"
-	OutcomeFailed     Outcome = "failed"
+	// OutcomeWaiting is a triage role that ended blocked while the issue has
+	// open in-repo "Blocked by" links. The issue gets ard:waiting instead of
+	// ard:needs-human; the request label stays and no :done is added, so the
+	// role runs again when the blockers close.
+	OutcomeWaiting Outcome = "waiting"
+	OutcomeFailed  Outcome = "failed"
 	// OutcomeNeedsNetwork is a worker that asked for network inputs it could
 	// not fetch. Nothing is pushed and no PR is opened. For now it ends like
 	// needs-human, with the list in the comment.
@@ -62,6 +67,11 @@ type Plan struct {
 	Terminal []Label // added in order
 	Remove   []Label // removed in order; Running is last
 	Deferred []NextReq
+	// Blockers are the open in-repo blockers an OutcomeWaiting plan waits for.
+	Blockers []int `json:",omitempty"`
+	// WaitNote says why a blocked triage role could not wait ("ard will not
+	// wait: ..."); "" when there is nothing to add.
+	WaitNote string `json:",omitempty"`
 	Worker   string // the lead's validated worker choice, for the Phase 1 gate
 	// WorkerList is the lead's validated worker list; Worker is its first name.
 	WorkerList  []string `json:",omitempty"`

@@ -298,6 +298,14 @@ func Prepare(ctx context.Context, j Job, d Deps) (Record, error) {
 		}
 		if logWithheld {
 			plan = needsHumanPlan(j, rf.Status, "")
+		} else if j.Stage == StageTriage && rf.Status == StatusBlocked && plan.Outcome == OutcomeNeedsHuman {
+			blockers, note := waitDecision(ctx, j, rf, d, n)
+			plan.WaitNote = note
+			if len(blockers) > 0 {
+				plan.Outcome = OutcomeWaiting
+				plan.Blockers = blockers
+				plan.Terminal = []Label{{j.Issue, labels.Waiting}}
+			}
 		}
 		plan.Summary = summary
 		if j.Stage == StageWorker && j.Worker != nil && j.Worker.Reopened {

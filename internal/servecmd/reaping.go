@@ -83,6 +83,8 @@ func (w *wiring) closer() *closeout.Closer {
 		Log:          w.Log,
 		Wake:         w.wakeLoops,
 		Dependencies: w.dependencies(),
+		BlockedBy:    blockedByReader(w.Reader),
+		AppendEvent:  appendEventFn(w.Store),
 	})
 	return w.cl
 }

@@ -21,6 +21,9 @@ const (
 	// EventKill: the Reaper is about to kill a running job; data has the reason.
 	EventKill      = "kill"
 	EventTickError = "tick_error"
+	// EventTriageBlocked: a triage role ended blocked on open "Blocked by"
+	// issues and the issue waits; data has blockers.
+	EventTriageBlocked = "triage_blocked"
 	// EventHostUntrusted: a host-mode job of a role that reads untrusted
 	// input started. Stage, role, job and issue are in their columns.
 	EventHostUntrusted = "host_untrusted"

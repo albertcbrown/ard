@@ -307,7 +307,26 @@ func buildStages(s snapshot.Snapshot, _ time.Time) [stageCount]stageCol {
 		}
 		cols[stMerge].Cards = append(cols[stMerge].Cards, c)
 	}
+	// A triage-waiting issue is an Intake card, never Waiting on you.
 	for _, o := range s.Open {
+		if !labels.TriageWaiting(o.Labels) || hasCard[o.Number] {
+			continue
+		}
+		var ns []string
+		for _, b := range o.Blockers {
+			if b.State != "closed" {
+				ns = append(ns, b.Name)
+			}
+		}
+		c := stageCard{Issue: o.Number, Mark: '~', State: "waiting", Title: o.Title, Worker: lastRole[o.Number],
+			Cost: cost(o.Number, nil), Why: "waiting " + strings.Join(ns, ",") + " -> triage re-runs when they close"}
+		hasCard[o.Number] = true
+		triageCards = append(triageCards, c)
+	}
+	for _, o := range s.Open {
+		if labels.TriageWaiting(o.Labels) {
+			continue
+		}
 		if o.Block != nil && !inQueue[o.Number] && o.Block.Code != "not-approved" && o.Block.Code != "awaiting-approval" {
 			dup := false
 			for _, c := range cols[stYou].Cards {

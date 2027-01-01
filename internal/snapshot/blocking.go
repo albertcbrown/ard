@@ -57,7 +57,7 @@ var Glossary = []BlockReason{
 	{BlockHeld, "held by the ard:hold label", "remove ard:hold"},
 	{BlockDiffGuard, "the diff guard held the change", "split the change or raise the role's diff_max_lines"},
 	{BlockOverPlanBudget, "the change is over twice its planned size", "split the change or re-plan with a larger size"},
-	{BlockWaiting, "waiting on issues it is blocked by", "close the blocking issues or remove the dependency"},
+	{BlockWaiting, "waiting on issues it is blocked by", "close the blocking issues; if no links are left, remove ard:waiting"},
 	{BlockNeedsHuman, "ard gave up and needs a person", "read ard's last comment, fix the cause, remove ard:needs-human"},
 	{BlockExecutorFailed, "the executor failed (host or image)", "fix the executor, remove ard:executor:failed"},
 	{BlockTestsFailed, "the tests failed on the branch", "fix the tests, remove ard:tests:failed"},
