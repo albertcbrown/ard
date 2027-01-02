@@ -165,6 +165,58 @@ func IsStageComment(body string, stages ...string) bool {
 	return ok && slices.Contains(stages, st)
 }
 
+// Report is the four parts a stopped (needs-human, blocked, needs-network)
+// report body may carry. A part that is missing, empty or repeated is "".
+type Report struct{ Tried, StuckAt, Decision, NextStep string }
+
+// ParseReport reads the report headings from a report body. Decision is the
+// first non-blank line of its section; empty or "None." gives "".
+func ParseReport(summary string) Report {
+	doc := parsePlan([]byte(summary))
+	part := func(heading string) string {
+		var text string
+		n := 0
+		for _, s := range doc.sections {
+			if s.heading == heading {
+				n++
+				text = s.text
+			}
+		}
+		if n != 1 {
+			return ""
+		}
+		text = strings.TrimPrefix(text, strings.SplitN(text, "\n", 2)[0])
+		return strings.TrimSpace(text)
+	}
+	r := Report{Tried: part("Tried"), StuckAt: part("Stuck at"), NextStep: part("Smallest next step")}
+	d := part("Decision needed")
+	if i := strings.IndexByte(d, '\n'); i >= 0 {
+		d = d[:i]
+	}
+	d = strings.TrimSpace(d)
+	if d != "None." {
+		r.Decision = d
+	}
+	return r
+}
+
+// decisionLine is the promoted Decision needed line, or "" when none applies.
+func decisionLine(p Plan) string {
+	switch p.Status {
+	case "needs-human", "blocked", "needs-network":
+	default:
+		return ""
+	}
+	if !(p.Outcome == OutcomeNeedsHuman || (p.Outcome == OutcomeNeedsNetwork && !p.Bounced)) {
+		return ""
+	}
+	d := ParseReport(p.Summary).Decision
+	if d == "" {
+		return ""
+	}
+	return "**Decision needed:** " + codeSpan(d, maxReasonRunes)
+}
+
 // RenderComment builds the close-out comment for a record. In dry-run, or
 // when nothing was committed, output paths are plain text with no link.
 func RenderComment(r Record, repo github.Repo, dryRun bool) string {
@@ -172,6 +224,9 @@ func RenderComment(r Record, repo github.Repo, dryRun bool) string {
 	var b strings.Builder
 	b.WriteString(marker(j.ID, j.Attempt) + "\n")
 	fmt.Fprintf(&b, "**ard · %s:%s · %s**\n", j.Stage, j.Role, headerWord(p))
+	if d := decisionLine(p); d != "" {
+		b.WriteString("\n" + d + "\n")
+	}
 	if s := strings.TrimSpace(p.Summary); s != "" {
 		b.WriteString("\n" + sanitize(cutSummary(s)) + "\n")
 	}

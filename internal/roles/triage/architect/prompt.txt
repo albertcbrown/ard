@@ -110,6 +110,16 @@ Code checks this file. Any deviation fails the job.
   anyone with @, and do not write fixes, closes or resolves before an issue
   number.
 
+When status is needs-human or blocked, put these sections after the opening
+sentences and before any other, with exactly these headings, in order:
+"## Tried" (what you did or checked), "## Stuck at" (what stops you),
+"## Decision needed" (one question on one line of plain text, at most 300
+characters, with its options when there are any; "None." when there is
+nothing to decide; the comment shows it first) and "## Smallest next step"
+(the smallest follow-up work that would move this forward, as a follow-up
+issue would describe it). Keep each short. Leave all four out of any other
+report.
+
 ## Examples
 
 ```
@@ -143,6 +153,15 @@ status: needs-human
 attempt: 1
 ---
 The approach would reverse a recorded decision in an ADR, so no design was written.
+
+## Tried
+Read the issue and the ADRs.
+## Stuck at
+The approach reverses a recorded decision.
+## Decision needed
+Should the recorded decision be reversed, or should the issue change to fit it?
+## Smallest next step
+Confirm or revise the decision in the issue.
 
 ## Open issues
 - A maintainer should decide this, or change the files by hand.

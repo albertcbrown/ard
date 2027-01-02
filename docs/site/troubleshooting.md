@@ -14,7 +14,7 @@ A job died or ran over time. Check the cause in the issue comment and the log un
 
 ## An issue has `ard:needs-human`
 
-An agent or a gate stopped (all labels are in [Labels and issue states](labels.md)). Read the last comment. Common reasons: no plan on `main`, an invalid or incomplete `## Tests` section (see [Tests section](roles/triage.md#tests-section)), a change over `diff_max_lines` or over twice the size budget of its plan (`over_plan_budget`; see `size_budget` in [Configuration](configuration.md)), or a write outside the allowlist. Fix it, then remove the label.
+An agent or a gate stopped (all labels are in [Labels and issue states](labels.md)). Read the last comment. When the agent gave one, the comment starts with a **Decision needed** line, and its Tried, Stuck at and Smallest next step parts below give the detail (see [The role file](roles/index.md#the-role-file)). A comment without that line is normal, for example after a controller hold; the reason is in the comment as before. Common reasons: no plan on `main`, an invalid or incomplete `## Tests` section (see [Tests section](roles/triage.md#tests-section)), a change over `diff_max_lines` or over twice the size budget of its plan (`over_plan_budget`; see `size_budget` in [Configuration](configuration.md)), or a write outside the allowlist. Fix it, then remove the label.
 
 ## An issue has `ard:tests:failed`
 

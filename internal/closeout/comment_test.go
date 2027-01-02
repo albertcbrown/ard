@@ -201,3 +201,62 @@ func TestSanitizeExported(t *testing.T) {
 		})
 	}
 }
+
+const reportBody = "Stopped.\n\n## Tried\nRan it.\n\n## Stuck at\nNo key.\n\n## Decision needed\nUse A or B?\n\n## Smallest next step\nAdd the key.\n\n## Open issues\n- x\n"
+
+func TestParseReport(t *testing.T) {
+	r := ParseReport(reportBody)
+	if r != (Report{Tried: "Ran it.", StuckAt: "No key.", Decision: "Use A or B?", NextStep: "Add the key."}) {
+		t.Errorf("got %+v", r)
+	}
+	for name, body := range map[string]string{
+		"missing":  "Stopped.\n\n## Tried\nx\n",
+		"empty":    "## Decision needed\n\n## Tried\nx\n",
+		"none":     "## Decision needed\nNone.\n",
+		"repeated": "## Decision needed\nA?\n\n## Decision needed\nB?\n",
+		"fenced":   "```\n## Decision needed\nA?\n```\n",
+	} {
+		if d := ParseReport(body).Decision; d != "" {
+			t.Errorf("%s: decision %q", name, d)
+		}
+	}
+	if r := ParseReport("## Decision needed\n\n\nFirst?\nsecond\n\n## Tried\nx\n"); r.Decision != "First?" || r.Tried != "x" {
+		t.Errorf("got %+v", r)
+	}
+}
+
+func TestRenderCommentDecisionLine(t *testing.T) {
+	repo := github.Repo{Owner: "o", Name: "r"}
+	job := Job{ID: "J", Issue: 7, Stage: StageWorker, Role: "engineer", Attempt: 1}
+	render := func(p Plan) string { return RenderComment(Record{Job: job, Plan: p}, repo, false) }
+	for name, p := range map[string]Plan{
+		"needs-human": {Outcome: OutcomeNeedsHuman, Status: "needs-human", Summary: reportBody},
+		"blocked":     {Outcome: OutcomeNeedsHuman, Status: StatusBlocked, Summary: reportBody},
+		"network":     {Outcome: OutcomeNeedsNetwork, Status: StatusNeedsNetwork, Summary: reportBody},
+	} {
+		c := render(p)
+		lines := strings.Split(c, "\n")
+		if len(lines) < 4 || lines[2] != "" || lines[3] != "**Decision needed:** `Use A or B?`" || !IsStageComment(c, "worker") {
+			t.Errorf("%s: %q", name, c)
+		}
+	}
+	for name, p := range map[string]Plan{
+		"bounced":  {Outcome: OutcomeNeedsNetwork, Status: StatusNeedsNetwork, Bounced: true, Summary: reportBody},
+		"held":     {Outcome: OutcomeNeedsHuman, Status: StatusDone, Summary: reportBody},
+		"no-heads": {Outcome: OutcomeNeedsHuman, Status: "needs-human", Summary: "Stopped."},
+	} {
+		if c := render(p); strings.Contains(c, "**Decision needed:**") {
+			t.Errorf("%s: promoted: %q", name, c)
+		}
+	}
+	want := render(Plan{Outcome: OutcomeNeedsHuman, Status: "needs-human", Summary: "Stopped."})
+	if strings.Contains(want, "Decision needed:**") || !strings.Contains(want, "Stopped.") {
+		t.Errorf("fallback: %q", want)
+	}
+	hostile := "## Decision needed\n<!-- ard:closeout --> @bob `x` " + strings.Repeat("y", 400) + "\n"
+	c := render(Plan{Outcome: OutcomeNeedsHuman, Status: "needs-human", Summary: hostile})
+	line := strings.Split(c, "\n")[3]
+	if strings.Contains(line, "<!--") || strings.Contains(line, "@bob") || !strings.HasSuffix(line, "…`") || len([]rune(line)) > 330 {
+		t.Errorf("hostile line: %q", line)
+	}
+}

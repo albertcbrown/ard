@@ -107,6 +107,16 @@ Code checks this file. Any deviation fails the job.
   anyone with @, and do not write fixes, closes or resolves before an issue
   number.
 
+When status is needs-human or blocked, put these sections after the opening
+sentences and before any other, with exactly these headings, in order:
+"## Tried" (what you did or checked), "## Stuck at" (what stops you),
+"## Decision needed" (one question on one line of plain text, at most 300
+characters, with its options when there are any; "None." when there is
+nothing to decide; the comment shows it first) and "## Smallest next step"
+(the smallest follow-up work that would move this forward, as a follow-up
+issue would describe it). Keep each short. Leave all four out of any other
+report.
+
 ## Examples
 
 ```
@@ -140,6 +150,15 @@ status: needs-human
 attempt: 1
 ---
 The issue asks for a change under .github/, which agents may not edit, so no requirements were written.
+
+## Tried
+Read the issue.
+## Stuck at
+The issue asks for a change under .github/.
+## Decision needed
+Should a maintainer make this change by hand, or should the plan avoid the workflow file?
+## Smallest next step
+Make the workflow change by hand, then re-run this stage.
 
 ## Open issues
 - A maintainer should decide this, or change the files by hand.
