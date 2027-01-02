@@ -1,0 +1,127 @@
+ard agent log
+issue:   #1410
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01MBBPRJVFA0B2AMNWGNBC75ZQ
+started: 2027-01-02 18:22:08 +01:00 CET
+
+[18:22:15] ● Bash(cat .ard/1410/plan.md .ard-input/1410/issue.md; cat .ard-input/1410/comments.md | head -50; ls .ard)
+             ⎿  # Plan for #1410
+
+                ## Design
+
+                ### Approach
+                The headings are a contract on the role file body. Prompts ask for them; close-out reads them at render time from the already redacted `Plan.Summary`. No new `Plan` or record field, no state or role-file frontmatter change, so Resume replays the same comment and stage 2 can call the same parser when it stores the parts.
+
+                Contract:
+                - Headings, exactly and in this order: `## Tried`, `## Stuck at`, `## Decision needed`, `## Smallest next step`.
+                - Written only when the status is `needs-human`, `blocked` or `needs-network`. They go after the opening sentences and before `## Open issues`; every existing body section stays. A `done` report never has them.
+                - `## Decision needed` is one line naming one decision.
+
+                Parse rules:
+                - Split with the existing `parsePlan`, so headings are case-sensitive level-2 lines and fenced code is text.
+                - Parse the full `Plan.Summary`, before `cutSummary`.
+                - Each part is independent: its trimmed section text. A heading that is missing, empty or repeated gives an empty part.
+                - The decision line is the first non-blank line of `Decision needed`. Empty or `None.` counts as missing.
+
+                Rendering, in `RenderComment` only:
+                - Promote the line only when `Plan.Status` is `needs-human`, `blocked` or `needs-network`, and `Plan.Outcome` is `OutcomeNeedsHuman`, or `OutcomeNeedsNetwork` with `Bounced` false. A job the controller held after a `done` report keeps today's text.
+                … +806 lines
+
+[18:22:17] ● Bash(cat internal/closeout/comment.go; git log --oneline | head -5; ls internal/roles; cat internal/roles/architecture_test.go | head -50; wc -l internal/roles/*/*/prompt.txt)
+             ⎿  package closeout
+
+                import (
+                	"fmt"
+                	"github.com/albertcbrown/ard/internal/timefmt"
+                	"slices"
+                	"strings"
+
+                	"github.com/albertcbrown/ard/internal/github"
+                	"github.com/albertcbrown/ard/internal/labels"
+                )
+
+                const (
+                	maxSummaryRunes = 4000
+                	maxReasonRunes  = 300
+                	markerPrefix    = "<!-- ard:closeout job="
+                )
+
+                // marker is the hidden first line of the close-out comment. Resume looks for
+                // it so a replay never posts a second comment.
+                … +411 lines
+
+[18:22:17] ● Bash(cat .ard/1410/design/needs-human-comment.md 2>/dev/null | head -30; grep -n "func parsePlan" -B3 -A40 internal/closeout/allow.go)
+             ⎿  # Needs-human comment (example)
+
+                ## With a decision line
+
+                ```markdown
+                <!-- ard:closeout job=EXAMPLE attempt=1 -->
+                **ard · triage:engineer · needs-human**
+
+                **Decision needed:** `Keep the old --limit flag as an alias, or remove it?`
+
+                The change renames a flag that scripts may already use, so no steps were planned.
+
+                ## Tried
+                Read the flag definitions and the docs that mention --limit.
+
+                ## Stuck at
+                Neither the issue nor the docs say whether the old name must keep working.
+
+                ## Decision needed
+                Keep the old --limit flag as an alias, or remove it?
+                … +54 lines
+
+[18:22:20] ● Bash(git status --short | head; git show --stat HEAD~1 | head -40; cat internal/roles/report_prompts_test.go | head -40; grep -c "Smallest next step" internal/roles/*/*/prompt.txt docs/proposal.md docs/site/roles/index.md docs/site/troubleshooting.md)
+             ⎿  ?? .ard-input/
+                commit 7b2fbcb82d3e9ba79ced81bbd29cfa8c174766c4
+                Author: ard-bot-albertcbrown[bot] <359953783+ard-bot-albertcbrown[bot]@users.noreply.github.com>
+                Date:   Fri Jan 1 19:38:49 2027 +0100
+
+                    feat: Needs-human reports (1/5): four headings in starter promp… (#1410)
+
+                    Adds four report headings (Tried, Stuck at, Decision needed, Smallest next step) to the starter worker, triage and reviewer prompts. Close-out now parses them and puts the Decision needed line first in the needs-human comment. When the headings are missing, the comment is the same as before.
+
+                    ## Changes
+                    - `internal/closeout/comment.go`: new `Report` type and `ParseReport`, which reuses `parsePlan`. `RenderComment` writes `**Decision needed:** ` plus a `codeSpan` (300 runes, neutralised) directly after the header. It does this only for needs-human, blocked or non-bounced needs-network on the agent's own report.
+                    - 11 starter `prompt.txt` files: a paragraph naming the four headings for the statuses each role may write, and a needs-human example that carries them.
+                    - `internal/roles/roles_test.go`: prompt line ceilings raised by 20 (see Open issues).
+                    - Docs: `docs/proposal.md`, `docs/site/roles/index.md` and `docs/site/troubleshooting.md`.
+
+                    ## Testing
+                    - `go test ./internal/closeout ./internal/roles` passes.
+                    - New closeout tests: `ParseReport` (missing, empty, repeated, `None.` and fenced cases), the promoted line for the three statuses, the bounced and held cases, the no-headings fallback, and a hostile line.
+                    - New `internal/roles/report_prompts_test.go`: all 11 prompts name the headings in order, and each needs-human example parses to a non-empty decision.
+                    - `make lint` was not run. `go vet` on the two packages is clean.
+                … +77 lines
+
+[18:22:22] ● Bash(go test ./internal/closeout ./internal/roles 2>&1 | tail -5)
+             ⎿  [error] Exit code 143
+                Command timed out after 2m 0s
+
+[18:24:23] ● Not needed further; write the report.
+
+[18:24:25] ● Bash(cat > .ard/1410/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: needs-human
+             attempt: 1
+             … +7 lines)
+             ⎿  (Bash completed with no output)
+
+[18:24:27] ● I made no code changes for #1410, because the default branch already contains this work. Commit 7b2fbcb added `Report` and `ParseReport`, the promoted **Decision needed** line in `RenderComment`, and the four headings in all 11 starter prompts. It also added the prompt test and the docs.
+
+             I didn't confirm the tests pass. `go test ./internal/closeout ./internal/roles` timed out after 2 minutes.
+
+             The report is at `.ard/1410/worker-engineer.md` with status `needs-human`. It asks a maintainer to close the issue as done, or say what is still missing. Two gaps are open: that commit's notes say the blocked and needs-network prompt examples were not added, and the prompt length ceilings were raised by 20.
+
+[18:24:27] ✻ Done: success · 7 turns · 2m14s
+             tokens: 12 in · 1249 out · 146961 cache · $0.14
+             I made no code changes for #1410, because the default branch already contains this work. Commit 7b2fbcb added `Report` and `ParseReport`, the promoted **Decision needed** line in `RenderComment`, and the four headings in all 11 starter prompts. It also added the prompt test and the docs.
+
+             I didn't confirm the tests pass. `go test ./internal/closeout ./internal/roles` timed out after 2 minutes.
+
+             The report is at `.ard/1410/worker-engineer.md` with status `needs-human`. It asks a maintainer to close the issue as done, or say what is still missing. Two gaps are open: that commit's notes say the blocked and needs-network prompt examples were not added, and the prompt length ceilings were raised by 20.
