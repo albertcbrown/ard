@@ -9,7 +9,7 @@
 # from the Go module proxy and the checksum database. CGO_ENABLED=0 means a
 # repo config's goplugin custom linter cannot load: such a run fails (closed).
 #
-# The base image (golang:1.27.4-trixie) is the same digest as the cve scanner's.
+# The base image (golang:1.27.5-trixie) is the same digest as the cve scanner's.
 # Docker ignores the tag when a digest is present; it is there for readers.
 #
 # BUMP RULE: bump golangci-lint and regenerate every repo's `baseline` in the
@@ -24,7 +24,7 @@
 #   docker build -t ard-lint .ard/scanners/lint && docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --tmpfs /tmp -v "$PWD":/work:ro -v "$PWD/.ard/scanners/lint":/role:ro -w /work ard-lint /role/scan --baseline > .ard/scanners/lint/baseline
 # The same command without --baseline and the redirect runs the scan itself.
 
-ARG GO_IMAGE=golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
+ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 
 FROM ${GO_IMAGE} AS golangci
 ARG GOLANGCI_LINT_VERSION=v2.15.0
