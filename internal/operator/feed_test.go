@@ -466,3 +466,157 @@ func TestItemOneLineAndTruncate(t *testing.T) {
 		t.Fatalf("text = %q (%d runes)", txt, len([]rune(txt)))
 	}
 }
+
+// blockStore wraps a Store; the hooks replace the calls under test.
+type blockStore struct {
+	Store
+	events   func(ctx context.Context) ([]state.Event, error)
+	setMeta  func(ctx context.Context) error
+	maxEvent func(ctx context.Context) (int64, error)
+}
+
+func (b *blockStore) Events(ctx context.Context, f state.EventFilter) ([]state.Event, error) {
+	if b.events != nil {
+		return b.events(ctx)
+	}
+	return b.Store.Events(ctx, f)
+}
+
+func (b *blockStore) MaxEventID(ctx context.Context) (int64, error) {
+	if b.maxEvent != nil {
+		return b.maxEvent(ctx)
+	}
+	return b.Store.MaxEventID(ctx)
+}
+
+func (b *blockStore) SetMeta(ctx context.Context, k, v string) error {
+	if b.setMeta != nil {
+		return b.setMeta(ctx)
+	}
+	return b.Store.SetMeta(ctx, k, v)
+}
+
+func waitCancel(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// tickCancelled runs Tick and cancels its context once the fake is blocked.
+func tickCancelled(t *testing.T, r *rig, bs *blockStore, blocked chan struct{}) {
+	t.Helper()
+	f := r.feed(func(o *Options) { o.Store = bs })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { f.Tick(ctx); close(done) }()
+	if blocked != nil {
+		<-blocked
+	}
+	cancel()
+	<-done
+	f.Close()
+	if strings.Contains(r.logs.String(), "feed_error") {
+		t.Fatalf("feed error logged on cancel:\n%s", r.logs.String())
+	}
+}
+
+func TestTickCancelDuringSetMetaNoFeedError(t *testing.T) {
+	r := newRig(t)
+	blocked := make(chan struct{})
+	bs := &blockStore{Store: r.store}
+	f := r.feed(func(o *Options) { o.Store = bs })
+	f.Tick(context.Background()) // open with a working store
+	r.add(state.EventRetry, 1, "")
+	bs.setMeta = func(ctx context.Context) error {
+		close(blocked)
+		return waitCancel(ctx)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { f.Tick(ctx); close(done) }()
+	<-blocked
+	cancel()
+	<-done
+	f.Close()
+	if strings.Contains(r.logs.String(), "feed_error") {
+		t.Fatalf("feed error logged on cancel:\n%s", r.logs.String())
+	}
+}
+
+func TestTickCancelDuringEventsNoFeedError(t *testing.T) {
+	r := newRig(t)
+	blocked := make(chan struct{})
+	bs := &blockStore{Store: r.store}
+	bs.events = func(ctx context.Context) ([]state.Event, error) {
+		close(blocked)
+		return nil, waitCancel(ctx)
+	}
+	tickCancelled(t, r, bs, blocked)
+}
+
+func TestTickCancelDuringOpenNoFeedError(t *testing.T) {
+	r := newRig(t)
+	bs := &blockStore{Store: r.store}
+	bs.maxEvent = func(ctx context.Context) (int64, error) { return 0, ctx.Err() }
+	f := r.feed(func(o *Options) { o.Store = bs })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.Tick(ctx)
+	if strings.Contains(r.logs.String(), "feed_error") {
+		t.Fatalf("feed error logged:\n%s", r.logs.String())
+	}
+}
+
+func TestTickStoreErrorLiveContextLogsOnce(t *testing.T) {
+	boom := errors.New("boom")
+	t.Run("cursor", func(t *testing.T) {
+		r := newRig(t)
+		r.add(state.EventRetry, 1, "")
+		bs := &blockStore{Store: r.store}
+		f := r.feed(func(o *Options) { o.Store = bs })
+		f.Tick(context.Background()) // open with a working store
+		bs.setMeta = func(context.Context) error { return boom }
+		r.add(state.EventRetry, 2, "")
+		r.add(state.EventRetry, 3, "")
+		f.Tick(context.Background())
+		f.Tick(context.Background())
+		f.Close()
+		if n := strings.Count(r.logs.String(), "operator.feed_error op=cursor"); n != 1 {
+			t.Fatalf("cursor feed_error count = %d, want 1:\n%s", n, r.logs.String())
+		}
+	})
+	t.Run("poll", func(t *testing.T) {
+		r := newRig(t)
+		bs := &blockStore{Store: r.store, events: func(context.Context) ([]state.Event, error) { return nil, boom }}
+		f := r.feed(func(o *Options) { o.Store = bs })
+		f.Tick(context.Background())
+		f.Tick(context.Background())
+		f.Close()
+		if n := strings.Count(r.logs.String(), "operator.feed_error op=poll"); n != 1 {
+			t.Fatalf("poll feed_error count = %d, want 1:\n%s", n, r.logs.String())
+		}
+	})
+}
+
+func TestTickCancelErrorsStillLogWhenNotOwnCancel(t *testing.T) {
+	// A context.Canceled from elsewhere while our context is live logs.
+	r := newRig(t)
+	bs := &blockStore{Store: r.store, events: func(context.Context) ([]state.Event, error) { return nil, context.Canceled }}
+	f := r.feed(func(o *Options) { o.Store = bs })
+	f.Tick(context.Background())
+	f.Close()
+	if !strings.Contains(r.logs.String(), "operator.feed_error op=poll") {
+		t.Fatalf("want feed_error, got:\n%s", r.logs.String())
+	}
+	// A non-cancel error after our context ended still logs.
+	r2 := newRig(t)
+	bs2 := &blockStore{Store: r2.store, events: func(context.Context) ([]state.Event, error) { return nil, errors.New("disk") }}
+	f2 := r2.feed(func(o *Options) { o.Store = bs2 })
+	f2.Tick(context.Background()) // open
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f2.fail(ctx, "poll", errors.New("disk"))
+	f2.Close()
+	if !strings.Contains(r2.logs.String(), "operator.feed_error op=poll") {
+		t.Fatalf("want feed_error, got:\n%s", r2.logs.String())
+	}
+}

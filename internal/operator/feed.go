@@ -127,7 +127,7 @@ func (f *Feed) Run(ctx context.Context) {
 func (f *Feed) Tick(ctx context.Context) {
 	if f.w == nil {
 		if err := f.open(ctx); err != nil {
-			f.fail("open", err)
+			f.fail(ctx, "open", err)
 			return
 		}
 		f.ok("open")
@@ -145,7 +145,13 @@ func (f *Feed) Close() {
 	}
 }
 
-func (f *Feed) fail(op string, err error) {
+// fail logs a feed error once per op until the op succeeds again. An error
+// caused only by the feed's own context ending is a normal shutdown: it is
+// neither logged nor marked as failing.
+func (f *Feed) fail(ctx context.Context, op string, err error) {
+	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		return
+	}
 	f.failedMu.Lock()
 	seen := f.failing[op]
 	f.failing[op] = true
@@ -213,7 +219,7 @@ func (f *Feed) drainMirror(ctx context.Context) {
 		case ev := <-f.mirrorCh:
 			nh := NeedsHumanAdded(ev) && (ev.Kind == mirror.KindLabels || ev.Kind == mirror.KindNew)
 			if err := f.emit(ctx, SourceMirror, ev.Kind, ev.Number, f.o.Now(), MirrorText(ev), nh, 0); err != nil {
-				f.fail("append", err) // best effort: the change is lost
+				f.fail(ctx, "append", err) // best effort: the change is lost
 			} else {
 				f.ok("append")
 			}
@@ -237,7 +243,7 @@ func (f *Feed) pollRing(ctx context.Context) {
 			kind = "error"
 		}
 		if err := f.emit(ctx, SourceRing, kind, 0, e.Time, RingText(e), false, 0); err != nil {
-			f.fail("append", err)
+			f.fail(ctx, "append", err)
 		} else {
 			f.ok("append")
 		}
@@ -248,19 +254,19 @@ func (f *Feed) pollState(ctx context.Context) {
 	for ctx.Err() == nil {
 		evs, err := f.o.Store.Events(ctx, state.EventFilter{AfterID: f.cursor, Limit: f.o.Batch})
 		if err != nil {
-			f.fail("poll", err)
+			f.fail(ctx, "poll", err)
 			return
 		}
 		f.ok("poll")
 		for _, e := range evs {
 			if err := f.emit(ctx, SourceState, e.Kind, e.Issue, e.At, StateText(e), false, e.ID); err != nil {
-				f.fail("append", err)
+				f.fail(ctx, "append", err)
 				return // the cursor stays; the record is retried
 			}
 			f.ok("append")
 			f.cursor = e.ID
 			if err := f.o.Store.SetMeta(ctx, CursorKey, strconv.FormatInt(e.ID, 10)); err != nil {
-				f.fail("cursor", err)
+				f.fail(ctx, "cursor", err)
 			} else {
 				f.ok("cursor")
 			}
@@ -290,7 +296,7 @@ func (f *Feed) emit(ctx context.Context, source, kind string, issue int, at time
 	if err := f.w.Append(rec); err != nil {
 		var oe *opError
 		if errors.As(err, &oe) && oe.op == "rotate" {
-			f.fail("rotate", oe.err)
+			f.fail(ctx, "rotate", oe.err)
 		}
 		return err
 	}
