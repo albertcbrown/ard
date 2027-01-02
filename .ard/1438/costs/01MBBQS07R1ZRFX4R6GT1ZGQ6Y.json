@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "job": "01MBBQS07R1ZRFX4R6GT1ZGQ6Y",
+  "issue": 1438,
+  "pr": 1453,
+  "stage": "review",
+  "role": "security-review",
+  "attempt": 1,
+  "outcome": "failed",
+  "cause": "no_process",
+  "models": [],
+  "tokens": null,
+  "cost_usd": null,
+  "steps": 0,
+  "started_at": "2027-01-02T17:39:50Z",
+  "ended_at": "2027-01-02T17:39:59Z"
+}
