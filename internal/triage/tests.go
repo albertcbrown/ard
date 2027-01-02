@@ -31,6 +31,8 @@ type TestsError struct {
 	Msg  string
 }
 
+// Error returns the fixed message "tests section: <Msg> (line <Line>)". It
+// carries the line number only, never text from the plan.
 func (e *TestsError) Error() string {
 	return fmt.Sprintf("tests section: %s (line %d)", e.Msg, e.Line)
 }
