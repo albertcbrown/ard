@@ -28,6 +28,8 @@ ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c9
 
 FROM ${GO_IMAGE} AS golangci
 ARG GOLANGCI_LINT_VERSION=v2.15.0
+# CI passes its Go module proxy here; unset, Go keeps its default.
+ARG GOPROXY
 RUN CGO_ENABLED=0 GOBIN=/out go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}
 
 FROM ${GO_IMAGE} AS tools

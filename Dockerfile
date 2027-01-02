@@ -32,6 +32,8 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
 ARG GOVULNCHECK_VERSION=v1.10.0
+# CI passes its Go module proxy here; unset, Go keeps its default.
+ARG GOPROXY
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

@@ -59,6 +59,8 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG GOVULNCHECK_VERSION=v1.10.0
 ARG GOLANGCI_LINT_VERSION=v2.15.0
+# CI passes its Go module proxy here; unset, Go keeps its default.
+ARG GOPROXY
 # A cross-compiled `go install` lands in bin/<os>_<arch>/, a native one in bin/.
 RUN set -eu; mkdir /out; gopath="$(go env GOPATH)"; \
     for pkg in golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} \

@@ -25,6 +25,8 @@ ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c9
 FROM ${GO_IMAGE} AS gotools
 ARG GOSEC_VERSION=v2.30.0
 ARG GITLEAKS_VERSION=v8.30.1
+# CI passes its Go module proxy here; unset, Go keeps its default.
+ARG GOPROXY
 RUN CGO_ENABLED=0 GOBIN=/out go install github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION} \
  && CGO_ENABLED=0 GOBIN=/out go install github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}
 
