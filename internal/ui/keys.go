@@ -206,7 +206,12 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.scannerKey(key)
 	}
 	if m.detail {
-		switch m.act(keymap.ScreenIssueDetail, key) {
+		m.fixFocus()
+		if m.descFull {
+			return m.descPageKey(key)
+		}
+		a := m.act(keymap.ScreenIssueDetail, key)
+		switch a {
 		case "needs_human":
 			m.holdKey(m.detailIssue, labels.NeedsHuman)
 		case "hold":
@@ -234,26 +239,49 @@ func (m Model) handleKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		case "prev_blocked":
 			m.nextBlocked(-1)
 		case "panel_left":
-			m.detailFocus = focusJobs
+			m.focusStep(-1)
 		case "panel_right":
-			m.detailFocus = focusRelated
+			m.focusStep(1)
 		case "move_down":
-			if m.detailFocus == focusRelated {
+			switch m.detailFocus {
+			case focusRelated:
 				m.relatedMove(1)
-			} else {
+			case focusDesc:
+				m.detailScrollBy(1)
+			default:
 				m.detailJobMove(1)
 			}
 		case "move_up":
-			if m.detailFocus == focusRelated {
+			switch m.detailFocus {
+			case focusRelated:
 				m.relatedMove(-1)
-			} else {
+			case focusDesc:
+				m.detailScrollBy(-1)
+			default:
 				m.detailJobMove(-1)
 			}
-		case "page_down":
-			m.detailScrollBy(5)
-		case "page_up":
-			m.detailScrollBy(-5)
+		case "page_down", "page_up":
+			d := 5
+			if m.detailFocus == focusDesc {
+				d = max(m.descWin()-1, 1)
+			}
+			if a == "page_up" {
+				d = -d
+			}
+			m.detailScrollBy(d)
+		case "scroll_top", "scroll_bottom":
+			if m.detailFocus == focusDesc {
+				m.detailScrollTo(a == "scroll_top")
+			}
+		case "full_screen":
+			if m.detailFocus == focusDesc {
+				m.openDescPage()
+			}
 		case "open":
+			if m.detailFocus == focusDesc {
+				m.openDescPage()
+				return m, nil
+			}
 			if m.detailFocus == focusRelated {
 				m.openSelectedRelated()
 				return m, nil

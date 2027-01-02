@@ -100,16 +100,19 @@ Everywhere
 Issue page: one issue's facts, jobs and text. Keys act on this issue; changes ask y/N.
 
 Move
-  left/right            focus Jobs / Related
-  up/down            select a row in the focused panel
-  pgup/pgdn  ctrl+u/ctrl+d   scroll the text
+  left/right            previous / next panel: Jobs, Related, Description
+  up/down            select a row; on Description, scroll a line
+  pgup/pgdn  ctrl+u/ctrl+d   scroll the Description (a page when it is focused)
+  home/end             Description focused: top / bottom
   j/k                next / previous blocked issue: replaces the page, no back entry
                      does nothing when no issue is blocked
 Look
   ctrl+e             open the selected job's page, or the selected related issue (a PR or other repo opens the browser)
+  ctrl+e / f          Description focused: read it full page
+                     there: scroll keys and o work; esc or f returns
   o                  open the issue in the browser
   O                  open the pull request in the browser (needs a PR)
-  esc                back one page: the issue you came from, then the list
+  esc                back one page: full page, the issue you came from, then the list
 Change the issue (asks y/N)
   h                  needs a person: toggle ard:needs-human
   H                  hold: toggle ard:hold

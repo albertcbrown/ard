@@ -153,16 +153,19 @@ func buildActionTable() []Action {
 		sc(ScreenIssueDetail, "open_pr", "open the pull request in the browser", "O"),
 		sc(ScreenIssueDetail, "next_blocked", "go to the next blocked issue", "j"),
 		sc(ScreenIssueDetail, "prev_blocked", "go to the previous blocked issue", "k"),
-		sc(ScreenIssueDetail, "panel_left", "focus the Jobs panel", "left"),
-		sc(ScreenIssueDetail, "panel_right", "focus the Related panel", "right"),
+		sc(ScreenIssueDetail, "panel_left", "focus the previous panel", "left"),
+		sc(ScreenIssueDetail, "panel_right", "focus the next panel", "right"),
+		sc(ScreenIssueDetail, "scroll_top", "scroll to the top of the Description", "home"),
+		sc(ScreenIssueDetail, "scroll_bottom", "scroll to the end of the Description", "end"),
+		sc(ScreenIssueDetail, "full_screen", "open or close the full-page Description", "f"),
 	}
 	down, up := []string{"j", "down"}, []string{"k", "up"}
 	t = append(t, each("move_down", "move the selection down", down,
 		ScreenDashboard, ScreenAgents, ScreenMasterDetail, ScreenTimeline, ScreenCalm, ScreenIssueList, ScreenJob, ScreenScanner, ScreenConfig)...)
 	t = append(t, each("move_up", "move the selection up", up,
 		ScreenDashboard, ScreenAgents, ScreenMasterDetail, ScreenTimeline, ScreenCalm, ScreenIssueList, ScreenJob, ScreenScanner, ScreenConfig)...)
-	t = append(t, sc(ScreenIssueDetail, "move_down", "select the next row of the focused panel", "down"),
-		sc(ScreenIssueDetail, "move_up", "select the previous row of the focused panel", "up"))
+	t = append(t, sc(ScreenIssueDetail, "move_down", "select the next row, or scroll the Description down a line", "down"),
+		sc(ScreenIssueDetail, "move_up", "select the previous row, or scroll the Description up a line", "up"))
 	t = append(t, each("page_down", "scroll a page down", []string{"pgdown", "ctrl+d"},
 		ScreenMasterDetail, ScreenIssueList, ScreenIssueDetail, ScreenJob, ScreenScanner)...)
 	t = append(t, each("page_up", "scroll a page up", []string{"pgup", "ctrl+u"},

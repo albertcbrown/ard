@@ -142,6 +142,10 @@ func TestDetailPageGolden(t *testing.T) {
 	cases := map[string]Model{
 		"detail-page-longbody-120x40": pageModel(120, 40, 2, longBody(), "bug", "ard:approved"),
 		"detail-page-longbody-80x24":  pageModel(80, 24, 2, longBody(), "bug", "ard:approved"),
+		"detail-desc-focused-80x24":   kp(pageModel(80, 24, 2, longBody(), "bug"), tea.KeyRight, tea.KeyPgDown),
+		"detail-desc-focused-160x40":  kp(pageModel(160, 40, 2, longBody(), "bug"), tea.KeyRight, tea.KeyPgDown),
+		"detail-desc-page-80x24":      kp(pageModel(80, 24, 2, longBody(), "bug"), tea.KeyRight, tea.KeyEnter, tea.KeyPgDown),
+		"detail-desc-page-160x40":     kp(pageModel(160, 40, 2, longBody(), "bug"), tea.KeyRight, tea.KeyEnter, tea.KeyPgDown),
 		"detail-page-manyjobs-120x40": pageModel(120, 40, 25, "short body", "ard:approved"),
 		"detail-page-manyjobs-80x24":  pageModel(80, 24, 25, "short body", "ard:approved"),
 	}

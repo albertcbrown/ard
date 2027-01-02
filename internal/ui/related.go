@@ -88,6 +88,7 @@ type backEntry struct {
 const (
 	focusJobs    = 0
 	focusRelated = 1
+	focusDesc    = 2
 )
 
 // resetDetailPage clears the per-issue state of the detail page so the lazy
@@ -95,6 +96,7 @@ const (
 func (m *Model) resetDetailPage() {
 	m.detailScroll, m.detailJob = 0, -1
 	m.detailFocus, m.relatedSel = focusJobs, 0
+	m.descFull, m.descFullScroll = false, 0
 	m.detailRelated, m.detailRelatedFor, m.detailRelatedErr = nil, 0, ""
 }
 

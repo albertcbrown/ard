@@ -6,7 +6,7 @@ open · not blocked · 00:00 PST
 ╔═ What you should do ═════════════════════════════════════════════════╗│ labels ard:approved  bug                     │
 ║ Nothing for you to do here.                                          ║│ totals $1.00 · 2 jobs: 2 worker              │
 ╚══════════════════════════════════════════════════════════════════════╝└──────────────────────────────────────────────┘
-┌─ Jobs & cost ────────────────────────────────────────────────────────┐┌─ Description ────────────────────────────────┐
+┌─ Jobs & cost ────────────────────────────────────────────────────────┐┌─ Description · 1–12 of 80 ────────── ↓ more ─┐
 │   #   start stage:role      try status  took   cost                  ││ line 1 of the description which is long      │
 │   1   18:00 worker:engineer 1   done    1m00s  $0.50                 ││ enough to wrap around at eighty columns wide │
 │ ▸ 2   19:00 worker:engineer 2   done    2m00s  $0.50                 ││ line 2 of the description which is long      │
@@ -19,8 +19,8 @@ open · not blocked · 00:00 PST
                                                                         │ enough to wrap around at eighty columns wide │
                                                                         │ line 6 of the description which is long      │
                                                                         │ enough to wrap around at eighty columns wide │
-                                                                        │ ↑ 0 more / ↓ 68 more                         │
                                                                         └──────────────────────────────────────────────┘
+                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

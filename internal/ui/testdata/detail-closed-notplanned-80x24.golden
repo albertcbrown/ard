@@ -12,13 +12,13 @@ closed as not planned · closed 21m 30s ago
 │   2   19:00 worker:engineer 1   failed  12m00s $0.25                         │
 │ ▸ 3   20:00 worker:engineer 2   done    20m00s $0.25                         │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ Description ────────────────────────────────────────────────────────────────┐
+┌─ Description · 1–7 of 9 ──────────────────────────────────────────── ↓ more ─┐
 │ Intro line.                                                                  │
 │                                                                              │
 │ ## Steps                                                                     │
 │ - first item                                                                 │
 │ - second item that is long enough to wrap around the description panel at    │
 │   narrow widths                                                              │
-│ …                                                                            │
+│ 1. numbered                                                                  │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back  left/right panel  ↑/↓ row  enter open  o/O browser  ? all keys        
