@@ -1,6 +1,9 @@
 package labels
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestTriageWaiting(t *testing.T) {
 	for _, tc := range []struct {
@@ -17,6 +20,28 @@ func TestTriageWaiting(t *testing.T) {
 	} {
 		if got := TriageWaiting(tc.ls); got != tc.want {
 			t.Errorf("%s: got %v", tc.name, got)
+		}
+	}
+}
+
+func TestOutstandingTriage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ls   []string
+		want []string
+	}{
+		{"empty", nil, nil},
+		{"lead pending", []string{Pending}, []string{"lead"}},
+		{"lead done", []string{Pending, Done(StageTriage, "lead")}, nil},
+		{"role request", []string{Request(StageTriage, "architect")}, []string{"architect"}},
+		{"role done", []string{Request(StageTriage, "architect"), Done(StageTriage, "architect")}, nil},
+		{"label order", []string{Request(StageTriage, "engineer"), Pending, Request(StageTriage, "architect")}, []string{"engineer", "lead", "architect"}},
+		{"duplicates", []string{Pending, Pending, Request(StageTriage, "architect"), Request(StageTriage, "architect")}, []string{"lead", "architect"}},
+		{"mixed", []string{Request(StageTriage, "architect"), Request(StageTriage, "engineer"), Done(StageTriage, "architect")}, []string{"engineer"}},
+		{"non-triage ignored", []string{Waiting, Request(StageWorker, "engineer")}, nil},
+	} {
+		if got := OutstandingTriage(tc.ls); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
