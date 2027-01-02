@@ -1,0 +1,126 @@
+ard agent log
+issue:   #1444
+stage:   worker/engineer (attempt 1)
+agent:   claude
+model:   claude-sonnet-5-5
+job:     01MBBPYSDJPC85T53QSFYZAYAK
+started: 2027-01-02 18:25:31 +01:00 CET
+
+[18:25:35] ● Bash(cat .ard/1444/plan.md .ard-input/1444/issue.md .ard-input/1444/comments.md; ls .ard; git log --oneline | head -5)
+             ⎿  # Plan for #1444
+
+                ## Implementation
+
+                ### Steps
+                1. In `internal/closeout/allow_test.go` (package `closeout`, existing file), add `TestPlanSectionLines`, table-driven, calling `PlanSectionLines(plan []byte, heading string) []int` by name. Reason: the scanner finding is only that no test calls it. No production code changes.
+                2. Cases (all expectations are 1-based lines of the `## heading` line):
+                   - "first section": `"# Plan\n\n## Implementation\nx\n"`, heading `Implementation` → `[3]`.
+                   - "later section after others": `"## A\na\nb\n## B\nc\n"`, heading `B` → `[4]`.
+                   - "duplicate headings": `"## A\n## B\n## A\n"`, heading `A` → `[1, 3]`.
+                   - "no match": `"## A\n"`, heading `Z` → nil (`len(got)==0`).
+                   - "empty plan": `nil`, heading `A` → nil.
+                   - "heading inside fence ignored": `"## A\n```\n## B\n```\n"`, heading `B` → nil.
+                   - "CRLF line endings": `"## A\r\nx\r\n## B\r\n"`, heading `B` → `[3]`.
+                   - "no trailing newline": `"## A\nx\n## B"`, heading `B` → `[3]`.
+                   Compare with `slices.Equal` (or `reflect.DeepEqual`); check the file's existing imports first and reuse them. Confirm each expected value by running the test; if the function's real behaviour differs for a case, fix the expectation only if the behaviour is sensible, otherwise drop the case and report it.
+                3. Optionally add one assertion that `PlanSectionLines` line numbers agree with `PlanSection` counts (`len(lines) == count`) for the duplicate case.
+
+                ### Network inputs
+                None.
+                … +718 lines
+
+[18:25:38] ● Bash(cd internal/closeout; sed -n 1,25p allow_test.go; grep -n "PlanSectionLines\|func PlanSection" *.go; sed -n 195,250p allow.go)
+             ⎿  package closeout
+
+                import (
+                	"reflect"
+                	"strings"
+                	"testing"
+                )
+
+                func TestWritableFor(t *testing.T) {
+                	tests := []struct {
+                		name              string
+                		stage, role, sect string
+                		wantSections      []string
+                		wantPrefixes      []string
+                		wantRoleFile      string
+                	}{
+                		{"lead: Tests only", StageTriage, "lead", "", []string{"Tests"}, nil, ".ard/7/triage-lead.md"},
+                		{"engineer: own section and Tests", StageTriage, "engineer", "Implementation", []string{"Implementation", "Tests"}, nil, ".ard/7/triage-engineer.md"},
+                		{"product-manager", StageTriage, "product-manager", "Requirements", []string{"Requirements"}, nil, ".ard/7/triage-product-manager.md"},
+                		{"designer: section and design/", StageTriage, "designer", "UX", []string{"UX"}, []string{".ard/7/design/"}, ".ard/7/triage-designer.md"},
+                … +64 lines
+
+[18:25:40] ● Use reflect (imported); nil vs empty handled via len.
+
+[18:25:43] ● Bash(cd /work && cat >> internal/closeout/allow_test.go <<'EOF'
+
+             func TestPlanSectionLines(t *testing.T) {
+             	tests := []struct {
+             		name    string
+             … +27 lines)
+             ⎿  go: downloading golang.org/x/time v0.16.0
+                go: downloading github.com/oklog/ulid/v2 v2.1.2
+                go: downloading modernc.org/sqlite v1.64.0
+                go: downloading github.com/golang-jwt/jwt/v4 v4.5.2
+                go: downloading github.com/google/go-querystring v1.2.0
+                go: downloading golang.org/x/sys v0.51.0
+                go: downloading modernc.org/libc v1.80.1
+                go: downloading github.com/dustin/go-humanize v1.1.0
+                go: downloading github.com/google/uuid v1.6.0
+                go: downloading github.com/ncruces/go-strftime v1.1.0
+                go: downloading modernc.org/mathutil v1.7.1
+                go: downloading modernc.org/memory v1.12.1
+                go: downloading github.com/mattn/go-isatty v0.0.24
+                go: downloading github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+                ok  	github.com/albertcbrown/ard/internal/closeout	42.009s
+                 M internal/closeout/allow_test.go
+                ?? .ard-input/1444/comments.md
+                ?? .ard-input/1444/issue.md
+
+[18:26:41] ● Bash(cat > .ard/1444/worker-engineer.md <<'EOF'
+             ---
+             role: engineer
+             status: done
+             attempt: 1
+             … +13 lines)
+             ⎿  (Bash completed with no output)
+
+[18:26:44] ● I added `TestPlanSectionLines` to `internal/closeout/allow_test.go`. It calls `PlanSectionLines` by name, which is what the scanner finding asks for. There are no production code changes.
+
+             `go test ./internal/closeout` passes and gofmt reports nothing. I did not run `make lint test`.
+
+             The test has the eight cases from the plan, and all of them passed with the expected values as written:
+             - first section
+             - later section
+             - duplicate headings
+             - no match
+             - empty plan
+             - heading inside a fence
+             - CRLF line endings
+             - no trailing newline
+
+             I also added the optional check from the plan. For every case, the number of lines returned must equal the count from `PlanSection`.
+
+             The report is at `.ard/1444/worker-engineer.md`.
+
+[18:26:44] ✻ Done: success · 5 turns · 1m10s
+             tokens: 10 in · 1524 out · 76433 cache · $0.06
+             I added `TestPlanSectionLines` to `internal/closeout/allow_test.go`. It calls `PlanSectionLines` by name, which is what the scanner finding asks for. There are no production code changes.
+
+             `go test ./internal/closeout` passes and gofmt reports nothing. I did not run `make lint test`.
+
+             The test has the eight cases from the plan, and all of them passed with the expected values as written:
+             - first section
+             - later section
+             - duplicate headings
+             - no match
+             - empty plan
+             - heading inside a fence
+             - CRLF line endings
+             - no trailing newline
+
+             I also added the optional check from the plan. For every case, the number of lines returned must equal the count from `PlanSection`.
+
+             The report is at `.ard/1444/worker-engineer.md`.

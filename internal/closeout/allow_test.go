@@ -95,3 +95,32 @@ func TestCheckPlan(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanSectionLines(t *testing.T) {
+	tests := []struct {
+		name    string
+		plan    []byte
+		heading string
+		want    []int
+	}{
+		{"first section", []byte("# Plan\n\n## Implementation\nx\n"), "Implementation", []int{3}},
+		{"later section after others", []byte("## A\na\nb\n## B\nc\n"), "B", []int{4}},
+		{"duplicate headings", []byte("## A\n## B\n## A\n"), "A", []int{1, 3}},
+		{"no match", []byte("## A\n"), "Z", nil},
+		{"empty plan", nil, "A", nil},
+		{"heading inside fence ignored", []byte("## A\n```\n## B\n```\n"), "B", nil},
+		{"CRLF line endings", []byte("## A\r\nx\r\n## B\r\n"), "B", []int{3}},
+		{"no trailing newline", []byte("## A\nx\n## B"), "B", []int{3}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := PlanSectionLines(tt.plan, tt.heading)
+			if len(got) != len(tt.want) || (len(got) > 0 && !reflect.DeepEqual(got, tt.want)) {
+				t.Errorf("PlanSectionLines = %v, want %v", got, tt.want)
+			}
+			if _, count := PlanSection(tt.plan, tt.heading); count != len(got) {
+				t.Errorf("PlanSection count = %d, PlanSectionLines len = %d", count, len(got))
+			}
+		})
+	}
+}
